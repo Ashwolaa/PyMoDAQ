@@ -9,7 +9,9 @@ one ``QToolBar`` per declared quantity, built from
 :func:`~pymodaq.control_modules.hardware.capabilities.toolbar_widgets`. Views (plots) open on the right.
 
 The device is only polled while a channel is grabbed: ``Grab`` polls continuously, ``Snap`` and
-``Read`` read once. ``Show Graph`` only opens or closes the view; a view shows whatever readings arrive.
+``Read`` read once. ``Show Graph`` never polls: a shown view is a
+:class:`~pymodaq.control_modules.hardware_widgets.QuantityViewer`, listening to whatever readings
+reach the controller, until hidden.
 
 Only the widgets handled in :meth:`HardwareModule._fill_channel_toolbar` are built; other default
 names are skipped until they are implemented.
@@ -20,7 +22,6 @@ from weakref import ref
 
 import numpy as np
 from pyqtgraph.parametertree import ParameterTree
-from qt_themes import get_theme
 from qtpy import QtWidgets
 from qtpy.QtCore import QMetaObject, QSignalBlocker, Qt, Signal, Slot
 from qtpy import QtGui
@@ -28,12 +29,11 @@ from qtpy.QtGui import QColor
 
 from pymodaq_utils.config import GlobalConfig as Config
 
-from pymodaq_data.data import DataDim, DataRaw, DataWithAxes
+from pymodaq_data.data import DataWithAxes
 
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.parameter.utils import get_param_from_name
-from pymodaq_gui.plotting.data_viewers.base import ViewerBase, ViewersEnum
-from pymodaq_gui.plotting.data_viewers.viewer import viewer_factory
+from pymodaq_gui.plotting.data_viewers.base import ViewerBase
 from pymodaq_gui.utils.widget_sync import SyncMode, ValueSync, make_property_getter, make_property_setter
 from pymodaq_gui.utils.widgets.multistate_led import MultistateLED
 
@@ -42,17 +42,15 @@ from pymodaq.control_modules.hardware.controller import Controller, OwnershipErr
 from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
 from pymodaq.control_modules.representations import RepresentationFactory, RepresentationRule, representation_of
+from pymodaq.control_modules.hardware_widgets import (  # noqa: F401 - SLIDER_WIDTH, _colors, _viewer_type
+    ACTION_WIDTH, DISPLAY_WIDTH, SLIDER_STEPS, SLIDER_WIDTH, VALUE_WIDTH, QuantityViewer, _caption, _colors,
+    _format, _led_states, _range_of, _viewer_type)  # are imported from here by tests and examples
 
 __all__ = ['HardwareModule']
 
 config = Config()
 
 INSTRUMENT_TOOLBAR = 'instrument'
-DISPLAY_WIDTH = 150  # fixed columns: every row's actions start at the same position
-VALUE_WIDTH = 130
-SLIDER_WIDTH = 120
-SLIDER_STEPS = 1000  # a slider maps its range onto this many steps
-ACTION_WIDTH = 44  # room for one toolbar button
 # Default from config_template.toml's [hardware_module] section; stays a plain module global (not
 # inlined where used) so a test can still monkeypatch it directly. Settling's own SETTLE_POLL_MS and
 # SETTLE_TIMEOUT_S live in controller.py, next to the watch they configure.
@@ -67,83 +65,6 @@ class _ViewDock(QtWidgets.QDockWidget):
     def closeEvent(self, event):
         super().closeEvent(event)
         self.closed.emit()
-
-
-class _FallbackColors:
-    """Used when no theme is applied to the application, e.g. in a bare script or a test."""
-
-    red = QColor('#d32f2f')
-    green = QColor('#388e3c')
-    blue = QColor('#1976d2')
-    magenta = QColor('#8e24aa')
-    orange = QColor('#f57c00')
-
-
-def _colors():
-    """The current theme, so that the icon colours follow the application's theme."""
-    theme = get_theme()
-    return theme if theme is not None else _FallbackColors
-
-
-def _led_states() -> list[tuple[str, str]]:
-    """The channel LED's five states, named for :meth:`HardwareModule._led_state`, coloured from
-    the current theme like everything else here."""
-    colors = _colors()
-    return [
-        ('closed', '#9e9e9e'),
-        ('rejected', QColor(colors.red).name()),
-        ('pending', QColor(colors.orange).name()),
-        ('active', QColor(colors.blue).name()),
-        ('idle', QColor(colors.green).name()),
-    ]
-
-
-def _caption(quantity: Quantity) -> str:
-    """The text shown for a channel: its label in capitals, or its name made readable."""
-    text = quantity.label or quantity.name.replace('_', ' ').capitalize()
-    return text.upper()
-
-
-def _range_of(quantity: Quantity) -> tuple[float, float]:
-    """The declared range, with 0 to 1 standing in for a missing limit."""
-    lo = 0.0 if quantity.lo is None else quantity.lo
-    hi = 1.0 if quantity.hi is None else quantity.hi
-    return lo, hi
-
-
-def _format(data) -> str:
-    """A short text for a toolbar: the value of a scalar, a summary of an array."""
-    values = np.asarray(data)
-    if values.size == 1:
-        item = values.ravel()[0]
-        return f'{item:.4g}' if np.issubdtype(values.dtype, np.number) else str(item)
-    if np.issubdtype(values.dtype, np.number):
-        return f'{values.shape} max {np.nanmax(values):.3g}'
-    return str(values.shape)
-
-
-def _viewer_type(quantity: Quantity) -> ViewersEnum:
-    """Which standard data viewer a quantity's trace should use, from its ``dim`` (its declared shape) -
-    the same scalar/array split :func:`toolbar_widgets` already makes for ``read``/``snap``.
-
-    This only picks the dock to build before any reading has arrived - a reading that answers with
-    its own ready-made ``DataWithAxes`` (see :func:`measurement`'s ``get`` docstring) can still carry
-    more than one labeled curve; what matters here is only that it's a 1D shape, so the dock is a
-    ``Viewer1D`` either way.
-
-    Raises for a shape with more than 2 dimensions: ``Quantity`` itself has no opinion on
-    dimensionality at all (it's pure declaration, with no consumer in view), but this module only
-    has ``Viewer0D``/``Viewer1D``/``Viewer2D`` wired up - nothing past a plain scalar, a 1D array or
-    a 2D image, so far. Called eagerly, once per measurement, while building the channel dock (see
-    :meth:`HardwareModule._fill_channel_toolbar`), so this fails at construction, before the device
-    even opens, rather than later as an uncaught ``ViewerError`` deep inside a Qt paint callback.
-    """
-    if quantity.dim is DataDim.DataND:
-        raise ValueError(
-            f'{quantity.name!r}: shape has {len(quantity.shape)} dimensions, got {quantity.shape} - '
-            f'this module only has Viewer0D/Viewer1D/Viewer2D wired up so far, so a plain scalar, a '
-            f'1D array or a 2D image - nothing higher yet')
-    return ViewersEnum[quantity.dim.name.replace('Data', 'Viewer')]
 
 
 class HardwareModule(QtWidgets.QMainWindow, ActionManager):
@@ -179,7 +100,8 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         self._sliders: dict[str, QtWidgets.QSlider] = {}
         self._displays: dict[str, QtWidgets.QLabel] = {}
         self._views: dict[str, _ViewDock] = {}
-        self._viewers: dict[str, ViewerBase] = {}
+        self._quantity_viewers: dict[str, QuantityViewer] = {}
+        self._viewers: dict[str, ViewerBase] = {}  # each QuantityViewer's own viewer, by name
         self._leds: dict[str, MultistateLED] = {}
         self._row_of: dict[str, str] = {}  # a channel's row: a control's row holds its readback too
         self._row_channels: dict[str, list[str]] = {}  # the channels of each row
@@ -456,8 +378,17 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         self.add_action(f'{channel}_show_graph', 'Show Graph', 'bid_landscape', 'Show or hide the graph',
                         checkable=True, icon_checked='bid_landscape', icon_checked_color=_colors().green,
                         toolbar=row)
-        self.connect_action(f'{channel}_show_graph', lambda *_, channel=channel: self._view(channel).setVisible(
-            self.get_action(f'{channel}_show_graph').isChecked()))
+        self.connect_action(f'{channel}_show_graph', lambda *_, channel=channel: self._show_view(
+            channel, self.get_action(f'{channel}_show_graph').isChecked()))
+
+    def _show_view(self, name: str, shown: bool) -> None:
+        """Show Graph: the view subscribes to *name* while shown, and only then."""
+        view = self._view(name)
+        view.setVisible(shown)
+        if shown:
+            self._quantity_viewers[name].start()
+        else:
+            self._quantity_viewers[name].stop()
     def _add_representation(self, quantity: Quantity) -> None:
         """The one widget showing/editing this control's value - a spinbox, selector or toggle,
         picked by :func:`~pymodaq.control_modules.representations.representation_of` and built from
@@ -589,17 +520,16 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
     def _view(self, name: str) -> _ViewDock:
         """The view dock of *name*, created on first use and hidden until shown.
 
-        Uses the standard PyMoDAQ data viewer matching the quantity's declared shape
-        (:func:`_viewer_type`) - the same ``Viewer0D``/``Viewer1D``/``Viewer2D`` ``DAQ_Viewer``
-        itself uses, picked once here instead of a hand-rolled curve/history widget - rather than
-        a replacement for it.
+        Holds a :class:`QuantityViewer`: the standard PyMoDAQ data viewer matching the quantity's
+        declared shape (:func:`_viewer_type`) - the same ``Viewer0D``/``Viewer1D``/``Viewer2D``
+        ``DAQ_Viewer`` itself uses - subscribed to the quantity while the view is shown.
         """
         if name not in self._views:
-            widget = QtWidgets.QWidget()
-            self._viewers[name] = viewer_factory.get(_viewer_type(self._quantities[name]).name,
-                                                      parent=widget, title=name)
+            viewer = QuantityViewer(self.controller, self._quantities[name], parent=self)
+            self._quantity_viewers[name] = viewer
+            self._viewers[name] = viewer.viewer
             dock = _ViewDock(name, self)
-            dock.setWidget(widget)
+            dock.setWidget(viewer.widget)
             dock.closed.connect(lambda name=name: self._on_view_closed(name))
             self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
             dock.hide()
@@ -607,7 +537,8 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         return self._views[name]
 
     def _on_view_closed(self, name: str) -> None:
-        """The user closed the view: uncheck its action without firing it."""
+        """The user closed the view: unsubscribe it, and uncheck its action without firing it."""
+        self._quantity_viewers[name].stop()
         action = self.get_action(f'{name}_show_graph')
         action.blockSignals(True)
         action.setChecked(False)
@@ -810,29 +741,7 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         self._refresh_led(name)
         if name in self._displays:
             self._displays[name].setText(self._display_text(name, data))
-        if name not in self._viewers:
-            return
-        if isinstance(data, DataWithAxes):
-            # The plugin's own get=/read() already built the full answer - how many arrays, their
-            # labels, real axes if any - exactly the way read()'s DataToExport already could; see
-            # measurement()'s get= docstring. Nothing declared here needs to know this shape in
-            # advance, so there is nothing to check against: whatever it carries is shown as-is.
-            self._viewers[name].show_data(data)
-            return
-        quantity = self._quantities[name]
-        # atleast_1d, not asarray: a plain Python/numpy scalar (e.g. a control's own get=STORED
-        # answering straight from plugin.<name>, or any get= returning a plain float) asarray()s
-        # to a 0-d array, which DataWithAxes._check_data_type rejects
-        # outright ("non-empty list of non-empty numpy arrays"); atleast_1d is what Channel._emit
-        # already uses for exactly this reason, on the ModulesManager-facing path.
-        values = np.atleast_1d(data)
-        if not np.issubdtype(values.dtype, np.number):
-            return  # a label such as a discrete state has no trace
-        # Shape kept as-is otherwise (no further .ravel()): Viewer0D keeps its own scrolling
-        # history for a scalar, Viewer1D/Viewer2D show the array as declared - a real 2D reading no
-        # longer gets silently flattened the way the old hand-rolled curve did.
-        self._viewers[name].show_data(DataRaw(name, data=[values], units=quantity.units,
-                                              labels=[name]))
+        # the views are QuantityViewers listening to the Controller themselves: nothing to feed here
 
     def _display_text(self, name: str, data: object) -> str:
         units = self._quantities[name].units

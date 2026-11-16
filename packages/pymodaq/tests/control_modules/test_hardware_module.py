@@ -291,7 +291,7 @@ class TestViews:
         multi_curve_scope.get_action('channels_show_graph').trigger()
         captured = []
         multi_curve_scope._viewers['channels'].show_data = captured.append
-        multi_curve_scope._on_reading('channels', DataRaw(
+        multi_curve_scope._quantity_viewers['channels'].show_reading(DataRaw(
             'channels', data=[np.arange(4.0), np.arange(4.0) * 2], labels=['ch_a', 'ch_b']))
         raw_data = captured[0]
         assert raw_data.labels == ['ch_a', 'ch_b']
@@ -314,20 +314,20 @@ class TestViews:
         assert isinstance(camera_scope._viewers['frame'], Viewer2D)
 
     def test_a_2d_reading_reaches_the_viewer2d_with_its_real_shape(self, camera_scope):
-        """Calls _on_reading directly with a real 2D array, instead of going through the cross-
+        """Calls show_reading directly with a real 2D array, instead of going through the cross-
         thread subscribe/read round trip a real Grab/Snap/Read click would: that queued delivery
         races against this environment's offscreen Qt platform and pyqtgraph's (outdated here)
         Viewer2D/HistogramLUT in a way that intermittently segfaults the whole test process - same
         plugin, same data, not reliably reproducible by anything in this change, and not worth
         risking an unrelated contributor's whole test run chasing further. What's actually under
-        test here - that _on_reading's 2D branch builds the right DataRaw and hands it to the
+        test here - that QuantityViewer.show_reading's 2D branch builds the right DataRaw and hands it to the
         viewer - needs none of that: it is a plain, synchronous method, exercised exactly as
         thoroughly by calling it directly.
         """
         camera_scope.get_action('frame_show_graph').trigger()
         captured = []
         camera_scope._viewers['frame'].show_data = captured.append
-        camera_scope._on_reading('frame', np.arange(16.0).reshape(4, 4))
+        camera_scope._quantity_viewers['frame'].show_reading(np.arange(16.0).reshape(4, 4))
         raw_data = captured[0]
         assert raw_data.shape == (4, 4)
         assert np.array_equal(raw_data.data[0], np.arange(16.0).reshape(4, 4))
@@ -337,11 +337,20 @@ class TestViews:
         module._views['temperature'].close()
         assert not module.get_action('temperature_show_graph').isChecked()
 
+    def test_a_view_listens_only_while_shown(self, module):
+        module.get_action('temperature_show_graph').trigger()
+        assert module._quantity_viewers['temperature'].listening
+        module.get_action('temperature_show_graph').trigger()
+        assert not module._quantity_viewers['temperature'].listening
+        module.get_action('temperature_show_graph').trigger()
+        module._views['temperature'].close()
+        assert not module._quantity_viewers['temperature'].listening
+
     def test_a_plain_scalar_value_reaches_the_viewer_without_crashing(self, registry, qtbot):
         """A plain Python/numpy scalar - not pre-wrapped in an array - is what a get= returning
         a plain float gives: np.asarray()-ing it alone gives a 0-d array, which DataWithAxes rejects
         outright ("non-empty list of non-empty numpy arrays"). Regression test for that -
-        _on_reading uses np.atleast_1d instead, same as Channel._emit already does.
+        QuantityViewer.show_reading uses np.atleast_1d instead, same as Channel._emit already does.
         """
         class ScalarGetScope(Camera):
             level = measurement(units='V', get=lambda plugin: 0.0)  # a plain float

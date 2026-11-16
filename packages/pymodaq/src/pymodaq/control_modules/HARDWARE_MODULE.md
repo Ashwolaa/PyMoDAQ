@@ -30,14 +30,17 @@ registry, `Controller` itself).
   `__init__`) - before the device is even opened, and disabled (`channels_dock.setEnabled(False)`)
   until it actually connects, so a click can never silently reach a hardware thread that's not
   running yet.
-- **Views** (right): one dock per quantity with **Show Graph** open, picked by shape -
-  `Viewer0D`/`Viewer1D`/`Viewer2D` for a scalar/1D/2D reading (`_viewer_type`, from `Quantity.dim`;
-  anything past 2D is rejected at construction, in `_fill_channel_toolbar`, not later inside a
-  paint callback). A reading that's already a real `DataWithAxes`/`DataRaw` (several labeled
-  curves, a real axis) is passed straight through, unexamined - see `get=`'s own docstring in
-  `capabilities.py` and the catalog example's `channels` row.
-- **Polling only happens with Grab** (continuous) or Snap/Read (one-shot); **Show Graph** only
-  opens or closes the view - the view shows whatever readings arrive, from any source.
+- **Views** (right): one dock per quantity with **Show Graph** open, each holding a
+  `QuantityViewer` (`hardware_widgets.py`) - picked by shape, `Viewer0D`/`Viewer1D`/`Viewer2D` for
+  a scalar/1D/2D reading (`_viewer_type`, from `Quantity.dim`; anything past 2D is rejected at
+  construction, in `_fill_channel_toolbar`, not later inside a paint callback). A reading that's
+  already a real `DataWithAxes`/`DataRaw` (several labeled curves, a real axis) is passed straight
+  through, unexamined - see `get=`'s own docstring in `capabilities.py` and the catalog example's
+  `channels` row.
+- **Polling only happens with Grab** (continuous) or Snap/Read (one-shot); **Show Graph** never
+  polls. A shown view is a passive subscriber (`Controller.listen`, `'latest'`): it shows every
+  reading of its quantity reaching the `Controller` - Grab, Read, a settle watch's readback reads,
+  an extension's own reads - and stops listening once hidden or closed.
 
 ## 2. Connecting
 
