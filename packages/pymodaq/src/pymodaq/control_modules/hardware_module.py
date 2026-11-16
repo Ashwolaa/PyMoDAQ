@@ -210,6 +210,7 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         self.controller.action_failed.connect(self._on_action_failed)
         self.controller.read_failed.connect(self._on_read_failed)
         self.controller.new_reading.connect(self._on_reading)
+        self.controller.poll_stopped.connect(self._on_poll_stopped)
         for name in self._quantities:
             self._refresh_led(name)
 
@@ -654,6 +655,14 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
                 self._grabbing.discard(name)
                 self._set_grab_checked(name, False)
                 self._refused(name, exc)
+
+    def _on_poll_stopped(self, name: str) -> None:
+        """A poll ended - this window's own Grab unchecked, or another owner's forced claim: a Grab
+        button left checked would claim a grab nobody runs any more."""
+        if name in self._grabbing:
+            self._grabbing.discard(name)
+            self._set_grab_checked(name, False)
+            self._refresh_led(name)
 
     def _set_grab_checked(self, name: str, checked: bool) -> None:
         if self.has_action(f'{name}_grab'):

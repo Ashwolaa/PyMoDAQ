@@ -359,9 +359,22 @@ control with no settling lag needs no readback at all.
   always allowed. A claim is all or nothing: if another owner holds one of the names, it raises and
   claims none, unless `force=True`, which takes them over and emits `ownership_lost(names, previous
   owner, new owner)`; the previous owner's later `release` leaves the new owner's claim alone.
-  `owner_changed(name, owner or None)` reports every change, `owner_of(name)` the current owner. A
-  claim checks other claims only: a poll started without an owner keeps running when its quantity
-  gets claimed.
+  `owner_changed(name, owner or None)` reports every change, `owner_of(name)` the current owner.
+- **One acquisition per quantity.** A `poll(name, period_ms, owner=...)` is the quantity's
+  acquisition, recorded with who started it (`None` for no owner; callers without an owner share
+  one poll, as two windows on one device do). Nobody else polls it or stops it, and a `claim` of it
+  by anyone else is refused while it runs - `force=True` stops it. `release` stops the releasing
+  owner's own polls of the released names, so nothing keeps acquiring once a run has ended, and a
+  takeover stops the previous owner's. Each of these ends emits `poll_stopped(name)`; a disconnect,
+  which a window recovers from by restarting its grabs, does not.
+- **Listeners are passive.** `listen(name, callback, policy)` returns a `Listener` receiving every
+  reading of *name* that reaches the `Controller` - polls, one-shot reads (the settle watch's
+  included) - as `callback(data, read_time)`, whoever triggered it; listening triggers nothing and
+  works while another owner drives the quantity. `policy='all'` calls back on every reading;
+  `'latest'` delivers from the event loop, only the last of a burst. `read_blocking` answers on the
+  caller's own thread and is not relayed. **Stream mode** is an owner's `poll(..., policy='all')`
+  plus an `'all'` listener: every reading, each with the wall-clock time the plugin's read returned
+  (taken on the hardware thread), nothing waiting on any other quantity.
 - **Timeouts, both directions:** every write and every single read has its own timer, owned by
   `Controller` (`WRITE_TIMEOUT_S`/`READ_TIMEOUT_S`, `pymodaq_utils.config`'s `[hardware_module]`
   section - not hardcoded). A write that never gets `write_done`/`write_failed` within the window

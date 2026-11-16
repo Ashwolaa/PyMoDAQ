@@ -120,7 +120,9 @@ While another owner drives a quantity (an extension's run holding a `Controller.
 `hardware/README.md` section 7), the window's own write, Read/Snap, Grab or non-interrupting action
 on it is refused: the row turns rejected, the status line names the owner, nothing reaches the
 plugin, an edited value widget goes back to the confirmed value and a Grab button unchecks itself.
-Stop is never refused.
+Stop is never refused. The other way round, a Grab running in this window is an acquisition: a
+claim of that quantity is refused while it runs, and a forced one stops it and unchecks the Grab
+button (`Controller.poll_stopped`).
 
 ## 4. The channel LED's priority cascade
 

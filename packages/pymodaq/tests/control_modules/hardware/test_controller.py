@@ -540,6 +540,153 @@ class TestOwnership:
         assert ctrl.thread._plugin_settings['gain'] == 2.0  # nothing reached the plugin
 
 
+class TestAcquisitionOwner:
+    """A poll is the quantity's one acquisition, and it has an owner (None: started without one).
+    Nobody else polls it, stops it or claims the quantity while it runs."""
+
+    @pytest.fixture
+    def ctrl(self, registry):
+        key, ctrl = attach(registry, Stoppable, 60)
+        ctrl.thread.ini_hardware()
+        return ctrl
+
+    @staticmethod
+    def record(signal):
+        received = []
+        signal.connect(lambda *args: received.append(args))
+        return received
+
+    def test_two_callers_without_an_owner_share_one_poll(self, ctrl):
+        """Two windows on one device both grabbing: unchanged behaviour."""
+        assert ctrl.poll('spectrum', 20.0) is ctrl.poll('spectrum', 20.0)
+
+    def test_an_owner_cannot_poll_what_someone_else_acquires(self, ctrl):
+        ctrl.poll('spectrum', 20.0)
+        with pytest.raises(controller_module.OwnershipError, match="'spectrum' is acquired by a poll without an owner"):
+            ctrl.poll('spectrum', 20.0, owner='Ramping')
+
+    def test_nobody_else_stops_an_owners_poll(self, ctrl):
+        ctrl.poll('spectrum', 20.0, owner='Ramping')
+        with pytest.raises(controller_module.OwnershipError, match='acquired by Ramping'):
+            ctrl.stop_poll('spectrum')
+        ctrl.stop_poll('spectrum', owner='Ramping')
+        assert 'spectrum' not in ctrl._polled
+
+    def test_a_claim_is_refused_while_someone_else_acquires_and_claims_nothing(self, ctrl):
+        ctrl.poll('spectrum', 20.0)  # e.g. a Grab started from a window
+        with pytest.raises(controller_module.OwnershipError, match="'spectrum' is acquired"):
+            ctrl.claim(['axis', 'spectrum'], 'Scan')
+        assert ctrl.owner_of('axis') is None
+        assert 'spectrum' in ctrl._polled
+
+    def test_a_forced_claim_stops_the_other_acquisition(self, ctrl):
+        stopped = self.record(ctrl.poll_stopped)
+        ctrl.poll('spectrum', 20.0)
+        ctrl.claim(['spectrum'], 'Scan', force=True)
+        assert 'spectrum' not in ctrl._polled
+        assert stopped == [('spectrum',)]
+        assert ctrl.owner_of('spectrum') == 'Scan'
+
+    def test_the_owners_own_poll_does_not_block_its_claim(self, ctrl):
+        ctrl.poll('spectrum', 20.0, owner='Ramping')
+        ctrl.claim(['spectrum'], 'Ramping')
+        assert 'spectrum' in ctrl._polled
+
+    def test_release_stops_the_owners_acquisitions(self, ctrl):
+        stopped = self.record(ctrl.poll_stopped)
+        with ctrl.claim(['spectrum'], 'Ramping'):
+            ctrl.poll('spectrum', 20.0, owner='Ramping')
+        assert 'spectrum' not in ctrl._polled
+        assert stopped == [('spectrum',)]
+
+    def test_a_takeover_stops_the_previous_owners_acquisitions(self, ctrl):
+        ctrl.claim(['spectrum'], 'Ramping')
+        ctrl.poll('spectrum', 20.0, owner='Ramping')
+        ctrl.claim(['spectrum'], 'user', force=True)
+        assert 'spectrum' not in ctrl._polled
+        ctrl.poll('spectrum', 50.0, owner='user')  # the new owner starts its own
+
+    def test_a_disconnect_does_not_report_polls_as_stopped(self, ctrl):
+        """A window restarts its grabs on reconnect; poll_stopped would make it give them up."""
+        stopped = self.record(ctrl.poll_stopped)
+        ctrl.poll('spectrum', 20.0)
+        ctrl.thread.close_hardware()
+        assert stopped == []
+
+
+class TestListen:
+    """A listener receives every reading of a quantity that reaches the Controller and never triggers one."""
+
+    @pytest.fixture
+    def ctrl(self, registry):
+        key, ctrl = attach(registry, Spectrometer, 61)
+        ctrl.thread.ini_hardware()
+        return ctrl
+
+    def test_a_listener_gets_poll_readings_with_their_read_time(self, ctrl, qtbot):
+        received = []
+        ctrl.listen('spectrum', lambda data, read_time: received.append((data, read_time)), policy='all')
+        ctrl.poll('spectrum', 20.0)
+        qtbot.waitUntil(lambda: len(received) >= 2, timeout=2000)
+        data, read_time = received[0]
+        assert list(data) == [1.0, 2.0, 3.0, 4.0]
+        assert read_time > 0
+
+    def test_a_listener_gets_one_shot_reads_too(self, ctrl, qtbot):
+        received = []
+        ctrl.listen('spectrum', lambda data, read_time: received.append(data), policy='all')
+        ctrl.read('spectrum', lambda data: None)
+        qtbot.waitUntil(lambda: bool(received), timeout=2000)
+
+    def test_listening_triggers_nothing(self, ctrl, qtbot):
+        requests = self.record_requests(ctrl)
+        ctrl.listen('spectrum', lambda data, read_time: None)
+        qtbot.wait(50)
+        assert requests == []
+
+    @staticmethod
+    def record_requests(ctrl):
+        requests = []
+        ctrl.subscribe_requested.connect(requests.append)
+        return requests
+
+    def test_a_latest_listener_gets_only_the_last_of_a_burst(self, ctrl, qtbot):
+        received = []
+        ctrl.listen('spectrum', lambda data, read_time: received.append(data), policy='latest')
+        for value in (1, 2, 3):
+            ctrl._publish('spectrum', value, 0.0)
+        assert received == []  # delivered once the event loop runs, not while the burst arrives
+        qtbot.waitUntil(lambda: bool(received), timeout=1000)
+        qtbot.wait(20)
+        assert received == [3]
+
+    def test_an_all_listener_gets_every_reading_of_a_burst(self, ctrl):
+        received = []
+        ctrl.listen('spectrum', lambda data, read_time: received.append(data), policy='all')
+        for value in (1, 2, 3):
+            ctrl._publish('spectrum', value, 0.0)
+        assert received == [1, 2, 3]
+
+    def test_a_closed_listener_gets_nothing_more(self, ctrl):
+        received = []
+        listener = ctrl.listen('spectrum', lambda data, read_time: received.append(data), policy='all')
+        listener.close()
+        ctrl._publish('spectrum', 1, 0.0)
+        assert received == []
+
+    def test_listening_to_an_undeclared_name_raises(self, ctrl):
+        with pytest.raises(ValueError, match='nope'):
+            ctrl.listen('nope', lambda data, read_time: None)
+
+    def test_listening_works_while_another_owner_drives_the_quantity(self, ctrl, qtbot):
+        """Passive: a viewer keeps showing what a scan acquires."""
+        ctrl.claim(['spectrum'], 'Scan')
+        received = []
+        ctrl.listen('spectrum', lambda data, read_time: received.append(data), policy='all')
+        ctrl.read('spectrum', lambda data: None, owner='Scan')
+        qtbot.waitUntil(lambda: bool(received), timeout=2000)
+
+
 class TestStop:
 
     def test_stop_calls_the_declared_callback(self, registry, qtbot):

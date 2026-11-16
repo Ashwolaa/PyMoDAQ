@@ -930,6 +930,18 @@ class TestOwnedByAnotherOwner:
         assert 'temperature' not in camera._grabbing
         assert 'temperature' not in camera.controller._polled
 
+    def test_a_running_grab_blocks_a_claim(self, camera):
+        camera.get_action('temperature_grab').trigger()
+        with pytest.raises(controller.OwnershipError, match='acquired'):
+            camera.controller.claim(['temperature'], 'Scan')
+        assert camera.get_action('temperature_grab').isChecked()
+
+    def test_a_forced_claim_stops_the_grab_and_unchecks_it(self, camera):
+        camera.get_action('temperature_grab').trigger()
+        camera.controller.claim(['temperature'], 'Scan', force=True)
+        assert not camera.get_action('temperature_grab').isChecked()
+        assert 'temperature' not in camera._grabbing
+
     def test_released_quantities_work_again(self, camera, qtbot):
         with camera.controller.claim(['exposure'], 'Scan'):
             pass
