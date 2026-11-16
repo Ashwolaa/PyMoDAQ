@@ -38,7 +38,7 @@ from pymodaq_gui.utils.widget_sync import SyncMode, ValueSync, make_property_get
 from pymodaq_gui.utils.widgets.multistate_led import MultistateLED
 
 from pymodaq.control_modules.hardware.capabilities import Access, Quantity, toolbar_widgets
-from pymodaq.control_modules.hardware.controller import Controller
+from pymodaq.control_modules.hardware.controller import Controller, OwnershipError
 from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
 from pymodaq.control_modules.representations import RepresentationFactory, RepresentationRule, representation_of
@@ -626,31 +626,68 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
                 self.get_action(f'{name}_grab').setChecked(False)
             QMetaObject.invokeMethod(self.controller.thread, 'close_hardware', Qt.ConnectionType.QueuedConnection)
 
+    def _refused(self, name: str, exc: OwnershipError) -> None:
+        """Another owner (an extension's run) drives *name*: show it the way a rejected write is shown."""
+        self._failed.add(name)
+        self._refresh_led(name)
+        self.status_label.setText(f'error: {exc}')
+
     def _set_grabbing(self, name: str, grabbing: bool) -> None:
         if grabbing:
             self._grabbing.add(name)
             self._start_grab(name)
         else:
+            try:
+                self.controller.stop_poll(name)
+            except OwnershipError as exc:
+                self._set_grab_checked(name, True)  # still polled: the button keeps saying so
+                self._refused(name, exc)
+                return
             self._grabbing.discard(name)
-            self.controller.stop_poll(name)
         self._refresh_led(name)
 
     def _start_grab(self, name: str) -> None:
         if self.controller.connected:  # a grab restarts when the device opens again
-            self.controller.poll(name, self._grab_period_ms)
+            try:
+                self.controller.poll(name, self._grab_period_ms)
+            except OwnershipError as exc:
+                self._grabbing.discard(name)
+                self._set_grab_checked(name, False)
+                self._refused(name, exc)
+
+    def _set_grab_checked(self, name: str, checked: bool) -> None:
+        if self.has_action(f'{name}_grab'):
+            action = self.get_action(f'{name}_grab')
+            action.blockSignals(True)
+            action.setChecked(checked)
+            action.blockSignals(False)
 
     def _write(self, name: str, value: object) -> None:
         if self._attached:  # a widget can still emit after the device is released
+            try:
+                self.controller.write(name, value)
+            except OwnershipError as exc:
+                self._pending.discard(name)
+                confirmed = getattr(self.controller, name)
+                if confirmed is not None:  # the widget shows the real value again
+                    sync = self._sync_for(name)
+                    sync.set_value(confirmed, emit=False)
+                    sync.value_changed.emit(sync.value)  # even when unchanged: the widget itself moved
+                self._refused(name, exc)
+                return
             self._pending.add(name)
             self._failed.discard(name)
             self._refresh_led(name)
-            setattr(self.controller, name, value)
 
     def _read(self, name: str) -> None:
         if self._attached:
+            try:
+                self.controller.read(name, lambda data: self._on_reading(name, data))
+            except OwnershipError as exc:
+                self._refused(name, exc)
+                return
             self._reading.add(name)
             self._refresh_led(name)
-            self.controller.read(name, lambda data: self._on_reading(name, data))
 
     def _run_action(self, name: str, action_name: str, checked: bool | None = None) -> None:
         """Call one of a channel's declared actions. Only queues the request - ``run_action`` is a
@@ -661,7 +698,10 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         caller (see :meth:`_add_action_button`); ``None`` for a plain action."""
         if not self._attached:
             return
-        self.controller.run_action(name, action_name, checked)
+        try:
+            self.controller.run_action(name, action_name, checked)
+        except OwnershipError as exc:  # never for stop=: an interrupting action is always allowed
+            self._refused(name, exc)
 
     def _on_action_done(self, name: str, action_name: str, result: object) -> None:
         """An action's callback ran without raising. ``interrupts=True`` also clears any
@@ -862,4 +902,7 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         if quantity.get is not None:
             def _on_initial_value(data, name=name):
                 self._sync_for(name).value = data
-            self.controller.read(name, _on_initial_value)
+            try:
+                self.controller.read(name, _on_initial_value)
+            except OwnershipError:
+                pass  # its owner's own writes will bring the widget up to date

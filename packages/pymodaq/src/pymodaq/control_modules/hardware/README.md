@@ -25,7 +25,7 @@ flowchart LR
     subgraph GUI["GUI / script thread"]
         direction TB
         Reg["HardwareRegistry<br/><i>attach / detach, ref-counts devices,<br/>one Controller shared per device</i>"]
-        Ctrl["Controller<br/><i>one property per quantity,<br/>poll / read / read_blocking / run_action,<br/>write &amp; read timeouts, settling</i>"]
+        Ctrl["Controller<br/><i>one property per quantity,<br/>poll / read / read_blocking / run_action,<br/>write &amp; read timeouts, settling,<br/>trigger ownership</i>"]
         HM["(HardwareModule - see<br/>HARDWARE_MODULE.md)"]
         Reg -. "builds &amp; returns" .-> Ctrl
         Ctrl -. "used by" .-> HM
@@ -348,6 +348,20 @@ control with no settling lag needs no readback at all.
   (both in the `[hardware_module]` config section) with `write_failed(name, 'did not settle within
   ... s')`. Any other control settles right after `written`, with the confirmed value. A newer
   write request, an interrupting action or a disconnect ends the watch without emitting anything.
+- **Ownership: one trigger owner per quantity.** `claim(names, owner)` makes *owner* (any name: an
+  extension's, `'user'` for a takeover from a panel) the only one allowed to trigger those
+  quantities until `release(names, owner)`; it returns an `Ownership` handle whose `release()` (or
+  use as a context manager) frees them, even when the run raises. While a quantity is claimed,
+  `write`, `read`, `read_blocking`, `poll`, `stop_poll` and `run_action` from anyone else - including
+  the plain `controller.<name> = value`, a dock edit of a `setting=` control, and every call without
+  `owner=` - raise `OwnershipError` naming the owner (a refused dock edit emits `write_failed` and
+  puts the entry back to the confirmed value instead). An `interrupts=True` action (`stop=`) is
+  always allowed. A claim is all or nothing: if another owner holds one of the names, it raises and
+  claims none, unless `force=True`, which takes them over and emits `ownership_lost(names, previous
+  owner, new owner)`; the previous owner's later `release` leaves the new owner's claim alone.
+  `owner_changed(name, owner or None)` reports every change, `owner_of(name)` the current owner. A
+  claim checks other claims only: a poll started without an owner keeps running when its quantity
+  gets claimed.
 - **Timeouts, both directions:** every write and every single read has its own timer, owned by
   `Controller` (`WRITE_TIMEOUT_S`/`READ_TIMEOUT_S`, `pymodaq_utils.config`'s `[hardware_module]`
   section - not hardcoded). A write that never gets `write_done`/`write_failed` within the window

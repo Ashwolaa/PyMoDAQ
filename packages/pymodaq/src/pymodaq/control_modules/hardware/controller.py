@@ -22,7 +22,7 @@ from pymodaq_gui.parameter.utils import apply_param_change, get_param_from_name,
 from pymodaq.control_modules.hardware.capabilities import Access, Capabilities, Quantity, quantity_for_setting
 from pymodaq.control_modules.hardware.subscription import Subscription
 
-__all__ = ['Controller', 'controller_class']
+__all__ = ['Controller', 'controller_class', 'Ownership', 'OwnershipError']
 
 logger = set_logger(get_module_name(__file__))
 config = Config()
@@ -44,6 +44,33 @@ def settles(quantity: Quantity) -> bool:
     return bool(quantity.readback) and quantity.epsilon > 0
 
 
+class OwnershipError(RuntimeError):
+    """A write, read, poll or action was refused: the quantity is driven by another owner."""
+
+
+class Ownership:
+    """The claim *owner* holds on *names*, returned by :meth:`Controller.claim`.
+
+    Call :meth:`release` when the run that claimed them ends or aborts, or use it as a context
+    manager, which releases even when the run raises. Releasing after a forced takeover is harmless:
+    only what *owner* still holds is released.
+    """
+
+    def __init__(self, controller: 'Controller', names: list[str], owner: str) -> None:
+        self._controller = controller
+        self.names = names
+        self.owner = owner
+
+    def release(self) -> None:
+        self._controller.release(self.names, self.owner)
+
+    def __enter__(self) -> 'Ownership':
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.release()
+
+
 def _quantity_property(quantity: Quantity) -> property:
     name = quantity.name
 
@@ -52,8 +79,7 @@ def _quantity_property(quantity: Quantity) -> property:
 
     if quantity.access is Access.CONTROL:
         def setter(self: Controller, value):
-            self._require_open(name)
-            self.write_requested.emit(name, value)
+            self.write(name, value)
 
         return property(getter, setter, doc=quantity.docs)
     return property(getter, doc=quantity.docs)
@@ -81,6 +107,8 @@ class Controller(QObject):
     new_reading = Signal(str, object, float)   # ← a poll's reading: (name, data, wall-clock read time)
     settled = Signal(str, object)              # a write arrived: (name, readback reading), or (name,
     #                                            confirmed value) right after written if nothing settles
+    owner_changed = Signal(str, object)        # (name, owner or None): who drives the quantity now
+    ownership_lost = Signal(list, str, str)    # (names, previous owner, new owner): a forced takeover
 
     def __init__(self, thread, settings, capabilities: Capabilities, parent: QObject | None = None):
         super().__init__(parent)
@@ -103,6 +131,7 @@ class Controller(QObject):
         self._settle_targets: dict[str, float] = {}
         self._settle_deadlines: dict[str, float] = {}
         self._settle_timers: dict[str, QTimer] = {}
+        self._owners: dict[str, str] = {}  # a claimed quantity's trigger owner, see claim()
         self.write_requested.connect(self._end_settle_watch)  # a newer write: the old target no longer matters
         self.write_requested.connect(thread.request_write)
         self.write_requested.connect(self._start_write_timeout)
@@ -195,6 +224,11 @@ class Controller(QObject):
                 if quantity is not None:
                     try:
                         self._require_open(quantity.name)
+                        self._require_trigger(quantity.name, None)  # a dock edit is the user's
+                    except OwnershipError as exc:
+                        self.write_failed.emit(quantity.name, str(exc))
+                        self._restore_dock_value(param, quantity.name)
+                        continue
                     except RuntimeError as exc:
                         self.write_failed.emit(quantity.name, str(exc))
                         continue
@@ -205,6 +239,17 @@ class Controller(QObject):
             path = self.settings.childPath(param)
             if path is not None:
                 self.settings_update_requested.emit(path, data, change)
+
+    def _restore_dock_value(self, param, name: str) -> None:
+        """Put a refused dock edit back to *name*'s last confirmed value. Runs inside the tree's own
+        change handler; pyqtgraph emits the restore synchronously, so the flag stops it re-entering."""
+        if name not in self._last_values:
+            return
+        self._syncing_from_device = True
+        try:
+            param.setValue(self._last_values[name])
+        finally:
+            self._syncing_from_device = False
 
     def _remember_written_value(self, name: str, value: object) -> None:
         """Keep a confirmed write in ``_last_values`` too, so the property getter - documented as
@@ -338,8 +383,8 @@ class Controller(QObject):
             self._end_settle_watch(name)
             self.write_failed.emit(name, f'did not settle within {SETTLE_TIMEOUT_S:.0f} s')
             return
-        if self._connected:
-            self.read(self._quantity_named(name).readback, functools.partial(self._on_settle_reading, name))
+        if self._connected:  # on behalf of whoever wrote: never refused as someone else's read
+            self._read(self._quantity_named(name).readback, functools.partial(self._on_settle_reading, name))
 
     def _on_settle_reading(self, name: str, data: object) -> None:
         if name not in self._settle_timers:
@@ -374,7 +419,67 @@ class Controller(QObject):
         if not self._connected:
             raise RuntimeError(f'cannot access {name!r}: the device is not open')
 
-    def poll(self, name: str, period_ms: float, policy: str = 'latest') -> Subscription:
+    # ── Ownership: one trigger owner per quantity ──────────────────────────────
+    #
+    # An owner is any name (an extension's, 'user' for a panel takeover). While a quantity is
+    # claimed, a write, read, poll, stop_poll or non-interrupting action on it from anyone else
+    # (owner=None included) raises OwnershipError. An interrupting action (stop=) is always allowed.
+    # Unclaimed quantities are free to anyone, which is every quantity until something claims it.
+
+    def owner_of(self, name: str) -> str | None:
+        """The owner currently driving *name*, or None."""
+        return self._owners.get(name)
+
+    def claim(self, names, owner: str, force: bool = False) -> Ownership:
+        """Make *owner* the only one allowed to trigger *names*, for the duration of a run.
+
+        All or nothing: if another owner holds any of them, raises :class:`OwnershipError` naming it
+        and claims none - unless *force*, which takes them over and emits ``ownership_lost(names,
+        previous owner, owner)`` once per previous owner, after the takeover. Claiming again what
+        *owner* already holds is harmless. Raises ValueError for a name the device doesn't declare.
+        """
+        names = list(names)
+        unknown = [name for name in names if self._quantity_named(name) is None]
+        if unknown:
+            raise ValueError(f'{unknown} are not quantities of this device')
+        taken = {name: self._owners[name] for name in names if self._owners.get(name) not in (None, owner)}
+        if taken and not force:
+            raise OwnershipError(self._driven_by(next(iter(taken)), taken[next(iter(taken))]))
+        for name in names:
+            if self._owners.get(name) != owner:
+                self._owners[name] = owner
+                self.owner_changed.emit(name, owner)
+        for previous in dict.fromkeys(taken.values()):
+            self.ownership_lost.emit([n for n, p in taken.items() if p == previous], previous, owner)
+        return Ownership(self, names, owner)
+
+    def release(self, names, owner: str) -> None:
+        """Release what *owner* still holds among *names*. Anything held by someone else is left alone."""
+        for name in names:
+            if self._owners.get(name) == owner:
+                del self._owners[name]
+                self.owner_changed.emit(name, None)
+
+    @staticmethod
+    def _driven_by(name: str, owner: str) -> str:
+        return f'{name!r} is driven by {owner}'
+
+    def _require_trigger(self, name: str, owner: str | None) -> None:
+        holder = self._owners.get(name)
+        if holder is not None and holder != owner:
+            raise OwnershipError(self._driven_by(name, holder))
+
+    def write(self, name: str, value: object, owner: str | None = None) -> None:
+        """Write *value* to the control *name*; ``controller.<name> = value`` is this with no owner.
+
+        Raises RuntimeError if the device is not open, OwnershipError if another owner drives *name*.
+        """
+        self._require_open(name)
+        self._require_trigger(name, owner)
+        self.write_requested.emit(name, value)
+
+    def poll(self, name: str, period_ms: float, policy: str = 'latest',
+             owner: str | None = None) -> Subscription:
         """Read *name* every *period_ms* so that its property stays up to date.
 
         *policy* is :class:`Subscription`'s own: ``'latest'`` (the default - a slow consumer
@@ -382,9 +487,10 @@ class Controller(QObject):
         ever dropped, right for lossless recording - see ``Subscription``'s own docstring).
         Polling a name again with the same period and policy returns the same subscription;
         a different period or policy raises, since one physical poll can only honor one policy.
-        Raises RuntimeError if the device is not open.
+        Raises RuntimeError if the device is not open, OwnershipError if another owner drives *name*.
         """
         self._require_open(name)
+        self._require_trigger(name, owner)
         if name in self._polled:
             existing = self._polled[name]
             if existing.period_ms != period_ms:
@@ -398,19 +504,30 @@ class Controller(QObject):
         self.subscribe_requested.emit(sub)
         return sub
 
-    def stop_poll(self, name: str) -> None:
-        """Stop polling *name*. Its property keeps the last value received."""
+    def stop_poll(self, name: str, owner: str | None = None) -> None:
+        """Stop polling *name*. Its property keeps the last value received.
+
+        Raises OwnershipError if another owner drives *name*: nobody else changes its acquisition.
+        """
+        self._require_trigger(name, owner)
         sub = self._polled.pop(name, None)
         if sub is not None:
             self.unsubscribe_requested.emit(sub)
 
-    def run_action(self, name: str, action_name: str, checked: bool | None = None) -> None:
+    def run_action(self, name: str, action_name: str, checked: bool | None = None,
+                   owner: str | None = None) -> None:
         """Call *name*'s declared *action_name* callback. A no-op if it has none. Raises if closed.
 
         *checked* is the button's new state for a ``checkable`` action, forwarded to the callback as
-        its second argument; leave it ``None`` for a plain, non-checkable action.
+        its second argument; leave it ``None`` for a plain, non-checkable action. An ``interrupts=True``
+        action (``stop=``) is always allowed; any other raises OwnershipError if another owner drives
+        *name*.
         """
         self._require_open(name)
+        quantity = self._quantity_named(name)
+        action = quantity.actions.get(action_name) if quantity is not None else None
+        if action is None or not action.interrupts:
+            self._require_trigger(name, owner)
         self.action_requested.emit(name, action_name, checked)
 
     def stop(self, name: str) -> None:
@@ -429,8 +546,17 @@ class Controller(QObject):
         self._pending_reads.add(sub)
         sub.released.connect(functools.partial(self._pending_reads.discard, sub))
 
-    def read(self, name: str, on_value) -> Subscription:
-        """Read *name* once, asynchronously: *on_value(data)* is called when the reading arrives."""
+    def read(self, name: str, on_value, owner: str | None = None) -> Subscription:
+        """Read *name* once, asynchronously: *on_value(data)* is called when the reading arrives.
+
+        Raises RuntimeError if the device is not open, OwnershipError if another owner drives *name*.
+        """
+        self._require_open(name)
+        self._require_trigger(name, owner)
+        return self._read(name, on_value)
+
+    def _read(self, name: str, on_value) -> Subscription:
+        """:meth:`read` without the ownership check, for reads made on an owner's behalf (settling)."""
         self._require_open(name)
         self._start_read_timeout(name)
         sub = Subscription(name, None)
@@ -444,11 +570,15 @@ class Controller(QObject):
         self.subscribe_requested.emit(sub)
         return sub
 
-    def read_blocking(self, name: str, timeout: float = 5.0):
-        """Read *name* once and wait for the value. For scripts only: never call it from the hardware thread."""
+    def read_blocking(self, name: str, timeout: float = 5.0, owner: str | None = None):
+        """Read *name* once and wait for the value. For scripts only: never call it from the hardware thread.
+
+        Raises OwnershipError if another owner drives *name*.
+        """
+        self._require_open(name)
+        self._require_trigger(name, owner)
         if self.thread.is_device_thread():
             raise RuntimeError('read_blocking would wait on the hardware thread that must answer it')
-        self._require_open(name)
         done = threading.Event()
         result: dict[str, object] = {}
 

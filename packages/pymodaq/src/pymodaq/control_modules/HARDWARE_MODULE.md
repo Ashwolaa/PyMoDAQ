@@ -116,6 +116,12 @@ mid-move has nothing left to settle towards once stopped. `Controller` then emit
 `settled` nor `write_failed`; `action_done` is the answer, and this window clears the row's
 pending state on it.
 
+While another owner drives a quantity (an extension's run holding a `Controller.claim` on it, see
+`hardware/README.md` section 7), the window's own write, Read/Snap, Grab or non-interrupting action
+on it is refused: the row turns rejected, the status line names the owner, nothing reaches the
+plugin, an edited value widget goes back to the confirmed value and a Grab button unchecks itself.
+Stop is never refused.
+
 ## 4. The channel LED's priority cascade
 
 Simplified: the real check (`_led_state`) is one priority cascade over a few sets (`_pending`,

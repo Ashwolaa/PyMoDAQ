@@ -395,6 +395,151 @@ class TestSettleConfig:
         assert controller_module.SETTLE_TIMEOUT_S == config('pymodaq', 'hardware_module', 'settle_timeout_s')
 
 
+class TestOwnership:
+    """One trigger owner per quantity: while an owner holds a quantity, anyone else's write, read,
+    poll or (non-interrupting) action on it is refused with an error naming the owner."""
+
+    @pytest.fixture
+    def ctrl(self, registry):
+        key, ctrl = attach(registry, Stoppable, 50)
+        ctrl.thread.ini_hardware()
+        return ctrl
+
+    def test_an_unclaimed_quantity_is_free_to_anyone(self, ctrl):
+        assert ctrl.owner_of('axis') is None
+        ctrl.axis = 1.0  # no OwnershipError
+
+    def test_a_claimed_control_refuses_anyone_elses_write(self, ctrl):
+        ctrl.claim(['axis'], 'Scan')
+        with pytest.raises(controller_module.OwnershipError, match="'axis' is driven by Scan"):
+            ctrl.axis = 1.0
+        with pytest.raises(controller_module.OwnershipError):
+            ctrl.write('axis', 1.0, owner='Ramping')
+
+    def test_the_owner_writes_through_write(self, ctrl, qtbot):
+        ctrl.claim(['axis'], 'Scan')
+        with qtbot.waitSignal(ctrl.written, timeout=2000) as blocker:
+            ctrl.write('axis', 3.0, owner='Scan')
+        assert blocker.args == ['axis', 3.0]
+
+    def test_a_claimed_quantity_refuses_anyone_elses_read_and_poll(self, ctrl):
+        ctrl.claim(['spectrum'], 'Scan')
+        with pytest.raises(controller_module.OwnershipError):
+            ctrl.read('spectrum', lambda data: None)
+        with pytest.raises(controller_module.OwnershipError):
+            ctrl.read_blocking('spectrum')
+        with pytest.raises(controller_module.OwnershipError):
+            ctrl.poll('spectrum', 100)
+
+    def test_the_owner_reads_and_polls(self, ctrl, qtbot):
+        ctrl.claim(['spectrum'], 'Scan')
+        received = []
+        ctrl.read('spectrum', received.append, owner='Scan')
+        qtbot.waitUntil(lambda: bool(received), timeout=2000)
+        ctrl.poll('spectrum', 50, owner='Scan')
+        with pytest.raises(controller_module.OwnershipError):
+            ctrl.stop_poll('spectrum')  # nobody else changes the owner's acquisition
+        ctrl.stop_poll('spectrum', owner='Scan')
+
+    def test_a_claimed_control_refuses_anyone_elses_non_interrupting_action(self, ctrl):
+        ctrl.claim(['axis'], 'Scan')
+        with pytest.raises(controller_module.OwnershipError):
+            ctrl.run_action('axis', 'home')
+
+    def test_stop_is_always_allowed(self, ctrl, qtbot):
+        """Stopping a stage mid-scan must never be refused: an interrupting action bypasses ownership."""
+        ctrl.claim(['axis'], 'Scan')
+        with qtbot.waitSignal(ctrl.action_done, timeout=2000):
+            ctrl.stop('axis')
+        assert ctrl.thread._plugin.stop_calls == [True]
+
+    def test_a_second_owner_is_refused_and_nothing_is_claimed(self, ctrl):
+        ctrl.claim(['axis'], 'Scan')
+        with pytest.raises(controller_module.OwnershipError, match='Scan'):
+            ctrl.claim(['exposure', 'axis'], 'Ramping')
+        assert ctrl.owner_of('exposure') is None  # all or nothing
+        assert ctrl.owner_of('axis') == 'Scan'
+
+    def test_claiming_again_by_the_same_owner_is_harmless(self, ctrl):
+        ctrl.claim(['axis'], 'Scan')
+        ctrl.claim(['axis', 'exposure'], 'Scan')
+        assert ctrl.owner_of('axis') == ctrl.owner_of('exposure') == 'Scan'
+
+    def test_claiming_an_undeclared_name_raises(self, ctrl):
+        with pytest.raises(ValueError, match='nope'):
+            ctrl.claim(['nope'], 'Scan')
+
+    def test_release_frees_the_quantity(self, ctrl):
+        ctrl.claim(['axis'], 'Scan')
+        ctrl.release(['axis'], 'Scan')
+        assert ctrl.owner_of('axis') is None
+        ctrl.axis = 1.0
+
+    def test_release_by_someone_else_changes_nothing(self, ctrl):
+        ctrl.claim(['axis'], 'Scan')
+        ctrl.release(['axis'], 'Ramping')
+        assert ctrl.owner_of('axis') == 'Scan'
+
+    def test_the_handle_releases_even_when_the_run_raises(self, ctrl):
+        with pytest.raises(RuntimeError, match='scan crashed'):
+            with ctrl.claim(['axis'], 'Scan'):
+                raise RuntimeError('scan crashed')
+        assert ctrl.owner_of('axis') is None
+
+    def test_a_forced_takeover_notifies_the_previous_owner(self, ctrl, qtbot):
+        ctrl.claim(['axis', 'exposure'], 'Scan')
+        with qtbot.waitSignal(ctrl.ownership_lost, timeout=1000) as blocker:
+            ctrl.claim(['axis'], 'user', force=True)
+        assert blocker.args == [['axis'], 'Scan', 'user']
+        assert ctrl.owner_of('axis') == 'user'
+        assert ctrl.owner_of('exposure') == 'Scan'  # only what was taken over changes hands
+
+    def test_after_a_takeover_the_previous_owner_is_refused_and_cannot_release_it(self, ctrl):
+        handle = ctrl.claim(['axis'], 'Scan')
+        ctrl.claim(['axis'], 'user', force=True)
+        with pytest.raises(controller_module.OwnershipError, match='driven by user'):
+            ctrl.write('axis', 1.0, owner='Scan')
+        handle.release()  # the aborting scan's own cleanup
+        assert ctrl.owner_of('axis') == 'user'
+
+    def test_owner_changed_reports_every_change(self, ctrl):
+        changes = []
+        ctrl.owner_changed.connect(lambda name, owner: changes.append((name, owner)))
+        ctrl.claim(['axis'], 'Scan')
+        ctrl.claim(['axis'], 'user', force=True)
+        ctrl.release(['axis'], 'user')
+        assert changes == [('axis', 'Scan'), ('axis', 'user'), ('axis', None)]
+
+    def test_the_owners_write_still_settles(self, registry, qtbot, monkeypatch):
+        """The settle watch reads the readback for whoever wrote: it is not refused as someone else's read."""
+        monkeypatch.setattr(controller_module, 'SETTLE_POLL_MS', 10)
+        key, ctrl = attach(registry, SettlingStage, 51)
+        ctrl.thread.ini_hardware()
+        ctrl.claim(['z', 'z_readback'], 'Scan')
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.write('z', 20.0, owner='Scan')
+        ctrl.thread._plugin.advance()
+        with qtbot.waitSignal(ctrl.settled, timeout=2000):
+            pass
+
+    def test_a_dock_edit_of_a_claimed_setting_control_is_refused_and_undone(self, registry, qtbot):
+        class Tunable(Spectrometer):
+            params = [{'name': 'gain', 'type': 'float', 'limits': [0, 10], 'value': 1.0}]
+            gain = control(setting='gain')
+
+        key, ctrl = attach(registry, Tunable, 52)
+        ctrl.thread.ini_hardware()
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.gain = 2.0
+        ctrl.claim(['gain'], 'Scan')
+        with qtbot.waitSignal(ctrl.write_failed, timeout=1000) as blocker:
+            ctrl.settings.child('gain').setValue(5.0)  # the user editing the Settings dock
+        assert blocker.args[0] == 'gain' and 'driven by Scan' in blocker.args[1]
+        assert ctrl.settings['gain'] == 2.0  # the dock shows the real value again
+        qtbot.wait(100)
+        assert ctrl.thread._plugin_settings['gain'] == 2.0  # nothing reached the plugin
+
+
 class TestStop:
 
     def test_stop_calls_the_declared_callback(self, registry, qtbot):

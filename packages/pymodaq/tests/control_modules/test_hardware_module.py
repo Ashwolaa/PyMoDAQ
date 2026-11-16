@@ -892,6 +892,53 @@ class TestSettle:
         widget.release()
 
 
+class TestOwnedByAnotherOwner:
+    """While an extension drives a quantity, the window's own edits/reads/grabs on it are refused:
+    the row turns rejected, the status line names the owner, nothing reaches the plugin."""
+
+    @pytest.fixture
+    def camera(self, registry, qtbot):
+        widget = make_module(registry, qtbot, Camera, 60, initialize=True)
+        yield widget
+        widget.release()
+
+    def test_an_edit_of_a_claimed_control_is_refused_and_undone(self, camera, qtbot):
+        spin = camera._value_widgets['exposure']
+        spin.setValue(20.0)
+        spin.editingFinished.emit()
+        qtbot.waitUntil(lambda: camera.controller.exposure == 20.0, timeout=2000)
+        camera.controller.claim(['exposure'], 'Scan')
+        spin.setValue(50.0)
+        spin.editingFinished.emit()
+        assert 'driven by Scan' in camera.status_label.text()
+        assert camera._led_color('exposure').name() == _colors().red.name()
+        assert spin.value() == 20.0  # back to the confirmed value
+        qtbot.wait(100)
+        assert camera.controller.thread._plugin.written == [('exposure', 20.0)]
+
+    def test_a_read_of_a_claimed_measurement_is_refused(self, camera):
+        camera.controller.claim(['temperature'], 'Scan')
+        camera.get_action('temperature_read').trigger()
+        assert 'driven by Scan' in camera.status_label.text()
+        assert 'temperature' not in camera._reading
+
+    def test_a_grab_of_a_claimed_measurement_is_refused_and_unchecked(self, camera):
+        camera.controller.claim(['temperature'], 'Scan')
+        camera.get_action('temperature_grab').trigger()
+        assert 'driven by Scan' in camera.status_label.text()
+        assert not camera.get_action('temperature_grab').isChecked()
+        assert 'temperature' not in camera._grabbing
+        assert 'temperature' not in camera.controller._polled
+
+    def test_released_quantities_work_again(self, camera, qtbot):
+        with camera.controller.claim(['exposure'], 'Scan'):
+            pass
+        spin = camera._value_widgets['exposure']
+        spin.setValue(30.0)
+        spin.editingFinished.emit()
+        qtbot.waitUntil(lambda: camera.controller.exposure == 30.0, timeout=2000)
+
+
 class TestWriteTimeout:
     """The write-timeout mechanism itself lives in Controller (test_controller.py), so a script
     gets the same guarantee a widget does; this only checks the GUI reacts to it like any other
