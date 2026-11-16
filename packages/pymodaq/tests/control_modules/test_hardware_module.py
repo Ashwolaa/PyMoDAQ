@@ -936,6 +936,17 @@ class TestOwnedByAnotherOwner:
             camera.controller.claim(['temperature'], 'Scan')
         assert camera.get_action('temperature_grab').isChecked()
 
+    def test_a_grab_claimed_while_the_device_was_closed_stays_unchecked_on_reopen(self, camera, qtbot):
+        camera.get_action('temperature_grab').trigger()
+        camera.get_action('ini').trigger()  # close
+        qtbot.waitUntil(lambda: not camera.controller.connected, timeout=2000)
+        camera.controller.claim(['temperature'], 'Scan')  # a run claims it meanwhile
+        camera.get_action('ini').trigger()  # open again: the grab cannot resume
+        qtbot.waitUntil(lambda: camera.controller.connected, timeout=2000)
+        assert not camera.get_action('temperature_grab').isChecked()
+        assert 'temperature' not in camera._grabbing
+        assert 'driven by Scan' in camera.status_label.text()
+
     def test_a_forced_claim_stops_the_grab_and_unchecks_it(self, camera):
         camera.get_action('temperature_grab').trigger()
         camera.controller.claim(['temperature'], 'Scan', force=True)

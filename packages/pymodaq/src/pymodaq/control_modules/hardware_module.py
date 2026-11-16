@@ -798,13 +798,11 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
             for quantity in self._quantities.values():
                 if quantity.access is Access.CONTROL:
                     self._sync_initial_value(quantity)
-            for name in self._grabbing:
+            for name in list(self._grabbing):  # _start_grab drops a grab another owner now drives
                 self._start_grab(name)
-                # closing with Ini. unchecked it: the grab resumes, and its button says so again
-                action = self.get_action(f'{name}_grab')
-                action.blockSignals(True)
-                action.setChecked(True)
-                action.blockSignals(False)
+                if name in self._grabbing:
+                    # closing with Ini. unchecked it: the grab resumes, and its button says so again
+                    self._set_grab_checked(name, True)
 
     def _on_reading(self, name: str, data: object) -> None:
         self._reading.discard(name)
