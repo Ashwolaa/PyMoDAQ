@@ -8,12 +8,11 @@ from qtpy import QtWidgets
 
 from qtpy.QtCore import Property, Qt, Signal
 
-from pymodaq.control_modules import hardware_module
 from pymodaq.control_modules.hardware import controller
 from pymodaq.control_modules.hardware.capabilities import STORED, Action, control, measurement
+from pymodaq.control_modules.hardware.controller import SETTLE_POLL_MS
 from pymodaq.control_modules.hardware_module import (
-    HardwareModule, SLIDER_WIDTH, DEFAULT_GRAB_PERIOD_MS, SETTLE_POLL_MS, SETTLE_TIMEOUT_S, _colors,
-    _viewer_type)
+    HardwareModule, SLIDER_WIDTH, DEFAULT_GRAB_PERIOD_MS, _colors, _viewer_type)
 from pymodaq_data.data import DataDim
 from pymodaq_gui.plotting.data_viewers.base import ViewersEnum
 from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
@@ -408,19 +407,9 @@ class TestGrab:
 
 
 class TestConfigDefaults:
-    """SETTLE_POLL_MS/SETTLE_TIMEOUT_S/DEFAULT_GRAB_PERIOD_MS come from config_template.toml's
-    [hardware_module] section, not a hardcoded literal - but stay plain module globals so this
-    file's other tests can keep monkeypatching them directly, as before this moved to config."""
-
-    def test_settle_poll_comes_from_config(self):
-        from pymodaq_utils.config import GlobalConfig as Config
-        config = Config()
-        assert SETTLE_POLL_MS == config('pymodaq', 'hardware_module', 'settle_poll_ms')
-
-    def test_settle_timeout_comes_from_config(self):
-        from pymodaq_utils.config import GlobalConfig as Config
-        config = Config()
-        assert SETTLE_TIMEOUT_S == config('pymodaq', 'hardware_module', 'settle_timeout_s')
+    """DEFAULT_GRAB_PERIOD_MS comes from config_template.toml's [hardware_module] section, not a
+    hardcoded literal - but stays a plain module global so this file's other tests can keep
+    monkeypatching it directly. The settle settings are Controller's (test_controller.py)."""
 
     def test_grab_period_comes_from_config(self):
         from pymodaq_utils.config import GlobalConfig as Config
@@ -854,7 +843,7 @@ class TestSettle:
 
     def test_a_plain_write_without_readback_and_epsilon_clears_at_once(self, module, qtbot):
         # Camera.exposure has no readback: nothing to settle towards, so write_done is enough (unchanged
-        # behaviour, kept here so a regression in _settles() shows up in both directions).
+        # behaviour, kept here so a regression in controller.settles() shows up in both directions).
         module.initialize()
         qtbot.waitUntil(lambda: module.controller.connected, timeout=2000)
         spin = module._value_widgets['exposure']
@@ -882,7 +871,7 @@ class TestSettle:
         spin.setValue(20.0)
         spin.editingFinished.emit()
         qtbot.waitUntil(lambda: widget._led_color('z').name() == _colors().red.name(), timeout=2000)
-        assert 'z' not in widget._settle_timers
+        assert 'z' not in widget.controller._settle_timers
         widget.release()
 
     def test_a_pending_settle_does_not_survive_a_disconnect(self, registry, qtbot):
@@ -1308,7 +1297,7 @@ class TestSettingBackedControl:
         """The PID scenario: a setpoint control and a temperature
         measurement, both setting=-backed, living as siblings in one settings group. The
         temperature measurement's plugin-side updates (simulating a real sensor loop) feed the
-        same settle-watch (_check_settled) any other readback would, unaffected by setting=/push=
+        same settle watch (Controller's) any other readback would, unaffected by setting=/push=
         underneath - a one-shot read, never a wait on anything. Named 'actual_temperature', not
         'temperature' - Camera already declares a plain 'temperature' measurement, which would
         otherwise collide with the readback name: an existing measurement of that name wins over
@@ -1348,7 +1337,7 @@ class TestSettingBackedControl:
     def test_a_setpoint_the_plugin_changes_itself_settles_instead_of_failing(self, registry, qtbot, monkeypatch):
         """The plugin moving its own setting=-backed setpoint emits written with no write request
         behind it: the settle watch must compare against that value, not time out with no target."""
-        monkeypatch.setattr(hardware_module, 'SETTLE_TIMEOUT_S', 0.5)
+        monkeypatch.setattr(controller, 'SETTLE_TIMEOUT_S', 0.5)
 
         class PidStage(Camera):
             params = [{'name': 'setpoint', 'type': 'float', 'limits': [0, 100], 'value': 0.0},

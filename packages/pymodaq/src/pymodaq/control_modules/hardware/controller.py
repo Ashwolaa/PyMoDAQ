@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import functools
 import threading
+import time
 
+import numpy as np
 from qtpy.QtCore import QObject, QTimer, Qt, Signal
 
 from pymodaq_utils.config import GlobalConfig as Config
@@ -29,6 +31,17 @@ config = Config()
 # globals (not inlined where used) so a test can still monkeypatch them directly, as before.
 WRITE_TIMEOUT_S = config('pymodaq', 'hardware_module', 'write_timeout_s')
 READ_TIMEOUT_S = config('pymodaq', 'hardware_module', 'read_timeout_s')
+SETTLE_POLL_MS = config('pymodaq', 'hardware_module', 'settle_poll_ms')
+SETTLE_TIMEOUT_S = config('pymodaq', 'hardware_module', 'settle_timeout_s')
+
+
+def settles(quantity: Quantity) -> bool:
+    """Whether a write of *quantity* is only done once its readback is within ``epsilon`` of the target.
+
+    Without both a readback and a non-zero epsilon there is nothing to compare against: the write is
+    done as soon as the plugin confirmed it.
+    """
+    return bool(quantity.readback) and quantity.epsilon > 0
 
 
 def _quantity_property(quantity: Quantity) -> property:
@@ -66,6 +79,8 @@ class Controller(QObject):
     action_failed = Signal(str, str, str)      # ← thread.action_failed: (name, action name, message)
     read_failed = Signal(str, str)             # ← thread.read_failed, or a read() that timed out
     new_reading = Signal(str, object, float)   # ← a poll's reading: (name, data, wall-clock read time)
+    settled = Signal(str, object)              # a write arrived: (name, readback reading), or (name,
+    #                                            confirmed value) right after written if nothing settles
 
     def __init__(self, thread, settings, capabilities: Capabilities, parent: QObject | None = None):
         super().__init__(parent)
@@ -83,6 +98,12 @@ class Controller(QObject):
         # answer arrives first. Lives here, not in a GUI, so a script gets the same guarantee a widget
         # does - on timeout, write_failed/read_failed fire same as a real rejection would.
         self._timers: dict[tuple[str, str], QTimer] = {}
+        # Settle watches, one per control whose last confirmed write has not arrived yet: its target,
+        # its deadline, and the timer re-reading its readback every SETTLE_POLL_MS.
+        self._settle_targets: dict[str, float] = {}
+        self._settle_deadlines: dict[str, float] = {}
+        self._settle_timers: dict[str, QTimer] = {}
+        self.write_requested.connect(self._end_settle_watch)  # a newer write: the old target no longer matters
         self.write_requested.connect(thread.request_write)
         self.write_requested.connect(self._start_write_timeout)
         self.action_requested.connect(thread.request_action)
@@ -95,7 +116,9 @@ class Controller(QObject):
         thread.write_done.connect(self.written)
         self.written.connect(self._remember_written_value)
         self.written.connect(self._sync_setting_backed_control_to_dock)
+        self.written.connect(self._start_settle_watch)
         thread.write_done.connect(self._stop_write_timeout)
+        thread.write_failed.connect(self._end_settle_watch)  # a rejected write has nothing to settle towards
         thread.write_failed.connect(self.write_failed)
         thread.write_failed.connect(self._stop_write_timeout)
         thread.action_done.connect(self.action_done)
@@ -219,14 +242,18 @@ class Controller(QObject):
             self._polled.clear()  # the thread released these subscriptions when it closed the device
             for kind, name in list(self._timers):
                 self._stop_timeout(kind, name)
+            self._end_all_settle_watches()  # a watch reads the device, which closed from under it
         self.device_status.emit(connected, info)
 
     def _on_action_done(self, name: str, action_name: str, result: object) -> None:
-        """An ``interrupts=True`` action resolves whatever write was in flight too."""
+        """An ``interrupts=True`` action resolves whatever write was in flight too, settling included:
+        a control stopped mid-move has nothing left to arrive at. Neither ``settled`` nor
+        ``write_failed`` is emitted for it; ``action_done`` is the answer."""
         quantity = self._quantity_named(name)
         action = quantity.actions.get(action_name) if quantity is not None else None
         if action is not None and action.interrupts:
             self._stop_write_timeout(name)
+            self._end_settle_watch(name)
 
     def _quantity_named(self, name: str) -> Quantity | None:
         """The declared quantity called *name*, looked up fresh (capabilities can be replaced)."""
@@ -277,6 +304,65 @@ class Controller(QObject):
 
     def _stop_write_timeout(self, name: str, _value: object = None) -> None:
         self._stop_timeout('write', name)
+
+    # ── Settling: a confirmed write is done once its readback is within epsilon of the target ──
+    #
+    # The target is the *confirmed* value carried by ``written``, not the one requested: a
+    # ``setting=`` entry may change it (an 'int' entry truncates a float), and a plugin changing its
+    # own setting=-backed setpoint emits ``written`` with no request at all. Same no-lambda timer
+    # pattern as the timeouts above, for the same reason.
+
+    def _start_settle_watch(self, name: str, value: object) -> None:
+        quantity = self._quantity_named(name)
+        if quantity is None or quantity.access is not Access.CONTROL:
+            return
+        self._end_settle_watch(name)
+        values = np.asarray(value).ravel()
+        if not settles(quantity) or values.size != 1:
+            self.settled.emit(name, value)  # nothing to compare a readback against: confirmed is arrived
+            return
+        self._settle_targets[name] = float(values[0])
+        self._settle_deadlines[name] = time.monotonic() + SETTLE_TIMEOUT_S
+        timer = QTimer(self)
+        timer.setInterval(int(SETTLE_POLL_MS))
+        timer.setProperty('name', name)
+        timer.timeout.connect(self._on_settle_tick)
+        self._settle_timers[name] = timer
+        timer.start()
+
+    def _on_settle_tick(self) -> None:
+        name = self.sender().property('name')
+        if name not in self._settle_timers:
+            return
+        if time.monotonic() > self._settle_deadlines[name]:
+            self._end_settle_watch(name)
+            self.write_failed.emit(name, f'did not settle within {SETTLE_TIMEOUT_S:.0f} s')
+            return
+        if self._connected:
+            self.read(self._quantity_named(name).readback, functools.partial(self._on_settle_reading, name))
+
+    def _on_settle_reading(self, name: str, data: object) -> None:
+        if name not in self._settle_timers:
+            return  # a newer write, a stop or a disconnect ended this watch: a late reply changes nothing
+        values = np.asarray(data).ravel()
+        if values.size != 1:
+            return
+        if abs(float(values[0]) - self._settle_targets[name]) <= self._quantity_named(name).epsilon:
+            self._end_settle_watch(name)
+            self.settled.emit(name, data)
+
+    def _end_settle_watch(self, name: str, *_args) -> None:
+        """End *name*'s watch, if any, without emitting anything."""
+        self._settle_targets.pop(name, None)
+        self._settle_deadlines.pop(name, None)
+        timer = self._settle_timers.pop(name, None)
+        if timer is not None:
+            timer.stop()
+            timer.deleteLater()
+
+    def _end_all_settle_watches(self) -> None:
+        for name in list(self._settle_timers):
+            self._end_settle_watch(name)
 
     def _start_read_timeout(self, name: str) -> None:
         self._start_timeout('read', name, READ_TIMEOUT_S)
@@ -381,7 +467,8 @@ class Controller(QObject):
         return result['value']
 
     def close(self) -> None:
-        """Stop every poll, fail any read still in flight, and stop any outstanding write/read-timeout wait.
+        """Stop every poll, fail any read still in flight, stop any outstanding write/read-timeout wait
+        and end every settle watch.
 
         A read()/read_blocking() already queued on the hardware thread when this runs may still be
         answered - closing does not reach back to cancel it - but nothing here waits for that: a
@@ -395,6 +482,7 @@ class Controller(QObject):
         self._pending_reads.clear()
         for kind, name in list(self._timers):
             self._stop_timeout(kind, name)
+        self._end_all_settle_watches()
 
     def _on_reading(self, name: str, data: object, read_time: float, sub: Subscription) -> None:
         self._last_values[name] = data

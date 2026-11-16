@@ -16,14 +16,13 @@ names are skipped until they are implemented.
 """
 from __future__ import annotations
 
-import time
 from weakref import ref
 
 import numpy as np
 from pyqtgraph.parametertree import ParameterTree
 from qt_themes import get_theme
 from qtpy import QtWidgets
-from qtpy.QtCore import QMetaObject, QSignalBlocker, QTimer, Qt, Signal, Slot
+from qtpy.QtCore import QMetaObject, QSignalBlocker, Qt, Signal, Slot
 from qtpy import QtGui
 from qtpy.QtGui import QColor
 
@@ -54,10 +53,9 @@ VALUE_WIDTH = 130
 SLIDER_WIDTH = 120
 SLIDER_STEPS = 1000  # a slider maps its range onto this many steps
 ACTION_WIDTH = 44  # room for one toolbar button
-# Defaults come from config_template.toml's [hardware_module] section; both stay plain module
-# globals (not inlined where used) so a test can still monkeypatch them directly.
-SETTLE_POLL_MS = config('pymodaq', 'hardware_module', 'settle_poll_ms')
-SETTLE_TIMEOUT_S = config('pymodaq', 'hardware_module', 'settle_timeout_s')
+# Default from config_template.toml's [hardware_module] section; stays a plain module global (not
+# inlined where used) so a test can still monkeypatch it directly. Settling's own SETTLE_POLL_MS and
+# SETTLE_TIMEOUT_S live in controller.py, next to the watch they configure.
 DEFAULT_GRAB_PERIOD_MS = config('pymodaq', 'hardware_module', 'grab_period_ms')
 
 
@@ -191,12 +189,9 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         # through _write as before). Setting .value fans out to all of them, blockSignals handled by
         # the sync itself. See pymodaq_gui.utils.widget_sync.
         self._syncs: dict[str, ValueSync] = {}
-        self._pending: set[str] = set()  # writes sent, not yet acknowledged, or not yet settled
+        self._pending: set[str] = set()  # writes sent, until Controller reports them settled
         self._failed: set[str] = set()  # writes the plugin rejected, or that never settled
         self._reading: set[str] = set()  # one-shot reads in flight
-        self._targets: dict[str, float] = {}  # a settling control's last confirmed value
-        self._settle_timers: dict[str, QTimer] = {}  # settling controls: readback polled until within epsilon
-        self._settle_deadlines: dict[str, float] = {}
         self.controller: Controller = self._registry.attach(key, plugin_class, params_state)
         self.setWindowTitle(plugin_class.__name__)
         self.setCentralWidget(QtWidgets.QWidget())  # the area the views will fill
@@ -209,6 +204,7 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         self.controller.device_status.connect(self._on_status)
         self.controller.device_error.connect(self._on_error)
         self.controller.written.connect(self._on_written)
+        self.controller.settled.connect(self._on_settled)
         self.controller.write_failed.connect(self._on_write_failed)
         self.controller.action_done.connect(self._on_action_done)
         self.controller.action_failed.connect(self._on_action_failed)
@@ -668,16 +664,15 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         self.controller.run_action(name, action_name, checked)
 
     def _on_action_done(self, name: str, action_name: str, result: object) -> None:
-        """An action's callback ran without raising. ``interrupts=True`` also clears the settle
-        watch and any pending/rejected state, done here rather than optimistically on click, so a
-        failing one (:meth:`_on_action_failed`) leaves the row untouched instead of showing a false
-        "stopped" state.
+        """An action's callback ran without raising. ``interrupts=True`` also clears any
+        pending/rejected state (``Controller`` ends the settle watch itself), done here rather than
+        optimistically on click, so a failing one (:meth:`_on_action_failed`) leaves the row
+        untouched instead of showing a false "stopped" state.
 
         A non-``None`` result updates every widget showing this control (e.g. Stop reporting where
         it froze), the same fan-out a write uses - but not through _on_written, since this isn't one."""
         action = self._quantities[name].actions.get(action_name)
         if action is not None and action.interrupts:
-            self._stop_settle_watch(name)
             self._pending.discard(name)
             self._failed.discard(name)
             self._refresh_led(name)
@@ -687,7 +682,7 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
     def _on_action_failed(self, name: str, action_name: str, message: str) -> None:
         """An action's callback raised - e.g. a real stop the hardware refused. Turns the row red, the
         same way a rejected write does, rather than the invisible, channel-less ``error`` this used to
-        go through. Does not touch an in-progress settle watch or pending state: nothing about a move
+        go through. Does not touch pending state (nor does ``Controller`` its settle watch): nothing about a move
         already underway changed because this action failed, so there is nothing to cancel."""
         self._failed.add(name)
         self._refresh_led(name)
@@ -718,65 +713,10 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         if led is not None:
             led.set_state(self._led_state(row))
 
-    # ── Settling: a control with a readback and an epsilon waits for the readback to reach the target ──
-
-    @staticmethod
-    def _settles(quantity: Quantity) -> bool:
-        """Whether writing *quantity* should stay pending until its readback is within epsilon of the target.
-
-        Without both a readback and a non-zero epsilon there is nothing to compare against, and the
-        existing behaviour (clear as soon as the plugin's write call returns) is the best available.
-        """
-        return bool(quantity.readback) and quantity.epsilon > 0
-
-    def _start_settle_watch(self, name: str) -> None:
-        self._stop_settle_watch(name)  # a new write restarts the watch, so only the latest target matters
-        self._settle_deadlines[name] = time.monotonic() + SETTLE_TIMEOUT_S
-        timer = QTimer(self)
-        timer.setInterval(int(SETTLE_POLL_MS))
-        timer.timeout.connect(lambda name=name: self._check_settled(name))
-        self._settle_timers[name] = timer
-        timer.start()
-
-    def _check_settled(self, name: str) -> None:
-        if name not in self._settle_timers:
-            return
-        if time.monotonic() > self._settle_deadlines.get(name, 0.0):
-            self._stop_settle_watch(name)
-            self._pending.discard(name)
-            self._failed.add(name)
-            self._refresh_led(name)
-            self.status_label.setText(f'error: {name}: did not settle within {SETTLE_TIMEOUT_S:.0f} s')
-            return
-        channel = self._quantities[name].readback
-        self.controller.read(channel, lambda data, name=name: self._on_settle_reading(name, data))
-
-    def _on_settle_reading(self, name: str, data: object) -> None:
-        if name not in self._settle_timers:
-            return  # a newer write, a stop, or a disconnect ended this watch; a late reply changes nothing
-        target = self._targets.get(name)
-        values = np.asarray(data).ravel()
-        if target is None or values.size != 1:
-            return
-        if abs(float(values[0]) - target) <= self._quantities[name].epsilon:
-            self._stop_settle_watch(name)
-            self._pending.discard(name)
-            self._failed.discard(name)
-            self._refresh_led(name)
-
-    def _stop_settle_watch(self, name: str) -> None:
-        timer = self._settle_timers.pop(name, None)
-        self._settle_deadlines.pop(name, None)
-        if timer is not None:
-            timer.stop()
-            timer.deleteLater()
-
     def release(self) -> None:
         """Detach from the registry. The device closes when the last module lets go of it."""
         if self._attached:
             self._attached = False
-            for name in list(self._settle_timers):
-                self._stop_settle_watch(name)
             self._registry.detach(self._key)
 
     def closeEvent(self, event):
@@ -790,9 +730,7 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         state = 'open' if connected else 'closed'
         self.status_label.setText(f'{state}: {info}')
         self.channels_dock.setEnabled(connected)  # nothing in it is safe to click before this
-        if not connected:  # a settle watch reads the device, which closed from under it
-            for name in list(self._settle_timers):
-                self._stop_settle_watch(name)
+        if not connected:
             # Any write, settle or one-shot read in flight when the device dropped has no watcher
             # left to ever confirm or fail it - unlike _grabbing, which _on_status(True) below
             # restarts itself, nothing else clears these, so a reconnected row would otherwise show
@@ -873,26 +811,23 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         self.status_label.setText(f'error: {name}: {message}')
 
     def _on_write_failed(self, name: str, message: str) -> None:
-        self._stop_settle_watch(name)  # a rejected write has nothing left to settle towards
+        """A rejected write, a write timeout, or a readback that never settled (Controller's message)."""
         self._pending.discard(name)
         self._failed.add(name)
         self._refresh_led(name)
         self.status_label.setText(f'error: {name}: {message}')
 
     def _on_written(self, name: str, value: object) -> None:
-        if self._settles(self._quantities[name]):
-            # The target is the confirmed value, not the one requested: a setting= entry may change
-            # it (an 'int' entry truncates a float), and a plugin changing its own setting=-backed
-            # setpoint emits written with no request behind it at all.
-            self._targets[name] = value
-            self._start_settle_watch(name)  # stays pending (orange) until the readback reaches the target
-        else:
-            self._pending.discard(name)
-            self._failed.discard(name)
-            self._refresh_led(name)
-        # Every widget bound to this quantity's sync - value widget, slider, a merged control's
-        # action, any number of them - updates to the confirmed value, without writing it back.
+        """The plugin confirmed the write. The row stays pending (orange) until :meth:`_on_settled`:
+        at once for a control with nothing to settle, once the readback reaches the target otherwise.
+        Every widget bound to this quantity's sync - value widget, slider, a merged control's action,
+        any number of them - updates to the confirmed value, without writing it back."""
         self._sync_for(name).value = value
+
+    def _on_settled(self, name: str, _value: object) -> None:
+        self._pending.discard(name)
+        self._failed.discard(name)
+        self._refresh_led(name)
 
     def _sync_for(self, name: str) -> ValueSync:
         """The :class:`ValueSync` every widget showing *name* is bound to (FROM_SYNC), created on

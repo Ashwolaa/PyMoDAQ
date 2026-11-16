@@ -25,7 +25,7 @@ flowchart LR
     subgraph GUI["GUI / script thread"]
         direction TB
         Reg["HardwareRegistry<br/><i>attach / detach, ref-counts devices,<br/>one Controller shared per device</i>"]
-        Ctrl["Controller<br/><i>one property per quantity,<br/>poll / read / read_blocking / run_action,<br/>write &amp; read timeouts</i>"]
+        Ctrl["Controller<br/><i>one property per quantity,<br/>poll / read / read_blocking / run_action,<br/>write &amp; read timeouts, settling</i>"]
         HM["(HardwareModule - see<br/>HARDWARE_MODULE.md)"]
         Reg -. "builds &amp; returns" .-> Ctrl
         Ctrl -. "used by" .-> HM
@@ -336,8 +336,18 @@ control with no settling lag needs no readback at all.
 - **Actions** (`run_action(channel, action_name, checked)`): any number of named callbacks per
   channel, not only `stop=`. `action_done(channel, action_name, result)` /
   `action_failed(channel, action_name, msg)` mirror the write done/failed shape. `interrupts=True`
-  on an `Action` (what `stop=` sets automatically) resolves whatever write timeout is pending on
-  that control, the same way a real `write_done` would.
+  on an `Action` (what `stop=` sets automatically) resolves whatever write timeout and settle watch
+  are pending on that control; neither `settled` nor `write_failed` follows, `action_done` is the
+  answer.
+- **Settling: when a write is done.** `Controller.settled(name, value)` is the one "done" signal,
+  for a GUI, a script or a scan alike. A control with a readback and a non-zero `epsilon` settles
+  once its readback is within `epsilon` of the *confirmed* value carried by `written` (not the
+  requested one: a `setting=` entry may change it, and a plugin changing its own `setting=`-backed
+  setpoint emits `written` with no request at all); `value` is then the readback's reading.
+  `Controller` re-reads the readback every `SETTLE_POLL_MS` and gives up after `SETTLE_TIMEOUT_S`
+  (both in the `[hardware_module]` config section) with `write_failed(name, 'did not settle within
+  ... s')`. Any other control settles right after `written`, with the confirmed value. A newer
+  write request, an interrupting action or a disconnect ends the watch without emitting anything.
 - **Timeouts, both directions:** every write and every single read has its own timer, owned by
   `Controller` (`WRITE_TIMEOUT_S`/`READ_TIMEOUT_S`, `pymodaq_utils.config`'s `[hardware_module]`
   section - not hardcoded). A write that never gets `write_done`/`write_failed` within the window
@@ -396,7 +406,7 @@ waiting on a slow-to-stop thread instead of always waiting unconditionally.
 ## See also
 
 - `control_modules/HARDWARE_MODULE.md`: `HardwareModule`, the GUI built entirely on top of
-  `Controller`'s API above - toolbars, LEDs, settle-watch polling, views.
+  `Controller`'s API above - toolbars, LEDs, views.
 - `packages/pymodaq/examples/hardware_module_minimal_example.py` and the catalog/spectrometer/stage
   examples alongside it: every dispatch and `get=`/`set=`/`pre_set=`/`post_set=` combination above,
   each isolated in its own row.

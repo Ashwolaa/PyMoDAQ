@@ -224,6 +224,177 @@ class TestReadTimeout:
         assert blocker.args == ['exposure', 'bus error']
 
 
+class _Values:
+    def __init__(self, arrays):
+        self._arrays = arrays
+
+    def get_data_from_name(self, name):
+        return self._arrays[name]
+
+
+class SettlingStage(Spectrometer):
+    """z accepts a write at once, but its readback only reaches the target when advance() is called."""
+
+    z = control(units='mm', lo=0, hi=50, epsilon=0.5, readback=True,
+                stop=lambda plugin: plugin.stop_calls.append(True))
+
+    def __init__(self):
+        super().__init__()
+        self.position = 0.0
+        self.target = None
+        self.stop_calls = []
+
+    def write(self, name, value):
+        super().write(name, value)
+        if name == 'z':
+            self.target = value
+
+    def read(self, names=None, fresh=True):
+        return _Values({name: np.array([self.position]) if name == 'z_readback' else np.arange(4.0) + 1
+                        for name in names})
+
+    def advance(self, position=None):
+        self.position = self.target if position is None else position
+
+
+class TestSettle:
+    """``settled`` is when a write has arrived, decided here and not in a GUI, so a script, a scan
+    and a HardwareModule all get the same answer."""
+
+    @pytest.fixture(autouse=True)
+    def fast_settle(self, monkeypatch):
+        monkeypatch.setattr(controller_module, 'SETTLE_POLL_MS', 10)
+        monkeypatch.setattr(controller_module, 'SETTLE_TIMEOUT_S', 2.0)
+
+    @staticmethod
+    def record(signal):
+        received = []
+        signal.connect(lambda *args: received.append(args))
+        return received
+
+    def test_a_control_without_a_readback_settles_with_its_written_value(self, registry, qtbot):
+        key, ctrl = attach(registry)
+        ctrl.thread.ini_hardware()
+        with qtbot.waitSignal(ctrl.settled, timeout=2000) as blocker:
+            ctrl.exposure = 20.0
+        assert blocker.args == ['exposure', 20.0]
+
+    def test_a_control_with_a_readback_settles_only_once_the_readback_arrives(self, registry, qtbot):
+        key, ctrl = attach(registry, SettlingStage, 40)
+        ctrl.thread.ini_hardware()
+        settled = self.record(ctrl.settled)
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.z = 20.0
+        qtbot.wait(100)  # several settle polls: the readback is still at 0
+        assert settled == []
+        ctrl.thread._plugin.advance(19.8)  # within epsilon=0.5
+        qtbot.waitUntil(lambda: bool(settled), timeout=2000)
+        name, value = settled[0]
+        assert name == 'z'
+        assert float(np.asarray(value).ravel()[0]) == pytest.approx(19.8)  # the readback, where it really is
+
+    def test_a_readback_that_never_arrives_fails_the_write(self, registry, qtbot, monkeypatch):
+        monkeypatch.setattr(controller_module, 'SETTLE_TIMEOUT_S', 0.1)
+        key, ctrl = attach(registry, SettlingStage, 41)
+        ctrl.thread.ini_hardware()
+        settled = self.record(ctrl.settled)
+        with qtbot.waitSignal(ctrl.write_failed, timeout=2000) as blocker:
+            ctrl.z = 20.0
+        assert blocker.args[0] == 'z'
+        assert 'did not settle' in blocker.args[1]
+        assert settled == []
+
+    def test_a_rejected_write_never_settles(self, registry, qtbot):
+        class Refusing(SettlingStage):
+            def write(self, name, value):
+                raise RuntimeError('stalled')
+
+        key, ctrl = attach(registry, Refusing, 42)
+        ctrl.thread.ini_hardware()
+        settled = self.record(ctrl.settled)
+        with qtbot.waitSignal(ctrl.write_failed, timeout=2000):
+            ctrl.z = 20.0
+        qtbot.wait(100)
+        assert settled == []
+
+    def test_a_new_write_ends_the_previous_watch(self, registry, qtbot):
+        """Reaching the *old* target while a newer write is in flight must not report the newer one settled."""
+        key, ctrl = attach(registry, SettlingStage, 43)
+        ctrl.thread.ini_hardware()
+        settled = self.record(ctrl.settled)
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.z = 20.0
+        ctrl.write_requested.disconnect(ctrl.thread.request_write)  # the second write is never answered
+        ctrl.z = 30.0
+        ctrl.thread._plugin.advance(20.0)
+        qtbot.wait(100)
+        assert settled == []
+
+    def test_an_interrupting_action_ends_the_watch_silently(self, registry, qtbot, monkeypatch):
+        monkeypatch.setattr(controller_module, 'SETTLE_TIMEOUT_S', 0.1)
+        key, ctrl = attach(registry, SettlingStage, 44)
+        ctrl.thread.ini_hardware()
+        settled, failed = self.record(ctrl.settled), self.record(ctrl.write_failed)
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.z = 20.0
+        with qtbot.waitSignal(ctrl.action_done, timeout=2000):
+            ctrl.stop('z')
+        qtbot.wait(250)  # past the patched settle timeout: nothing is left to time out
+        assert settled == [] and failed == []
+
+    def test_a_disconnect_ends_the_watch_silently(self, registry, qtbot, monkeypatch):
+        monkeypatch.setattr(controller_module, 'SETTLE_TIMEOUT_S', 0.1)
+        key, ctrl = attach(registry, SettlingStage, 45)
+        ctrl.thread.ini_hardware()
+        settled, failed = self.record(ctrl.settled), self.record(ctrl.write_failed)
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.z = 20.0
+        ctrl.thread.close_hardware()
+        qtbot.wait(250)
+        assert settled == [] and failed == []
+
+    def test_the_target_is_the_confirmed_value_not_the_requested_one(self, registry, qtbot):
+        """An 'int' settings entry confirms 20 for a requested 20.7: the readback reaching 20 is arrived."""
+        class IntStage(Spectrometer):
+            params = [{'name': 'step', 'type': 'int', 'limits': [0, 100], 'value': 0},
+                      {'name': 'step_position', 'type': 'float', 'value': 0.0}]
+            step = control(setting='step', readback='step_position', epsilon=0.1)
+
+        key, ctrl = attach(registry, IntStage, 46)
+        ctrl.thread.ini_hardware()
+        settled = self.record(ctrl.settled)
+        with qtbot.waitSignal(ctrl.written, timeout=2000) as blocker:
+            ctrl.step = 20.7
+        assert blocker.args == ['step', 20]
+        ctrl.thread._plugin_settings.child('step_position').setValue(20.0)
+        qtbot.waitUntil(lambda: bool(settled), timeout=2000)
+
+    def test_a_setpoint_the_plugin_changes_itself_settles_too(self, registry, qtbot):
+        """The plugin moving its own setting=-backed setpoint emits written, and settles like a write would."""
+        class PidStage(Spectrometer):
+            params = [{'name': 'setpoint', 'type': 'float', 'limits': [0, 100], 'value': 0.0},
+                      {'name': 'actual_temperature', 'type': 'float', 'value': 0.0}]
+            setpoint = control(setting='setpoint', readback='actual_temperature', epsilon=0.5)
+
+        key, ctrl = attach(registry, PidStage, 47)
+        ctrl.thread.ini_hardware()
+        settled, failed = self.record(ctrl.settled), self.record(ctrl.write_failed)
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.thread._plugin_settings.child('setpoint').setValue(40.0)
+        ctrl.thread._plugin_settings.child('actual_temperature').setValue(40.2)
+        qtbot.waitUntil(lambda: bool(settled), timeout=2000)
+        assert failed == []
+
+
+class TestSettleConfig:
+
+    def test_settle_settings_come_from_config(self):
+        from pymodaq_utils.config import GlobalConfig as Config
+        config = Config()
+        assert controller_module.SETTLE_POLL_MS == config('pymodaq', 'hardware_module', 'settle_poll_ms')
+        assert controller_module.SETTLE_TIMEOUT_S == config('pymodaq', 'hardware_module', 'settle_timeout_s')
+
+
 class TestStop:
 
     def test_stop_calls_the_declared_callback(self, registry, qtbot):
