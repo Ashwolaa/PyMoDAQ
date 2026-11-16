@@ -112,6 +112,7 @@ class HardwareThread(QObject):
                                                            # most do, reported nothing back
     action_failed = Signal(str, str, str)                 # (channel, action name, message): the callback raised
     read_failed = Signal(str, str)                        # (channel, message): a read/poll raised
+    step_read_done = Signal(int, dict, dict, float)       # (token, readings, errors, read time): read_step's answer
 
     # ── Device status, not tied to one request ──
     hardware_status = Signal(bool, str)                 # (connected, info): open and close only
@@ -338,6 +339,19 @@ class HardwareThread(QObject):
         self._subscribers.setdefault(sub.channel, []).append(sub)
         if sub.channel not in self._pushed:
             self._ensure_timer(sub.period_ms)
+
+    @Slot(int, list)
+    def read_step(self, token: int, channels: list) -> None:
+        """Read *channels* once, together (see :meth:`_read_channels`), and answer with
+        ``step_read_done(token, readings, errors, read_time)``. Always answers, even while closed
+        (every channel then in *errors*), so the step waiting on *token* is never left hanging.
+        Per-channel failures are only in *errors*: ``read_failed`` is the caller's to emit."""
+        if self._plugin is None:
+            self.step_read_done.emit(token, {}, {channel: 'the device is not open' for channel in channels},
+                                     time.time())
+            return
+        readings, errors = self._read_channels(list(channels))
+        self.step_read_done.emit(token, readings, errors, time.time())
 
     def _read_one_shot(self, sub: Subscription) -> None:
         try:

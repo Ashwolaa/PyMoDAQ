@@ -8,6 +8,7 @@ property: a control's setter queues a write, and a getter returns the latest val
 from __future__ import annotations
 
 import functools
+import itertools
 import threading
 import time
 
@@ -155,6 +156,8 @@ class Controller(QObject):
     owner_changed = Signal(str, object)        # (name, owner or None): who drives the quantity now
     ownership_lost = Signal(list, str, str)    # (names, previous owner, new owner): a forced takeover
     poll_stopped = Signal(str)                 # a poll ended: stop_poll, a release, a takeover (not a disconnect)
+    step_requested = Signal(int, list)         # → thread.read_step: (token, names)
+    step_done = Signal(int, dict, list)        # a read_step completed: (token, readings by name, missing names)
 
     def __init__(self, thread, settings, capabilities: Capabilities, parent: QObject | None = None):
         super().__init__(parent)
@@ -180,6 +183,10 @@ class Controller(QObject):
         self._owners: dict[str, str] = {}  # a claimed quantity's trigger owner, see claim()
         self._poll_owners: dict[str, str | None] = {}  # who started each poll in _polled (None: no owner)
         self._listeners: dict[str, list[Listener]] = {}
+        self._steps: dict[int, tuple[list[str], object]] = {}  # pending read_step: token -> (names, on_done)
+        self._step_tokens = itertools.count(1)
+        self.step_requested.connect(thread.read_step)
+        thread.step_read_done.connect(self._on_step_read_done)
         self.write_requested.connect(self._end_settle_watch)  # a newer write: the old target no longer matters
         self.write_requested.connect(thread.request_write)
         self.write_requested.connect(self._start_write_timeout)
@@ -337,6 +344,7 @@ class Controller(QObject):
             for kind, name in list(self._timers):
                 self._stop_timeout(kind, name)
             self._end_all_settle_watches()  # a watch reads the device, which closed from under it
+            self._complete_all_steps('the device was closed')  # a scan step must not hang on it
         self.device_status.emit(connected, info)
 
     def _on_action_done(self, name: str, action_name: str, result: object) -> None:
@@ -390,6 +398,8 @@ class Controller(QObject):
         self._stop_timeout(kind, name)
         if kind == 'write':
             self.write_failed.emit(name, f'no response within {WRITE_TIMEOUT_S:.0f} s')
+        elif kind == 'step':
+            self._complete_step(int(name), {}, f'no response within {READ_TIMEOUT_S:.0f} s')
         else:
             self.read_failed.emit(name, f'no response within {READ_TIMEOUT_S:.0f} s')
 
@@ -705,9 +715,65 @@ class Controller(QObject):
             raise TimeoutError(f'no reading of {name!r} within {timeout} s')
         return result['value']
 
+    # ── Step reads: several quantities at once, matched to their request by a token ──
+
+    def read_step(self, names, on_done=None, owner: str | None = None) -> int:
+        """Read *names* once, together, in one request to the hardware thread: the channels without
+        their own ``get=``/``setting=`` share one plugin ``read`` call. Returns the step's token.
+
+        The step completes exactly once, with ``step_done(token, readings, missing)`` and
+        ``on_done(readings, missing)``: *readings* maps each name that answered to its reading,
+        *missing* lists the others (each also reported by ``read_failed``). It completes on the
+        hardware thread's answer, on ``READ_TIMEOUT_S`` with every name missing, or when the device
+        closes. An answer whose token is no longer pending - a step that already timed out - is
+        dropped, so it can never complete a later step. Readings update the properties and reach
+        :meth:`listen`'s listeners.
+
+        Raises RuntimeError if the device is not open, ValueError for an undeclared name,
+        OwnershipError if another owner drives or acquires one of them.
+        """
+        names = list(names)
+        self._require_open(names[0] if names else '')
+        self._require_declared(names)
+        for name in names:
+            self._require_trigger(name, owner)
+            self._require_acquirer(name, owner)
+        token = next(self._step_tokens)
+        self._steps[token] = (names, on_done)
+        self._start_timeout('step', str(token), READ_TIMEOUT_S)
+        self.step_requested.emit(token, names)
+        return token
+
+    def _on_step_read_done(self, token: int, readings: dict, errors: dict, read_time: float) -> None:
+        if token not in self._steps:
+            return  # timed out or closed already: a late answer completes nothing
+        self._stop_timeout('step', str(token))
+        for name, data in readings.items():
+            self._last_values[name] = data
+            self._publish(name, data, read_time)
+        for name, message in errors.items():
+            self.read_failed.emit(name, message)
+        self._complete_step(token, readings)
+
+    def _complete_step(self, token: int, readings: dict, failure: str | None = None) -> None:
+        """Complete step *token* once: with *readings*, the rest missing (each failed with *failure* if given)."""
+        names, on_done = self._steps.pop(token, ((), None))
+        self._stop_timeout('step', str(token))
+        missing = [name for name in names if name not in readings]
+        if failure is not None:
+            for name in missing:
+                self.read_failed.emit(name, failure)
+        self.step_done.emit(token, dict(readings), missing)
+        if on_done is not None:
+            on_done(dict(readings), missing)
+
+    def _complete_all_steps(self, failure: str) -> None:
+        for token in list(self._steps):
+            self._complete_step(token, {}, failure)
+
     def close(self) -> None:
-        """Stop every poll, fail any read still in flight, stop any outstanding write/read-timeout wait
-        and end every settle watch.
+        """Stop every poll, fail any read or step still in flight, stop any outstanding
+        write/read-timeout wait and end every settle watch.
 
         A read()/read_blocking() already queued on the hardware thread when this runs may still be
         answered - closing does not reach back to cancel it - but nothing here waits for that: a
@@ -720,6 +786,7 @@ class Controller(QObject):
         for sub in list(self._pending_reads):
             self.read_failed.emit(sub.channel, 'the device was closed')
         self._pending_reads.clear()
+        self._complete_all_steps('the device was closed')
         for kind, name in list(self._timers):
             self._stop_timeout(kind, name)
         self._end_all_settle_watches()

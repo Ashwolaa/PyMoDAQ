@@ -489,6 +489,52 @@ class _StubDTE:
         return ('data', name)
 
 
+class TestReadStep:
+    """A step read: several channels read once, in one shared plugin.read, answered under its token."""
+
+    @staticmethod
+    def _thread():
+        class _Plugin(MockPlugin):
+            params = [{'name': 'setpoint', 'type': 'float', 'value': 3.0}]
+            spectrum = measurement()
+            power = measurement()
+            temperature = measurement(get=lambda plugin: 21.5)
+            setpoint = control(setting='setpoint')
+
+        return make_initialised_thread(_Plugin())
+
+    def test_one_plugin_read_answers_every_batched_channel(self, qapp):
+        thread_obj, plugin = self._thread()
+        done = Collector()
+        thread_obj.step_read_done.connect(done)
+        thread_obj.read_step(7, ['spectrum', 'power', 'temperature', 'setpoint'])
+        token, readings, errors, read_time = done.last()
+        assert token == 7
+        assert readings == {'spectrum': ('data', 'spectrum'), 'power': ('data', 'power'),
+                            'temperature': 21.5, 'setpoint': 3.0}
+        assert errors == {}
+        assert plugin.query_calls == [['spectrum', 'power']]  # get= and setting= stay out of the batch
+        assert read_time > 0
+
+    def test_a_failing_batched_read_is_reported_per_channel(self, qapp):
+        thread_obj, plugin = self._thread()
+        plugin._query_raises = RuntimeError('bus error')
+        done = Collector()
+        thread_obj.step_read_done.connect(done)
+        thread_obj.read_step(8, ['spectrum', 'temperature'])
+        token, readings, errors, _ = done.last()
+        assert readings == {'temperature': 21.5}
+        assert errors == {'spectrum': 'bus error'}
+
+    def test_a_step_read_while_closed_answers_with_every_channel_failed(self, qapp):
+        thread_obj, plugin = make_thread()
+        done = Collector()
+        thread_obj.step_read_done.connect(done)
+        thread_obj.read_step(9, ['axis_x'])
+        token, readings, errors, _ = done.last()
+        assert token == 9 and readings == {} and list(errors) == ['axis_x']
+
+
 class TestSubscriptions:
 
     def _thread_with_stub(self):

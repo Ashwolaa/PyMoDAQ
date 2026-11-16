@@ -80,6 +80,7 @@ Wired once, in `Controller.__init__`:
 | `action_requested(name, action_name, checked)` → `request_action` | `action_done(name, action_name, result)` → `action_done`; `action_failed(name, action_name, msg)` → `action_failed` |
 | `subscribe_requested(sub)` → `subscribe` | a poll's reading arrives on `sub.data_ready` directly, not relayed through `Controller`'s own signals |
 | `unsubscribe_requested(sub)` → `unsubscribe` | - |
+| `step_requested(token, names)` → `read_step` | `step_read_done(token, readings, errors, read_time)` → completes that step only (`step_done`) |
 | - | `hardware_status(connected, info)` → `device_status`; `error(msg)` → `device_error`; `capabilities(caps)` → stored for introspection, not re-emitted; `settings_changed(path, data, change)` → applied in place to `self.settings` |
 
 Every one of these crosses the thread boundary as a queued Qt signal/slot call - never a direct
@@ -372,9 +373,18 @@ control with no settling lag needs no readback at all.
   included) - as `callback(data, read_time)`, whoever triggered it; listening triggers nothing and
   works while another owner drives the quantity. `policy='all'` calls back on every reading;
   `'latest'` delivers from the event loop, only the last of a burst. `read_blocking` answers on the
-  caller's own thread and is not relayed. **Stream mode** is an owner's `poll(..., policy='all')`
+  caller's own thread and is not relayed; step reads are. **Stream mode** is an owner's `poll(..., policy='all')`
   plus an `'all'` listener: every reading, each with the wall-clock time the plugin's read returned
   (taken on the hardware thread), nothing waiting on any other quantity.
+- **Step mode: `read_step(names, on_done, owner)`.** Reads several quantities of the device once,
+  in one request to the hardware thread, where the channels without their own `get=`/`setting=`
+  share one plugin `read` call (`HardwareThread._read_channels`, the periodic read's own helper).
+  Returns a token; the step completes exactly once, with `step_done(token, readings, missing)` and
+  `on_done(readings, missing)`, on the answer, on `READ_TIMEOUT_S` (everything missing), or when the
+  device closes or disconnects. Each missing name is also reported by `read_failed`. An answer
+  whose token is no longer pending is dropped, so the reply to a step that timed out can never
+  complete a later one. Ownership applies as to `read`. Synchronizing steps across several devices
+  is the caller's job (one token per device).
 - **Timeouts, both directions:** every write and every single read has its own timer, owned by
   `Controller` (`WRITE_TIMEOUT_S`/`READ_TIMEOUT_S`, `pymodaq_utils.config`'s `[hardware_module]`
   section - not hardcoded). A write that never gets `write_done`/`write_failed` within the window

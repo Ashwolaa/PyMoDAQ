@@ -687,6 +687,126 @@ class TestListen:
         qtbot.waitUntil(lambda: bool(received), timeout=2000)
 
 
+class TwoChannels(Spectrometer):
+    """Two batched measurements, recording every read() call, and one failing get=."""
+    power = measurement(units='W')
+    broken = measurement(get=lambda plugin: (_ for _ in ()).throw(RuntimeError('sensor unplugged')))
+
+    def __init__(self):
+        super().__init__()
+        self.read_calls = []
+
+    def read(self, names=None, fresh=True):
+        self.read_calls.append(list(names))
+        return super().read(names, fresh)
+
+
+class TestReadStep:
+    """A step: several quantities of the device read once, in one hardware request, completed once
+    under its own token - a late reply can never complete a later step."""
+
+    @pytest.fixture
+    def ctrl(self, registry):
+        key, ctrl = attach(registry, TwoChannels, 70)
+        ctrl.thread.ini_hardware()
+        return ctrl
+
+    @staticmethod
+    def collect(ctrl):
+        done = []
+        ctrl.step_done.connect(lambda token, readings, missing: done.append((token, readings, missing)))
+        return done
+
+    def test_one_request_reads_every_quantity_in_one_plugin_read(self, ctrl, qtbot):
+        results = []
+        token = ctrl.read_step(['spectrum', 'power'], lambda readings, missing: results.append((readings, missing)))
+        qtbot.waitUntil(lambda: bool(results), timeout=2000)
+        readings, missing = results[0]
+        assert sorted(readings) == ['power', 'spectrum'] and missing == []
+        assert ctrl.thread._plugin.read_calls == [['spectrum', 'power']]
+        assert isinstance(token, int)
+
+    def test_step_done_carries_the_token(self, ctrl, qtbot):
+        done = self.collect(ctrl)
+        token = ctrl.read_step(['spectrum'])
+        qtbot.waitUntil(lambda: bool(done), timeout=2000)
+        assert done[0][0] == token
+
+    def test_tokens_are_never_reused(self, ctrl):
+        assert len({ctrl.read_step(['spectrum']) for _ in range(5)}) == 5
+
+    def test_a_failing_quantity_is_missing_and_reported_the_rest_arrive(self, ctrl, qtbot):
+        failed = []
+        ctrl.read_failed.connect(lambda name, message: failed.append((name, message)))
+        done = self.collect(ctrl)
+        ctrl.read_step(['spectrum', 'broken'])
+        qtbot.waitUntil(lambda: bool(done), timeout=2000)
+        _, readings, missing = done[0]
+        assert list(readings) == ['spectrum'] and missing == ['broken']
+        assert failed == [('broken', 'sensor unplugged')]
+
+    def test_step_readings_update_the_property_and_reach_listeners(self, ctrl, qtbot):
+        heard = []
+        ctrl.listen('power', lambda data, read_time: heard.append(read_time), policy='all')
+        done = self.collect(ctrl)
+        ctrl.read_step(['power'])
+        qtbot.waitUntil(lambda: bool(done), timeout=2000)
+        assert ctrl.power is not None
+        assert len(heard) == 1 and heard[0] > 0
+
+    def test_a_step_with_no_answer_times_out_with_everything_missing(self, ctrl, qtbot, monkeypatch):
+        monkeypatch.setattr(controller_module, 'READ_TIMEOUT_S', 0.05)
+        ctrl.step_requested.disconnect(ctrl.thread.read_step)  # the request never reaches the thread
+        done = self.collect(ctrl)
+        token = ctrl.read_step(['spectrum', 'power'])
+        qtbot.waitUntil(lambda: bool(done), timeout=2000)
+        assert done[0] == (token, {}, ['spectrum', 'power'])
+
+    def test_a_late_reply_completes_nothing(self, ctrl, qtbot, monkeypatch):
+        """Review bug 2: the answer to a timed-out step must not complete the next one."""
+        monkeypatch.setattr(controller_module, 'READ_TIMEOUT_S', 0.05)
+        ctrl.step_requested.disconnect(ctrl.thread.read_step)
+        done = self.collect(ctrl)
+        first = ctrl.read_step(['spectrum'])
+        qtbot.waitUntil(lambda: len(done) == 1, timeout=2000)  # timed out
+        monkeypatch.setattr(controller_module, 'READ_TIMEOUT_S', 10.0)
+        second = ctrl.read_step(['spectrum'])
+        ctrl._on_step_read_done(first, {'spectrum': 'stale'}, {}, 1.0)  # the first step's answer, late
+        assert len(done) == 1  # neither completed again nor taken as the second one's
+        ctrl._on_step_read_done(second, {'spectrum': 'fresh'}, {}, 2.0)
+        assert done[1] == (second, {'spectrum': 'fresh'}, [])
+
+    def test_closing_completes_a_pending_step_with_everything_missing(self, ctrl):
+        ctrl.step_requested.disconnect(ctrl.thread.read_step)
+        done = self.collect(ctrl)
+        token = ctrl.read_step(['spectrum'])
+        ctrl.close()
+        assert done == [(token, {}, ['spectrum'])]
+
+    def test_a_disconnect_completes_a_pending_step_with_everything_missing(self, ctrl):
+        ctrl.step_requested.disconnect(ctrl.thread.read_step)
+        done = self.collect(ctrl)
+        token = ctrl.read_step(['spectrum'])
+        ctrl.thread.close_hardware()
+        assert done == [(token, {}, ['spectrum'])]
+
+    def test_a_step_respects_ownership(self, ctrl, qtbot):
+        ctrl.claim(['spectrum'], 'Scan')
+        with pytest.raises(controller_module.OwnershipError, match='driven by Scan'):
+            ctrl.read_step(['power', 'spectrum'])
+        done = self.collect(ctrl)
+        ctrl.read_step(['spectrum'], owner='Scan')
+        qtbot.waitUntil(lambda: bool(done), timeout=2000)
+
+    def test_a_step_before_open_or_of_an_undeclared_name_raises(self, registry):
+        key, ctrl = attach(registry, TwoChannels, 71)
+        with pytest.raises(RuntimeError, match='not open'):
+            ctrl.read_step(['spectrum'])
+        ctrl.thread.ini_hardware()
+        with pytest.raises(ValueError, match='nope'):
+            ctrl.read_step(['nope'])
+
+
 class TestStop:
 
     def test_stop_calls_the_declared_callback(self, registry, qtbot):
