@@ -4,6 +4,7 @@
 a host such as the Dashboard can place the same pieces wherever it wants instead. None of them
 touches the plugin or the hardware thread.
 
+- :class:`InstrumentBar`: the device's name, Ini., Settings and status line, and its settings tree.
 - :class:`QuantityRow`: one row of a device - a control with its readback and the controls merged
   into it, or a measurement - as a toolbar with its own actions, status LED and state.
 - :class:`QuantityViewer`: a standard data viewer subscribed to one quantity - passive, it shows
@@ -14,9 +15,10 @@ from __future__ import annotations
 from weakref import ref
 
 import numpy as np
+from pyqtgraph.parametertree import ParameterTree
 from qt_themes import get_theme
 from qtpy import QtWidgets
-from qtpy.QtCore import QObject, QSignalBlocker, Qt, Signal
+from qtpy.QtCore import QMetaObject, QObject, QSignalBlocker, Qt, Signal
 from qtpy.QtGui import QColor
 
 from pymodaq_data.data import DataDim, DataRaw, DataWithAxes
@@ -33,7 +35,9 @@ from pymodaq.control_modules.hardware.capabilities import Access, Quantity, tool
 from pymodaq.control_modules.hardware.controller import Controller, Listener, OwnershipError
 from pymodaq.control_modules.representations import RepresentationFactory, RepresentationRule, representation_of
 
-__all__ = ['QuantityRow', 'QuantityViewer', 'rows_of']
+__all__ = ['InstrumentBar', 'QuantityRow', 'QuantityViewer', 'rows_of']
+
+INSTRUMENT_TOOLBAR = 'instrument'
 
 DISPLAY_WIDTH = 150  # fixed columns: every row's actions start at the same position
 VALUE_WIDTH = 130
@@ -117,6 +121,92 @@ def _viewer_type(quantity: Quantity) -> ViewersEnum:
             f'only Viewer0D/Viewer1D/Viewer2D are wired up so far, so a plain scalar, a '
             f'1D array or a 2D image - nothing higher yet')
     return ViewersEnum[quantity.dim.name.replace('Data', 'Viewer')]
+
+
+class InstrumentBar(QObject, ActionManager):
+    """A device's instrument part: its name, **Ini.** (open/close the device), **Settings**, its
+    status line - as a toolbar (:attr:`toolbar`) - and its settings tree (:attr:`settings_tree`),
+    both the host's to place.
+
+    Driven by *controller* only: **Ini.** queues ``ini_hardware``/``close_hardware`` on its hardware
+    thread, and the status line follows ``device_status``/``device_error``; :meth:`show_message`
+    lets the host (its rows) write to it too. :attr:`about_to_close` fires before the device is
+    closed from here, :attr:`settings_toggled` when **Settings** is clicked - showing the tree is
+    the host's job, :meth:`set_settings_checked` keeps the button in step when the host hides it.
+
+    The settings tree is the :class:`Controller`'s own GUI-side copy; its edits are relayed once, by
+    the :class:`Controller` itself (``_relay_settings_change``), however many hosts show it.
+    """
+
+    settings_toggled = Signal(bool)
+    about_to_close = Signal()
+
+    def __init__(self, controller: Controller, title: str, parent: QObject | None = None) -> None:
+        QObject.__init__(self, parent)
+        bar = QtWidgets.QToolBar('Instrument')
+        ActionManager.__init__(self, toolbar=bar)
+        self.reference_toolbar(INSTRUMENT_TOOLBAR, bar)
+        self.controller = controller
+        self.title = title
+        self.status_label = QtWidgets.QLabel('not open')
+        theme = _colors()
+
+        title_label = QtWidgets.QLabel(title)
+        title_label.setStyleSheet('font-weight: bold; font-size: 11pt;')
+        self.add_widget('title', title_label, toolbar=INSTRUMENT_TOOLBAR)
+        bar.addSeparator()
+        self.add_action('ini', 'Ini.', ActionIconNames.INI, 'Open the device (uncheck to close it)',
+                        checkable=True, icon_color=theme.red, icon_checked_color=theme.green,
+                        toolbar=INSTRUMENT_TOOLBAR)
+        self.connect_action('ini', lambda *_: self._set_device_open(self.get_action('ini').isChecked()))
+        self.add_action('show_settings', 'Settings', 'settings', 'Show or hide the device settings',
+                        checkable=True, icon_checked_color=theme.green, toolbar=INSTRUMENT_TOOLBAR)
+        self.connect_action('show_settings', lambda *_: self.settings_toggled.emit(
+            self.get_action('show_settings').isChecked()))
+        bar.addSeparator()
+        spacer = QtWidgets.QWidget()  # pushes the status to the right end of the toolbar
+        spacer.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
+        self.add_widget('spacer', spacer, toolbar=INSTRUMENT_TOOLBAR)
+        self.add_widget('status', self.status_label, toolbar=INSTRUMENT_TOOLBAR)
+
+        self.settings_tree = ParameterTree(showHeader=False)
+        self.settings_tree.setParameters(controller.settings, showTop=False)
+
+        controller.device_status.connect(self._on_status)
+        controller.device_error.connect(self._on_error)
+
+    def initialize(self) -> None:
+        """Open the device on its hardware thread. The status line reports the result."""
+        QMetaObject.invokeMethod(self.controller.thread, 'ini_hardware', Qt.ConnectionType.QueuedConnection)
+
+    def close_device(self) -> None:
+        """Close the device on its hardware thread, after :attr:`about_to_close`."""
+        self.about_to_close.emit()
+        QMetaObject.invokeMethod(self.controller.thread, 'close_hardware', Qt.ConnectionType.QueuedConnection)
+
+    def _set_device_open(self, opened: bool) -> None:
+        if opened:
+            self.initialize()
+        else:
+            self.close_device()
+
+    def show_message(self, text: str) -> None:
+        self.status_label.setText(text)
+
+    def set_settings_checked(self, checked: bool) -> None:
+        """The host showed or hid the settings itself: the button follows (``setChecked`` fires no click)."""
+        self.get_action('show_settings').setChecked(checked)
+
+    def _on_status(self, connected: bool, info: str) -> None:
+        self.status_label.setText(f"{'open' if connected else 'closed'}: {info}")
+        ini = self.get_action('ini')
+        ini.blockSignals(True)
+        ini.setChecked(connected)
+        ini.blockSignals(False)
+        ini.set_icon(ActionIconNames.INI, _colors().green if connected else _colors().red)
+
+    def _on_error(self, message: str) -> None:
+        self.status_label.setText(f'error: {message}')
 
 
 def rows_of(capabilities) -> tuple[list[Quantity], dict[str, list[Quantity]]]:

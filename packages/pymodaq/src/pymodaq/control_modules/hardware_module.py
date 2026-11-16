@@ -18,9 +18,8 @@ names are skipped until they are implemented.
 """
 from __future__ import annotations
 
-from pyqtgraph.parametertree import ParameterTree
 from qtpy import QtWidgets
-from qtpy.QtCore import QMetaObject, Qt, Signal, Slot
+from qtpy.QtCore import Qt, Signal, Slot
 from qtpy import QtGui
 from qtpy.QtGui import QColor
 
@@ -31,17 +30,16 @@ from pymodaq_gui.plotting.data_viewers.base import ViewerBase
 
 from pymodaq.control_modules.hardware.capabilities import Quantity
 from pymodaq.control_modules.hardware.controller import Controller
-from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
 from pymodaq.control_modules.hardware_widgets import (  # noqa: F401 - SLIDER_WIDTH, _colors, _viewer_type
-    ACTION_WIDTH, DISPLAY_WIDTH, SLIDER_WIDTH, VALUE_WIDTH, QuantityRow, QuantityViewer, _caption, _colors,
+    ACTION_WIDTH, DISPLAY_WIDTH, INSTRUMENT_TOOLBAR, SLIDER_WIDTH, VALUE_WIDTH, InstrumentBar, QuantityRow,
+    QuantityViewer, _caption, _colors,
     _viewer_type, row_action_count, rows_of)  # are imported from here by tests and examples
 
 __all__ = ['HardwareModule']
 
 config = Config()
 
-INSTRUMENT_TOOLBAR = 'instrument'
 # Default from config_template.toml's [hardware_module] section; stays a plain module global (not
 # inlined where used) so a test can still monkeypatch it directly. Settling's own SETTLE_POLL_MS and
 # SETTLE_TIMEOUT_S live in controller.py, next to the watch they configure.
@@ -94,64 +92,44 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         self.setWindowTitle(plugin_class.__name__)
         self.setCentralWidget(QtWidgets.QWidget())  # the area the views will fill
 
-        self.status_label = QtWidgets.QLabel('not open')
         self.setup_actions()
-        # Before the rows connect theirs: Qt calls slots in connection order, and a row's own status
-        # handler (restarting a grab another owner now drives) may write a message this one must not
-        # overwrite with 'open: ...'.
-        self.controller.device_status.connect(self._on_status)
-        self.controller.device_error.connect(self._on_error)
         self._build_channels(self.controller.capabilities)
         self._build_settings()
+        self.controller.device_status.connect(self._on_status)
 
     @property
     def title(self) -> str:
         """For SharedUI: lets it merge this module's toolbars and menus when run standalone."""
         return self.windowTitle()
 
+    @property
+    def status_label(self) -> QtWidgets.QLabel:
+        """The status line, at the right end of the instrument toolbar."""
+        return self.instrument.status_label
+
     # ── Layout ───────────────────────────────────────────────────────────────
 
     def setup_actions(self) -> None:
-        """The instrument toolbar: the device's name, then Ini. and Settings, then its status far right."""
-        theme = _colors()
-        bar = self.add_toolbar(INSTRUMENT_TOOLBAR, 'Instrument', parent=self)
-
-        title = QtWidgets.QLabel(self.title)
-        title.setStyleSheet('font-weight: bold; font-size: 11pt;')
-        self.add_widget('title', title, toolbar=INSTRUMENT_TOOLBAR)
-        bar.addSeparator()
-
-        self.add_action('ini', 'Ini.', ActionIconNames.INI, 'Open the device (uncheck to close it)',
-                        checkable=True, icon_color=theme.red, icon_checked_color=theme.green,
-                        toolbar=INSTRUMENT_TOOLBAR)
-        self.connect_action('ini', lambda *_: self._set_device_open(self.get_action('ini').isChecked()))
-        self.add_action('show_settings', 'Settings', 'settings', 'Show or hide the device settings',
-                        checkable=True, icon_checked_color=theme.green, toolbar=INSTRUMENT_TOOLBAR)
-        self.connect_action('show_settings', lambda *_: self.settings_dock.setVisible(
-            self.get_action('show_settings').isChecked()))
-        bar.addSeparator()
-
-        spacer = QtWidgets.QWidget()  # pushes the status to the right end of the toolbar
-        spacer.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
-        self.add_widget('spacer', spacer, toolbar=INSTRUMENT_TOOLBAR)
-        self.add_widget('status', self.status_label, toolbar=INSTRUMENT_TOOLBAR)
+        """The instrument toolbar, on top: an :class:`InstrumentBar` (name, Ini., Settings, status)."""
+        # Built before the rows: its status handler is then connected first (Qt calls slots in
+        # connection order), so a row's own message on reconnect is not overwritten with 'open: ...'.
+        self.instrument = InstrumentBar(self.controller, self.title, parent=self)
+        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.instrument.toolbar)
+        self.instrument.about_to_close.connect(self._uncheck_grabs)
 
     def _build_settings(self) -> None:
-        """The plugin's settings in a dock. Edits go to the hardware thread.
+        """The instrument's settings tree in a dock, shown and hidden by its Settings button.
 
-        The dock-edit relay itself (``controller.settings.sigTreeStateChanged`` ->
-        ``Controller._relay_settings_change``) is wired once on the shared :class:`Controller`,
-        not here - every :class:`HardwareModule` window sharing a device edits the same settings
-        tree, so a per-window connection would double up (or N-tuple up) a single edit.
+        Edits go to the hardware thread through the :class:`Controller`'s own relay, wired once on
+        the shared :class:`Controller` - not here: every window sharing a device edits the same
+        settings tree, so a per-window connection would double up (or N-tuple up) a single edit.
         """
-        tree = ParameterTree(showHeader=False)
-        tree.setParameters(self.controller.settings, showTop=False)
         self.settings_dock = QtWidgets.QDockWidget('Settings', self)
-        self.settings_dock.setWidget(tree)
+        self.settings_dock.setWidget(self.instrument.settings_tree)
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.settings_dock)
         self.settings_dock.hide()
-        self.settings_dock.visibilityChanged.connect(
-            lambda visible: self.get_action('show_settings').setChecked(visible))
+        self.instrument.settings_toggled.connect(self.settings_dock.setVisible)
+        self.settings_dock.visibilityChanged.connect(self.instrument.set_settings_checked)
 
     def _build_channels(self, caps) -> None:
         """One :class:`QuantityRow` per row, stacked in a dock on the left. A readback is shown in its
@@ -174,7 +152,7 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         for quantity in rows:
             row = QuantityRow(self.controller, quantity, self._quantities, merged_into.get(quantity.name, []),
                               name_width=name_width, grab_period_ms=self._grab_period_ms, parent=self)
-            row.message.connect(self.status_label.setText)
+            row.message.connect(self.instrument.show_message)
             row.show_graph_toggled.connect(self._show_view)
             self._rows[quantity.name] = row
             layout.addWidget(row.toolbar)
@@ -195,7 +173,7 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         raise KeyError(name)
 
     def _pieces(self) -> list[ActionManager]:
-        return [self, *self._rows.values()]
+        return [self, self.instrument, *self._rows.values()]
 
     def get_action(self, name: str):
         """This window's actions (Ini., Settings), then each row's own (``<channel>_read`` …)."""
@@ -210,10 +188,12 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
     def get_toolbar(self, name: str) -> QtWidgets.QToolBar:
         if name in self._rows:
             return self._rows[name].toolbar
+        if name == INSTRUMENT_TOOLBAR:
+            return self.instrument.toolbar
         return ActionManager.get_toolbar(self, name)
 
     def has_toolbar(self, name: str) -> bool:
-        return name in self._rows or ActionManager.has_toolbar(self, name)
+        return name in self._rows or name == INSTRUMENT_TOOLBAR or ActionManager.has_toolbar(self, name)
 
     @property
     def _leds(self) -> dict:
@@ -303,15 +283,11 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
 
     def initialize(self) -> None:
         """Open the device on its hardware thread. The status line reports the result."""
-        QMetaObject.invokeMethod(self.controller.thread, 'ini_hardware', Qt.ConnectionType.QueuedConnection)
+        self.instrument.initialize()
 
-    def _set_device_open(self, opened: bool) -> None:
-        if opened:
-            self.initialize()
-        else:
-            for row in self._rows.values():
-                row.uncheck_grabs()
-            QMetaObject.invokeMethod(self.controller.thread, 'close_hardware', Qt.ConnectionType.QueuedConnection)
+    def _uncheck_grabs(self) -> None:
+        for row in self._rows.values():
+            row.uncheck_grabs()
 
     def release(self) -> None:
         """Detach from the registry. The device closes when the last module lets go of it."""
@@ -325,18 +301,8 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         self.release()
         super().closeEvent(event)
 
-    # ── Signals from the controller (each row follows its own channels itself) ──
+    # ── Signals from the controller (the instrument bar and each row follow theirs themselves) ──
 
     @Slot(bool, str)
-    def _on_status(self, connected: bool, info: str) -> None:
-        state = 'open' if connected else 'closed'
-        self.status_label.setText(f'{state}: {info}')
+    def _on_status(self, connected: bool, _info: str) -> None:
         self.channels_dock.setEnabled(connected)  # nothing in it is safe to click before this
-        ini = self.get_action('ini')
-        ini.blockSignals(True)
-        ini.setChecked(connected)
-        ini.blockSignals(False)
-        ini.set_icon(ActionIconNames.INI, _colors().green if connected else _colors().red)
-
-    def _on_error(self, message: str) -> None:
-        self.status_label.setText(f'error: {message}')

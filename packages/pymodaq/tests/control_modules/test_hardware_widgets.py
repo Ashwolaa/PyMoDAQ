@@ -6,7 +6,7 @@ import pytest
 
 from pymodaq.control_modules.hardware.capabilities import control, measurement
 from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
-from pymodaq.control_modules.hardware_widgets import QuantityRow, QuantityViewer, rows_of
+from pymodaq.control_modules.hardware_widgets import InstrumentBar, QuantityRow, QuantityViewer, rows_of
 
 
 class _Reading:
@@ -47,6 +47,58 @@ def ctrl(registry):
     ctrl = registry.attach(HardwareKey(hardware_class=Sensor, controller_id=0), Sensor)
     ctrl.thread.ini_hardware()
     return ctrl
+
+
+class TestInstrumentBar:
+    """The device's name, Ini., Settings and status line, and its settings tree."""
+
+    @pytest.fixture
+    def bar(self, registry):
+        ctrl = registry.attach(HardwareKey(hardware_class=Sensor, controller_id=10), Sensor)
+        return InstrumentBar(ctrl, 'Sensor'), ctrl
+
+    def test_ini_opens_and_closes_the_device(self, bar, qtbot):
+        bar, ctrl = bar
+        bar.get_action('ini').trigger()
+        qtbot.waitUntil(lambda: ctrl.connected, timeout=2000)
+        assert bar.status_label.text().startswith('open')
+        assert bar.get_action('ini').isChecked()
+        bar.get_action('ini').trigger()
+        qtbot.waitUntil(lambda: not ctrl.connected, timeout=2000)
+        assert bar.status_label.text().startswith('closed')
+
+    def test_about_to_close_comes_first(self, bar, qtbot):
+        bar, ctrl = bar
+        ctrl.thread.ini_hardware()
+        seen = []
+        bar.about_to_close.connect(lambda: seen.append(ctrl.connected))
+        bar.close_device()
+        assert seen == [True]  # still open when the host is told
+
+    def test_a_device_error_reaches_the_status_line(self, bar):
+        bar, ctrl = bar
+        ctrl.device_error.emit('bus error')
+        assert bar.status_label.text() == 'error: bus error'
+
+    def test_settings_is_the_hosts_to_show(self, bar):
+        bar, ctrl = bar
+        toggled = []
+        bar.settings_toggled.connect(toggled.append)
+        bar.get_action('show_settings').trigger()
+        assert toggled == [True]
+        bar.set_settings_checked(False)  # the host hid them itself
+        assert toggled == [True]
+        assert not bar.get_action('show_settings').isChecked()
+
+    def test_the_settings_tree_shows_the_controllers_own_settings(self, registry):
+        class Configurable(Sensor):
+            params = [{'name': 'averaging', 'type': 'int', 'value': 1}]
+
+        ctrl = registry.attach(HardwareKey(hardware_class=Configurable, controller_id=11), Configurable)
+        bar = InstrumentBar(ctrl, 'Configurable')
+        root = bar.settings_tree.topLevelItem(0)  # showTop=False hides the root item, it is still there
+        assert root.param is ctrl.settings
+        assert root.child(0).param is ctrl.settings.child('averaging')
 
 
 def make_row(ctrl, name):

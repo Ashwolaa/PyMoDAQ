@@ -16,10 +16,14 @@ only, so that another host - the Dashboard - can place the same pieces its own w
   quantity name can share a host. What is the host's to decide goes out as signals: `message` (a
   status-line text) and `show_graph_toggled(channel, shown)` (the host places the view).
 - `QuantityViewer`: a `Viewer0D`/`1D`/`2D` subscribed to one quantity (see Views below).
+- `InstrumentBar`: the device's name, **Ini.**, **Settings** and status line as a toolbar, plus its
+  settings tree. **Ini.** opens/closes the device itself (`about_to_close` first, so a host can
+  uncheck its grabs); `settings_toggled` leaves showing the tree to the host; `show_message` is
+  how rows write to the status line.
 
-`HardwareModule` builds one `QuantityRow` per row into its channel dock, one `QuantityViewer` per
-view dock, and keeps the instrument toolbar and the settings dock itself. Its `get_action`,
-`has_action`, `get_toolbar`/`has_toolbar` also look in its rows.
+`HardwareModule` puts an `InstrumentBar` on top and its settings tree in a dock, one `QuantityRow`
+per row into its channel dock, and one `QuantityViewer` per view dock. Its `get_action`,
+`has_action`, `get_toolbar`/`has_toolbar` also look in its pieces.
 
 ## 1. Layout
 
@@ -62,8 +66,9 @@ view dock, and keeps the instrument toolbar and the settings dock itself. Its `g
 `__init__` builds every row from `controller.capabilities` - the class-level declared
 `Capabilities` - synchronously, before the device has ever been opened. Pressing **Ini.** queues
 `ini_hardware` onto the hardware thread (see the other README's Lifecycle section); once
-`device_status(True, ...)` comes back, the window's `_on_status` enables the channel dock and
-checks **Ini.**, and each row's own `QuantityRow._on_status`:
+`device_status(True, ...)` comes back, the window's `_on_status` enables the channel dock, the
+`InstrumentBar` checks **Ini.** and shows `open: <info>`, and each row's own
+`QuantityRow._on_status`:
 
 - Enables its toolbar.
 - Re-starts Grab for any of its channels still in `grabbing` (a disconnect clears
