@@ -391,6 +391,8 @@ class ModuleCreator:
                 module.deleteLater()
             except Exception as e:
                 logger.exception(str(e))
+        if hasattr(self.dashboard, 'update_instruments'):
+            self.dashboard.update_instruments()
 
     def remove_detectors(self, detector_modules: list[DAQ_Viewer] = None):
         """

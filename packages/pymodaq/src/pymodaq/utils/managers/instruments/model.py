@@ -69,6 +69,7 @@ class Instrument(QObject):
 
     status_changed = Signal()  # its own status
     item_changed = Signal(object)  # an Item whose status or owner changed
+    settings_shown_changed = Signal(bool)  # its settings were shown or hidden
 
     def __init__(self, title: str, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -168,9 +169,12 @@ class DeviceInstrument(Instrument):
         QMetaObject.invokeMethod(self.controller.thread, method, Qt.ConnectionType.QueuedConnection)
 
     def show_settings(self, show: bool = True) -> None:
+        changed = show != self.settings_shown
         self.settings_shown = show
         if self.settings_requested is not None:
             self.settings_requested(show)
+        if changed:
+            self.settings_shown_changed.emit(show)
 
     def row_of(self, name: str) -> str:
         """The quantity heading the row *name* is shown in: its own, its control's for a readback, its target's

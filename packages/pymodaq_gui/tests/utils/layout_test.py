@@ -99,3 +99,22 @@ def test_loading_a_new_layout_does_not_warn(qtbot, tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter('error', LegacyFormatWarning)
         layout.load_layout_state(make_dockarea(qtbot), file)
+
+
+def test_extra_data_is_saved_next_to_the_docks(qtbot, tmp_path):
+    """A host's own data (the Dashboard's device placements) shares the layout file; restoring ignores it"""
+    reference = make_dockarea(qtbot)
+    file = tmp_path / 'extra.dock'
+    layout.save_layout_state(reference, file, extra={'device_placement': {'stage/x': 'device'}})
+
+    state = layout.read_layout_file(file)
+    assert state['device_placement'] == {'stage/x': 'device'}
+    other = make_dockarea(qtbot, arrangement='bottom')
+    layout.load_layout_state(other, file)
+    assert json.dumps(other.saveState()) == json.dumps(reference.saveState())
+
+
+@pytest.mark.parametrize('key', ['main', 'float'])
+def test_extra_data_cannot_replace_the_docks_state(qtbot, tmp_path, key):
+    with pytest.raises(ValueError, match="dockarea's own keys"):
+        layout.save_layout_state(make_dockarea(qtbot), tmp_path / 'bad.dock', extra={key: None})

@@ -215,6 +215,14 @@ class InstrumentsPanel(QtWidgets.QWidget):
             button.clicked.connect(slot)
             self.by_device.setItemWidget(row, column, button)
             self._buttons[(instrument, column)] = button
+        instrument.settings_shown_changed.connect(
+            lambda shown, instrument=instrument: self._set_checked(instrument, SETTINGS, shown))
+
+    def _set_checked(self, instrument: Instrument, column: int, checked: bool) -> None:
+        button = self._buttons.get((instrument, column))
+        if button is not None:
+            with QtCore.QSignalBlocker(button):
+                button.setChecked(checked)
 
     def _remove_instrument(self, instrument: Instrument) -> None:
         row = self.by_device.instrument_items.pop(instrument, None)
@@ -236,10 +244,7 @@ class InstrumentsPanel(QtWidgets.QWidget):
             return
         row.setIcon(STATUS, status_icon(instrument.status))
         row.setToolTip(STATUS, str(instrument.status))
-        button = self._buttons.get((instrument, INI))
-        if button is not None:
-            with QtCore.QSignalBlocker(button):
-                button.setChecked(instrument.initialized)
+        self._set_checked(instrument, INI, instrument.initialized)
 
     def _update_item(self, item: Item) -> None:
         for view in (self.by_device, self.by_role):

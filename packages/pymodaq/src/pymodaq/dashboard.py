@@ -36,6 +36,7 @@ from pymodaq_gui.parameter import utils as putils
 from pymodaq_gui.utils.custom_app import CustomApp
 from pymodaq_gui.utils.enums import MenuToolbarNames
 from pymodaq_gui.config import get_set_layout_path
+from pymodaq_gui.utils.file_io import select_file
 from pymodaq_gui.utils.widgets.window import make_window
 
 from pymodaq.utils.managers.modules.modules_manager import ModulesManager
@@ -55,6 +56,10 @@ from pymodaq.extensions.utils import get_extensions
 from pymodaq.extensions import ExtensionEnum
 from pymodaq.utils.shared_ui import SharedUI
 from pymodaq.utils.managers.state.state_manager import StateManager
+from pymodaq.utils.managers.experiment.devices import DeviceInfo
+from pymodaq.utils.managers.instruments.host import DashboardCommonDocks, DeviceHost
+from pymodaq.utils.managers.instruments.model import DeviceInstrument, InstrumentsModel
+from pymodaq.utils.managers.instruments.panel import InstrumentsPanel
 
 from pymodaq_gui.managers.manager_base import ManagerActions # should be imported afterwards
 
@@ -70,6 +75,9 @@ config = Config()
 
 get_instrument_plugins()
 extensions = get_extensions()
+
+
+DEVICE_PLACEMENT_KEY = 'device_placement'  # in a layout file: {row key: 'common' or 'device'}
 
 
 class ManagerEnums(BaseEnum):
@@ -180,6 +188,9 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
         self.modules_manager = ModulesManager()
         self.module_creator = ModuleCreator(self)
+        self.instruments_model = InstrumentsModel()  # every instrument, shown in the Instruments panel
+        self._device_keys: dict[str, object] = {}  # a device's registry key, by title
+        self.modules_manager.modules_added_signal.connect(self.update_instruments)
 
         self.actuators_modules: list[DAQ_Move] = []
         self.detector_modules: list[DAQ_Viewer] = []
@@ -502,6 +513,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self.remove_modules(self.module_creator.stop_loading())
             self.remove_actuators(self.actuators_modules)
             self.remove_detectors(self.detector_modules)
+            self.remove_devices()
 
             self.experiment_manager.quit_fun()
             self.state_manager.quit_fun()
@@ -543,27 +555,36 @@ class DashBoard(CustomApp, LECOComponentMixin):
         """
         Load and restore a layout state from the select_file obtained pathname file.
 
+        The rows of the devices are placed first, as the file says (their docks must exist to be arranged).
+
         See Also
         --------
         utils.select_file
         """
         try:
-            file = layout_mod.load_layout_state(self.dockarea, file)
-            self.settings.child("loaded_files", "layout_file").setValue(file)
+            if file is None:
+                file = select_file(start_path=get_set_layout_path(), save=False, ext='dock')
+            if file is None:
+                return
+            state = layout_mod.read_layout_file(file)
+            self.instruments_model.restore_placements(state.get(DEVICE_PLACEMENT_KEY, {}))
+            self.dockarea.restoreState(state)
+            self.settings.child("loaded_files", "layout_file").setValue(Path(file).name)
         except Exception as e:
             logger.exception(str(e))
 
     def save_layout_state(self, file=None):
         """
         Save the current layout state in the select_file obtained pathname file.
-        The layout is saved as json.
+        The layout is saved as json, with the placement of each device row.
 
         See Also
         --------
         utils.select_file
         """
         try:
-            layout_mod.save_layout_state(self.dockarea, file)
+            layout_mod.save_layout_state(self.dockarea, file,
+                                         extra={DEVICE_PLACEMENT_KEY: self.instruments_model.placements()})
         except Exception as e:
             logger.exception(str(e))
 
@@ -907,6 +928,63 @@ class DashBoard(CustomApp, LECOComponentMixin):
     def update_init_tree(self):
         self._update_init_tree_for(self.actuators_modules, "actuators")
         self._update_init_tree_for(self.detector_modules, "detectors")
+        self.update_instruments()
+
+    # ── Capabilities devices and the Instruments panel ───────────────────────
+
+    def update_instruments(self):
+        """Show the current legacy modules in the Instruments panel, grouped by controller"""
+        self.instruments_model.set_legacy_modules(self.modules_manager.modules_all)
+
+    @property
+    def devices(self) -> list[DeviceInstrument]:
+        """The Capabilities devices of the Dashboard"""
+        return self.instruments_model.devices
+
+    def load_devices(self, devices: list[DeviceInfo]) -> list[DeviceInstrument]:
+        """Add the devices of an experiment, and open the ones to open at load
+
+        A device that cannot be loaded (its class is not installed any more, it fails its checks) is reported and
+        skipped. A quantity in use in the experiment that the device no longer declares is dropped with a
+        warning; one it declares but the experiment does not know is left unticked.
+        """
+        from pymodaq.control_modules.hardware.discovery import load_device_class
+        from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
+
+        added = []
+        for info in devices:
+            try:
+                klass = load_device_class(info.device)
+                key = HardwareKey(hardware_class=getattr(klass, 'hardware_class', None) or klass,
+                                  controller_id=info.controller_id)
+                controller = HardwareRegistry.get().attach(key, klass, info.settings_state)
+            except Exception as e:
+                logger.exception(f'The device {info.title} ({info.device}) could not be loaded: {e}')
+                self.update_status(f'The device {info.title} ({info.device}) could not be loaded: {e}',
+                                   log_type='log')
+                continue
+            instrument = DeviceInstrument(controller, info.title)
+            names = {item.name for item in instrument.items}
+            vanished = sorted(info.in_use - names)
+            if vanished:
+                logger.warning(f'{info.title} no longer declares {vanished}: dropped from the quantities in use')
+            self._device_keys[info.title] = key
+            self.instruments_model.add(instrument, in_use=info.in_use & names)
+            if info.do_init:
+                instrument.initialize(True)
+            added.append(instrument)
+        return added
+
+    def remove_devices(self, devices: list[DeviceInstrument] = None):
+        """Remove these devices (all of them by default): their rows and viewers go, and each lets go of its
+        hardware thread (the last one closes the device)"""
+        from pymodaq.control_modules.hardware.hardware_registry import HardwareRegistry
+
+        for instrument in list(self.devices if devices is None else devices):
+            self.instruments_model.remove(instrument)
+            key = self._device_keys.pop(instrument.title, None)
+            if key is not None:
+                HardwareRegistry.get().detach(key)
 
     def do_stuff_from_out_bounds(self, out_of_bounds: bool):
         if out_of_bounds:
@@ -968,6 +1046,15 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.dockarea.addDock(self.controls_dock, position='right')
         self.controls_dock.setParent(self.parent)
         self.controls_dock.setVisible(False)
+
+        self.instruments_panel = InstrumentsPanel(self.instruments_model)
+        self.instruments_dock = Dock('Instruments', size=(300, 300))
+        self.instruments_dock.addWidget(self.instruments_panel)
+        self.dockarea.addDock(self.instruments_dock, position='left')
+        self.device_host = DeviceHost(self.instruments_model, DashboardCommonDocks(self), self.dockarea,
+                                      settings_dock=self.settings_dock)
+        self.device_host.message.connect(lambda text: self.update_status(text, log_type='log'))
+        self.instruments_model.placement_changed.connect(self.save_layout_state_auto)
 
     def value_changed(self, param: Parameter):
         if param.name() == "log_level":
