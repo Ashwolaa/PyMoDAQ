@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from qtpy.QtCore import QObject, Qt, Signal
+from qtpy.QtCore import QObject, Signal
 
 from pymodaq_gui.utils.status_palette import Status
 
@@ -12,7 +12,7 @@ from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, Hard
 from pymodaq.utils.managers.instruments import model as model_module
 from pymodaq.utils.managers.instruments.model import (
     DeviceInstrument, InstrumentsModel, LegacyInstrument, Placement, Role, group_legacy_modules)
-from pymodaq.utils.managers.instruments.panel import NAME, InstrumentsPanel, ViewMode
+from pymodaq.utils.managers.instruments.panel import InstrumentsPanel, ViewMode
 
 
 class _Reading:
@@ -300,100 +300,105 @@ def test_init_all_and_close_all(stage, qtbot):
 @pytest.fixture
 def panel(stage, qtbot):
     model = InstrumentsModel()
-    model.add(stage, in_use={'x', 'x_readback', 'power'})
+    model.add(stage, in_use={'x', 'power'})
     model.add(LegacyInstrument([FakeModule('move', id=7), FakeModule('cam', master=False, id=7, actuator=False)]))
     panel = InstrumentsPanel(model)
-    qtbot.addWidget(panel)
-    return panel
+    qtbot.addWidget(panel.widget)
+    yield panel
+    panel.stop_following()  # before its widget goes
 
 
-def texts(view):
-    """{top level: [children]} as shown, hidden ones left out"""
-    shown = {}
-    for index in range(view.topLevelItemCount()):
-        top = view.topLevelItem(index)
-        if not top.isHidden():
-            shown[top.text(NAME)] = [top.child(i).text(NAME) for i in range(top.childCount())
-                                     if not top.child(i).isHidden()]
-    return shown
+def tree(param):
+    """{title: subtree} of what is shown, hidden parameters left out"""
+    return {child.title(): tree(child) for child in param.children() if child.opts.get('visible', True)}
 
 
-def children(tree_item):
-    return [tree_item.child(i).text(NAME) for i in range(tree_item.childCount()) if not tree_item.child(i).isHidden()]
+def test_by_device_an_instrument_is_a_collapsed_group(panel):
+    assert tree(panel.settings) == {
+        'stage': {'Ini.': {}, 'Settings': {}, 'Placement': {}, 'power': {},
+                  'X': {'X readback': {}, 'enable': {}}},  # one entry per toolbar, what it shows under it
+        'move': {'Ini.': {}, 'Settings': {}, 'move': {}, 'cam': {}}}
+    stage = panel.instrument_param(panel.model.instrument('stage'))
+    assert not stage.opts['expanded']
+    assert stage.child('ini').type() == 'action_led' and stage['ini'] == Status.OFF
+    assert panel.item_param('stage/x').value() and panel.item_param('stage/x').type() == 'bool'
+    assert panel.item_param('cam').type() == 'led'  # a legacy module: its status, no tick
 
 
-def test_two_views_of_one_model(panel):
-    # one entry per toolbar: x's readback and merged control are shown under x, as in its toolbar
-    assert texts(panel.by_device) == {'stage': ['power', 'X'], 'move': ['move', 'cam']}
-    assert texts(panel.by_role) == {'Controls': ['stage/X', 'move'], 'Measurements': ['stage/power', 'cam']}
-    for view in (panel.by_device, panel.by_role):
-        assert children(view.items['stage/x']) == ['X readback', 'enable']
-    assert panel.view_mode == ViewMode.BY_DEVICE
+def test_by_role(panel):
     panel.by_role_action.trigger()
     assert panel.view_mode == ViewMode.BY_ROLE
+    assert tree(panel.settings) == {'Controls': {'stage/X': {'X readback': {}, 'enable': {}}, 'move': {}},
+                                    'Measurements': {'stage/power': {}, 'cam': {}}}
+    panel.set_view(ViewMode.BY_DEVICE)
+    assert panel.by_device_action.isChecked() and 'stage' in tree(panel.settings)
 
 
 def test_a_tick_in_one_view_is_a_tick_in_the_other(panel):
-    by_device = panel.by_device.items['stage/power']
-    by_role = panel.by_role.items['stage/power']
-    by_device.setCheckState(NAME, Qt.CheckState.Unchecked)
+    panel.item_param('stage/power').setValue(False)
     assert not panel.model.is_in_use('stage/power')
-    assert by_role.checkState(NAME) == Qt.CheckState.Unchecked
+    panel.set_view(ViewMode.BY_ROLE)
+    assert not panel.item_param('stage/power').value()
     panel.model.set_in_use('stage/power', True)
-    assert by_device.checkState(NAME) == by_role.checkState(NAME) == Qt.CheckState.Checked
-    for key in ('move', 'stage/x_readback', 'stage/enable'):  # a legacy module, quantities shown in x's row
-        assert not panel.by_device.items[key].flags() & Qt.ItemFlag.ItemIsUserCheckable
+    assert panel.item_param('stage/power').value()
 
 
-def test_the_filter_applies_to_both_views(panel):
-    panel.set_filter('readback')  # shown with the row it is in
-    assert texts(panel.by_device) == {'stage': ['X']}
-    assert children(panel.by_device.items['stage/x']) == ['X readback']
-    assert texts(panel.by_role) == {'Controls': ['stage/X'], 'Measurements': []}
-    panel.set_filter('stage')  # an instrument matching shows all it holds
-    assert texts(panel.by_device) == {'stage': ['power', 'X']}
-    assert children(panel.by_device.items['stage/x']) == ['X readback', 'enable']
-    panel.set_filter('')
-    assert set(texts(panel.by_device)) == {'stage', 'move'}
+def test_expanded_groups_stay_expanded_across_rebuilds(panel, registry):
+    panel.instrument_param(panel.model.instrument('stage')).setOpts(expanded=True)
+    other = registry.attach(HardwareKey(hardware_class=Stage, controller_id=5), Stage)
+    panel.model.add(DeviceInstrument(other, 'stage2'))  # rebuilds the tree
+    assert panel.instrument_param(panel.model.instrument('stage')).opts['expanded']
+    assert not panel.instrument_param(panel.model.instrument('stage2')).opts['expanded']
 
 
-def test_ini_and_settings_buttons(panel, qtbot):
+def test_the_search_filters_the_tree(panel):
+    panel.search_settings_slot('readback')
+    assert tree(panel.settings) == {'stage': {'X': {'X readback': {}}}}
+    panel.search_settings_slot('')
+    assert set(tree(panel.settings)) == {'stage', 'move'}
+
+
+def test_ini_opens_and_shows_the_status(panel, qtbot):
+    stage = panel.model.instrument('stage')
+    ini = panel.instrument_param(stage).child('ini')
+    ini.toggle(True)  # its button pressed
+    qtbot.waitUntil(lambda: stage.initialized, timeout=2000)
+    assert ini.value() == Status.IDLE and ini.opts['checked']
+    ini.toggle(False)
+    qtbot.waitUntil(lambda: not stage.initialized, timeout=2000)
+    assert ini.value() == Status.OFF and not ini.opts['checked']
+
+
+def test_settings_follow_both_ways(panel):
     stage = panel.model.instrument('stage')
     shown = []
     stage.settings_requested = shown.append
-    panel.settings_button(stage).click()
-    assert shown == [True]
-    panel.ini_button(stage).click()
-    qtbot.waitUntil(lambda: stage.initialized, timeout=2000)
-    assert panel.ini_button(stage).isChecked()
-    stage.initialize(False)  # closed from elsewhere: the button follows
-    qtbot.waitUntil(lambda: not panel.ini_button(stage).isChecked(), timeout=2000)
+    group = panel.instrument_param(stage)
+    group.child('settings').setValue(True)
+    assert shown == [True] and stage.settings_shown
+    stage.show_settings(False)  # closed elsewhere: the box follows
+    assert not group['settings']
 
 
-def test_status_and_owner_columns_follow_the_model(panel):
+def test_the_owner_is_in_the_title(panel):
     stage = panel.model.instrument('stage')
     stage.controller.thread.ini_hardware()
     with stage.controller.claim(['x'], 'Scan'):
-        assert panel.by_device.items['stage/x'].text(4) == 'Scan'
-        assert panel.by_role.items['stage/x'].text(4) == 'Scan'
-    assert panel.by_device.items['stage/x'].text(4) == ''
+        assert panel.item_param('stage/x').title() == 'X (driven by Scan)'
+    assert panel.item_param('stage/x').title() == 'X'
 
 
-def test_placement_from_the_context_menu(panel):
-    device_row = panel.by_device.instrument_items[panel.model.instrument('stage')]
-    common, device = panel.placement_actions(device_row)
-    device.trigger()
+def test_placement_from_the_context_menus(panel):
+    stage = panel.model.instrument('stage')
+    group = panel.instrument_param(stage)
+    assert group['placement'] == 'with its role'
+    group.child('placement').contextMenu('device')  # all its rows
     assert panel.model.placements() == {'stage/power': 'device', 'stage/x': 'device'}
-    readback = panel.by_device.items['stage/x_readback']  # placed with its row, x
-    common, device = panel.placement_actions(readback)
-    assert device.isChecked()
-    common.trigger()
-    assert panel.model.placement('stage/x') == Placement.COMMON
-    legacy_row = panel.by_device.instrument_items[panel.model.instrument('move')]
-    assert panel.placement_actions(legacy_row) == []
+    assert group['placement'] == 'own dock'
+    panel.item_param('stage/x_readback').parent().contextMenu('common')  # a row
+    assert panel.model.placement('stage/x') == Placement.COMMON and group['placement'] == 'mixed'
 
 
-def test_removing_an_instrument_removes_its_rows(panel):
+def test_removing_an_instrument_removes_its_group(panel):
     panel.model.remove(panel.model.instrument('stage'))
-    assert texts(panel.by_device) == {'move': ['move', 'cam']}
-    assert texts(panel.by_role) == {'Controls': ['move'], 'Measurements': ['cam']}
+    assert set(tree(panel.settings)) == {'move'}

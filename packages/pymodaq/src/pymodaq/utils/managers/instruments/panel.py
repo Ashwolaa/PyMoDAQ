@@ -1,20 +1,26 @@
-"""The Instruments panel: one :class:`~.model.InstrumentsModel`, two views and a text filter.
+"""The Instruments panel: a :class:`ParameterManager` showing one :class:`~.model.InstrumentsModel`.
 
-- **By device**: each instrument with its rows (a device: one per toolbar, a measurement or a control, with its
-  readback and the controls merged into it as children) or its modules (a legacy controller, master first). An instrument row has its status LED, **Ini.** and **Settings**; a quantity heading a row has its tick (its toolbar shown),
-  status and owner. Right-click a device or one of its quantities to place its rows with their role or in the
-  device's own dock.
-- **By role**: Controls and Measurements (the extensions' actuators and detectors), every row named with its
-  instrument, a control's readback and merged controls under it.
+Each instrument is a group, collapsed until opened:
 
-Both views show the same model: ticking a quantity in one ticks it in the other, and the filter applies to both.
+- **Ini.**, an ``action_led``: its button opens and closes the instrument, its LED shows its status (the
+  :class:`~pymodaq_gui.utils.status_palette.Status` names: off, idle, running, error);
+- **Settings**, shown in the Dashboard's Settings dock while checked;
+- a device's **Placement**, and its rows, one per toolbar, each ticked while its toolbar is shown, with its
+  readback and the controls merged into it under it; or a legacy controller's modules, each with its status LED.
+
+Two views of the same model: **by device**, and **by role** (Controls / Measurements, the extensions' actuators
+and detectors, each row named with its instrument). A tick in one is the same tick in the other: the views only
+read the model and ask it for changes, and are rebuilt from it when switched. The search box (Ctrl+F) filters the
+tree. Right-click a device row to place it with its role or in its device's own dock, or a device's Placement to
+place all its rows at once.
 """
 from __future__ import annotations
 
-from qtpy import QtCore, QtGui, QtWidgets
-from qtpy.QtCore import Qt
+from qtpy import QtGui, QtWidgets
 
-from pymodaq_gui.utils.status_palette import Status, StatusPalette
+from pymodaq_gui.managers.parameter_manager import ParameterManager
+from pymodaq_gui.parameter import Parameter
+from pymodaq_gui.utils.status_palette import Status
 from pymodaq_gui.utils.styling import create_icon
 from pymodaq_utils.enums import StrEnum
 
@@ -22,13 +28,13 @@ from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.utils.managers.instruments.model import (
     DeviceInstrument, Instrument, InstrumentsModel, Item, Placement, Role, quantity_key)
 
-__all__ = ['InstrumentsPanel', 'ViewMode', 'status_icon']
+__all__ = ['InstrumentsPanel', 'ViewMode']
 
-KEY_ROLE = Qt.ItemDataRole.UserRole
-COLUMNS = ['Name', 'Status', 'Ini.', 'Settings', 'Owner']
-NAME, STATUS, INI, SETTINGS, OWNER = range(len(COLUMNS))
 ROLE_TITLES = {Role.CONTROL: 'Controls', Role.MEASUREMENT: 'Measurements'}
-BUTTON_ICON_SIZE = 20
+STATUSES = [Status.OFF, Status.IDLE, Status.RUNNING, Status.ERROR]
+PLACEMENT_MENU = {str(Placement.COMMON): 'Place with its role (common docks)',
+                  str(Placement.DEVICE): "Place in the device's own dock"}
+PLACEMENT_TEXTS = {Placement.COMMON: 'with its role', Placement.DEVICE: 'own dock'}
 
 
 class ViewMode(StrEnum):
@@ -36,47 +42,34 @@ class ViewMode(StrEnum):
     BY_ROLE = 'by role'
 
 
-def status_icon(status: Status) -> QtGui.QIcon:
-    """A round LED of the status's colour"""
-    pixmap = QtGui.QPixmap(14, 14)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QtGui.QPainter(pixmap)
-    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
-    painter.setBrush(StatusPalette.color(status))
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.drawEllipse(1, 1, 12, 12)
-    painter.end()
-    return QtGui.QIcon(pixmap)
+def _owned(title: str, owner: str | None) -> str:
+    """A row's title, naming who drives it while someone does"""
+    return f'{title} (driven by {owner})' if owner else title
 
 
-class _View(QtWidgets.QTreeWidget):
-    """One view of the model: a tree whose items are found back by key (an item) or instrument (a row)"""
+class InstrumentsPanel(ParameterManager):
+    """The Instruments panel, showing *model*; :attr:`widget` is the panel to place
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setColumnCount(len(COLUMNS))
-        self.setHeaderLabels(COLUMNS)
-        self.setUniformRowHeights(True)
-        self.setIconSize(QtCore.QSize(BUTTON_ICON_SIZE, BUTTON_ICON_SIZE))
-        header = self.header()
-        header.setStretchLastSection(True)  # the owner
-        for column in (NAME, STATUS, INI, SETTINGS):
-            header.setSectionResizeMode(column, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
-        self.items: dict[str, QtWidgets.QTreeWidgetItem] = {}
-        self.instrument_items: dict[Instrument, QtWidgets.QTreeWidgetItem] = {}
+    Parameters
+    ----------
+    model : InstrumentsModel
+        The instruments shown, and the single source of the ticks and placements.
+    """
 
+    settings_name = 'instruments'
 
-class InstrumentsPanel(QtWidgets.QWidget):
-    """The Instruments panel, showing *model*"""
-
-    def __init__(self, model: InstrumentsModel, parent: QtWidgets.QWidget | None = None) -> None:
-        super().__init__(parent)
+    def __init__(self, model: InstrumentsModel) -> None:
         self.model = model
+        self._view = ViewMode.BY_DEVICE
         self._updating = False
-        self._buttons: dict[tuple[Instrument, int], QtWidgets.QToolButton] = {}
+        self._items: dict[str, Parameter] = {}  # an item's parameter, by key
+        self._instruments: dict[Instrument, Parameter] = {}  # an instrument's group (by device only)
+        self._expanded: set[str] = set()  # the groups left open, by title, kept across rebuilds
+        self._following: list = []  # (model signal, slot): disconnected when the widget is destroyed
+        super().__init__(action_list=('search',))
 
         self.toolbar = QtWidgets.QToolBar('Instruments')
-        group = QtGui.QActionGroup(self)
+        group = QtGui.QActionGroup(self.toolbar)
         self.by_device_action = self.toolbar.addAction('By device')
         self.by_role_action = self.toolbar.addAction('By role')
         for action in (self.by_device_action, self.by_role_action):
@@ -84,269 +77,244 @@ class InstrumentsPanel(QtWidgets.QWidget):
             group.addAction(action)
         self.by_device_action.setChecked(True)
         self.toolbar.addSeparator()
-        self.filter_edit = QtWidgets.QLineEdit()
-        self.filter_edit.setPlaceholderText('Filter')
-        self.filter_edit.setClearButtonEnabled(True)
-        self.toolbar.addWidget(self.filter_edit)
-        self.toolbar.addSeparator()
         self.init_all_action = self.toolbar.addAction(create_icon(ActionIconNames.INI), 'Init all')
         self.close_all_action = self.toolbar.addAction(create_icon('close'), 'Close all')
 
-        self.by_device = _View()
-        self.by_role = _View()
-        self.by_role.setColumnHidden(INI, True)
-        self.by_role.setColumnHidden(SETTINGS, True)
-        self.stack = QtWidgets.QStackedWidget()
-        self.stack.addWidget(self.by_device)
-        self.stack.addWidget(self.by_role)
-        self._role_items = {}
-        for role, title in ROLE_TITLES.items():
-            header = QtWidgets.QTreeWidgetItem([title])
-            header.setFlags(Qt.ItemFlag.ItemIsEnabled)
-            self.by_role.addTopLevelItem(header)
-            header.setExpanded(True)
-            self._role_items[role] = header
-
-        layout = QtWidgets.QVBoxLayout(self)
+        self.widget = QtWidgets.QWidget()
+        layout = QtWidgets.QVBoxLayout(self.widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.toolbar)
-        layout.addWidget(self.stack)
+        layout.addWidget(self.settings_tree)
 
         self.by_device_action.triggered.connect(lambda: self.set_view(ViewMode.BY_DEVICE))
         self.by_role_action.triggered.connect(lambda: self.set_view(ViewMode.BY_ROLE))
-        self.filter_edit.textChanged.connect(self.set_filter)
         self.init_all_action.triggered.connect(model.init_all)
         self.close_all_action.triggered.connect(model.close_all)
-        for view in (self.by_device, self.by_role):
-            view.itemChanged.connect(self._on_item_changed)
-        self.by_device.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.by_device.customContextMenuRequested.connect(self._show_placement_menu)
 
-        model.instrument_added.connect(self._add_instrument)
-        model.instrument_removed.connect(self._remove_instrument)
-        model.instrument_changed.connect(self._update_instrument)
-        model.item_changed.connect(self._update_item)
-        model.in_use_changed.connect(self._update_tick)
+        self._following = [(model.instrument_added, self._on_instrument_added),
+                           (model.instrument_removed, self._rebuild),
+                           (model.instrument_changed, self._update_instrument),
+                           (model.item_changed, self._update_item),
+                           (model.in_use_changed, self._update_tick),
+                           (model.placement_changed, self._update_placements)]
+        for signal, slot in self._following:
+            signal.connect(slot)
         for instrument in model.instruments:
-            self._add_instrument(instrument)
+            self._follow_settings(instrument)
+        self._rebuild()
 
-    # ── Views and filter ─────────────────────────────────────────────────────
+    def stop_following(self, *_args) -> None:
+        """Stop showing the model's changes: call it before the panel's widget goes, its tree items die with it"""
+        for signal, slot in self._following:
+            try:
+                signal.disconnect(slot)
+            except (TypeError, RuntimeError):
+                pass
+        self._following = []
+        # and empty the tree while its widget is still there: each item is removed with its parameter, none is
+        # left for the garbage collector to free after the widget (PySide6 then aborts)
+        self._quietly(self.settings.clearChildren)
+        self._items.clear()
+        self._instruments.clear()
+
+    # ── Views ────────────────────────────────────────────────────────────────
 
     @property
-    def view_mode(self) -> str:
-        return ViewMode.BY_DEVICE if self.stack.currentWidget() is self.by_device else ViewMode.BY_ROLE
+    def view_mode(self) -> ViewMode:
+        return self._view
 
-    def set_view(self, mode: str) -> None:
-        by_device = mode == ViewMode.BY_DEVICE
-        self.stack.setCurrentWidget(self.by_device if by_device else self.by_role)
-        (self.by_device_action if by_device else self.by_role_action).setChecked(True)
+    def set_view(self, mode: ViewMode | str) -> None:
+        self._view = ViewMode(mode)
+        (self.by_device_action if self._view == ViewMode.BY_DEVICE else self.by_role_action).setChecked(True)
+        self._rebuild()
 
-    def set_filter(self, text: str) -> None:
-        """Show only what matches *text*: what matches shows all it holds and its parents (the role headers of the
-        by-role view always stay)"""
-        if self.filter_edit.text() != text:
-            self.filter_edit.setText(text)  # comes back here through textChanged
-            return
-        text = text.strip().lower()
-        for index in range(self.by_device.topLevelItemCount()):
-            self._filter(self.by_device.topLevelItem(index), text, False)
-        for header in self._role_items.values():
-            for index in range(header.childCount()):
-                self._filter(header.child(index), text, False)
+    def item_param(self, key: str) -> Parameter:
+        """The parameter of the item *key* in the current view"""
+        return self._items[key]
 
-    def _filter(self, tree_item: QtWidgets.QTreeWidgetItem, text: str, parent_matches: bool) -> bool:
-        """Hide *tree_item* unless it, a parent or a child matches; whether it is shown"""
-        matches = not text or parent_matches or self._matches(tree_item, text)
-        child_shown = False
-        for index in range(tree_item.childCount()):
-            child_shown |= self._filter(tree_item.child(index), text, matches)
-        shown = matches or child_shown
-        tree_item.setHidden(not shown)
-        return shown
-
-    @staticmethod
-    def _matches(tree_item: QtWidgets.QTreeWidgetItem, text: str) -> bool:
-        key = tree_item.data(NAME, KEY_ROLE) or ''
-        return text in tree_item.text(NAME).lower() or text in str(key).lower()
+    def instrument_param(self, instrument: Instrument) -> Parameter:
+        """The group of *instrument* (by device)"""
+        return self._instruments[instrument]
 
     # ── Building ─────────────────────────────────────────────────────────────
 
-    def _add_instrument(self, instrument: Instrument) -> None:
+    def _on_instrument_added(self, instrument: Instrument) -> None:
+        self._follow_settings(instrument)
+        self._rebuild()
+
+    def _follow_settings(self, instrument: Instrument) -> None:
+        slot = lambda shown, instrument=instrument: self._update_settings_shown(instrument, shown)  # noqa: E731
+        instrument.settings_shown_changed.connect(slot)
+        self._following.append((instrument.settings_shown_changed, slot))
+
+    def _rebuild(self, *_args) -> None:
+        self._remember_expanded()
+        self._items.clear()
+        self._instruments.clear()
+        if self._view == ViewMode.BY_DEVICE:
+            children = [self._instrument_group(index, instrument)
+                        for index, instrument in enumerate(self.model.instruments)]
+        else:
+            children = [self._role_group(role) for role in ROLE_TITLES]
         self._updating = True
         try:
-            row = QtWidgets.QTreeWidgetItem([instrument.title])
-            row.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-            self.by_device.addTopLevelItem(row)
-            self.by_device.instrument_items[instrument] = row
-            if isinstance(instrument, DeviceInstrument):
-                # one entry per toolbar: a readback and the merged controls go under their row's head
-                for head in instrument.row_heads:
-                    head_item = instrument.item(quantity_key(instrument.title, head))
-                    by_device = self._add_tree_item(self.by_device, row, head_item, head_item.label)
-                    by_role = self._add_tree_item(self.by_role, self._role_items[head_item.role], head_item,
-                                                  f'{instrument.title}/{head_item.label}')
-                    for name in instrument.channels(head)[1:]:
-                        item = instrument.item(quantity_key(instrument.title, name))
-                        self._add_tree_item(self.by_device, by_device, item, item.label)
-                        self._add_tree_item(self.by_role, by_role, item, item.label)
-            else:
-                for item in instrument.items:
-                    self._add_tree_item(self.by_device, row, item, item.label)
-                    self._add_tree_item(self.by_role, self._role_items[item.role], item, item.label)
-            self._add_buttons(instrument, row)
-            row.setExpanded(True)
+            # the root stays: its children are replaced, so the tree removes each item as its parameter goes
+            with self.tree_batch_update():
+                self.settings.clearChildren()
+                self.settings.addChildren(children)
+            self._index_params(self.settings)
         finally:
             self._updating = False
-        self._update_instrument(instrument)
-        self.set_filter(self.filter_edit.text())
+        if self._current_filter_text:
+            self._apply_filter(self._current_filter_text)
 
-    def _add_tree_item(self, view: _View, parent: QtWidgets.QTreeWidgetItem, item: Item,
-                       text: str) -> QtWidgets.QTreeWidgetItem:
-        tree_item = self._make_item(item, text)
-        parent.addChild(tree_item)
-        parent.setExpanded(True)
-        view.items[item.key] = tree_item
-        return tree_item
+    def _remember_expanded(self) -> None:
+        if self._settings is None:
+            return
+        for group in self._settings.children():
+            if group.opts.get('expanded', False):
+                self._expanded.add(group.title())
+            else:
+                self._expanded.discard(group.title())
 
-    def _make_item(self, item: Item, text: str) -> QtWidgets.QTreeWidgetItem:
-        tree_item = QtWidgets.QTreeWidgetItem([text])
-        tree_item.setData(NAME, KEY_ROLE, item.key)
-        flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
-        if item.tickable:
-            flags |= Qt.ItemFlag.ItemIsUserCheckable
-            tree_item.setCheckState(NAME, Qt.CheckState.Checked if self.model.is_in_use(item.key)
-                                    else Qt.CheckState.Unchecked)
-        tree_item.setFlags(flags)
-        tree_item.setToolTip(NAME, item.key)
-        self._fill_item(tree_item, item)
-        return tree_item
+    def _index_params(self, param: Parameter) -> None:
+        """Find each item's and instrument's parameter back from what their options hold"""
+        for child in param.children():
+            if 'item_key' in child.opts:
+                self._items[child.opts['item_key']] = child
+            if 'instrument_index' in child.opts:
+                self._instruments[self.model.instruments[child.opts['instrument_index']]] = child
+            self._index_params(child)
+
+    def _instrument_group(self, index: int, instrument: Instrument) -> dict:
+        children = [
+            {'title': 'Ini.', 'name': 'ini', 'type': 'action_led', 'label': 'Ini.', 'checkable': True,
+             'checked': instrument.initialized, 'limits': STATUSES, 'value': instrument.status,
+             'tip': 'Open the instrument (press again to close it); the LED shows its status'},
+            {'title': 'Settings', 'name': 'settings', 'type': 'bool', 'value': instrument.settings_shown,
+             'tip': "Show its settings in the Dashboard's Settings dock"},
+        ]
+        if isinstance(instrument, DeviceInstrument):
+            children.append({'title': 'Placement', 'name': 'placement', 'type': 'str', 'readonly': True,
+                             'value': self._placement_text(instrument), 'context': PLACEMENT_MENU,
+                             'tip': 'Where its rows are shown; right-click to place all of them'})
+            children += [self._row_param(instrument, head, with_device=False) for head in instrument.row_heads]
+        else:
+            children += [self._module_param(item) for item in instrument.items]
+        return {'title': instrument.title, 'name': f'instrument{index}', 'type': 'group',
+                'expanded': instrument.title in self._expanded, 'instrument_index': index, 'children': children}
+
+    def _role_group(self, role: Role) -> dict:
+        children = []
+        for instrument in self.model.instruments:
+            if isinstance(instrument, DeviceInstrument):
+                children += [self._row_param(instrument, head, with_device=True) for head in instrument.row_heads
+                             if instrument.item(quantity_key(instrument.title, head)).role == role]
+            else:
+                children += [self._module_param(item) for item in instrument.items if item.role == role]
+        title = ROLE_TITLES[role]
+        return {'title': title, 'name': str(role), 'type': 'group', 'expanded': title in self._expanded,
+                'children': children}
+
+    def _row_param(self, instrument: DeviceInstrument, head: str, with_device: bool) -> dict:
+        """A device's row: ticked while its toolbar is shown, with what else it shows under it"""
+        item = instrument.item(quantity_key(instrument.title, head))
+        title = f'{instrument.title}/{item.label}' if with_device else item.label
+        others = [instrument.item(quantity_key(instrument.title, name)) for name in instrument.channels(head)[1:]]
+        return {'title': _owned(title, item.owner), 'name': self._param_name(item), 'type': 'bool',
+                'value': self.model.is_in_use(item.key), 'item_key': item.key, 'plain_title': title,
+                'context': PLACEMENT_MENU, 'tip': f'{item.key}: show its toolbar; right-click to place it',
+                'expanded': False,
+                'children': [{'title': _owned(other.label, other.owner), 'name': self._param_name(other),
+                              'type': 'str', 'value': 'in this row', 'readonly': True, 'item_key': other.key,
+                              'plain_title': other.label} for other in others]}
+
+    def _module_param(self, item: Item) -> dict:
+        """A legacy module: its status LED"""
+        return {'title': item.label, 'name': self._param_name(item), 'type': 'led', 'limits': STATUSES,
+                'value': item.status, 'readonly': True, 'item_key': item.key, 'plain_title': item.label}
 
     @staticmethod
-    def _fill_item(tree_item: QtWidgets.QTreeWidgetItem, item: Item) -> None:
-        tree_item.setIcon(STATUS, status_icon(item.status))
-        tree_item.setToolTip(STATUS, str(item.status))
-        tree_item.setText(OWNER, item.owner or '')
+    def _param_name(item: Item) -> str:
+        return item.key.replace('/', '__')  # the key itself is in the options: the name only has to be unique
 
-    def _add_buttons(self, instrument: Instrument, row: QtWidgets.QTreeWidgetItem) -> None:
-        for column, icon, tip, slot in ((INI, ActionIconNames.INI, 'Open the instrument (uncheck to close it)',
-                                         instrument.initialize),
-                                        (SETTINGS, 'settings', 'Show or hide its settings',
-                                         instrument.show_settings)):
-            button = QtWidgets.QToolButton()
-            button.setCheckable(True)
-            button.setAutoRaise(True)
-            button.setIconSize(QtCore.QSize(BUTTON_ICON_SIZE, BUTTON_ICON_SIZE))
-            button.setSizePolicy(QtWidgets.QSizePolicy.Policy.Fixed, QtWidgets.QSizePolicy.Policy.Fixed)
-            button.setIcon(create_icon(icon))
-            button.setToolTip(tip)
-            button.clicked.connect(slot)
-            self.by_device.setItemWidget(row, column, button)
-            self._buttons[(instrument, column)] = button
-        instrument.settings_shown_changed.connect(
-            lambda shown, instrument=instrument: self._set_checked(instrument, SETTINGS, shown))
-
-    def _set_checked(self, instrument: Instrument, column: int, checked: bool) -> None:
-        button = self._buttons.get((instrument, column))
-        if button is not None:
-            with QtCore.QSignalBlocker(button):
-                button.setChecked(checked)
-
-    def _remove_instrument(self, instrument: Instrument) -> None:
-        row = self.by_device.instrument_items.pop(instrument, None)
-        if row is not None:
-            self.by_device.takeTopLevelItem(self.by_device.indexOfTopLevelItem(row))
-        for item in instrument.items:
-            self.by_device.items.pop(item.key, None)
-            role_child = self.by_role.items.pop(item.key, None)
-            if role_child is not None and role_child.parent() is not None:
-                role_child.parent().removeChild(role_child)
-        self._buttons.pop((instrument, INI), None)
-        self._buttons.pop((instrument, SETTINGS), None)
+    def _placement_text(self, device: DeviceInstrument) -> str:
+        placements = {self.model.placement(quantity_key(device.title, head)) for head in device.row_heads}
+        return PLACEMENT_TEXTS[placements.pop()] if len(placements) == 1 else 'mixed'
 
     # ── Following the model ──────────────────────────────────────────────────
 
-    def _update_instrument(self, instrument: Instrument) -> None:
-        row = self.by_device.instrument_items.get(instrument)
-        if row is None:
-            return
-        row.setIcon(STATUS, status_icon(instrument.status))
-        row.setToolTip(STATUS, str(instrument.status))
-        self._set_checked(instrument, INI, instrument.initialized)
-
-    def _update_item(self, item: Item) -> None:
-        for view in (self.by_device, self.by_role):
-            tree_item = view.items.get(item.key)
-            if tree_item is not None:
-                self._updating = True
-                try:
-                    self._fill_item(tree_item, item)
-                finally:
-                    self._updating = False
-
-    def _update_tick(self, key: str, used: bool) -> None:
-        state = Qt.CheckState.Checked if used else Qt.CheckState.Unchecked
+    def _quietly(self, change) -> None:
+        """Apply a change coming from the model: not sent back to it"""
         self._updating = True
         try:
-            for view in (self.by_device, self.by_role):
-                tree_item = view.items.get(key)
-                if tree_item is not None and tree_item.checkState(NAME) != state:
-                    tree_item.setCheckState(NAME, state)
+            change()
         finally:
             self._updating = False
 
-    def _on_item_changed(self, tree_item: QtWidgets.QTreeWidgetItem, column: int) -> None:
-        if self._updating or column != NAME:
+    def _update_instrument(self, instrument: Instrument) -> None:
+        group = self._instruments.get(instrument)
+        if group is not None:
+            ini = group.child('ini')
+            self._quietly(lambda: (ini.setValue(instrument.status), ini.setOpts(checked=instrument.initialized)))
+
+    def _update_item(self, item: Item) -> None:
+        param = self._items.get(item.key)
+        if param is None:
             return
-        key = tree_item.data(NAME, KEY_ROLE)
-        if key is None or not (tree_item.flags() & Qt.ItemFlag.ItemIsUserCheckable):
+        if param.type() == 'led':
+            self._quietly(lambda: param.setValue(item.status))
+        else:
+            self._quietly(lambda: param.setOpts(title=_owned(param.opts['plain_title'], item.owner)))
+
+    def _update_tick(self, key: str, used: bool) -> None:
+        param = self._items.get(key)
+        if param is not None and param.value() != used:
+            self._quietly(lambda: param.setValue(used))
+
+    def _update_settings_shown(self, instrument: Instrument, shown: bool) -> None:
+        group = self._instruments.get(instrument)
+        if group is not None and group['settings'] != shown:
+            self._quietly(lambda: group.child('settings').setValue(shown))
+
+    def _update_placements(self, *_args) -> None:
+        for instrument, group in self._instruments.items():
+            if isinstance(instrument, DeviceInstrument):
+                text = self._placement_text(instrument)
+                self._quietly(lambda group=group, text=text: group.child('placement').setValue(text))
+
+    # ── From the tree ────────────────────────────────────────────────────────
+
+    def _instrument_of(self, param: Parameter) -> Instrument | None:
+        parent = param.parent()
+        return next((instrument for instrument, group in self._instruments.items() if group is parent), None)
+
+    def value_changed(self, param: Parameter) -> None:
+        if self._updating:
             return
-        self.model.set_in_use(key, tree_item.checkState(NAME) == Qt.CheckState.Checked)
+        key = param.opts.get('item_key')
+        if key is not None and param.type() == 'bool':
+            self.model.set_in_use(key, param.value())
+        elif param.name() == 'settings':
+            instrument = self._instrument_of(param)
+            if instrument is not None:
+                instrument.show_settings(param.value())
 
-    def settings_button(self, instrument: Instrument) -> QtWidgets.QToolButton:
-        return self._buttons[(instrument, SETTINGS)]
+    def param_activated(self, param: Parameter) -> None:
+        if self._updating or param.name() != 'ini':
+            return
+        instrument = self._instrument_of(param)
+        if instrument is not None:
+            instrument.initialize(bool(param.opts.get('checked')))
 
-    def ini_button(self, instrument: Instrument) -> QtWidgets.QToolButton:
-        return self._buttons[(instrument, INI)]
-
-    # ── Placement ────────────────────────────────────────────────────────────
-
-    def placement_actions(self, tree_item: QtWidgets.QTreeWidgetItem) -> list[QtGui.QAction]:
-        """The placement entries of the context menu of *tree_item* (none for a legacy instrument)"""
-        device, row_key = self._placement_target(tree_item)
-        if device is None:
-            return []
-        actions = []
-        for placement, text in ((Placement.COMMON, 'with its role (common docks)'),
-                                (Placement.DEVICE, f'in the {device.title} dock')):
-            if row_key is None:
-                action = QtGui.QAction(f'Place all rows {text}', self)
-                action.triggered.connect(lambda _=False, p=placement: self.model.set_device_placement(device, p))
-            else:
-                action = QtGui.QAction(f'Place this row {text}', self)
-                action.setCheckable(True)
-                action.setChecked(self.model.placement(row_key) == placement)
-                action.triggered.connect(lambda _=False, p=placement: self.model.set_placement(row_key, p))
-            actions.append(action)
-        return actions
-
-    def _placement_target(self, tree_item) -> tuple[DeviceInstrument | None, str | None]:
-        """The device of *tree_item*, and the row it stands for (None for the device's own entry)"""
-        if tree_item is None:
-            return None, None
-        top = tree_item
-        while top.parent() is not None:
-            top = top.parent()
-        instrument = next((instrument for instrument, row in self.by_device.instrument_items.items()
-                           if row is top), None)
-        if not isinstance(instrument, DeviceInstrument):
-            return None, None
-        if tree_item is top:
-            return instrument, None
-        return instrument, instrument.row_key(instrument.item(tree_item.data(NAME, KEY_ROLE)).name)
-
-    def _show_placement_menu(self, position: QtCore.QPoint) -> None:
-        actions = self.placement_actions(self.by_device.itemAt(position))
-        if actions:
-            menu = QtWidgets.QMenu(self)
-            menu.addActions(actions)
-            menu.exec(self.by_device.viewport().mapToGlobal(position))
+    def menu_changed(self, param: Parameter, data: str) -> None:
+        """A placement chosen in the context menu of a device's row, or of its Placement (all its rows)"""
+        key = param.opts.get('item_key')
+        if key is not None:
+            item = self.model.item(key)
+            if isinstance(item.instrument, DeviceInstrument):
+                self.model.set_placement(item.instrument.row_key(item.name), data)
+        elif param.name() == 'placement':
+            device = self._instrument_of(param)
+            if isinstance(device, DeviceInstrument):
+                self.model.set_device_placement(device, data)

@@ -516,6 +516,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self.remove_actuators(self.actuators_modules)
             self.remove_detectors(self.detector_modules)
             self.remove_devices()
+            self.instruments_panel.stop_following()  # its widget goes with the Dashboard's
 
             self.experiment_manager.quit_fun()
             self.state_manager.quit_fun()
@@ -1106,7 +1107,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
         self.instruments_panel = InstrumentsPanel(self.instruments_model)
         self.instruments_dock = Dock('Instruments', size=INSTRUMENTS_DOCK_SIZE)
-        self.instruments_dock.addWidget(self.instruments_panel)
+        self.instruments_dock.addWidget(self.instruments_panel.widget)
         self.dockarea.addDock(self.instruments_dock, position='left')
         self.device_host = DeviceHost(self.instruments_model, DashboardCommonDocks(self), self.dockarea,
                                       settings_dock=self.settings_dock)

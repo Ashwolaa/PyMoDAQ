@@ -93,6 +93,8 @@ class Instrument(QObject):
         self.items: list[Item] = []
         self.status = Status.OFF
 
+    settings_shown = False  # whether its settings are shown (see show_settings)
+
     @property
     def initialized(self) -> bool:
         raise NotImplementedError
@@ -322,6 +324,12 @@ class LegacyInstrument(Instrument):
             self._pending_slaves = False
             if done:
                 self._init_slaves()
+
+    @property
+    def settings_shown(self) -> bool:
+        ui = getattr(self.master, 'ui', None)
+        return bool(hasattr(ui, 'has_action') and ui.has_action('show_settings')
+                    and ui.is_action_checked('show_settings'))
 
     def show_settings(self, show: bool = True) -> None:
         self.show_module_settings(self.master, show)
