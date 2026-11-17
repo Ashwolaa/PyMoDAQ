@@ -14,6 +14,7 @@ logger = set_logger(get_module_name(__file__))
 class ModuleType(StrEnum):
     Actuator = "actuator"
     Detector = "detector"
+    Device = "device"  # a Capabilities device: its controls are actuators, its measurements detectors
     Control = 'control'  # either actuator or detector
     Other = 'other'
     NONE = 'None'

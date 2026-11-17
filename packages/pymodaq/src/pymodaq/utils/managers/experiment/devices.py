@@ -1,0 +1,163 @@
+"""The Devices group of an experiment: one entry per Capabilities device.
+
+Next to ``groupmove`` (Actuators) and ``groupdet`` (Detectors), a ``groupdevice`` group lists the devices
+declared through the ``pymodaq.devices`` entry points (see
+:mod:`pymodaq.control_modules.hardware.discovery`). One entry holds:
+
+- ``name``: the device's title, unique in the experiment. It is the ``origin`` of its data and the first half
+  of its quantities' keys (``f'{title}/{quantity}'``), so it cannot hold a ``/``.
+- ``info``: ``type`` (the device's discovery name), ``init`` (open it when the experiment loads) and
+  ``controller_ID`` (tells apart two devices of the same class, as for actuators and detectors).
+- ``settings``: the device class's ``params``, as the user left them.
+- ``quantities``: one checkbox per quantity, ticked when it is in use in the Dashboard (see
+  :func:`default_in_use`).
+
+The device class is imported when an entry is added, not when the menu is built: the menu lists the names
+from the package metadata only. An older PyMoDAQ, unaware of the type, reads the group as a plain ``group``
+(``ioxml.walk_xml_to_parameter``) and ignores it.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from pymodaq_gui.parameter import Parameter
+from pymodaq_gui.parameter.pymodaq_ptypes import GroupParameter, registerParameterType
+from pymodaq_utils.categorizing import find_last_index
+from pymodaq_utils.logger import get_module_name, set_logger
+
+from pymodaq.utils.managers.modules.utils import ModuleType
+
+logger = set_logger(get_module_name(__file__))
+
+DEVICE_GROUP = ModuleType.Device.value
+DEVICE_GROUP_PARAM = {'title': 'Devices:', 'name': DEVICE_GROUP, 'type': 'groupdevice'}
+
+
+@dataclass
+class DeviceInfo:
+    """One device of an experiment, as the Dashboard needs it to load the device"""
+
+    title: str
+    device: str  # its discovery name, see pymodaq.control_modules.hardware.discovery
+    controller_id: int = 0
+    do_init: bool = True
+    settings_state: dict | None = None  # for HardwareRegistry.attach's params_state
+    in_use: set[str] = field(default_factory=set)
+
+
+def default_in_use(capabilities) -> set[str]:
+    """The quantities ticked in a new entry: measurements (readbacks included) and continuous controls.
+
+    A discrete control (declared with ``values=``) is left unticked: a selector or a switch, it is rarely
+    what a scan or a viewer is about.
+    """
+    return ({q.name for q in capabilities.measurements} |
+            {q.name for q in capabilities.controls if not q.values})
+
+
+def _quantity_title(quantity) -> str:
+    return quantity.label or quantity.name
+
+
+def device_entry(device: str, title: str, name: str, controller_id: int = 0, device_class: type | None = None) -> dict:
+    """The parameter dict of one entry of the Devices group, for the device class named *device*
+
+    Parameters
+    ----------
+    device:
+        The discovery name of the device.
+    title:
+        The title of the device in the experiment.
+    name:
+        The name of the entry's parameter (``device00``, ``device01`` ...).
+    controller_id:
+        Tells apart two devices of the same class.
+    device_class:
+        The class, if already imported; by default it is loaded from its entry point.
+    """
+    from pymodaq.control_modules.hardware.capabilities import Capabilities
+    from pymodaq.control_modules.hardware.discovery import load_device_class
+
+    klass = load_device_class(device) if device_class is None else device_class
+    capabilities = Capabilities.from_device(klass)
+    in_use = default_in_use(capabilities)
+    quantities = capabilities.measurements + capabilities.controls
+    return {
+        'title': title, 'name': name, 'type': 'group', 'removable': True,
+        'children': [
+            {'title': 'Name:', 'name': 'name', 'type': 'str', 'value': title},
+            {'title': 'Info:', 'name': 'info', 'type': 'group', 'expanded': False, 'children': [
+                {'title': 'Type:', 'name': 'type', 'type': 'str', 'value': device, 'readonly': True},
+                {'title': 'Init?:', 'name': 'init', 'type': 'bool', 'value': True},
+                {'title': 'Controller ID:', 'name': 'controller_ID', 'type': 'int', 'value': controller_id},
+            ]},
+            {'title': 'Settings:', 'name': 'settings', 'type': 'group', 'expanded': False,
+             'children': list(getattr(klass, 'params', []))},
+            {'title': 'Quantities in use:', 'name': 'quantities', 'type': 'group', 'children': [
+                {'title': _quantity_title(q), 'name': q.name, 'type': 'bool', 'value': q.name in in_use}
+                for q in quantities]},
+        ]}
+
+
+class ExperimentScalableGroupDevice(GroupParameter):
+    """The Devices group of an experiment: its Add menu lists the installed devices"""
+
+    def __init__(self, **opts):
+        from pymodaq.control_modules.hardware.discovery import get_device_names
+
+        opts['type'] = 'groupdevice'
+        opts['addText'] = 'Add'
+        opts['addMenu'] = get_device_names()
+        super().__init__(**opts)
+
+    def addNew(self, typ):
+        device = typ[-1] if isinstance(typ, (tuple, list)) else typ
+        index = find_last_index(self.children(), DEVICE_GROUP, format_string='02.0f')
+        taken = [child['info', 'controller_ID'] for child in self.children()
+                 if child['info', 'type'] == device]
+        self.addChild(device_entry(device, title=f'{device}_{index}', name=f'{DEVICE_GROUP}{index}',
+                                   controller_id=max(taken, default=-1) + 1))
+
+
+registerParameterType('groupdevice', ExperimentScalableGroupDevice, override=True)
+
+
+def ensure_device_group(settings: Parameter) -> None:
+    """Add an empty Devices group to an experiment saved before devices existed"""
+    if DEVICE_GROUP not in [child.name() for child in settings.children()]:
+        settings.addChild(dict(DEVICE_GROUP_PARAM))
+
+
+def _settings_state(settings: Parameter) -> dict:
+    """The state of an entry's settings, without the group's own name and title (make_plugin_settings keeps its
+    own)"""
+    return {'children': settings.saveState(filter='user').get('children', {})}
+
+
+def devices_from_experiment(settings: Parameter) -> list[DeviceInfo]:
+    """The devices of an experiment, in their order in the Devices group
+
+    Raises
+    ------
+    ValueError
+        if two devices share a title, or a title holds a '/'
+    """
+    if DEVICE_GROUP not in [child.name() for child in settings.children()]:
+        return []
+    devices = []
+    for child in settings.child(DEVICE_GROUP).children():
+        title = child['name']
+        if '/' in title:
+            raise ValueError(f"The device title {title!r} cannot hold a '/': it separates device and quantity "
+                             f"in the keys")
+        if title in [device.title for device in devices]:
+            raise ValueError(f'Two devices of the experiment are titled {title!r}: a title must be unique')
+        devices.append(DeviceInfo(
+            title=title,
+            device=child['info', 'type'],
+            controller_id=child['info', 'controller_ID'],
+            do_init=child['info', 'init'],
+            settings_state=_settings_state(child.child('settings')),
+            in_use={quantity.name() for quantity in child.child('quantities').children() if quantity.value()},
+        ))
+    return devices

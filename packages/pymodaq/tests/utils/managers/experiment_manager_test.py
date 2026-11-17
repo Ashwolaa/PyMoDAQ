@@ -7,6 +7,7 @@ Created the 07/11/2023
 import pytest
 import qt_themes
 from qtpy import QtWidgets
+from pymodaq.utils.managers.experiment.devices import ensure_device_group
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
 from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.parameter import utils as putils
@@ -63,6 +64,7 @@ class TestExperimentManager:
         path = experiment_manager.get_entry_folder().joinpath('default.xml')
         param_dict = ioxml.xml_file_to_parameter_dict(path)
         pobject = Parameter.create(**param_dict)
+        ensure_device_group(pobject)  # an experiment saved without devices gets an empty Devices group once loaded
         assert putils.compareParameters(pobject, experiment_manager.settings, with_self=False)
 
     def test_copy(self, ini_experiment):

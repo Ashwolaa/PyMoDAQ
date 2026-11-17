@@ -1,0 +1,145 @@
+"""The Devices group of an experiment (groupdevice): entries, saving, reading back, older experiments"""
+import pytest
+
+from pymodaq_gui.parameter import Parameter, ioxml
+
+from pymodaq.control_modules.hardware import discovery
+from pymodaq.control_modules.hardware.capabilities import Capabilities, control, measurement
+from pymodaq.utils.managers.experiment import devices as devices_module
+from pymodaq.utils.managers.experiment.devices import (
+    DEVICE_GROUP, DeviceInfo, default_in_use, device_entry, devices_from_experiment, ensure_device_group)
+from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
+
+
+class Stage:
+    params = [{'title': 'Speed:', 'name': 'speed', 'type': 'float', 'value': 10.0}]
+
+    enable = control(values=['disabled', 'enabled'], merge_into='x')
+    x = control(units='mm', lo=0, hi=10, readback=True, label='X axis')
+    power = measurement(units='W')
+
+    def open(self, settings):
+        pass
+
+    def close(self):
+        pass
+
+    def read(self, names=None, fresh=True):
+        return None
+
+
+@pytest.fixture
+def stage_installed(monkeypatch):
+    """Stage is the only installed device, named 'stage'"""
+    monkeypatch.setattr(discovery, 'get_device_names', lambda: ['stage'])
+    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'stage': Stage}[name])
+
+
+def experiment() -> Parameter:
+    return Parameter.create(name='Preset', type='group', children=ExperimentManager.params)
+
+
+def test_default_in_use_leaves_discrete_controls_out():
+    assert default_in_use(Capabilities.from_device(Stage)) == {'x', 'x_readback', 'power'}
+
+
+def test_an_entry_holds_info_settings_and_quantities():
+    entry = Parameter.create(**device_entry('stage', title='stage_00', name='device00', controller_id=3,
+                                            device_class=Stage))
+    assert entry['name'] == 'stage_00'
+    assert (entry['info', 'type'], entry['info', 'init'], entry['info', 'controller_ID']) == ('stage', True, 3)
+    assert entry['settings', 'speed'] == 10.0
+    quantities = {child.name(): (child.title(), child.value()) for child in entry.child('quantities').children()}
+    assert quantities == {'power': ('power', True), 'x_readback': ('X axis readback', True),
+                          'enable': ('enable', False), 'x': ('X axis', True)}
+
+
+def test_the_add_menu_lists_installed_devices_and_adds_entries(stage_installed):
+    settings = experiment()
+    group = settings.child(DEVICE_GROUP)
+    assert group.opts['addMenu'] == ['stage']
+    group.addNew(('stage',))
+    group.addNew('stage')
+    titles = [child['name'] for child in group.children()]
+    assert titles == ['stage_00', 'stage_01']
+    assert [child['info', 'controller_ID'] for child in group.children()] == [0, 1]  # two physical stages
+
+
+def test_devices_from_experiment_after_an_xml_round_trip(stage_installed, tmp_path):
+    settings = experiment()
+    group = settings.child(DEVICE_GROUP)
+    group.addNew('stage')
+    entry = group.children()[0]
+    entry.child('settings', 'speed').setValue(25.0)
+    entry.child('quantities', 'power').setValue(False)
+    entry.child('info', 'init').setValue(False)
+
+    path = tmp_path / 'with_devices.xml'
+    ioxml.parameter_to_xml_file(settings, path)
+    loaded = Parameter.create(**ioxml.xml_file_to_parameter_dict(path))
+
+    assert loaded.child(DEVICE_GROUP).type() == 'groupdevice'
+    [info] = devices_from_experiment(loaded)
+    assert info == DeviceInfo(title='stage_00', device='stage', controller_id=0, do_init=False,
+                              settings_state={'children': {'speed': {'value': 25.0}}},
+                              in_use={'x', 'x_readback'})
+
+
+@pytest.mark.parametrize('titles, match', [(['a/b'], "cannot hold a '/'"), (['a', 'a'], 'unique')])
+def test_titles_are_checked(stage_installed, titles, match):
+    settings = experiment()
+    group = settings.child(DEVICE_GROUP)
+    for title in titles:
+        group.addNew('stage')
+        group.children()[-1].child('name').setValue(title)
+    with pytest.raises(ValueError, match=match):
+        devices_from_experiment(settings)
+
+
+def test_an_older_experiment_has_no_devices():
+    older = Parameter.create(name='Preset', type='group', children=ExperimentManager.params_act +
+                             ExperimentManager.params_det)
+    assert devices_from_experiment(older) == []
+    ensure_device_group(older)
+    ensure_device_group(older)  # once only
+    assert [child.name() for child in older.children()] == ['actuator', 'detector', DEVICE_GROUP]
+
+
+def test_an_empty_device_group_is_not_saved(tmp_path, qtbot):
+    """An experiment without devices is saved as before devices existed: loading it does not modify it"""
+    manager = ExperimentManager()
+    qtbot.addWidget(manager.mainwindow)
+    older = Parameter.create(name='Preset', type='group', children=ExperimentManager.params_act +
+                             ExperimentManager.params_det)
+    path = tmp_path / 'older.xml'
+    ioxml.parameter_to_xml_file(older, path)
+    manager.settings = path
+    manager.save_entries(path)  # as the manager writes it (loading renames the root), but without the group
+    before = path.read_bytes()
+
+    manager.settings = path
+    ensure_device_group(manager.settings)
+    manager.save_entries(path)
+    assert path.read_bytes() == before
+    manager.quit_fun()
+
+
+def test_a_device_entry_is_saved(stage_installed, tmp_path, qtbot):
+    manager = ExperimentManager()
+    qtbot.addWidget(manager.mainwindow)
+    manager.settings = experiment()
+    manager.settings.child(DEVICE_GROUP).addNew('stage')
+    path = tmp_path / 'with_devices.xml'
+    manager.save_entries(path)
+    assert [d.title for d in devices_from_experiment(Parameter.create(**ioxml.xml_file_to_parameter_dict(path)))] \
+        == ['stage_00']
+    manager.quit_fun()
+
+
+def test_device_entry_loads_the_class_from_its_entry_point(stage_installed):
+    assert Parameter.create(**device_entry('stage', 'a', 'device00'))['settings', 'speed'] == 10.0
+
+
+def test_the_module_registers_the_parameter_type():
+    assert devices_module.DEVICE_GROUP_PARAM['type'] == 'groupdevice'
+    assert type(Parameter.create(name='d', type='groupdevice')).__name__ == 'ExperimentScalableGroupDevice'
