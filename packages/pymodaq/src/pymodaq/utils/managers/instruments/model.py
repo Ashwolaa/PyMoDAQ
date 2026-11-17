@@ -1,0 +1,490 @@
+"""What the Instruments panel shows, in one model its views share.
+
+An :class:`Instrument` is what one opens and closes: a Capabilities device (:class:`DeviceInstrument`), or a
+legacy controller - a master ``DAQ_Move``/``DAQ_Viewer`` with the slaves sharing its controller
+(:class:`LegacyInstrument`). Its :class:`Item` children are what one scans and records: a device's quantities,
+or the legacy modules. Each item has a role (control or measurement), a status and the owner triggering it.
+
+:class:`InstrumentsModel` holds the instruments and, for the devices, which quantities are in use (ticked)
+and where each row is placed. A view only reads it and asks it for changes, so a tick in one view is the same
+tick in every other: there is one source of truth.
+
+Statuses use the :class:`~pymodaq_gui.utils.status_palette.Status` names: ``off`` (closed), ``idle``,
+``running`` (acquired or driven by an owner), ``error`` (the last operation failed).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Iterable
+
+from qtpy.QtCore import QObject, Signal
+
+from pymodaq_gui.utils.status_palette import Status
+from pymodaq_utils.enums import StrEnum
+from pymodaq_utils.logger import get_module_name, set_logger
+
+from pymodaq.control_modules.hardware.capabilities import Access
+from pymodaq.control_modules.hardware.controller import Controller
+from pymodaq.control_modules.hardware_widgets import rows_of
+
+if TYPE_CHECKING:
+    from pymodaq.control_modules.daq_move import DAQ_Move
+    from pymodaq.control_modules.daq_viewer import DAQ_Viewer
+
+logger = set_logger(get_module_name(__file__))
+
+
+class Role(StrEnum):
+    CONTROL = 'control'  # an actuator, for the extensions
+    MEASUREMENT = 'measurement'  # a detector, for the extensions
+
+
+class Placement(StrEnum):
+    """Where an in-use row of a device is shown"""
+    COMMON = 'common'  # with the others of its role: controls with the actuators, viewers with the detectors
+    DEVICE = 'device'  # in its device's own dock
+
+
+def quantity_key(device: str, quantity: str) -> str:
+    """The stable key of a device's quantity, the one presets, states and saved scans store"""
+    return f'{device}/{quantity}'
+
+
+@dataclass(eq=False)
+class Item:
+    """One child of an instrument: a quantity of a device, or a module of a legacy controller"""
+
+    key: str  # 'device/quantity' for a quantity, the module's title for a legacy module
+    name: str  # the quantity's name, or the module's title
+    label: str
+    role: Role
+    instrument: 'Instrument'
+    tickable: bool  # only a device's quantities are ticked in or out of use
+    status: Status = Status.OFF
+    owner: str | None = None
+
+
+class Instrument(QObject):
+    """One row of the panel: something one opens, closes and configures"""
+
+    status_changed = Signal()  # its own status
+    item_changed = Signal(object)  # an Item whose status or owner changed
+
+    def __init__(self, title: str, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self.title = title
+        self.items: list[Item] = []
+        self.status = Status.OFF
+
+    @property
+    def initialized(self) -> bool:
+        raise NotImplementedError
+
+    def initialize(self, do_init: bool = True) -> None:
+        """Open (or close, *do_init* False) the instrument"""
+        raise NotImplementedError
+
+    def show_settings(self, show: bool = True) -> None:
+        raise NotImplementedError
+
+    def item(self, key: str) -> Item:
+        for item in self.items:
+            if item.key == key:
+                return item
+        raise KeyError(key)
+
+    def _set_status(self, status: Status) -> None:
+        if status != self.status:
+            self.status = status
+            self.status_changed.emit()
+
+    def _set_item(self, item: Item, status: Status | None = None, owner: object = ...) -> None:
+        changed = False
+        if status is not None and status != item.status:
+            item.status = status
+            changed = True
+        if owner is not ... and owner != item.owner:
+            item.owner = owner
+            changed = True
+        if changed:
+            self.item_changed.emit(item)
+
+
+class DeviceInstrument(Instrument):
+    """A Capabilities device, driven through its :class:`Controller` only
+
+    Parameters
+    ----------
+    controller:
+        The device's controller, from :meth:`HardwareRegistry.attach`.
+    title:
+        The device's title in the Dashboard, the first half of its quantities' keys.
+
+    Where its settings are shown is the host's to decide: :meth:`show_settings` calls
+    :attr:`settings_requested` (``callable(show: bool)``) when the host has set it.
+    """
+
+    def __init__(self, controller: Controller, title: str, parent: QObject | None = None) -> None:
+        super().__init__(title, parent)
+        self.controller = controller
+        self.settings_shown = False
+        self.settings_requested = None  # the host's callable(show: bool), see show_settings
+        self._device_error = False
+        self._failed: set[str] = set()
+        caps = controller.capabilities
+        for quantity in caps.measurements + caps.controls:
+            role = Role.MEASUREMENT if quantity.access is Access.MEASUREMENT else Role.CONTROL
+            self.items.append(Item(key=quantity_key(title, quantity.name), name=quantity.name,
+                                   label=quantity.label or quantity.name, role=role, instrument=self,
+                                   tickable=True))
+        heads, merged_into = rows_of(caps)
+        self.row_heads: list[str] = [q.name for q in heads]  # the quantities heading a row, in order
+        self._row_of: dict[str, str] = {}  # quantity name -> the row it is shown in
+        for head in heads:
+            self._row_of[head.name] = head.name
+            if head.readback:
+                self._row_of[head.readback] = head.name
+            for merged in merged_into.get(head.name, []):
+                self._row_of[merged.name] = head.name
+
+        controller.device_status.connect(self._on_status)
+        controller.device_error.connect(self._on_device_error)
+        controller.read_failed.connect(self._on_failed)
+        controller.write_failed.connect(self._on_failed)
+        for signal in (controller.new_reading, controller.written, controller.settled):
+            signal.connect(self._on_answer)
+        controller.owner_changed.connect(self._on_owner)
+        controller.subscribe_requested.connect(lambda sub: self._refresh(sub.channel))
+        controller.poll_stopped.connect(self._refresh)
+        self._refresh_all()
+
+    @property
+    def initialized(self) -> bool:
+        return self.controller.connected
+
+    def initialize(self, do_init: bool = True) -> None:
+        from qtpy.QtCore import QMetaObject, Qt
+        method = 'ini_hardware' if do_init else 'close_hardware'
+        QMetaObject.invokeMethod(self.controller.thread, method, Qt.ConnectionType.QueuedConnection)
+
+    def show_settings(self, show: bool = True) -> None:
+        self.settings_shown = show
+        if self.settings_requested is not None:
+            self.settings_requested(show)
+
+    def row_of(self, name: str) -> str:
+        """The quantity heading the row *name* is shown in: its own, its control's for a readback, its target's
+        for a merged control"""
+        return self._row_of[name]
+
+    def row_key(self, name: str) -> str:
+        return quantity_key(self.title, self.row_of(name))
+
+    def _status_of(self, name: str) -> Status:
+        if not self.controller.connected:
+            return Status.OFF
+        if name in self._failed:
+            return Status.ERROR
+        if self.controller.owner_of(name) is not None or self.controller.is_polled(name):
+            return Status.RUNNING
+        return Status.IDLE
+
+    def _refresh(self, name: str) -> None:
+        if name in self._row_of:
+            self._set_item(self.item(quantity_key(self.title, name)), status=self._status_of(name),
+                           owner=self.controller.owner_of(name))
+
+    def _refresh_all(self) -> None:
+        for item in self.items:
+            self._refresh(item.name)
+        if not self.controller.connected:
+            self._set_status(Status.OFF)
+        else:
+            self._set_status(Status.ERROR if self._device_error else Status.IDLE)
+
+    def _on_status(self, connected: bool, _info: str) -> None:
+        self._device_error = False
+        self._failed.clear()
+        self._refresh_all()
+
+    def _on_device_error(self, _message: str) -> None:
+        self._device_error = True
+        self._refresh_all()
+
+    def _on_failed(self, name: str, _message: str) -> None:
+        self._failed.add(name)
+        self._refresh(name)
+
+    def _on_answer(self, name: str, *_args) -> None:
+        if name in self._failed:
+            self._failed.discard(name)
+        self._refresh(name)
+
+    def _on_owner(self, name: str, _owner: object) -> None:
+        self._refresh(name)
+
+
+_LED_TO_STATUS = {'uninitialized': Status.OFF, 'idle': Status.IDLE, 'busy': Status.RUNNING, 'error': Status.ERROR}
+
+
+def _is_actuator(module) -> bool:
+    from pymodaq.control_modules.daq_move import DAQ_Move
+    return isinstance(module, DAQ_Move)
+
+
+class LegacyInstrument(Instrument):
+    """A legacy controller: a master ``DAQ_Move``/``DAQ_Viewer`` and the slaves sharing its controller
+
+    Driven through the modules' public API only; their own toolbars keep working as before. **Ini.** opens the
+    master first and the slaves once it is open (they use its controller), and closes them the other way
+    round. **Settings** shows the master's; each module's own Settings button stays in its toolbar.
+    """
+
+    def __init__(self, modules: list['DAQ_Move | DAQ_Viewer'], parent: QObject | None = None) -> None:
+        super().__init__(modules[0].title, parent)
+        self.modules = list(modules)
+        self._pending_slaves = False
+        for module in self.modules:
+            self.items.append(Item(key=module.title, name=module.title, label=module.title,
+                                   role=Role.CONTROL if _is_actuator(module) else Role.MEASUREMENT,
+                                   instrument=self, tickable=False))
+            led = getattr(getattr(module, 'ui', None), 'status_led', None)
+            if led is not None:
+                led.state_changed.connect(lambda _state, module=module: self._refresh(module))
+            module.init_signal.connect(lambda _done, module=module: self._refresh(module))
+        self.master.init_signal.connect(self._on_master_init)
+        for module in self.modules:
+            self._refresh(module)
+
+    @property
+    def master(self):
+        return self.modules[0]
+
+    @property
+    def slaves(self) -> list:
+        return self.modules[1:]
+
+    @property
+    def initialized(self) -> bool:
+        return bool(self.master.initialized_state)
+
+    def module_of(self, item: Item):
+        return self.modules[self.items.index(item)]
+
+    def initialize(self, do_init: bool = True) -> None:
+        if do_init:
+            if self.initialized:
+                self._init_slaves()
+            else:
+                self._pending_slaves = True
+                self.master.init_hardware_ui(True)
+        else:
+            self._pending_slaves = False
+            for module in reversed(self.slaves):
+                module.init_hardware_ui(False)
+            self.master.init_hardware_ui(False)
+
+    def _init_slaves(self) -> None:
+        for module in self.slaves:
+            module.init_hardware_ui(True)
+
+    def _on_master_init(self, done: bool) -> None:
+        if self._pending_slaves:
+            self._pending_slaves = False
+            if done:
+                self._init_slaves()
+
+    def show_settings(self, show: bool = True) -> None:
+        self.show_module_settings(self.master, show)
+
+    @staticmethod
+    def show_module_settings(module, show: bool = True) -> None:
+        if getattr(module, 'ui', None) is not None:
+            module.ui.show_settings(show)
+
+    @staticmethod
+    def _status_of(module) -> Status:
+        led = getattr(getattr(module, 'ui', None), 'status_led', None)
+        if led is not None:
+            return _LED_TO_STATUS.get(led.get_state(), Status.OFF)
+        return Status.IDLE if module.initialized_state else Status.OFF
+
+    def _refresh(self, module) -> None:
+        self._set_item(self.items[self.modules.index(module)], status=self._status_of(module))
+        statuses = [item.status for item in self.items]
+        if self.items[0].status == Status.OFF:
+            self._set_status(Status.OFF)
+        elif Status.ERROR in statuses:
+            self._set_status(Status.ERROR)
+        elif Status.RUNNING in statuses:
+            self._set_status(Status.RUNNING)
+        else:
+            self._set_status(Status.IDLE)
+
+
+def group_legacy_modules(modules: Iterable) -> list[list]:
+    """The legacy modules grouped by controller: each master with the slaves sharing its controller ID
+
+    A slave whose master is not among *modules* (a module added by an extension, sharing the extension's
+    controller) stands alone. Order follows *modules*, each group's master first.
+    """
+    modules = list(modules)
+    groups: list[list] = []
+    masters: dict[int, list] = {}
+    for module in modules:
+        if module.master:
+            group = [module]
+            groups.append(group)
+            masters.setdefault(module.id, group)
+    for module in modules:
+        if not module.master:
+            group = masters.get(module.id)
+            if group is not None:
+                group.append(module)
+            else:
+                groups.append([module])
+    order = {id(module): index for index, module in enumerate(modules)}
+    groups.sort(key=lambda group: order[id(group[0])])
+    return groups
+
+
+class InstrumentsModel(QObject):
+    """Every instrument of the Dashboard, which quantities are in use, and where each device row is placed"""
+
+    instrument_added = Signal(object)
+    instrument_removed = Signal(object)
+    instrument_changed = Signal(object)  # an Instrument whose own status changed
+    item_changed = Signal(object)  # an Item whose status or owner changed
+    in_use_changed = Signal(str, bool)  # (quantity key, in use)
+    placement_changed = Signal(str, str)  # (row key, Placement)
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self.instruments: list[Instrument] = []
+        self._in_use: dict[str, bool] = {}
+        self._placement: dict[str, Placement] = {}
+
+    # ── Instruments ──────────────────────────────────────────────────────────
+
+    @property
+    def devices(self) -> list[DeviceInstrument]:
+        return [instrument for instrument in self.instruments if isinstance(instrument, DeviceInstrument)]
+
+    @property
+    def legacy(self) -> list[LegacyInstrument]:
+        return [instrument for instrument in self.instruments if isinstance(instrument, LegacyInstrument)]
+
+    def instrument(self, title: str) -> Instrument:
+        for instrument in self.instruments:
+            if instrument.title == title:
+                return instrument
+        raise KeyError(title)
+
+    def item(self, key: str) -> Item:
+        for instrument in self.instruments:
+            for item in instrument.items:
+                if item.key == key:
+                    return item
+        raise KeyError(key)
+
+    def items(self, role: Role | None = None) -> list[Item]:
+        return [item for instrument in self.instruments for item in instrument.items
+                if role is None or item.role == role]
+
+    def add(self, instrument: Instrument, in_use: Iterable[str] = ()) -> Instrument:
+        """Add *instrument*; for a device, *in_use* holds the names of its quantities in use"""
+        if instrument.title in [other.title for other in self.instruments]:
+            raise ValueError(f'An instrument is already titled {instrument.title!r}')
+        self.instruments.append(instrument)
+        if isinstance(instrument, DeviceInstrument):
+            in_use = set(in_use)
+            for item in instrument.items:
+                self._in_use[item.key] = item.name in in_use
+            for head in instrument.row_heads:
+                self._placement[quantity_key(instrument.title, head)] = Placement.COMMON
+        instrument.status_changed.connect(lambda instrument=instrument: self.instrument_changed.emit(instrument))
+        instrument.item_changed.connect(self.item_changed)
+        self.instrument_added.emit(instrument)
+        return instrument
+
+    def remove(self, instrument: Instrument) -> None:
+        if instrument not in self.instruments:
+            return
+        self.instruments.remove(instrument)
+        for item in instrument.items:
+            self._in_use.pop(item.key, None)
+            self._placement.pop(item.key, None)
+        self.instrument_removed.emit(instrument)
+
+    def set_legacy_modules(self, modules: Iterable) -> None:
+        """Show these legacy modules, grouped by controller, in place of the ones shown so far"""
+        groups = group_legacy_modules(modules)
+        current = {tuple(id(m) for m in instrument.modules): instrument for instrument in self.legacy}
+        wanted = {tuple(id(m) for m in group): group for group in groups}
+        for ids, instrument in current.items():
+            if ids not in wanted:
+                self.remove(instrument)
+        for ids, group in wanted.items():
+            if ids not in current:
+                self.add(LegacyInstrument(group))
+
+    # ── In use ───────────────────────────────────────────────────────────────
+
+    def is_in_use(self, key: str) -> bool:
+        return self._in_use.get(key, False)
+
+    def in_use(self, instrument: DeviceInstrument | None = None) -> list[str]:
+        """The keys in use, of *instrument* only if given"""
+        items = self.items() if instrument is None else instrument.items
+        return [item.key for item in items if self._in_use.get(item.key, False)]
+
+    def set_in_use(self, key: str, used: bool) -> None:
+        item = self.item(key)
+        if not item.tickable:
+            raise ValueError(f'{key} is a legacy module: it is not ticked in or out of use')
+        if self._in_use.get(key) != used:
+            self._in_use[key] = used
+            self.in_use_changed.emit(key, used)
+
+    # ── Placement ────────────────────────────────────────────────────────────
+
+    def placement(self, row_key: str) -> Placement:
+        return self._placement[row_key]
+
+    def placements(self) -> dict[str, str]:
+        """Every device row's placement, by row key: what the layout file stores"""
+        return {key: str(placement) for key, placement in self._placement.items()}
+
+    def set_placement(self, row_key: str, placement: Placement | str) -> None:
+        if row_key not in self._placement:
+            raise KeyError(f'{row_key} is not a row of a device')
+        placement = Placement(placement)
+        if self._placement[row_key] != placement:
+            self._placement[row_key] = placement
+            self.placement_changed.emit(row_key, str(placement))
+
+    def set_device_placement(self, device: DeviceInstrument, placement: Placement | str) -> None:
+        """The per-device shortcut: place every row of *device* at once"""
+        for head in device.row_heads:
+            self.set_placement(quantity_key(device.title, head), placement)
+
+    def restore_placements(self, placements: dict[str, str]) -> None:
+        """Apply placements read from a layout file; rows that no longer exist are skipped"""
+        for key, placement in placements.items():
+            if key in self._placement:
+                try:
+                    self.set_placement(key, placement)
+                except ValueError:
+                    logger.warning(f'Unknown placement {placement!r} for {key}: ignored')
+
+    # ── All at once ──────────────────────────────────────────────────────────
+
+    def init_all(self) -> None:
+        for instrument in self.instruments:
+            if not instrument.initialized:
+                instrument.initialize(True)
+
+    def close_all(self) -> None:
+        for instrument in reversed(self.instruments):
+            if instrument.initialized:
+                instrument.initialize(False)

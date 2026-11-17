@@ -591,6 +591,10 @@ class Controller(QObject):
         self.subscribe_requested.emit(sub)
         return sub
 
+    def is_polled(self, name: str) -> bool:
+        """Whether *name* is being acquired: a poll runs, whoever started it."""
+        return name in self._polled
+
     def stop_poll(self, name: str, owner: str | None = None) -> None:
         """Stop polling *name*. Its property keeps the last value received.
 
