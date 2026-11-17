@@ -28,8 +28,8 @@ from pymodaq.utils.managers.modules.loader import PluginInfo, ModuleLoader
 from pymodaq.control_modules.utils import ControllerStatus
 from pymodaq.utils.daq_utils import copy_experiment
 from pymodaq.utils.managers.experiment import utils  # noqa , to register groupemove and groupdet Parameters
-from pymodaq.utils.managers.experiment.devices import (DEVICE_GROUP, DEVICE_GROUP_PARAM, devices_from_experiment,
-                                                      ensure_device_group)
+from pymodaq.utils.managers.experiment.devices import (DEVICE_GROUP, DEVICE_GROUP_PARAM, device_entry_of,
+                                                      devices_from_experiment, ensure_device_group)
 from pymodaq.control_modules.daq_move import DAQ_Move
 from pymodaq.control_modules.daq_viewer import DAQ_Viewer
 if TYPE_CHECKING:
@@ -105,6 +105,23 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             xml_elt.remove(devices)
         ElementTree.ElementTree(xml_elt).write(str(entry_path))
 
+    def set_device_in_use(self, key: str, in_use: bool):
+        """Write a tick of the Instruments panel in the experiment, as unsaved changes (saved with the experiment)
+
+        Parameters
+        ----------
+        key : str
+            ``'device/quantity'``, the row's key
+        in_use : bool
+            Whether the row is shown
+        """
+        from pymodaq.utils.managers.instruments.model import split_key
+        title, name = split_key(key)
+        entry = device_entry_of(self.settings, title)
+        if entry is None or name not in [child.name() for child in entry.child('quantities').children()]:
+            return
+        entry.child('quantities', name).setValue(in_use)
+
     def get_entry_folder(self, **kwargs_to_entry_folder) -> Path:
         """Get the folder path where the managed entries are stored."""
         return get_set_experiment_path()
@@ -169,6 +186,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         except ValueError as e:  # two devices with one title...: the experiment has to be fixed
             logger.error(f'The devices of {self.entry} were not loaded: {e}')
             self.dashboard.update_status(f'The devices of {self.entry} were not loaded: {e}', log_type='log')
+        self.dashboard.restore_device_placements()
 
         self.dashboard.mainwindow.setVisible(True)
         for area in self.dashboard.dockarea.tempAreas:

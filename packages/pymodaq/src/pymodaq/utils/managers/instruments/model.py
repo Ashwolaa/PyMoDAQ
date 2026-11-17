@@ -5,9 +5,10 @@ legacy controller - a master ``DAQ_Move``/``DAQ_Viewer`` with the slaves sharing
 (:class:`LegacyInstrument`). Its :class:`Item` children are what one scans and records: a device's quantities,
 or the legacy modules. Each item has a role (control or measurement), a status and the owner triggering it.
 
-:class:`InstrumentsModel` holds the instruments and, for the devices, which quantities are in use (ticked)
-and where each row is placed. A view only reads it and asks it for changes, so a tick in one view is the same
-tick in every other: there is one source of truth.
+:class:`InstrumentsModel` holds the instruments and, for the devices, which rows are in use (ticked: their
+toolbar is shown in the Dashboard) and where each row is placed. Only a quantity heading a row is ticked: a
+readback is shown in its control's row, a merged control in its target's. A view only reads the model and asks
+it for changes, so a tick in one view is the same tick in every other: there is one source of truth.
 
 Statuses use the :class:`~pymodaq_gui.utils.status_palette.Status` names: ``off`` (closed), ``idle``,
 ``running`` (acquired or driven by an owner), ``error`` (the last operation failed).
@@ -50,6 +51,21 @@ def quantity_key(device: str, quantity: str) -> str:
     return f'{device}/{quantity}'
 
 
+def split_key(key: str) -> tuple[str, str]:
+    """(device title, quantity name) of a key made by :func:`quantity_key`"""
+    device, _, quantity = key.partition('/')
+    return device, quantity
+
+
+def quantity_role(quantity) -> Role:
+    return Role.MEASUREMENT if quantity.access is Access.MEASUREMENT else Role.CONTROL
+
+
+def quantity_label(quantity) -> str:
+    """The text shown for a quantity: its label, or its name"""
+    return quantity.label or quantity.name
+
+
 @dataclass(eq=False)
 class Item:
     """One child of an instrument: a quantity of a device, or a module of a legacy controller"""
@@ -59,7 +75,7 @@ class Item:
     label: str
     role: Role
     instrument: 'Instrument'
-    tickable: bool  # only a device's quantities are ticked in or out of use
+    tickable: bool  # only a quantity heading a row of a device is ticked in or out of use
     status: Status = Status.OFF
     owner: str | None = None
 
@@ -114,16 +130,19 @@ class Instrument(QObject):
 class DeviceInstrument(Instrument):
     """A Capabilities device, driven through its :class:`Controller` only
 
+    Where its settings are shown is the host's to decide: :meth:`show_settings` calls
+    :attr:`settings_requested` (``callable(show: bool)``) when the host has set it. :attr:`about_to_close` fires
+    before the device is closed from here, so the host can stop what it acquires first.
+
     Parameters
     ----------
-    controller:
+    controller : Controller
         The device's controller, from :meth:`HardwareRegistry.attach`.
-    title:
+    title : str
         The device's title in the Dashboard, the first half of its quantities' keys.
-
-    Where its settings are shown is the host's to decide: :meth:`show_settings` calls
-    :attr:`settings_requested` (``callable(show: bool)``) when the host has set it.
     """
+
+    about_to_close = Signal()
 
     def __init__(self, controller: Controller, title: str, parent: QObject | None = None) -> None:
         super().__init__(title, parent)
@@ -133,20 +152,17 @@ class DeviceInstrument(Instrument):
         self._device_error = False
         self._failed: set[str] = set()
         caps = controller.capabilities
-        for quantity in caps.measurements + caps.controls:
-            role = Role.MEASUREMENT if quantity.access is Access.MEASUREMENT else Role.CONTROL
-            self.items.append(Item(key=quantity_key(title, quantity.name), name=quantity.name,
-                                   label=quantity.label or quantity.name, role=role, instrument=self,
-                                   tickable=True))
         heads, merged_into = rows_of(caps)
         self.row_heads: list[str] = [q.name for q in heads]  # the quantities heading a row, in order
-        self._row_of: dict[str, str] = {}  # quantity name -> the row it is shown in
+        self._channels: dict[str, list[str]] = {}  # by head: the quantities its row shows
         for head in heads:
-            self._row_of[head.name] = head.name
-            if head.readback:
-                self._row_of[head.readback] = head.name
-            for merged in merged_into.get(head.name, []):
-                self._row_of[merged.name] = head.name
+            self._channels[head.name] = [head.name] + ([head.readback] if head.readback else []) + \
+                [merged.name for merged in merged_into.get(head.name, [])]
+        self._row_of = {name: head for head, names in self._channels.items() for name in names}
+        for quantity in caps.measurements + caps.controls:
+            self.items.append(Item(key=quantity_key(title, quantity.name), name=quantity.name,
+                                   label=quantity_label(quantity), role=quantity_role(quantity), instrument=self,
+                                   tickable=quantity.name in self._channels))
 
         controller.device_status.connect(self._on_status)
         controller.device_error.connect(self._on_device_error)
@@ -165,6 +181,8 @@ class DeviceInstrument(Instrument):
 
     def initialize(self, do_init: bool = True) -> None:
         from qtpy.QtCore import QMetaObject, Qt
+        if not do_init:
+            self.about_to_close.emit()
         method = 'ini_hardware' if do_init else 'close_hardware'
         QMetaObject.invokeMethod(self.controller.thread, method, Qt.ConnectionType.QueuedConnection)
 
@@ -183,6 +201,10 @@ class DeviceInstrument(Instrument):
 
     def row_key(self, name: str) -> str:
         return quantity_key(self.title, self.row_of(name))
+
+    def channels(self, head: str) -> list[str]:
+        """The quantities *head*'s row shows: itself, its readback, the controls merged into it"""
+        return list(self._channels[head])
 
     def _status_of(self, name: str) -> Status:
         if not self.controller.connected:
@@ -257,6 +279,9 @@ class LegacyInstrument(Instrument):
                 led.state_changed.connect(lambda _state, module=module: self._refresh(module))
             module.init_signal.connect(lambda _done, module=module: self._refresh(module))
         self.master.init_signal.connect(self._on_master_init)
+        ui = getattr(self.master, 'ui', None)
+        if hasattr(ui, 'has_action') and ui.has_action('show_settings'):  # its own Settings button: the panel's follows
+            ui.get_action('show_settings').toggled.connect(self.settings_shown_changed)
         for module in self.modules:
             self._refresh(module)
 
@@ -339,6 +364,9 @@ def group_legacy_modules(modules: Iterable) -> list[list]:
         if module.master:
             group = [module]
             groups.append(group)
+            if module.id in masters:
+                logger.warning(f'{module.title} and {masters[module.id][0].title} are both masters of the '
+                               f'controller ID {module.id}: its slaves are shown with {masters[module.id][0].title}')
             masters.setdefault(module.id, group)
     for module in modules:
         if not module.master:
@@ -395,15 +423,19 @@ class InstrumentsModel(QObject):
         return [item for instrument in self.instruments for item in instrument.items
                 if role is None or item.role == role]
 
+    def has_title(self, title: str) -> bool:
+        return title in [instrument.title for instrument in self.instruments]
+
     def add(self, instrument: Instrument, in_use: Iterable[str] = ()) -> Instrument:
-        """Add *instrument*; for a device, *in_use* holds the names of its quantities in use"""
-        if instrument.title in [other.title for other in self.instruments]:
+        """Add *instrument*; for a device, *in_use* holds the names of its rows in use (others are ignored)"""
+        if self.has_title(instrument.title):
             raise ValueError(f'An instrument is already titled {instrument.title!r}')
         self.instruments.append(instrument)
         if isinstance(instrument, DeviceInstrument):
             in_use = set(in_use)
             for item in instrument.items:
-                self._in_use[item.key] = item.name in in_use
+                if item.tickable:
+                    self._in_use[item.key] = item.name in in_use
             for head in instrument.row_heads:
                 self._placement[quantity_key(instrument.title, head)] = Placement.COMMON
         instrument.status_changed.connect(lambda instrument=instrument: self.instrument_changed.emit(instrument))
@@ -430,6 +462,10 @@ class InstrumentsModel(QObject):
                 self.remove(instrument)
         for ids, group in wanted.items():
             if ids not in current:
+                if self.has_title(group[0].title):
+                    logger.warning(f'{group[0].title} is not shown in the Instruments panel: a device has the '
+                                   f'same title')
+                    continue
                 self.add(LegacyInstrument(group))
 
     # ── In use ───────────────────────────────────────────────────────────────
@@ -445,7 +481,8 @@ class InstrumentsModel(QObject):
     def set_in_use(self, key: str, used: bool) -> None:
         item = self.item(key)
         if not item.tickable:
-            raise ValueError(f'{key} is a legacy module: it is not ticked in or out of use')
+            raise ValueError(f'{key} is not ticked in or out of use: a legacy module, or a quantity shown in '
+                             f'another one\'s row')
         if self._in_use.get(key) != used:
             self._in_use[key] = used
             self.in_use_changed.emit(key, used)

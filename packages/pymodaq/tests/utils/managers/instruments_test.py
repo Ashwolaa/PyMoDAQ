@@ -114,7 +114,9 @@ def test_a_device_lists_its_quantities_with_keys_and_roles(stage):
     assert [(item.key, item.role, item.label) for item in stage.items] == [
         ('stage/power', Role.MEASUREMENT, 'power'), ('stage/x_readback', Role.MEASUREMENT, 'X readback'),
         ('stage/enable', Role.CONTROL, 'enable'), ('stage/x', Role.CONTROL, 'X')]
-    assert all(item.tickable for item in stage.items)
+    # only a row is ticked: the readback and the merged control are shown in x's
+    assert [item.name for item in stage.items if item.tickable] == ['power', 'x']
+    assert stage.channels('x') == ['x', 'x_readback', 'enable']
     assert stage.row_heads == ['power', 'x']
     assert [stage.row_of(name) for name in ('power', 'x', 'x_readback', 'enable')] == ['power', 'x', 'x', 'x']
     assert stage.row_key('x_readback') == 'stage/x'
@@ -148,7 +150,10 @@ def test_a_device_status_follows_its_controller(stage, qtbot):
 def test_a_device_opens_and_closes_through_its_thread(stage, qtbot):
     stage.initialize(True)
     qtbot.waitUntil(lambda: stage.initialized, timeout=2000)
+    closing = []
+    stage.about_to_close.connect(lambda: closing.append(stage.controller.connected))
     stage.initialize(False)
+    assert closing == [True]  # told while still open: the host stops what it acquires first
     qtbot.waitUntil(lambda: not stage.initialized, timeout=2000)
 
 
@@ -170,7 +175,9 @@ def test_ticks_and_placements_of_a_device(stage):
     model.placement_changed.connect(lambda key, placement: placements.append((key, placement)))
     model.add(stage, in_use={'x', 'x_readback'})
 
-    assert model.in_use() == ['stage/x_readback', 'stage/x']
+    assert model.in_use() == ['stage/x']  # x_readback is not a row: ignored
+    with pytest.raises(ValueError, match="another one's row"):
+        model.set_in_use('stage/x_readback', True)
     model.set_in_use('stage/power', True)
     model.set_in_use('stage/power', True)  # no change, no signal
     assert ticks == [('stage/power', True)]
@@ -328,8 +335,8 @@ def test_a_tick_in_one_view_is_a_tick_in_the_other(panel):
     assert by_role.checkState(NAME) == Qt.CheckState.Unchecked
     panel.model.set_in_use('stage/power', True)
     assert by_device.checkState(NAME) == by_role.checkState(NAME) == Qt.CheckState.Checked
-    legacy = panel.by_device.items['move']
-    assert not legacy.flags() & Qt.ItemFlag.ItemIsUserCheckable
+    for key in ('move', 'stage/x_readback', 'stage/enable'):  # a legacy module, quantities shown in x's row
+        assert not panel.by_device.items[key].flags() & Qt.ItemFlag.ItemIsUserCheckable
 
 
 def test_the_filter_applies_to_both_views(panel):

@@ -17,6 +17,7 @@ class Stage:
     enable = control(values=['disabled', 'enabled'], merge_into='x')
     x = control(units='mm', lo=0, hi=10, readback=True, label='X axis')
     power = measurement(units='W')
+    mode = control(values=['fast', 'slow'])  # discrete, with a row of its own
 
     def open(self, settings):
         pass
@@ -39,8 +40,9 @@ def experiment() -> Parameter:
     return Parameter.create(name='Preset', type='group', children=ExperimentManager.params)
 
 
-def test_default_in_use_leaves_discrete_controls_out():
-    assert default_in_use(Capabilities.from_device(Stage)) == {'x', 'x_readback', 'power'}
+def test_default_in_use_ticks_rows_but_not_discrete_ones():
+    # x_readback and enable are shown in x's row: they have no tick of their own
+    assert default_in_use(Capabilities.from_device(Stage)) == {'x', 'power'}
 
 
 def test_an_entry_holds_info_settings_and_quantities():
@@ -50,8 +52,7 @@ def test_an_entry_holds_info_settings_and_quantities():
     assert (entry['info', 'type'], entry['info', 'init'], entry['info', 'controller_ID']) == ('stage', True, 3)
     assert entry['settings', 'speed'] == 10.0
     quantities = {child.name(): (child.title(), child.value()) for child in entry.child('quantities').children()}
-    assert quantities == {'power': ('power', True), 'x_readback': ('X axis readback', True),
-                          'enable': ('enable', False), 'x': ('X axis', True)}
+    assert quantities == {'power': ('power', True), 'x': ('X axis', True), 'mode': ('mode', False)}
 
 
 def test_the_add_menu_lists_installed_devices_and_adds_entries(stage_installed):
@@ -82,7 +83,7 @@ def test_devices_from_experiment_after_an_xml_round_trip(stage_installed, tmp_pa
     [info] = devices_from_experiment(loaded)
     assert info == DeviceInfo(title='stage_00', device='stage', controller_id=0, do_init=False,
                               settings_state={'children': {'speed': {'value': 25.0}}},
-                              in_use={'x', 'x_readback'})
+                              in_use={'x'})
 
 
 @pytest.mark.parametrize('titles, match', [(['a/b'], "cannot hold a '/'"), (['a', 'a'], 'unique')])
@@ -143,3 +144,16 @@ def test_device_entry_loads_the_class_from_its_entry_point(stage_installed):
 def test_the_module_registers_the_parameter_type():
     assert devices_module.DEVICE_GROUP_PARAM['type'] == 'groupdevice'
     assert type(Parameter.create(name='d', type='groupdevice')).__name__ == 'ExperimentScalableGroupDevice'
+
+
+def test_a_tick_from_the_panel_is_written_in_the_experiment(stage_installed, qtbot):
+    manager = ExperimentManager()
+    qtbot.addWidget(manager.mainwindow)
+    manager.settings = experiment()
+    manager.settings.child(DEVICE_GROUP).addNew('stage')
+    manager.set_device_in_use('stage_00/power', False)
+    manager.set_device_in_use('stage_00/x_readback', True)  # not a row: nothing to write
+    manager.set_device_in_use('other/power', True)  # not a device of this experiment
+    [info] = devices_from_experiment(manager.settings)
+    assert info.in_use == {'x'}
+    manager.quit_fun()

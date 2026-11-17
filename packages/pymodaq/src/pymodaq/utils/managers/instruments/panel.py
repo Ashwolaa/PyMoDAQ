@@ -1,7 +1,7 @@
 """The Instruments panel: one :class:`~.model.InstrumentsModel`, two views and a text filter.
 
 - **By device**: each instrument with its quantities (a device) or its modules (a legacy controller, master
-  first). An instrument row has its status LED, **Ini.** and **Settings**; a quantity has its tick (in use),
+  first). An instrument row has its status LED, **Ini.** and **Settings**; a quantity heading a row has its tick (its toolbar shown),
   status and owner. Right-click a device or one of its quantities to place its rows with their role or in the
   device's own dock.
 - **By role**: Controls and Measurements (the extensions' actuators and detectors), every item named with its
@@ -16,6 +16,7 @@ from qtpy.QtCore import Qt
 
 from pymodaq_gui.utils.status_palette import Status, StatusPalette
 from pymodaq_gui.utils.styling import create_icon
+from pymodaq_utils.enums import StrEnum
 
 from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.utils.managers.instruments.model import (
@@ -29,7 +30,7 @@ NAME, STATUS, INI, SETTINGS, OWNER = range(len(COLUMNS))
 ROLE_TITLES = {Role.CONTROL: 'Controls', Role.MEASUREMENT: 'Measurements'}
 
 
-class ViewMode:
+class ViewMode(StrEnum):
     BY_DEVICE = 'by device'
     BY_ROLE = 'by role'
 

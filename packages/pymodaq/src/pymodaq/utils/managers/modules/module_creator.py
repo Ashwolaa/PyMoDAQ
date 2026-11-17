@@ -190,18 +190,11 @@ class ModuleCreator:
         actuator.actuator = class_name  # will fire instrument_changed when done
 
     def add_actuator(self, actuator: DAQ_Move):
-        # Create compact manager if needed
-        if self.dashboard.compact_actuator_manager is None:
-            self.dashboard.create_compact_actuator_manager()
-            if self.dashboard.compact_detector_manager is not None:
-                self.dashboard.compact_actuator_manager.show(
-                    'bottom', self.dashboard.compact_detector_manager.dock)
-            else:
-                self.dashboard.compact_actuator_manager.show("top")
+        compact = self.dashboard.compact_manager(actuators=True)  # created if needed
 
         QtWidgets.QApplication.processEvents()
 
-        self.dashboard.compact_actuator_manager.add_module(actuator)
+        compact.add_module(actuator)
         return actuator
 
     def add_det_from_extension(
@@ -302,10 +295,7 @@ class ModuleCreator:
 
     def add_detector(self, detector: DAQ_Viewer):
 
-        # Create compact manager if needed
-        if self.dashboard.compact_detector_manager is None:
-            self.dashboard.create_compact_detector_manager()
-            self.dashboard.compact_detector_manager.show("top")
+        self.dashboard.compact_manager(actuators=False)  # created if needed
 
         # Create individual detector dock
         self.dashboard.docks_viewer.append(Dock(detector.title, size=(350, 350)))
@@ -391,8 +381,7 @@ class ModuleCreator:
                 module.deleteLater()
             except Exception as e:
                 logger.exception(str(e))
-        if hasattr(self.dashboard, 'update_instruments'):
-            self.dashboard.update_instruments()
+        self.dashboard.update_instruments()
 
     def remove_detectors(self, detector_modules: list[DAQ_Viewer] = None):
         """

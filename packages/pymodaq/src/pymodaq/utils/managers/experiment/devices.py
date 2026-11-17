@@ -9,8 +9,9 @@ declared through the ``pymodaq.devices`` entry points (see
 - ``info``: ``type`` (the device's discovery name), ``init`` (open it when the experiment loads) and
   ``controller_ID`` (tells apart two devices of the same class, as for actuators and detectors).
 - ``settings``: the device class's ``params``, as the user left them.
-- ``quantities``: one checkbox per quantity, ticked when it is in use in the Dashboard (see
-  :func:`default_in_use`).
+- ``quantities``: one checkbox per row of the device (a measurement, or a control with its readback and the
+  controls merged into it), ticked when its toolbar is shown in the Dashboard (see :func:`default_in_use`). The
+  Instruments panel's ticks are written back here.
 
 The device class is imported when an entry is added, not when the menu is built: the menu lists the names
 from the package metadata only. An older PyMoDAQ, unaware of the type, reads the group as a plain ``group``
@@ -42,21 +43,24 @@ class DeviceInfo:
     controller_id: int = 0
     do_init: bool = True
     settings_state: dict | None = None  # for HardwareRegistry.attach's params_state
-    in_use: set[str] = field(default_factory=set)
+    in_use: set[str] = field(default_factory=set)  # the rows shown, by the name of the quantity heading each
+
+
+def row_heads(capabilities) -> list:
+    """The quantities heading a row, in order: a readback is shown in its control's row, a merged control in its
+    target's"""
+    from pymodaq.control_modules.hardware_widgets import rows_of
+    return rows_of(capabilities)[0]
 
 
 def default_in_use(capabilities) -> set[str]:
-    """The quantities ticked in a new entry: measurements (readbacks included) and continuous controls.
+    """The rows ticked in a new entry: every measurement's and every continuous control's.
 
-    A discrete control (declared with ``values=``) is left unticked: a selector or a switch, it is rarely
-    what a scan or a viewer is about.
+    A discrete control (declared with ``values=``) with a row of its own is left unticked: a selector or a
+    switch, it is rarely what a scan or a viewer is about.
     """
-    return ({q.name for q in capabilities.measurements} |
-            {q.name for q in capabilities.controls if not q.values})
-
-
-def _quantity_title(quantity) -> str:
-    return quantity.label or quantity.name
+    from pymodaq.control_modules.hardware.capabilities import Access
+    return {q.name for q in row_heads(capabilities) if q.access is Access.MEASUREMENT or not q.values}
 
 
 def device_entry(device: str, title: str, name: str, controller_id: int = 0, device_class: type | None = None) -> dict:
@@ -64,24 +68,24 @@ def device_entry(device: str, title: str, name: str, controller_id: int = 0, dev
 
     Parameters
     ----------
-    device:
+    device : str
         The discovery name of the device.
-    title:
+    title : str
         The title of the device in the experiment.
-    name:
+    name : str
         The name of the entry's parameter (``device00``, ``device01`` ...).
-    controller_id:
+    controller_id : int
         Tells apart two devices of the same class.
-    device_class:
+    device_class : type, optional
         The class, if already imported; by default it is loaded from its entry point.
     """
     from pymodaq.control_modules.hardware.capabilities import Capabilities
     from pymodaq.control_modules.hardware.discovery import load_device_class
+    from pymodaq.utils.managers.instruments.model import quantity_label
 
     klass = load_device_class(device) if device_class is None else device_class
     capabilities = Capabilities.from_device(klass)
     in_use = default_in_use(capabilities)
-    quantities = capabilities.measurements + capabilities.controls
     return {
         'title': title, 'name': name, 'type': 'group', 'removable': True,
         'children': [
@@ -93,9 +97,9 @@ def device_entry(device: str, title: str, name: str, controller_id: int = 0, dev
             ]},
             {'title': 'Settings:', 'name': 'settings', 'type': 'group', 'expanded': False,
              'children': list(getattr(klass, 'params', []))},
-            {'title': 'Quantities in use:', 'name': 'quantities', 'type': 'group', 'children': [
-                {'title': _quantity_title(q), 'name': q.name, 'type': 'bool', 'value': q.name in in_use}
-                for q in quantities]},
+            {'title': 'Rows shown:', 'name': 'quantities', 'type': 'group', 'children': [
+                {'title': quantity_label(q), 'name': q.name, 'type': 'bool', 'value': q.name in in_use}
+                for q in row_heads(capabilities)]},
         ]}
 
 
@@ -132,6 +136,16 @@ def _settings_state(settings: Parameter) -> dict:
     """The state of an entry's settings, without the group's own name and title (make_plugin_settings keeps its
     own)"""
     return {'children': settings.saveState(filter='user').get('children', {})}
+
+
+def device_entry_of(settings: Parameter, title: str) -> Parameter | None:
+    """The entry of the device titled *title* in an experiment, if any"""
+    if DEVICE_GROUP not in [child.name() for child in settings.children()]:
+        return None
+    for child in settings.child(DEVICE_GROUP).children():
+        if child['name'] == title:
+            return child
+    return None
 
 
 def devices_from_experiment(settings: Parameter) -> list[DeviceInfo]:

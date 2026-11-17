@@ -78,6 +78,7 @@ extensions = get_extensions()
 
 
 DEVICE_PLACEMENT_KEY = 'device_placement'  # in a layout file: {row key: 'common' or 'device'}
+INSTRUMENTS_DOCK_SIZE = (300, 300)
 
 
 class ManagerEnums(BaseEnum):
@@ -190,6 +191,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.module_creator = ModuleCreator(self)
         self.instruments_model = InstrumentsModel()  # every instrument, shown in the Instruments panel
         self._device_keys: dict[str, object] = {}  # a device's registry key, by title
+        self._applying_layout = False
         self.modules_manager.modules_added_signal.connect(self.update_instruments)
 
         self.actuators_modules: list[DAQ_Move] = []
@@ -567,11 +569,34 @@ class DashBoard(CustomApp, LECOComponentMixin):
             if file is None:
                 return
             state = layout_mod.read_layout_file(file)
-            self.instruments_model.restore_placements(state.get(DEVICE_PLACEMENT_KEY, {}))
-            self.dockarea.restoreState(state)
+            self._applying_layout = True  # a placement change would save the layout being replaced
+            try:
+                self.instruments_model.restore_placements(state.get(DEVICE_PLACEMENT_KEY, {}))
+                self.dockarea.restoreState(state)
+            finally:
+                self._applying_layout = False
             self.settings.child("loaded_files", "layout_file").setValue(Path(file).name)
         except Exception as e:
             logger.exception(str(e))
+
+    def restore_device_placements(self):
+        """Place the device rows as the experiment's layout file says, if it has one (the docks' arrangement
+        itself is only applied by Load Layout)"""
+        if self.experiment_file is None:
+            return
+        path = get_set_layout_path().joinpath(self.experiment_file.stem + ".dock")
+        if not path.is_file():
+            return
+        try:
+            placements = layout_mod.read_layout_file(path).get(DEVICE_PLACEMENT_KEY, {})
+        except Exception as e:
+            logger.warning(f'The device placements of {path} could not be read: {e}')
+            return
+        self._applying_layout = True
+        try:
+            self.instruments_model.restore_placements(placements)
+        finally:
+            self._applying_layout = False
 
     def save_layout_state(self, file=None):
         """
@@ -588,10 +613,38 @@ class DashBoard(CustomApp, LECOComponentMixin):
         except Exception as e:
             logger.exception(str(e))
 
-    def save_layout_state_auto(self):
+    def save_layout_state_auto(self, *_args):
+        if self._applying_layout:
+            return
         if self.experiment_file is not None:
             path = get_set_layout_path().joinpath(self.experiment_file.stem + ".dock")
             self.save_layout_state(path)
+
+    def compact_manager(self, actuators: bool) -> ActuatorCompactDock | DetectorCompactDock:
+        """The compact Actuators (or Detectors) dock, created and shown the first time it is needed"""
+        if actuators:
+            if self.compact_actuator_manager is None:
+                self.create_compact_actuator_manager()
+                if self.compact_detector_manager is not None:
+                    self.compact_actuator_manager.show('bottom', self.compact_detector_manager.dock)
+                else:
+                    self.compact_actuator_manager.show('top')
+            return self.compact_actuator_manager
+        if self.compact_detector_manager is None:
+            self.create_compact_detector_manager()
+            self.compact_detector_manager.show('top')
+        return self.compact_detector_manager
+
+    def remove_from_compact_manager(self, actuators: bool, toolbar: QtWidgets.QToolBar):
+        """Take a row that is not a module's (a device's) out of a compact dock, closed once empty"""
+        attribute = 'compact_actuator_manager' if actuators else 'compact_detector_manager'
+        compact = getattr(self, attribute)
+        if compact is None:
+            return
+        if compact.remove_widget(toolbar):
+            compact.close()
+            setattr(self, attribute, None)
+        toolbar.setParent(None)
 
     def create_compact_actuator_manager(self):
         self.compact_actuator_manager = ActuatorCompactDock(
@@ -953,6 +1006,11 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
         added = []
         for info in devices:
+            if self.instruments_model.has_title(info.title):
+                message = f'The device {info.title} is not loaded: an instrument has the same title'
+                logger.error(message)
+                self.update_status(message, log_type='log')
+                continue
             try:
                 klass = load_device_class(info.device)
                 key = HardwareKey(hardware_class=getattr(klass, 'hardware_class', None) or klass,
@@ -969,7 +1027,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
             if vanished:
                 logger.warning(f'{info.title} no longer declares {vanished}: dropped from the quantities in use')
             self._device_keys[info.title] = key
-            self.instruments_model.add(instrument, in_use=info.in_use & names)
+            self.instruments_model.add(instrument, in_use=info.in_use & names)  # the title is free: checked above
             if info.do_init:
                 instrument.initialize(True)
             added.append(instrument)
@@ -1048,13 +1106,16 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.controls_dock.setVisible(False)
 
         self.instruments_panel = InstrumentsPanel(self.instruments_model)
-        self.instruments_dock = Dock('Instruments', size=(300, 300))
+        self.instruments_dock = Dock('Instruments', size=INSTRUMENTS_DOCK_SIZE)
         self.instruments_dock.addWidget(self.instruments_panel)
         self.dockarea.addDock(self.instruments_dock, position='left')
         self.device_host = DeviceHost(self.instruments_model, DashboardCommonDocks(self), self.dockarea,
                                       settings_dock=self.settings_dock)
         self.device_host.message.connect(lambda text: self.update_status(text, log_type='log'))
         self.instruments_model.placement_changed.connect(self.save_layout_state_auto)
+        self.instruments_model.in_use_changed.connect(
+            lambda key, used: self.experiment_manager.set_device_in_use(key, used)
+            if self.experiment_manager is not None else None)
 
     def value_changed(self, param: Parameter):
         if param.name() == "log_level":

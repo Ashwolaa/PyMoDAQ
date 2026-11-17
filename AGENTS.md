@@ -100,6 +100,10 @@ module savers (`pymodaq_gui.h5modules.saving`, `pymodaq/utils/h5modules/module_s
 and launches **extensions** (`extensions/`: scan, logger, PID, ramping, sequencer, data_mixer, bayesian/adaptive
 optimisers built on `optimizers_base`, console, h5browser). Extensions receive the Dashboard and act on its
 modules; third-party extensions register through the `pymodaq.extensions` entry point.
+An experiment can also list Capabilities devices (its `groupdevice` group, `utils/managers/experiment/devices.py`).
+The Instruments panel (`utils/managers/instruments/`) lists devices and legacy modules alike: `model.py` holds them,
+`panel.py` shows them by device or by role, `host.py` shows each ticked device row and places it with its role or in
+the device's own dock.
 
 **Remote control**: LECO (`utils/leco`, pyleco) lets control modules be driven from other processes (TCP/IP was
 removed in 5.3); `pymodaq_scripting` and other control modules GUI can be used to control a Dashboard remotely.
