@@ -28,6 +28,7 @@ KEY_ROLE = Qt.ItemDataRole.UserRole
 COLUMNS = ['Name', 'Status', 'Ini.', 'Settings', 'Owner']
 NAME, STATUS, INI, SETTINGS, OWNER = range(len(COLUMNS))
 ROLE_TITLES = {Role.CONTROL: 'Controls', Role.MEASUREMENT: 'Measurements'}
+BUTTON_ICON_SIZE = 20
 
 
 class ViewMode(StrEnum):
@@ -56,6 +57,11 @@ class _View(QtWidgets.QTreeWidget):
         self.setColumnCount(len(COLUMNS))
         self.setHeaderLabels(COLUMNS)
         self.setUniformRowHeights(True)
+        self.setIconSize(QtCore.QSize(BUTTON_ICON_SIZE, BUTTON_ICON_SIZE))
+        header = self.header()
+        header.setStretchLastSection(True)  # the owner
+        for column in (NAME, STATUS, INI, SETTINGS):
+            header.setSectionResizeMode(column, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
         self.items: dict[str, QtWidgets.QTreeWidgetItem] = {}
         self.instrument_items: dict[Instrument, QtWidgets.QTreeWidgetItem] = {}
 
@@ -229,6 +235,8 @@ class InstrumentsPanel(QtWidgets.QWidget):
             button = QtWidgets.QToolButton()
             button.setCheckable(True)
             button.setAutoRaise(True)
+            button.setIconSize(QtCore.QSize(BUTTON_ICON_SIZE, BUTTON_ICON_SIZE))
+            button.setSizePolicy(QtWidgets.QSizePolicy.Policy.Fixed, QtWidgets.QSizePolicy.Policy.Fixed)
             button.setIcon(create_icon(icon))
             button.setToolTip(tip)
             button.clicked.connect(slot)

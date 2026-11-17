@@ -19,7 +19,7 @@ from pyqtgraph.parametertree import ParameterTree
 from qt_themes import get_theme
 from qtpy import QtWidgets
 from qtpy.QtCore import QMetaObject, QObject, QSignalBlocker, Qt, Signal
-from qtpy.QtGui import QColor
+from qtpy.QtGui import QColor, QFontMetrics
 
 from pymodaq_data.data import DataDim, DataRaw, DataWithAxes
 
@@ -35,7 +35,7 @@ from pymodaq.control_modules.hardware.capabilities import Access, Quantity, tool
 from pymodaq.control_modules.hardware.controller import Controller, Listener, OwnershipError
 from pymodaq.control_modules.representations import RepresentationFactory, RepresentationRule, representation_of
 
-__all__ = ['InstrumentBar', 'QuantityRow', 'QuantityViewer', 'rows_of']
+__all__ = ['InstrumentBar', 'QuantityRow', 'QuantityViewer', 'caption_width', 'rows_of']
 
 INSTRUMENT_TOOLBAR = 'instrument'
 
@@ -44,6 +44,7 @@ VALUE_WIDTH = 130
 SLIDER_WIDTH = 120
 SLIDER_STEPS = 1000  # a slider maps its range onto this many steps
 ACTION_WIDTH = 44  # room for one toolbar button
+CAPTION_LETTER_SPACING = 1  # px, a row's name
 
 
 class _FallbackColors:
@@ -79,6 +80,16 @@ def _caption(quantity: Quantity) -> str:
     """The text shown for a channel: its label in capitals, or its name made readable."""
     text = quantity.label or quantity.name.replace('_', ' ').capitalize()
     return text.upper()
+
+
+def caption_width(captions) -> int:
+    """The width of a row's name slot fitting every caption in *captions*, as the rows show them (bold)"""
+    bold = QtWidgets.QLabel().font()
+    bold.setBold(True)
+    metrics = QFontMetrics(bold)
+    # + CAPTION_LETTER_SPACING per character: the style sheet spaces the letters, the metrics do not know it
+    return max((metrics.horizontalAdvance(text) + CAPTION_LETTER_SPACING * len(text) for text in captions),
+               default=0) + 16
 
 
 def _range_of(quantity: Quantity) -> tuple[float, float]:
@@ -262,7 +273,8 @@ class QuantityRow(QObject, ActionManager):
     display and its read/grab actions read the readback) and the binary controls merged into it
     (``merge_into``, each a checkable action). Its channels are :attr:`channels`. Name, status LED,
     display, value widget, slider, actions and Show Graph sit in fixed-width slots, so the actions of
-    every row of a host line up when *name_width* is the same for all.
+    every row of a host line up when *name_width* is the same for all (see :func:`caption_width`). *caption*
+    replaces the name slot's text: a host showing the rows of several devices together names the device too.
 
     It talks to its device through *controller* only and reacts to the controller's signals for its
     own channels only, so any number of rows - of any number of devices - can live in one host. Its
@@ -278,7 +290,7 @@ class QuantityRow(QObject, ActionManager):
 
     def __init__(self, controller: Controller, quantity: Quantity, quantities: dict[str, Quantity],
                  merged: list[Quantity] | None = None, name_width: int = 0, grab_period_ms: float = 200.0,
-                 parent: QObject | None = None) -> None:
+                 parent: QObject | None = None, caption: str | None = None) -> None:
         QObject.__init__(self, parent)
         bar = QtWidgets.QToolBar(quantity.name)
         ActionManager.__init__(self, toolbar=bar)  # the row's toolbar is ActionManager's own `toolbar`
@@ -288,6 +300,7 @@ class QuantityRow(QObject, ActionManager):
         self._quantities = quantities
         self._merged = list(merged or [])
         self._name_width = name_width
+        self._caption = caption  # the text of the name slot; by default the quantity's own caption
         self._grab_period_ms = grab_period_ms
         self._attached = True
         channel = quantity.readback or self.name
@@ -340,8 +353,9 @@ class QuantityRow(QObject, ActionManager):
 
         self.led = MultistateLED(states=_led_states(), size=12, readonly=True)  # the row status: see led_state
         self.add_widget(f'{row}_led', self.led, toolbar=row)
-        label = QtWidgets.QLabel(_caption(quantity))  # the label shown; the name stays the identifier
-        label.setStyleSheet(f'color: {_access_color(quantity)}; font-weight: bold; letter-spacing: 1px;')
+        label = QtWidgets.QLabel(self._caption or _caption(quantity))  # shown; the name stays the identifier
+        label.setStyleSheet(f'color: {_access_color(quantity)}; font-weight: bold; '
+                            f'letter-spacing: {CAPTION_LETTER_SPACING}px;')
         label.setFixedWidth(self._name_width)
         kind = 'measurement: read from the device' if is_measurement else 'control: set on the device'
         label.setToolTip(f'{row} ({kind})')

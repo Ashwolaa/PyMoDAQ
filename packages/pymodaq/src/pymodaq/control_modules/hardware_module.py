@@ -20,7 +20,6 @@ from __future__ import annotations
 
 from qtpy import QtWidgets
 from qtpy.QtCore import Qt, Signal, Slot
-from qtpy import QtGui
 from qtpy.QtGui import QColor
 
 from pymodaq_utils.config import GlobalConfig as Config
@@ -33,7 +32,7 @@ from pymodaq.control_modules.hardware.controller import Controller
 from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
 from pymodaq.control_modules.hardware_widgets import (  # noqa: F401 - SLIDER_WIDTH, _colors, _viewer_type
     ACTION_WIDTH, DISPLAY_WIDTH, INSTRUMENT_TOOLBAR, SLIDER_WIDTH, VALUE_WIDTH, InstrumentBar, QuantityRow,
-    QuantityViewer, _caption, _colors,
+    QuantityViewer, _caption, _colors, caption_width,
     _viewer_type, row_action_count, rows_of)  # are imported from here by tests and examples
 
 __all__ = ['HardwareModule']
@@ -140,10 +139,7 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         for quantity in caps.measurements + caps.controls:
             self._quantities[quantity.name] = quantity
         rows, merged_into = rows_of(caps)
-        bold = QtWidgets.QLabel().font()
-        bold.setBold(True)
-        name_width = max((QtGui.QFontMetrics(bold).horizontalAdvance(_caption(q)) for q in rows),
-                         default=0) + 16
+        name_width = caption_width(_caption(q) for q in rows)
         # a whole row fits without the toolbar's overflow arrow: name, display, value, its buttons, separators
         max_actions = max((row_action_count(q, self._quantities, merged_into.get(q.name, [])) for q in rows),
                           default=4)

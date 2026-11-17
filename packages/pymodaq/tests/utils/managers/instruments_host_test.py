@@ -50,14 +50,14 @@ class FakeCommonDocks:
     """Records what goes to the common docks"""
 
     def __init__(self):
-        self.rows: dict[Role, list] = {Role.CONTROL: [], Role.MEASUREMENT: []}
+        self.blocks: dict[Role, list] = {Role.CONTROL: [], Role.MEASUREMENT: []}
         self.viewers: dict[str, tuple[str, QtWidgets.QWidget]] = {}
 
-    def add_row(self, role, toolbar):
-        self.rows[role].append(toolbar)
+    def add_block(self, role, widget):
+        self.blocks[role].append(widget)
 
-    def remove_row(self, role, toolbar):
-        self.rows[role].remove(toolbar)
+    def remove_block(self, role, widget):
+        self.blocks[role].remove(widget)
 
     def add_viewer(self, name, title, widget):
         self.viewers[name] = (title, widget)
@@ -88,7 +88,12 @@ def host(registry, qtbot):
 
 
 def row_names(common, role):
-    return [toolbar.windowTitle() for toolbar in common.rows[role]]
+    """The rows in the common docks, block by block, each block's header left out"""
+    names = []
+    for widget in common.blocks[role]:
+        layout = widget.layout()
+        names += [layout.itemAt(i).widget().windowTitle() for i in range(1, layout.count())]
+    return names
 
 
 def show_graph(host, head, channel):
@@ -106,6 +111,24 @@ def test_a_tick_shows_a_row_with_its_role(host):
     assert row_names(common, Role.CONTROL) == ['x', 'gain']
     model.set_in_use('stage/x', False)
     assert set(device.rows) == {'power', 'gain'} and row_names(common, Role.CONTROL) == ['gain']
+
+
+def test_a_device_block_has_its_header_and_names_its_rows(host, qtbot):
+    host, model, common, area = host
+    device = host.device('stage')
+    assert len(common.blocks[Role.CONTROL]) == len(common.blocks[Role.MEASUREMENT]) == 1  # one per role
+    block = device.blocks[Role.CONTROL]
+    assert block.layout.itemAt(0).widget() is block.bar.toolbar
+    assert block.bar.title == 'stage'
+    row = device.rows['x']
+    caption = row.get_action('x_name').widget
+    assert caption.text() == 'stage · X'
+    assert caption.width() == device.name_width > 0  # the name is not squeezed out
+    block.bar.get_action('show_settings').trigger()  # its Settings is the device's
+    assert model.instrument('stage').settings_shown
+    assert all(bar.get_action('show_settings').isChecked() for bar in device.bars())
+    model.set_in_use('stage/x', False)  # the block's last row: the block goes
+    assert common.blocks[Role.CONTROL] == [] and Role.CONTROL not in device.blocks
 
 
 def test_show_graph_opens_and_closes_a_viewer(host):
@@ -146,7 +169,7 @@ def test_placing_a_device_in_its_own_dock(host):
     assert device.dock is not None and 'stage' in area.docks
     assert row_names(common, Role.CONTROL) == [] and row_names(common, Role.MEASUREMENT) == []
     assert common.viewers == {}  # the viewers went with their rows
-    assert device.rows_layout.count() == 2 and device.viewers_layout.count() == 2
+    assert device.rows_block.layout.count() == 3 and device.viewers_layout.count() == 2  # its header, 2 rows
     assert all(slot.viewer.listening for slot in device.viewers.values())
 
     model.set_placement('stage/power', Placement.COMMON)  # one row back with the detectors
@@ -172,7 +195,7 @@ def test_removing_the_device_removes_everything(host):
     show_graph(host, 'power', 'power')
     model.set_placement('stage/x', Placement.DEVICE)
     model.remove(model.instrument('stage'))
-    assert common.rows == {Role.CONTROL: [], Role.MEASUREMENT: []} and common.viewers == {}
+    assert common.blocks == {Role.CONTROL: [], Role.MEASUREMENT: []} and common.viewers == {}
 
 
 def test_a_device_shows_its_settings_in_the_settings_dock(host, qtbot):

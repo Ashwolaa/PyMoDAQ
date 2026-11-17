@@ -10,9 +10,11 @@ For each device of an :class:`~.model.InstrumentsModel`, :class:`DeviceHost` bui
   so does unticking the row.
 
 Each row is placed **common** - controls with the actuators, measurements with the detectors, viewers next to
-the detectors' docks, as legacy modules are - or in its **device**'s own dock, which holds the device's
-instrument bar (name, Ini., Settings, status line) above its rows and viewers. A row's viewers go where the row
-goes. :class:`CommonDocks` is the host's view of the common docks; the Dashboard implements it.
+the detectors' docks, as legacy modules are - or in its **device**'s own dock. Wherever a device's rows are, they
+sit under a header: the device's instrument bar (name, Ini., Settings, status line), as a legacy module's toolbar
+carries its own Ini. and Settings. In a common dock a device's rows of one role form one block, its header on top.
+Each row's name starts with its device's. A row's viewers go where the row goes. :class:`CommonDocks` is the
+host's view of the common docks; the Dashboard implements it.
 """
 from __future__ import annotations
 
@@ -29,7 +31,8 @@ from pymodaq_utils.config import GlobalConfig
 from pymodaq_utils.logger import get_module_name, set_logger
 
 from pymodaq.control_modules.hardware.capabilities import Quantity
-from pymodaq.control_modules.hardware_widgets import InstrumentBar, QuantityRow, QuantityViewer
+from pymodaq.control_modules.hardware_widgets import (
+    InstrumentBar, QuantityRow, QuantityViewer, _caption, caption_width)
 from pymodaq.utils.managers.instruments.model import (
     DeviceInstrument, Instrument, InstrumentsModel, Placement, Role, quantity_key, quantity_label, quantity_role,
     split_key)
@@ -45,10 +48,11 @@ DEVICE_DOCK_SIZE = (400, 300)
 class CommonDocks(Protocol):
     """The docks a common row or viewer goes to, shared with the legacy modules"""
 
-    def add_row(self, role: Role, toolbar: QtWidgets.QToolBar) -> None:
-        """Stack *toolbar* with the actuators (a control's row) or the detectors (a measurement's)"""
+    def add_block(self, role: Role, widget: QtWidgets.QWidget) -> None:
+        """Stack *widget*, a device's rows of one role under its header, with the actuators (controls) or the
+        detectors (measurements)"""
 
-    def remove_row(self, role: Role, toolbar: QtWidgets.QToolBar) -> None:
+    def remove_block(self, role: Role, widget: QtWidgets.QWidget) -> None:
         ...
 
     def add_viewer(self, name: str, title: str, widget: QtWidgets.QWidget) -> None:
@@ -64,6 +68,30 @@ class _Viewer:
     head: str  # the row it was opened from, and is placed with
 
 
+class _Block:
+    """A device's rows in one place, under the device's own header (an :class:`InstrumentBar`)"""
+
+    def __init__(self, bar: InstrumentBar):
+        self.bar = bar
+        self.widget = QtWidgets.QWidget()
+        self.layout = QtWidgets.QVBoxLayout(self.widget)
+        self.layout.setContentsMargins(0, 0, 0, 0)
+        self.layout.setSpacing(0)
+        self.layout.addWidget(bar.toolbar)
+
+    def add(self, widget: QtWidgets.QWidget) -> None:
+        self.layout.addWidget(widget)
+        widget.show()
+
+    def remove(self, widget: QtWidgets.QWidget) -> None:
+        self.layout.removeWidget(widget)
+        widget.setParent(None)
+
+    @property
+    def empty(self) -> bool:
+        return self.layout.count() == 1  # its header only
+
+
 class _Device:
     """What the host built for one device"""
 
@@ -71,14 +99,23 @@ class _Device:
         self.instrument = instrument
         caps = instrument.controller.capabilities
         self.quantities: dict[str, Quantity] = {q.name: q for q in caps.measurements + caps.controls}
-        self.bar = InstrumentBar(instrument.controller, instrument.title)
+        self.bar = InstrumentBar(instrument.controller, instrument.title)  # the device dock's header
+        self.blocks: dict[Role, _Block] = {}  # its rows in the common docks, by role
         self.rows: dict[str, QuantityRow] = {}  # by head
         self.viewers: dict[str, _Viewer] = {}  # by channel
         self.placed: dict[str, Placement] = {}  # where each shown row went, by head
         self.dock: Dock | None = None
-        self.rows_layout: QtWidgets.QVBoxLayout | None = None
+        self.rows_block: _Block | None = None  # its rows in its own dock
         self.viewers_layout: QtWidgets.QVBoxLayout | None = None
         self.settings_panel: DetachablePanel | None = None
+        self.name_width = caption_width(self.caption(head) for head in instrument.row_heads)
+
+    def caption(self, head: str) -> str:
+        """A row's name: its device's, then its quantity's"""
+        return f'{self.instrument.title} · {_caption(self.quantities[head])}'
+
+    def bars(self) -> list[InstrumentBar]:
+        return [self.bar] + [block.bar for block in self.blocks.values()]
 
     def merged_into(self, head: str) -> list[Quantity]:
         quantity = self.quantities[head]
@@ -136,10 +173,11 @@ class DeviceHost(QObject):
             return
         device = _Device(instrument)
         self._devices[instrument] = device
-        for about_to_close in (device.bar.about_to_close, instrument.about_to_close):
-            about_to_close.connect(lambda device=device: self._uncheck_grabs(device))
-        device.bar.settings_toggled.connect(instrument.show_settings)
+        self._connect_bar(device, device.bar)
+        instrument.about_to_close.connect(lambda device=device: self._uncheck_grabs(device))
         instrument.settings_requested = lambda show, device=device: self._show_settings(device, show)
+        instrument.settings_shown_changed.connect(
+            lambda shown, device=device: [bar.set_settings_checked(shown) for bar in device.bars()])
         for head in instrument.row_heads:
             self._sync_row(device, head)
 
@@ -148,11 +186,16 @@ class DeviceHost(QObject):
         if device is None:
             return
         for head in list(device.rows):
-            self._remove_row(device, head)
+            self._remove_row(device, head)  # the last row of a block takes the block away
         if device.settings_panel is not None:
             device.settings_panel.show(False)
         instrument.settings_requested = None
         self._close_device_dock(device)
+
+    def _connect_bar(self, device: _Device, bar: InstrumentBar) -> None:
+        bar.about_to_close.connect(lambda device=device: self._uncheck_grabs(device))
+        bar.settings_toggled.connect(device.instrument.show_settings)
+        bar.set_settings_checked(device.instrument.settings_shown)
 
     def _uncheck_grabs(self, device: _Device) -> None:
         for row in device.rows.values():
@@ -172,7 +215,8 @@ class DeviceHost(QObject):
                 layout_config_path=('pymodaq', 'control_modules', 'settings_dock_layout'),
                 is_shown=lambda device=device: device.instrument.settings_shown)
         device.settings_panel.show(show)
-        device.bar.set_settings_checked(show)
+        for bar in device.bars():
+            bar.set_settings_checked(show)
 
     # ── Rows ─────────────────────────────────────────────────────────────────
 
@@ -185,9 +229,11 @@ class DeviceHost(QObject):
 
     def _add_row(self, device: _Device, head: str) -> None:
         row = QuantityRow(device.instrument.controller, device.quantities[head], device.quantities,
-                          device.merged_into(head), grab_period_ms=self.grab_period_ms, parent=self)
+                          device.merged_into(head), name_width=device.name_width,
+                          grab_period_ms=self.grab_period_ms, parent=self, caption=device.caption(head))
         title = device.instrument.title
-        row.message.connect(device.bar.show_message)
+        for bar in device.bars():
+            row.message.connect(bar.show_message)
         row.message.connect(lambda text, title=title: self.message.emit(f'{title}: {text}'))
         row.show_graph_toggled.connect(lambda channel, shown, device=device, head=head:
                                        self._on_show_graph(device, head, channel, shown))
@@ -203,24 +249,35 @@ class DeviceHost(QObject):
         row.toolbar.deleteLater()
         row.deleteLater()
 
+    def _block_of(self, device: _Device, head: str, placement: Placement) -> _Block:
+        """Where *head*'s row goes: its device's own dock, or its device's block of its role, made if needed"""
+        if placement == Placement.DEVICE:
+            return self._device_dock(device).rows_block
+        role = quantity_role(device.quantities[head])
+        if role not in device.blocks:
+            bar = InstrumentBar(device.instrument.controller, device.instrument.title)
+            self._connect_bar(device, bar)
+            for row in device.rows.values():
+                row.message.connect(bar.show_message)
+            device.blocks[role] = _Block(bar)
+            self.common.add_block(role, device.blocks[role].widget)
+        return device.blocks[role]
+
     def _place_row(self, device: _Device, head: str) -> None:
         placement = self.model.placement(device.key(head))
-        toolbar = device.rows[head].toolbar
-        if placement == Placement.DEVICE:
-            self._device_dock(device).rows_layout.addWidget(toolbar)
-        else:
-            self.common.add_row(quantity_role(device.quantities[head]), toolbar)
-        toolbar.show()
+        self._block_of(device, head, placement).add(device.rows[head].toolbar)
         device.placed[head] = placement
 
     def _unplace_row(self, device: _Device, head: str) -> None:
         placement = device.placed.pop(head)
-        toolbar = device.rows[head].toolbar
-        if placement == Placement.DEVICE:
-            device.rows_layout.removeWidget(toolbar)
-            toolbar.setParent(None)
-        else:
-            self.common.remove_row(quantity_role(device.quantities[head]), toolbar)
+        block = self._block_of(device, head, placement)
+        block.remove(device.rows[head].toolbar)
+        if placement == Placement.COMMON and block.empty:
+            role = quantity_role(device.quantities[head])
+            del device.blocks[role]
+            self.common.remove_block(role, block.widget)
+            block.bar.deleteLater()
+            block.widget.deleteLater()
         self._close_device_dock_if_empty(device)
 
     # ── Viewers: opened and closed by a row's Show Graph ─────────────────────
@@ -272,11 +329,8 @@ class DeviceHost(QObject):
             content = QtWidgets.QWidget()
             layout = QtWidgets.QVBoxLayout(content)
             layout.setContentsMargins(0, 0, 0, 0)
-            layout.addWidget(device.bar.toolbar)
-            rows = QtWidgets.QWidget()
-            device.rows_layout = QtWidgets.QVBoxLayout(rows)
-            device.rows_layout.setContentsMargins(0, 0, 0, 0)
-            layout.addWidget(rows)
+            device.rows_block = _Block(device.bar)
+            layout.addWidget(device.rows_block.widget)
             viewers = QtWidgets.QWidget()
             device.viewers_layout = QtWidgets.QVBoxLayout(viewers)
             device.viewers_layout.setContentsMargins(0, 0, 0, 0)
@@ -296,7 +350,7 @@ class DeviceHost(QObject):
         device.bar.toolbar.setParent(None)  # kept: the bar goes back in when the dock is rebuilt
         device.dock.close()
         device.dock = None
-        device.rows_layout = device.viewers_layout = None
+        device.rows_block = device.viewers_layout = None
 
     # ── Following the model ──────────────────────────────────────────────────
 
@@ -339,11 +393,11 @@ class DashboardCommonDocks:
         self.dashboard = dashboard
         self._viewer_docks: dict[str, Dock] = {}
 
-    def add_row(self, role: Role, toolbar: QtWidgets.QToolBar) -> None:
-        self.dashboard.compact_manager(role == Role.CONTROL).add_widget(toolbar, create_toolbar=False)
+    def add_block(self, role: Role, widget: QtWidgets.QWidget) -> None:
+        self.dashboard.compact_manager(role == Role.CONTROL).add_widget(widget)  # in a row toolbar of its own
 
-    def remove_row(self, role: Role, toolbar: QtWidgets.QToolBar) -> None:
-        self.dashboard.remove_from_compact_manager(role == Role.CONTROL, toolbar)
+    def remove_block(self, role: Role, widget: QtWidgets.QWidget) -> None:
+        self.dashboard.remove_from_compact_manager(role == Role.CONTROL, widget)
 
     def add_viewer(self, name: str, title: str, widget: QtWidgets.QWidget) -> None:
         dock = Dock(name, size=VIEWER_DOCK_SIZE)  # the name is what the layout file stores
