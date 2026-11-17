@@ -1,11 +1,11 @@
 """The Instruments panel: one :class:`~.model.InstrumentsModel`, two views and a text filter.
 
-- **By device**: each instrument with its quantities (a device) or its modules (a legacy controller, master
-  first). An instrument row has its status LED, **Ini.** and **Settings**; a quantity heading a row has its tick (its toolbar shown),
+- **By device**: each instrument with its rows (a device: one per toolbar, a measurement or a control, with its
+  readback and the controls merged into it as children) or its modules (a legacy controller, master first). An instrument row has its status LED, **Ini.** and **Settings**; a quantity heading a row has its tick (its toolbar shown),
   status and owner. Right-click a device or one of its quantities to place its rows with their role or in the
   device's own dock.
-- **By role**: Controls and Measurements (the extensions' actuators and detectors), every item named with its
-  instrument.
+- **By role**: Controls and Measurements (the extensions' actuators and detectors), every row named with its
+  instrument, a control's readback and merged controls under it.
 
 Both views show the same model: ticking a quantity in one ticks it in the other, and the filter applies to both.
 """
@@ -20,7 +20,7 @@ from pymodaq_utils.enums import StrEnum
 
 from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.utils.managers.instruments.model import (
-    DeviceInstrument, Instrument, InstrumentsModel, Item, Placement, Role)
+    DeviceInstrument, Instrument, InstrumentsModel, Item, Placement, Role, quantity_key)
 
 __all__ = ['InstrumentsPanel', 'ViewMode', 'status_icon']
 
@@ -136,23 +136,27 @@ class InstrumentsPanel(QtWidgets.QWidget):
         (self.by_device_action if by_device else self.by_role_action).setChecked(True)
 
     def set_filter(self, text: str) -> None:
-        """Show only what matches *text*: an instrument matching shows all it holds, an item matching shows its
-        parent"""
+        """Show only what matches *text*: what matches shows all it holds and its parents (the role headers of the
+        by-role view always stay)"""
         if self.filter_edit.text() != text:
             self.filter_edit.setText(text)  # comes back here through textChanged
             return
         text = text.strip().lower()
-        for view in (self.by_device, self.by_role):
-            for index in range(view.topLevelItemCount()):
-                top = view.topLevelItem(index)
-                top_matches = view is self.by_device and self._matches(top, text)
-                shown = 0
-                for child_index in range(top.childCount()):
-                    child = top.child(child_index)
-                    visible = not text or top_matches or self._matches(child, text)
-                    child.setHidden(not visible)
-                    shown += visible
-                top.setHidden(bool(text) and not top_matches and shown == 0 and view is self.by_device)
+        for index in range(self.by_device.topLevelItemCount()):
+            self._filter(self.by_device.topLevelItem(index), text, False)
+        for header in self._role_items.values():
+            for index in range(header.childCount()):
+                self._filter(header.child(index), text, False)
+
+    def _filter(self, tree_item: QtWidgets.QTreeWidgetItem, text: str, parent_matches: bool) -> bool:
+        """Hide *tree_item* unless it, a parent or a child matches; whether it is shown"""
+        matches = not text or parent_matches or self._matches(tree_item, text)
+        child_shown = False
+        for index in range(tree_item.childCount()):
+            child_shown |= self._filter(tree_item.child(index), text, matches)
+        shown = matches or child_shown
+        tree_item.setHidden(not shown)
+        return shown
 
     @staticmethod
     def _matches(tree_item: QtWidgets.QTreeWidgetItem, text: str) -> bool:
@@ -168,21 +172,35 @@ class InstrumentsPanel(QtWidgets.QWidget):
             row.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
             self.by_device.addTopLevelItem(row)
             self.by_device.instrument_items[instrument] = row
-            for item in instrument.items:
-                child = self._make_item(item, item.label)
-                row.addChild(child)
-                self.by_device.items[item.key] = child
-                prefixed = f'{instrument.title}/{item.label}' if isinstance(instrument, DeviceInstrument) \
-                    else item.label
-                role_child = self._make_item(item, prefixed)
-                self._role_items[item.role].addChild(role_child)
-                self.by_role.items[item.key] = role_child
+            if isinstance(instrument, DeviceInstrument):
+                # one entry per toolbar: a readback and the merged controls go under their row's head
+                for head in instrument.row_heads:
+                    head_item = instrument.item(quantity_key(instrument.title, head))
+                    by_device = self._add_tree_item(self.by_device, row, head_item, head_item.label)
+                    by_role = self._add_tree_item(self.by_role, self._role_items[head_item.role], head_item,
+                                                  f'{instrument.title}/{head_item.label}')
+                    for name in instrument.channels(head)[1:]:
+                        item = instrument.item(quantity_key(instrument.title, name))
+                        self._add_tree_item(self.by_device, by_device, item, item.label)
+                        self._add_tree_item(self.by_role, by_role, item, item.label)
+            else:
+                for item in instrument.items:
+                    self._add_tree_item(self.by_device, row, item, item.label)
+                    self._add_tree_item(self.by_role, self._role_items[item.role], item, item.label)
             self._add_buttons(instrument, row)
             row.setExpanded(True)
         finally:
             self._updating = False
         self._update_instrument(instrument)
         self.set_filter(self.filter_edit.text())
+
+    def _add_tree_item(self, view: _View, parent: QtWidgets.QTreeWidgetItem, item: Item,
+                       text: str) -> QtWidgets.QTreeWidgetItem:
+        tree_item = self._make_item(item, text)
+        parent.addChild(tree_item)
+        parent.setExpanded(True)
+        view.items[item.key] = tree_item
+        return tree_item
 
     def _make_item(self, item: Item, text: str) -> QtWidgets.QTreeWidgetItem:
         tree_item = QtWidgets.QTreeWidgetItem([text])
@@ -232,8 +250,8 @@ class InstrumentsPanel(QtWidgets.QWidget):
         for item in instrument.items:
             self.by_device.items.pop(item.key, None)
             role_child = self.by_role.items.pop(item.key, None)
-            if role_child is not None:
-                self._role_items[item.role].removeChild(role_child)
+            if role_child is not None and role_child.parent() is not None:
+                role_child.parent().removeChild(role_child)
         self._buttons.pop((instrument, INI), None)
         self._buttons.pop((instrument, SETTINGS), None)
 
@@ -304,17 +322,19 @@ class InstrumentsPanel(QtWidgets.QWidget):
         return actions
 
     def _placement_target(self, tree_item) -> tuple[DeviceInstrument | None, str | None]:
+        """The device of *tree_item*, and the row it stands for (None for the device's own entry)"""
         if tree_item is None:
             return None, None
-        for instrument, row in self.by_device.instrument_items.items():
-            if row is tree_item:
-                return (instrument, None) if isinstance(instrument, DeviceInstrument) else (None, None)
-        key = tree_item.data(NAME, KEY_ROLE)
-        parent = tree_item.parent()
-        for instrument, row in self.by_device.instrument_items.items():
-            if row is parent and isinstance(instrument, DeviceInstrument):
-                return instrument, instrument.row_key(instrument.item(key).name)
-        return None, None
+        top = tree_item
+        while top.parent() is not None:
+            top = top.parent()
+        instrument = next((instrument for instrument, row in self.by_device.instrument_items.items()
+                           if row is top), None)
+        if not isinstance(instrument, DeviceInstrument):
+            return None, None
+        if tree_item is top:
+            return instrument, None
+        return instrument, instrument.row_key(instrument.item(tree_item.data(NAME, KEY_ROLE)).name)
 
     def _show_placement_menu(self, position: QtCore.QPoint) -> None:
         actions = self.placement_actions(self.by_device.itemAt(position))

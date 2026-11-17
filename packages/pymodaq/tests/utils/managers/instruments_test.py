@@ -318,10 +318,16 @@ def texts(view):
     return shown
 
 
+def children(tree_item):
+    return [tree_item.child(i).text(NAME) for i in range(tree_item.childCount()) if not tree_item.child(i).isHidden()]
+
+
 def test_two_views_of_one_model(panel):
-    assert texts(panel.by_device) == {'stage': ['power', 'X readback', 'enable', 'X'], 'move': ['move', 'cam']}
-    assert texts(panel.by_role) == {'Controls': ['stage/enable', 'stage/X', 'move'],
-                                    'Measurements': ['stage/power', 'stage/X readback', 'cam']}
+    # one entry per toolbar: x's readback and merged control are shown under x, as in its toolbar
+    assert texts(panel.by_device) == {'stage': ['power', 'X'], 'move': ['move', 'cam']}
+    assert texts(panel.by_role) == {'Controls': ['stage/X', 'move'], 'Measurements': ['stage/power', 'cam']}
+    for view in (panel.by_device, panel.by_role):
+        assert children(view.items['stage/x']) == ['X readback', 'enable']
     assert panel.view_mode == ViewMode.BY_DEVICE
     panel.by_role_action.trigger()
     assert panel.view_mode == ViewMode.BY_ROLE
@@ -340,11 +346,13 @@ def test_a_tick_in_one_view_is_a_tick_in_the_other(panel):
 
 
 def test_the_filter_applies_to_both_views(panel):
-    panel.set_filter('readback')
-    assert texts(panel.by_device) == {'stage': ['X readback']}
-    assert texts(panel.by_role) == {'Controls': [], 'Measurements': ['stage/X readback']}
+    panel.set_filter('readback')  # shown with the row it is in
+    assert texts(panel.by_device) == {'stage': ['X']}
+    assert children(panel.by_device.items['stage/x']) == ['X readback']
+    assert texts(panel.by_role) == {'Controls': ['stage/X'], 'Measurements': []}
     panel.set_filter('stage')  # an instrument matching shows all it holds
-    assert texts(panel.by_device) == {'stage': ['power', 'X readback', 'enable', 'X']}
+    assert texts(panel.by_device) == {'stage': ['power', 'X']}
+    assert children(panel.by_device.items['stage/x']) == ['X readback', 'enable']
     panel.set_filter('')
     assert set(texts(panel.by_device)) == {'stage', 'move'}
 
