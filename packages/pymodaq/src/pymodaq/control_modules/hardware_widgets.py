@@ -606,7 +606,9 @@ class QuantityRow(QObject, ActionManager):
             action.blockSignals(False)
 
     def _write(self, name: str, value: object) -> None:
-        if self._attached:  # a widget can still emit after the device is released
+        # A widget can still emit after the device is released, or once it is closed: a value box loses the
+        # focus when the closed row is disabled, and commits its edit. Nothing to send then.
+        if self._attached and self.controller.connected:
             try:
                 self.controller.write(name, value)
             except OwnershipError as exc:
