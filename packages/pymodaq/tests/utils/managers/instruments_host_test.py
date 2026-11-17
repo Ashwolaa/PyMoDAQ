@@ -84,7 +84,8 @@ def host(registry, qtbot):
     controller.thread.ini_hardware()
     model.add(DeviceInstrument(controller, 'stage'), in_use={'x', 'power'})
     yield host, model, common, area
-    host.close()
+    for instrument in list(model.instruments):
+        model.remove(instrument)
 
 
 def row_names(common, role):
@@ -105,7 +106,7 @@ def test_a_tick_shows_a_row_with_its_role(host):
     device = host.device('stage')
     assert set(device.rows) == {'x', 'power'}  # gain is unticked
     assert row_names(common, Role.CONTROL) == ['x'] and row_names(common, Role.MEASUREMENT) == ['power']
-    assert device.viewers == {} and common.viewers == {}  # graphs are opened by Show Graph only
+    assert device.open_viewers == {} and common.viewers == {}  # graphs are opened by Show Graph only
     assert device.dock is None
     model.set_in_use('stage/gain', True)
     assert row_names(common, Role.CONTROL) == ['x', 'gain']
@@ -164,16 +165,32 @@ def test_the_header_plus_menu_shows_and_hides_rows(host):
     assert not model.is_in_use('stage/power') and Role.MEASUREMENT not in host.device('stage').blocks
 
 
+def test_a_block_drops_the_columns_none_of_its_rows_fills(host):
+    host, model, common, area = host
+    device = host.device('stage')
+    power = device.rows['power']  # a measurement: no value box, no slider
+    assert not power.get_action('power_value_slot').action.isVisible()
+    assert not power.get_action('power_slider_slot').action.isVisible()
+    model.set_in_use('stage/gain', True)  # a control without a readback: no display, but a value box
+    gain = device.rows['gain']
+    assert gain.used_slots == {'value'}
+    x = device.rows['x']
+    assert x.used_slots == {'display', 'value'}  # its readback's display, no slider declared
+    assert gain.get_action('gain_display_slot').action.isVisible()  # kept: x fills it in the same block
+    model.set_in_use('stage/x', False)
+    assert not gain.get_action('gain_display_slot').action.isVisible()
+
+
 def test_show_graph_opens_and_closes_a_viewer(host):
     host, model, common, area = host
     device = host.device('stage')
     show_graph(host, 'power', 'power')
     assert {name: title for name, (title, _) in common.viewers.items()} == {'stage/power': 'stage/power'}
-    assert device.viewers['power'].viewer.listening
+    assert device.open_viewers['power'].viewer.listening
     show_graph(host, 'x', 'x_readback')  # a control's graph is its readback's
     assert set(common.viewers) == {'stage/power', 'stage/x_readback'}
     show_graph(host, 'power', 'power')
-    assert set(common.viewers) == {'stage/x_readback'} and 'power' not in device.viewers
+    assert set(common.viewers) == {'stage/x_readback'} and 'power' not in device.open_viewers
     assert model.is_in_use('stage/power')  # the tick is the row's, not the graph's
 
 
@@ -188,7 +205,7 @@ def test_unticking_a_row_closes_its_viewers(host):
     host, model, common, area = host
     show_graph(host, 'x', 'x_readback')
     model.set_in_use('stage/x', False)
-    assert common.viewers == {} and host.device('stage').viewers == {}
+    assert common.viewers == {} and host.device('stage').open_viewers == {}
     model.set_in_use('stage/x', True)  # back, with its graph closed
     assert not host.device('stage').rows['x'].get_action('x_readback_show_graph').isChecked()
 
@@ -202,8 +219,8 @@ def test_placing_a_device_in_its_own_dock(host):
     assert device.dock is not None and 'stage' in area.docks
     assert row_names(common, Role.CONTROL) == [] and row_names(common, Role.MEASUREMENT) == []
     assert common.viewers == {}  # the viewers went with their rows
-    assert device.rows_block.layout.count() == 3 and device.viewers_layout.count() == 2  # its header, 2 rows
-    assert all(slot.viewer.listening for slot in device.viewers.values())
+    assert device.rows_block.layout.count() == 3 and device.viewers.layout.count() == 2  # its header, 2 rows
+    assert all(slot.viewer.listening for slot in device.open_viewers.values())
 
     model.set_placement('stage/power', Placement.COMMON)  # one row back with the detectors
     assert row_names(common, Role.MEASUREMENT) == ['power'] and set(common.viewers) == {'stage/power'}

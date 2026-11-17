@@ -345,16 +345,24 @@ def parameter_to_xml_file(param, filename: Union[str, Path], overwrite=True):
         Examples
         --------
     """
-    if not isinstance(filename, Path):
-        filename = Path(filename)
-    parent = filename.parent
-    filename = filename.stem
-    fname = parent.joinpath(filename + ".xml")  # forcing the right extension on the filename
-    xml_elt = walk_parameters_to_xml(param=param)
-    tree = ET.ElementTree(xml_elt)
+    element_to_xml_file(walk_parameters_to_xml(param=param), filename, overwrite=overwrite)
+
+
+def element_to_xml_file(xml_elt, filename: Union[str, Path], overwrite=True):
+    """Write an XML element, as built by :func:`walk_parameters_to_xml`, to a file with the .xml extension
+
+    For a caller adjusting the element before it is written; :func:`parameter_to_xml_file` writes a parameter as is.
+
+    Raises
+    ------
+    FileExistsError
+        if *overwrite* is False and the file exists
+    """
+    filename = Path(filename)
+    fname = filename.parent.joinpath(filename.stem + ".xml")  # forcing the right extension on the filename
     if not overwrite and fname.exists() and fname.is_file():
         raise FileExistsError
-    tree.write(str(fname))
+    ET.ElementTree(xml_elt).write(str(fname))
 
 
 def get_table_model_class(module_name: str, class_name: str) -> type:

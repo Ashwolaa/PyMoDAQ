@@ -4,7 +4,6 @@ from pymodaq.control_modules.enums import DAQTypesEnum
 
 from pathlib import Path
 import shutil
-from xml.etree import ElementTree
 import sys
 
 from qtpy import QtWidgets
@@ -96,14 +95,12 @@ class ExperimentManager(DashboardMixin, ManagerBase):
 
         if entry_path is None:
             entry_path = self.entry_filepath
-        entry_path = Path(entry_path)
-        entry_path = entry_path.parent.joinpath(entry_path.stem + self.entry_extension)  # as ioxml does
 
         xml_elt = ioxml.walk_parameters_to_xml(param=self.settings)
         devices = xml_elt.find(DEVICE_GROUP)
         if devices is not None and len(devices) == 0:
             xml_elt.remove(devices)
-        ElementTree.ElementTree(xml_elt).write(str(entry_path))
+        ioxml.element_to_xml_file(xml_elt, entry_path)
 
     def set_device_in_use(self, key: str, in_use: bool):
         """Write a tick of the Instruments panel in the experiment, as unsaved changes (saved with the experiment)

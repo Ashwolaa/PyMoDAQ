@@ -45,6 +45,7 @@ SLIDER_WIDTH = 120
 SLIDER_STEPS = 1000  # a slider maps its range onto this many steps
 ACTION_WIDTH = 44  # room for one toolbar button
 CAPTION_LETTER_SPACING = 1  # px, a row's name
+SLOTS = ('display', 'value', 'slider')  # the fixed-width columns of a row, between its name and its actions
 
 
 class _FallbackColors:
@@ -318,6 +319,7 @@ class QuantityRow(QObject, ActionManager):
         self.failed: set[str] = set()  # writes the plugin rejected, or that never settled
         self.reading: set[str] = set()  # one-shot reads in flight
         self.grabbing: set[str] = set()  # channels whose Grab is checked
+        self.used_slots: set[str] = set()  # the fixed slots ('display', 'value', 'slider') this row fills
         self._fill_toolbar(quantity)
         # Closed from construction: a click while closed would reach the hardware thread's silent
         # no-op for a closed device, with no feedback at all - _on_status enables the row on connect.
@@ -333,6 +335,14 @@ class QuantityRow(QObject, ActionManager):
         controller.new_reading.connect(self._on_new_reading)
         controller.poll_stopped.connect(self._on_poll_stopped)
         self._refresh_led()
+
+    def show_slots(self, slots) -> None:
+        """Keep the empty slots of *slots* only: a host whose rows never use a slot drops it from every row,
+        so their actions line up without a column of blank space"""
+        for slot in SLOTS:
+            name = f'{self.name}_{slot}_slot'
+            if self.has_action(name):
+                self.set_action_visible(name, slot in slots)
 
     def set_name_width(self, width: int) -> None:
         """Resize the name slot: the host keeps its rows aligned as it adds and removes some"""
@@ -372,15 +382,18 @@ class QuantityRow(QObject, ActionManager):
         bar.addSeparator()
         if has_display:
             self._add_display(channel)
+            self.used_slots.add('display')
         else:
             self._add_placeholder('display', DISPLAY_WIDTH)
         bar.addSeparator()
         if 'value' in widgets or 'toggle' in widgets or 'selector' in widgets:
             self._add_representation(quantity)
+            self.used_slots.add('value')
         else:
             self._add_placeholder('value', VALUE_WIDTH)
         if 'slider' in widgets:
             self._add_slider(quantity)
+            self.used_slots.add('slider')
         else:
             self._add_placeholder('slider', SLIDER_WIDTH)
         bar.addSeparator()

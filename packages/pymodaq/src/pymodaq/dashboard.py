@@ -981,7 +981,6 @@ class DashBoard(CustomApp, LECOComponentMixin):
     def update_init_tree(self):
         self._update_init_tree_for(self.actuators_modules, "actuators")
         self._update_init_tree_for(self.detector_modules, "detectors")
-        self.update_instruments()
 
     # ── Capabilities devices and the Instruments panel ───────────────────────
 

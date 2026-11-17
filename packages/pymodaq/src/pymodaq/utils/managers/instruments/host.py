@@ -69,10 +69,30 @@ class _Viewer:
     head: str  # the row it was opened from, and is placed with
 
 
+class _ViewerArea:
+    """The viewers in a device's own dock, stacked: the same interface as :class:`CommonDocks`' viewers"""
+
+    def __init__(self):
+        self.widget = QtWidgets.QWidget()
+        self.layout = QtWidgets.QVBoxLayout(self.widget)
+        self.layout.setContentsMargins(0, 0, 0, 0)
+        self._widgets: dict[str, QtWidgets.QWidget] = {}
+
+    def add_viewer(self, name: str, _title: str, widget: QtWidgets.QWidget) -> None:
+        self._widgets[name] = widget
+        self.layout.addWidget(widget)
+
+    def remove_viewer(self, name: str) -> None:
+        widget = self._widgets.pop(name)
+        self.layout.removeWidget(widget)
+        widget.setParent(None)
+
+
 class _Block:
     """A device's rows in one place, under the device's own header (an :class:`InstrumentBar`)
 
-    Its rows' name slots are as wide as its longest name, so they line up within the block.
+    Its rows' names are as wide as its longest one, and a column none of them fills (a value box in a block of
+    measurements) is dropped, so their actions line up within the block without blank space.
     """
 
     def __init__(self, bar: InstrumentBar):
@@ -97,9 +117,12 @@ class _Block:
         self._align()
 
     def _align(self) -> None:
+        """Names as wide as the longest, and only the columns some row of the block fills"""
         width = caption_width(row.caption_label.text() for row in self.rows)
+        used = set().union(*(row.used_slots for row in self.rows))
         for row in self.rows:
             row.set_name_width(width)
+            row.show_slots(used)
 
     @property
     def empty(self) -> bool:
@@ -116,11 +139,11 @@ class _Device:
         self.bar = InstrumentBar(instrument.controller, instrument.title)  # the device dock's header
         self.blocks: dict[Role, _Block] = {}  # its rows in the common docks, by role
         self.rows: dict[str, QuantityRow] = {}  # by head
-        self.viewers: dict[str, _Viewer] = {}  # by channel
+        self.open_viewers: dict[str, _Viewer] = {}  # by channel
         self.placed: dict[str, Placement] = {}  # where each shown row went, by head
         self.dock: Dock | None = None
         self.rows_block: _Block | None = None  # its rows in its own dock
-        self.viewers_layout: QtWidgets.QVBoxLayout | None = None
+        self.viewers: _ViewerArea | None = None  # the viewers in its own dock
         self.settings_panel: DetachablePanel | None = None
 
     def caption(self, head: str) -> str:
@@ -285,7 +308,7 @@ class DeviceHost(QObject):
         self._place_row(device, head)
 
     def _remove_row(self, device: _Device, head: str) -> None:
-        for channel in [channel for channel, slot in device.viewers.items() if slot.head == head]:
+        for channel in [channel for channel, slot in device.open_viewers.items() if slot.head == head]:
             self._close_viewer(device, channel)
         self._unplace_row(device, head)
         row = device.rows.pop(head)
@@ -327,36 +350,31 @@ class DeviceHost(QObject):
     # ── Viewers: opened and closed by a row's Show Graph ─────────────────────
 
     def _on_show_graph(self, device: _Device, head: str, channel: str, shown: bool) -> None:
-        if shown and channel not in device.viewers:
+        if shown and channel not in device.open_viewers:
             viewer = QuantityViewer(device.instrument.controller, device.quantities[channel], parent=self)
-            device.viewers[channel] = _Viewer(viewer, head)
+            device.open_viewers[channel] = _Viewer(viewer, head)
             self._place_viewer(device, channel)
             viewer.start()
-        elif not shown and channel in device.viewers:
+        elif not shown and channel in device.open_viewers:
             self._close_viewer(device, channel)
 
+    def _viewers_of(self, device: _Device, placement: Placement):
+        """Where a viewer placed so goes: the device dock's viewer area, or the common docks (one interface)"""
+        return self._device_dock(device).viewers if placement == Placement.DEVICE else self.common
+
     def _place_viewer(self, device: _Device, channel: str) -> None:
-        slot = device.viewers[channel]
-        if device.placed[slot.head] == Placement.DEVICE:
-            self._device_dock(device).viewers_layout.addWidget(slot.viewer.widget)
-        else:
-            quantity = device.quantities[channel]
-            self.common.add_viewer(device.key(channel), f'{device.instrument.title}/{quantity_label(quantity)}',
-                                   slot.viewer.widget)
+        slot = device.open_viewers[channel]
+        title = f'{device.instrument.title}/{quantity_label(device.quantities[channel])}'
+        self._viewers_of(device, device.placed[slot.head]).add_viewer(device.key(channel), title, slot.viewer.widget)
         slot.viewer.widget.show()
 
     def _unplace_viewer(self, device: _Device, channel: str, placement: Placement) -> None:
-        widget = device.viewers[channel].viewer.widget
-        if placement == Placement.DEVICE:
-            device.viewers_layout.removeWidget(widget)
-            widget.setParent(None)
-        else:
-            self.common.remove_viewer(device.key(channel))
+        self._viewers_of(device, placement).remove_viewer(device.key(channel))
 
     def _close_viewer(self, device: _Device, channel: str) -> None:
-        slot = device.viewers[channel]
+        slot = device.open_viewers[channel]
         self._unplace_viewer(device, channel, device.placed[slot.head])
-        del device.viewers[channel]
+        del device.open_viewers[channel]
         slot.viewer.stop()
         slot.viewer.widget.deleteLater()
         slot.viewer.deleteLater()
@@ -375,10 +393,8 @@ class DeviceHost(QObject):
             layout.setContentsMargins(0, 0, 0, 0)
             device.rows_block = _Block(device.bar)
             layout.addWidget(device.rows_block.widget)
-            viewers = QtWidgets.QWidget()
-            device.viewers_layout = QtWidgets.QVBoxLayout(viewers)
-            device.viewers_layout.setContentsMargins(0, 0, 0, 0)
-            layout.addWidget(viewers, stretch=1)
+            device.viewers = _ViewerArea()
+            layout.addWidget(device.viewers.widget, stretch=1)
             dock.addWidget(content)
             self.dockarea.addDock(dock, 'bottom')
             device.dock = dock
@@ -394,7 +410,7 @@ class DeviceHost(QObject):
         device.bar.toolbar.setParent(None)  # kept: the bar goes back in when the dock is rebuilt
         device.dock.close()
         device.dock = None
-        device.rows_block = device.viewers_layout = None
+        device.rows_block = device.viewers = None
 
     # ── Following the model ──────────────────────────────────────────────────
 
@@ -414,7 +430,7 @@ class DeviceHost(QObject):
         device, head = self._device_of_key(row_key)
         if device is None or head not in device.rows:
             return
-        channels = [channel for channel, slot in device.viewers.items() if slot.head == head]
+        channels = [channel for channel, slot in device.open_viewers.items() if slot.head == head]
         old = device.placed[head]
         for channel in channels:
             self._unplace_viewer(device, channel, old)
@@ -423,11 +439,6 @@ class DeviceHost(QObject):
         for channel in channels:
             self._place_viewer(device, channel)
         self._close_device_dock_if_empty(device)
-
-    def close(self) -> None:
-        """Remove every row and viewer, and stop sending anything to the devices"""
-        for instrument in list(self._devices):
-            self._on_instrument_removed(instrument)
 
 
 class DashboardCommonDocks:
