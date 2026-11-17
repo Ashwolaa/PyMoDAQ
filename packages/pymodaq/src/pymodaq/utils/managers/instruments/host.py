@@ -11,8 +11,8 @@ For each device of an :class:`~.model.InstrumentsModel`, :class:`DeviceHost` bui
 
 Each row is placed **common** - controls with the actuators, measurements with the detectors, viewers next to
 the detectors' docks, as legacy modules are - or in its **device**'s own dock. Wherever a device's rows are, they
-sit under a header: the device's instrument bar (name, Ini., Settings, status line), as a legacy module's toolbar
-carries its own Ini. and Settings. In a common dock a device's rows of one role form one block, its header on top.
+sit under a header: the device's instrument bar (name, Ini., Settings, a + menu showing or hiding each of its
+rows as the panel's ticks do, status line), as a legacy module's toolbar carries its own Ini. and Settings. In a common dock a device's rows of one role form one block, its header on top.
 Each row's name starts with its device's. A row's viewers go where the row goes. :class:`CommonDocks` is the
 host's view of the common docks; the Dashboard implements it.
 """
@@ -26,6 +26,7 @@ from qtpy.QtCore import QObject, Signal
 
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 from pymodaq_gui.utils import Dock, DockArea
+from pymodaq_gui.utils.styling import create_icon
 from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
 from pymodaq_utils.config import GlobalConfig
 from pymodaq_utils.logger import get_module_name, set_logger
@@ -69,27 +70,40 @@ class _Viewer:
 
 
 class _Block:
-    """A device's rows in one place, under the device's own header (an :class:`InstrumentBar`)"""
+    """A device's rows in one place, under the device's own header (an :class:`InstrumentBar`)
+
+    Its rows' name slots are as wide as its longest name, so they line up within the block.
+    """
 
     def __init__(self, bar: InstrumentBar):
         self.bar = bar
+        self.rows: list[QuantityRow] = []
         self.widget = QtWidgets.QWidget()
         self.layout = QtWidgets.QVBoxLayout(self.widget)
         self.layout.setContentsMargins(0, 0, 0, 0)
         self.layout.setSpacing(0)
         self.layout.addWidget(bar.toolbar)
 
-    def add(self, widget: QtWidgets.QWidget) -> None:
-        self.layout.addWidget(widget)
-        widget.show()
+    def add(self, row: QuantityRow) -> None:
+        self.rows.append(row)
+        self.layout.addWidget(row.toolbar)
+        row.toolbar.show()
+        self._align()
 
-    def remove(self, widget: QtWidgets.QWidget) -> None:
-        self.layout.removeWidget(widget)
-        widget.setParent(None)
+    def remove(self, row: QuantityRow) -> None:
+        self.rows.remove(row)
+        self.layout.removeWidget(row.toolbar)
+        row.toolbar.setParent(None)
+        self._align()
+
+    def _align(self) -> None:
+        width = caption_width(row.caption_label.text() for row in self.rows)
+        for row in self.rows:
+            row.set_name_width(width)
 
     @property
     def empty(self) -> bool:
-        return self.layout.count() == 1  # its header only
+        return not self.rows
 
 
 class _Device:
@@ -108,7 +122,6 @@ class _Device:
         self.rows_block: _Block | None = None  # its rows in its own dock
         self.viewers_layout: QtWidgets.QVBoxLayout | None = None
         self.settings_panel: DetachablePanel | None = None
-        self.name_width = caption_width(self.caption(head) for head in instrument.row_heads)
 
     def caption(self, head: str) -> str:
         """A row's name: its device's, then its quantity's"""
@@ -196,6 +209,37 @@ class DeviceHost(QObject):
         bar.about_to_close.connect(lambda device=device: self._uncheck_grabs(device))
         bar.settings_toggled.connect(device.instrument.show_settings)
         bar.set_settings_checked(device.instrument.settings_shown)
+        self._add_rows_button(device, bar)
+
+    def _add_rows_button(self, device: _Device, bar: InstrumentBar) -> None:
+        """A + button after Settings: its menu shows or hides each row of the device, as the panel's ticks do"""
+        button = QtWidgets.QToolButton()
+        button.setIcon(create_icon('add'))
+        button.setText('+')
+        button.setToolTip('Show or hide rows of this device')
+        button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QtWidgets.QMenu(button)
+        button.setMenu(menu)
+        menu.aboutToShow.connect(lambda device=device, menu=menu: self._fill_rows_menu(device, menu))
+        spacer = bar.get_action('spacer').widget
+        before = next(action for action in bar.toolbar.actions() if bar.toolbar.widgetForAction(action) is spacer)
+        bar.toolbar.insertWidget(before, button)
+        bar.rows_button = button
+
+    def _fill_rows_menu(self, device: _Device, menu: QtWidgets.QMenu) -> None:
+        menu.clear()
+        heads = device.instrument.row_heads
+        for role, title in ((Role.CONTROL, 'Controls'), (Role.MEASUREMENT, 'Measurements')):
+            of_role = [head for head in heads if quantity_role(device.quantities[head]) == role]
+            if not of_role:
+                continue
+            menu.addSection(title)
+            for head in of_role:
+                key = device.key(head)
+                action = menu.addAction(quantity_label(device.quantities[head]))
+                action.setCheckable(True)
+                action.setChecked(self.model.is_in_use(key))
+                action.toggled.connect(lambda used, key=key: self.model.set_in_use(key, used))
 
     def _uncheck_grabs(self, device: _Device) -> None:
         for row in device.rows.values():
@@ -229,8 +273,8 @@ class DeviceHost(QObject):
 
     def _add_row(self, device: _Device, head: str) -> None:
         row = QuantityRow(device.instrument.controller, device.quantities[head], device.quantities,
-                          device.merged_into(head), name_width=device.name_width,
-                          grab_period_ms=self.grab_period_ms, parent=self, caption=device.caption(head))
+                          device.merged_into(head), grab_period_ms=self.grab_period_ms, parent=self,
+                          caption=device.caption(head))  # its block sizes its name slot
         title = device.instrument.title
         for bar in device.bars():
             row.message.connect(bar.show_message)
@@ -265,13 +309,13 @@ class DeviceHost(QObject):
 
     def _place_row(self, device: _Device, head: str) -> None:
         placement = self.model.placement(device.key(head))
-        self._block_of(device, head, placement).add(device.rows[head].toolbar)
+        self._block_of(device, head, placement).add(device.rows[head])
         device.placed[head] = placement
 
     def _unplace_row(self, device: _Device, head: str) -> None:
         placement = device.placed.pop(head)
         block = self._block_of(device, head, placement)
-        block.remove(device.rows[head].toolbar)
+        block.remove(device.rows[head])
         if placement == Placement.COMMON and block.empty:
             role = quantity_role(device.quantities[head])
             del device.blocks[role]

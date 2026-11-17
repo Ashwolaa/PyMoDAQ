@@ -334,6 +334,11 @@ class QuantityRow(QObject, ActionManager):
         controller.poll_stopped.connect(self._on_poll_stopped)
         self._refresh_led()
 
+    def set_name_width(self, width: int) -> None:
+        """Resize the name slot: the host keeps its rows aligned as it adds and removes some"""
+        self._name_width = width
+        self.caption_label.setFixedWidth(width)
+
     def detach(self) -> None:
         """Stop sending anything to the device: its host let go of it (a widget can still emit after)."""
         self._attached = False
@@ -357,6 +362,7 @@ class QuantityRow(QObject, ActionManager):
         label.setStyleSheet(f'color: {_access_color(quantity)}; font-weight: bold; '
                             f'letter-spacing: {CAPTION_LETTER_SPACING}px;')
         label.setFixedWidth(self._name_width)
+        self.caption_label = label
         kind = 'measurement: read from the device' if is_measurement else 'control: set on the device'
         label.setToolTip(f'{row} ({kind})')
         self.add_widget(f'{row}_name', label, toolbar=row)

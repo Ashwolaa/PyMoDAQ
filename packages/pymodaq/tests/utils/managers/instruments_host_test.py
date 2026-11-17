@@ -123,12 +123,45 @@ def test_a_device_block_has_its_header_and_names_its_rows(host, qtbot):
     row = device.rows['x']
     caption = row.get_action('x_name').widget
     assert caption.text() == 'stage · X'
-    assert caption.width() == device.name_width > 0  # the name is not squeezed out
+    assert caption.width() > 0  # the name is not squeezed out
     block.bar.get_action('show_settings').trigger()  # its Settings is the device's
     assert model.instrument('stage').settings_shown
     assert all(bar.get_action('show_settings').isChecked() for bar in device.bars())
     model.set_in_use('stage/x', False)  # the block's last row: the block goes
     assert common.blocks[Role.CONTROL] == [] and Role.CONTROL not in device.blocks
+
+
+def test_names_line_up_within_their_block(host):
+    host, model, common, area = host
+    device = host.device('stage')
+
+    def widths(role):
+        return {row.caption_label.width() for row in device.blocks[role].rows}
+
+    assert len(widths(Role.CONTROL)) == 1  # x alone
+    narrow = widths(Role.CONTROL).pop()
+    model.set_in_use('stage/gain', True)  # 'stage · GAIN' is longer than 'stage · X'
+    [wide] = widths(Role.CONTROL)
+    assert wide > narrow
+    model.set_in_use('stage/gain', False)
+    assert widths(Role.CONTROL) == {narrow}  # back to the longest name still in the block
+    assert widths(Role.MEASUREMENT) != {wide}  # another block, its own width
+
+
+def test_the_header_plus_menu_shows_and_hides_rows(host):
+    host, model, common, area = host
+    bar = host.device('stage').blocks[Role.CONTROL].bar
+    menu = bar.rows_button.menu()
+    menu.aboutToShow.emit()
+    entries = {action.text(): action for action in menu.actions() if not action.isSeparator()}
+    assert set(entries) == {'X', 'gain', 'power'}  # every row of the device, by role
+    assert entries['X'].isChecked() and not entries['gain'].isChecked()
+    entries['gain'].trigger()
+    assert model.is_in_use('stage/gain') and 'gain' in host.device('stage').rows
+    menu.aboutToShow.emit()
+    entries = {action.text(): action for action in menu.actions() if not action.isSeparator()}
+    entries['power'].trigger()
+    assert not model.is_in_use('stage/power') and Role.MEASUREMENT not in host.device('stage').blocks
 
 
 def test_show_graph_opens_and_closes_a_viewer(host):
