@@ -14,14 +14,16 @@ from typing import Optional
 
 import pytest
 
-from pymodaq_utils.plugin_tools.checks import (VIEWER_DIMS, PluginModule, check_package_layout, check_package_sources,
-                                         check_plugin_module, find_plugin_modules, guess_package_name)
+from pymodaq_utils.plugin_tools.checks import (VIEWER_DIMS, CheckResult, PluginModule, check_device,
+                                               check_package_layout, check_package_sources, check_plugin_module,
+                                               find_devices, find_plugin_modules, guess_package_name)
 
 
 class PluginPackageChecks:
     """Mixin to subclass in a test module of a plugin repository, see the module documentation.
 
-    Test classes are parametrized per plugin module so that every failure is reported individually.
+    Test classes are parametrized per plugin module, and per device of ``[tool.pymodaq.devices]``, so that every
+    failure is reported individually.
     """
     package_name: Optional[str] = None
     fail_on = 'error'  # 'error', 'warning' or 'todo' (the unfinished parts: TODO comments, placeholders...): the
@@ -34,9 +36,13 @@ class PluginPackageChecks:
         return self.package_name or guess_package_name(Path(request.fspath).parent)
 
     def pytest_generate_tests(self, metafunc):
-        if 'plugin_module' not in metafunc.fixturenames:
+        if 'device' not in metafunc.fixturenames and 'plugin_module' not in metafunc.fixturenames:
             return
         package = self.package_name or guess_package_name(Path(str(metafunc.definition.fspath)).parent)
+        if 'device' in metafunc.fixturenames:  # the installed ones, as test_package_layout checks the entry points
+            devices = sorted(find_devices(package).items())
+            metafunc.parametrize('device', devices, ids=[name for name, _ in devices])
+            return
         kinds = {'move': ('move',), 'viewer': VIEWER_DIMS}
         wanted = metafunc.function.__name__
         modules = [m for m in find_plugin_modules(package)
@@ -53,13 +59,18 @@ class PluginPackageChecks:
     def test_viewer_plugin(self, plugin_module):
         self._assert_module_ok(plugin_module)
 
+    def test_device(self, package, device):
+        self._assert_ok(check_device(package, *device))
+
     def test_package_sources(self, package):
         result = check_package_sources(package)
         messages = result.failing(self.fail_on)
         assert not messages, '\n'.join(messages)
 
     def _assert_module_ok(self, plugin_module: PluginModule):
-        result = check_plugin_module(plugin_module)
+        self._assert_ok(check_plugin_module(plugin_module))
+
+    def _assert_ok(self, result: CheckResult):
         messages = result.failing(self.fail_on, self.strict_imports)
         assert not messages, '\n'.join(messages)
         if result.warnings:

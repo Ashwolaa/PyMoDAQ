@@ -35,6 +35,7 @@ import toml
 from pymodaq_utils.utils import get_entrypoints
 
 from pymodaq_utils.plugin_tools.contract import legacy_names
+from pymodaq_utils.plugin_tools.devices import DEVICE_ENTRYPOINT_GROUP, declared_devices, entry_problems
 from pymodaq_utils.plugin_tools import platforms
 from pymodaq_utils.plugin_tools.rules import (MANDATORY_MOVE_METHODS, MANDATORY_VIEWER_METHODS, PLACEHOLDER_NAMES_RE,
                                               Finding, Severity, check_extensions, check_file_names, check_leftovers,
@@ -43,7 +44,7 @@ from pymodaq_utils.plugin_tools.rules import (MANDATORY_MOVE_METHODS, MANDATORY_
                                               use_color)
 
 VIEWER_DIMS = ('0D', '1D', '2D', 'ND')
-ENTRYPOINT_GROUPS = ('pymodaq.plugins', 'pymodaq.instruments')
+ENTRYPOINT_GROUPS = ('pymodaq.plugins', 'pymodaq.instruments', DEVICE_ENTRYPOINT_GROUP)
 OPTIONAL_ENTRYPOINT_GROUPS = ('pymodaq.extensions', 'pymodaq.models', 'pymodaq.pid_models',
                               'pymodaq.scanners', 'pymodaq.h5exporters')
 
@@ -139,9 +140,33 @@ def _is_overridden(klass: type, base: type, method: str) -> bool:
     return getattr(klass, method, None) is not None and getattr(klass, method) is not getattr(base, method, None)
 
 
+def _entrypoint_package(entrypoint) -> str:
+    """The top-level package an entry point points to: its value is the package, or 'package.module:Class'"""
+    return entrypoint.value.split(':')[0].split('.')[0]
+
+
 def is_installed(package: str) -> bool:
-    """Whether an entry point of the instrument groups points to the package (so the plugin is installed)"""
-    return package in {ep.value.split(':')[0] for group in ENTRYPOINT_GROUPS for ep in get_entrypoints(group)}
+    """Whether an entry point of the instrument or device groups points to the package (so it is installed)"""
+    return package in {_entrypoint_package(ep) for group in ENTRYPOINT_GROUPS for ep in get_entrypoints(group)}
+
+
+def installed_devices(package: str) -> dict[str, str]:
+    """The ``pymodaq.devices`` entry points of an installed package: {name: 'module:Class'}"""
+    return {ep.name: ep.value for ep in get_entrypoints(DEVICE_ENTRYPOINT_GROUP) if _entrypoint_package(ep) == package}
+
+
+def find_devices(package: str, project: Optional[Path] = None) -> dict[str, str]:
+    """The devices of a plugin package: {name: 'module:Class'}, nothing is imported
+
+    From the ``[tool.pymodaq.devices]`` table of its pyproject.toml if ``project`` is given (what the next install
+    will declare), from the installed entry points otherwise.
+    """
+    if project is not None and (project / 'pyproject.toml').is_file():
+        try:
+            return declared_devices(toml.load(project / 'pyproject.toml'))
+        except toml.TomlDecodeError:  # reported by the rules on the pyproject.toml (PMQ100)
+            return {}
+    return installed_devices(package)
 
 
 def check_package_layout(package: str, check_entry_points: bool = True) -> list[str]:
@@ -411,6 +436,48 @@ def check_plugin_module(plugin_module: PluginModule) -> CheckResult:
     return result
 
 
+def check_device_class_declarations(klass: type) -> list[str]:
+    """Checks on a Capabilities device class: what PyMoDAQ would refuse when the device is opened"""
+    from pymodaq.control_modules.hardware.capabilities import Capabilities, check_device_class
+    from pymodaq.control_modules.hardware.controller import controller_class
+    try:
+        caps = Capabilities.from_device(klass)
+    except Exception as e:
+        return [f'{klass.__name__}: its declarations cannot be collected: {e!r}']
+    if not caps.controls and not caps.measurements:
+        return [f'{klass.__name__} declares no control() or measurement()']
+    problems = []
+    for check in (check_device_class, controller_class):  # what HardwareRegistry.attach runs before the thread
+        try:
+            check(klass)
+        except Exception as e:
+            problems.append(str(e) if isinstance(e, ValueError) else repr(e))
+    return problems
+
+
+def check_device(package: str, name: str, value: str) -> CheckResult:
+    """Import the class of one device of a plugin package and check its declarations"""
+    result = CheckResult(f'device {name}')
+    result.problems = entry_problems(name, value, package)
+    if result.problems:
+        return result
+    module_name, class_name = value.split(':')
+    try:
+        module = importlib.import_module(module_name)
+    except Exception as e:
+        (result.warnings if _is_environmental(e, package) else result.problems).append(
+            f'{module_name} cannot be imported: {e!r}')
+        return result
+    klass = getattr(module, class_name, None)
+    if klass is None:
+        result.problems.append(f'{module_name} defines no {class_name}')
+    elif not inspect.isclass(klass):
+        result.problems.append(f'{value} is a {type(klass).__name__}, not a class')
+    else:
+        result.problems = check_device_class_declarations(klass)
+    return result
+
+
 @dataclass
 class PluginReport:
     """Result of all the checks on a plugin package, see :func:`check_plugin_package`
@@ -528,6 +595,13 @@ def check_plugin_package(package: str, fail_on: str = 'error', strict_imports: b
         report.results.append(CheckResult('plugin discovery', [f'Cannot list the plugin modules: {e!r}']))
         return report
     report.results.extend(check_plugin_module(mod) for mod in modules)
+    devices = find_devices(package, project)
+    if check_entry_points and project is not None and devices != installed_devices(package):
+        layout.findings.append(Finding(
+            'PMQ113', Severity.WARNING, 'the installed device entry points differ from [tool.pymodaq.devices]',
+            'reinstall the plugin (pip install -e .): entry points are only written at install',
+            project / 'pyproject.toml'))
+    report.results.extend(check_device(package, name, value) for name, value in devices.items())
     located = {(f.path, f.line) for res in report.results for f in res.findings if f.code == 'PMQ300'}
     for res in report.results:  # a syntax error of a plugin module is reported once, with the module
         res.findings = [f for f in res.findings if not (f.code == 'PMQ200' and (f.path, f.line) in located)]
