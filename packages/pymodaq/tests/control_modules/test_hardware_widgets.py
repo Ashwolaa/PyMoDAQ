@@ -155,6 +155,15 @@ class TestQuantityRow:
         ctrl.thread.ini_hardware()
         assert row.toolbar.isEnabled()
 
+    def test_a_closed_row_writes_nothing(self, ctrl):
+        """Closing disables the row: a value box losing the focus then commits its edit, with nowhere to go"""
+        gain = make_row(ctrl, 'gain')
+        requests = []
+        ctrl.write_requested.connect(lambda name, value: requests.append(name))
+        ctrl.thread.close_hardware()
+        gain._write('gain', 1.0)  # no RuntimeError from the closed device, inside a Qt slot
+        assert requests == [] and gain.pending == set()
+
     def test_a_detached_row_writes_nothing(self, ctrl):
         gain = make_row(ctrl, 'gain')
         requests = []
