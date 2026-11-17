@@ -1,8 +1,9 @@
 # Capabilities, the device thread and Controller: how this all connects
 
 **Scope of this file:** `capabilities.py`, `subscription.py`, `hardware_thread.py`,
-`hardware_registry.py` and `controller.py` - the five modules in this subpackage: declaring a
-device's channels, and the thread/controller plumbing that runs them. `HardwareModule`, the
+`hardware_registry.py` and `controller.py` - declaring a device's channels, and the
+thread/controller plumbing that runs them - plus `discovery.py`, finding the devices of the
+installed plugin packages (section 9). `HardwareModule`, the
 `QMainWindow` built on top of `Controller`, has its own doc -
 `control_modules/HARDWARE_MODULE.md` - and is only mentioned here, dashed in the diagram below,
 to show where this layer's own API surface gets used next.
@@ -420,7 +421,35 @@ created an unnecessary `self → _timers → timer → (connection) → lambda �
 (now broken by disconnecting before `deleteLater()`), and a teardown path that could give up
 waiting on a slow-to-stop thread instead of always waiting unconditionally.
 
-## 9. Known gaps
+## 9. Making a device findable: `[tool.pymodaq.devices]`
+
+A plugin package lists its device classes in its `pyproject.toml`, one entry per class: the name
+PyMoDAQ lists it under, and `module.path:ClassName`.
+
+```toml
+[tool.pymodaq.devices]
+fake_stage = "pymodaq_plugins_mock.devices.stage:FakeStage"
+```
+
+- **Install.** The metadata hook of plugin packages (`pymodaq_utils/resources/hatch_build_plugins.py`)
+  writes the table as entry points of the `pymodaq.devices` group. An entry that is not
+  `module.path:ClassName`, a class outside the package, or a name that does not start with a letter
+  or `_` and hold only letters, digits, `_` and `-` (no `/`: a quantity's key is `device/quantity`)
+  stops the build. Entry points are only written at install: after editing the table of an editable
+  install, run `pip install -e .` again (`check_plugin` reports the difference, PMQ113). The format
+  is defined once, in `pymodaq_utils/plugin_tools/devices.py`.
+- **Discovery** (`discovery.py`). `get_device_names()`/`get_device_entries()` read the package
+  metadata and import nothing (computed once, cached). `load_device_class(name)` imports the one
+  class, after registering the plugin configurations as `get_instrument_plugins()` does. A malformed
+  entry point is skipped with a warning; a name declared by two packages keeps the first one found,
+  with a warning.
+- **Checks.** `check_plugin` imports every device class and runs what `HardwareRegistry.attach`
+  would refuse: `check_device_class`, `controller_class` (a quantity named like a `Controller`
+  attribute), plus at least one `control()` or `measurement()`. `PluginPackageChecks.test_device`
+  does the same, one test per installed device. A device module failing on a missing third-party
+  module is a warning, as for instrument plugins.
+
+## 10. Known gaps
 
 - `WRITE_TIMEOUT_S`/`READ_TIMEOUT_S` are process-wide config defaults, not per-channel - a device
   mixing one fast channel with one genuinely slow one (a multi-second camera exposure, an averaging
