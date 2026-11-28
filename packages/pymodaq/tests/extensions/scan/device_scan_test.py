@@ -2,6 +2,8 @@
 detector records, end to end (Dashboard, DAQ_Scan, ModulesManager channels, HDF5 file)"""
 from __future__ import annotations
 
+import time
+
 import numpy as np
 import pytest
 
@@ -115,3 +117,34 @@ def test_a_scan_over_a_discrete_control_steps_its_values_by_index(scan_with_a_de
     assert list(axis.attrs['discrete_values']) == ['open', 'red', 'blue']
     np.testing.assert_allclose(np.asarray(axis.read()).ravel(), [0., 1., 2.])
 
+
+
+def test_taking_over_a_scanned_control_from_the_panel_stops_the_scan(scan_with_a_device, qtbot, monkeypatch):
+    dashboard, scan, _viewer = scan_with_a_device
+    read = ScanStage.read
+
+    def slow_read(self, *args, **kwargs):  # the run lasts long enough to be taken over
+        time.sleep(0.02)
+        return read(self, *args, **kwargs)
+    monkeypatch.setattr(ScanStage, 'read', slow_read)
+    manager = scan.modules_manager
+    manager.selected_actuators_name = ['stage/x']
+    manager.selected_detectors_name = ['stage/power']
+    scan.scanner.set_scan_type_and_subtypes('Scan1D', 'Linear')
+    for name, value in (('start', 0.), ('stop', 10.), ('step', 0.05)):
+        scan.scanner.scanner.settings.child(name).setValue(value)
+
+    scan.start_scan()
+    qtbot.waitUntil(lambda: scan.scan_acquisition.is_running, timeout=5000)
+    controller = dashboard.devices[0].controller
+    qtbot.waitUntil(lambda: controller.owner_of('x') == 'DAQ_Scan', timeout=5000)
+    panel = dashboard.instruments_panel
+    row = panel.item_param('stage/x')
+    assert row.opts['context']['take_over:x'] == 'Take over x from DAQ_Scan'
+    panel.confirm_take_over = lambda label, role, owner: True
+    assert scan.scan_acquisition.is_running
+    row.contextMenu('take_over:x')
+
+    qtbot.waitUntil(lambda: not scan.scan_acquisition.is_running, timeout=10000)
+    assert controller.owner_of('x') is None  # free for the row's own toolbar
+    assert 'take_over:x' not in row.opts['context']
