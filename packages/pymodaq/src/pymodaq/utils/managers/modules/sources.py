@@ -314,8 +314,10 @@ class LegacyMoveSource(_LegacySource):
         super().__init__(module, hub)
         self._pending: Optional[tuple[WriteDone, WriteFailed]] = None
         module.move_done_signal.connect(self._on_move_done)
-        module.move_failed_signal.connect(self._on_move_failed)
-        module.current_value_signal.connect(self._publish)
+        if hasattr(module, 'move_failed_signal'):  # not every actuator announces failures
+            module.move_failed_signal.connect(self._on_move_failed)
+        if hasattr(module, 'current_value_signal'):
+            module.current_value_signal.connect(self._publish)
 
     def read_step(self, names: list[str], on_done: ReadDone, owner: Optional[str] = None) -> None:
         """Its current value, as last reported"""
@@ -358,15 +360,15 @@ class LegacyViewerSource(_LegacySource):
         module.grab_done_signal.connect(self._on_grab_done)
 
     def read_step(self, names: list[str], on_done: ReadDone, owner: Optional[str] = None,
-                  trigger: bool = True) -> None:
-        """One grab; without *trigger*, the next grab another module triggers (a DataMixer's overridden detector)"""
+                  naverage: Optional[int] = None, **grab_kwargs) -> None:
+        """One grab, with the module's own Naverage unless *naverage*; *grab_kwargs* go with the grab command"""
         if not names:
             on_done({}, {})
             return
         self._pending.append(on_done)
-        if trigger:
-            self.module.command_hardware.emit(
-                ThreadCommand(ControlToHardwareViewer.SINGLE, dict(Naverage=self.module.Naverage)))
+        self.module.command_hardware.emit(ThreadCommand(
+            ControlToHardwareViewer.SINGLE,
+            dict(grab_kwargs, Naverage=naverage if naverage is not None else self.module.Naverage)))
 
     def forget(self, on_done: ReadDone) -> None:
         """A request that timed out: its grab, if it comes, will answer the next one"""
@@ -396,5 +398,5 @@ def _disconnect_from(module, signal_name: str, slot) -> None:
     """Disconnect *slot* from *module*'s signal, *module* possibly deleted already (its C++ part)"""
     try:
         _disconnect(getattr(module, signal_name), slot)
-    except RuntimeError:  # the module was deleted: its connections went with it
+    except (RuntimeError, AttributeError):  # the module was deleted (its connections went with it), or has no such signal
         pass

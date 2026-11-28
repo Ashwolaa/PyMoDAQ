@@ -10,7 +10,6 @@ from pymodaq.control_modules.viewer_utility_classes import HW_SETTINGS_KEY as DE
 from qtpy.QtCore import QObject, Signal, Slot, QThread, QTimer
 from qtpy import QtWidgets
 
-import time
 
 from pymodaq.utils.managers.modules.utils import ModuleType
 from pymodaq.utils.managers.modules.quantity_modules import QuantityActuator, QuantityDetector, QuantityModule
@@ -18,7 +17,6 @@ from pymodaq.utils.managers.modules.channel_hub import ChannelHub, Reading
 from pymodaq.utils.managers.modules.sources import LegacyViewerSource, Source
 from pymodaq_utils.enums import enum_checker, StrEnum
 from pymodaq_utils.logger import set_logger, get_module_name
-from pymodaq_utils import utils
 from pymodaq_utils.config import GlobalConfig as Config
 
 from pymodaq_data.data import DataToExport, DataSource, DataDim, DataWithAxes
@@ -29,7 +27,6 @@ from pymodaq_gui.utils import Dock
 from pymodaq_gui.messenger import messagebox
 
 from pymodaq.utils.data import DataActuator, DataToActuators
-from pymodaq.control_modules.thread_commands import ControlToHardwareMove, ControlToHardwareViewer
 
 if TYPE_CHECKING:
     from pymodaq.control_modules.daq_viewer import DAQ_Viewer
@@ -148,6 +145,8 @@ class ModulesManager(QObject, ParameterManager):
         self._actuators: list['DAQ_Move'] = []
 
         self._requests: dict[int, '_Request'] = {}  # pending reads and writes, by token
+        self._grab_token: Optional[int] = None  # the pending grab of the old API (grab_data...), None if none
+        self._move_token: Optional[int] = None  # the pending move of the old API (move_actuators...), None if none
         self._tokens = itertools.count(1)
 
         self.actuators_connected = False
@@ -534,22 +533,31 @@ class ModulesManager(QObject, ParameterManager):
         return names
 
     def _grab_data(self, check_do_override: bool = True, Naverage: Optional[int] = None, **kwargs: Any) -> None:
-        self.det_done_datas = DataToExport(name=__class__.__name__, control_module='DAQ_Viewer')  # type: ignore[name-defined]
+        """One grab of the selected detectors, through :meth:`read`: ``det_done_signal`` follows
+        (:meth:`_on_grabbed`), or ``timeout_signal`` with the detectors that did not answer"""
+        self.det_done_datas = None  # the det_done slot steps aside while this grab answers (see det_done)
         self._received_data = 0
         self.det_done_flag = False
         self.settings.child(ModulesManagerParam.PROBE_DETECTORS).setValue(self.det_done_flag)
+        self._grab_token = -1  # pending until _on_grabbed, which may run before read() returns
+        token = self.read(self.selected_detectors_name, self._on_grabbed,
+                          check_do_override=check_do_override, naverage=Naverage, grab_kwargs=kwargs)
+        if self._grab_token == -1:
+            self._grab_token = token
 
-        overridden_detectors = self._overridden_detectors(self.selected_detectors_name) if check_do_override else []
-
-        by_device: dict[int, list[QuantityDetector]] = {}  # a device's quantities are read together
-        for mod in self.detectors:
-            if isinstance(mod, QuantityDetector):
-                by_device.setdefault(id(mod.controller), []).append(mod)
-            elif mod.title not in overridden_detectors:
-                kwargs.update(dict(Naverage=Naverage if Naverage is not None else mod.Naverage))
-                mod.command_hardware.emit(utils.ThreadCommand(ControlToHardwareViewer.SINGLE, kwargs))
-        for quantities in by_device.values():
-            self._read_device_step(quantities)
+    def _on_grabbed(self, data: DataToExport, missing: dict) -> None:
+        self._grab_token = None
+        self.det_done_datas = DataToExport(name=__class__.__name__, control_module='DAQ_Viewer',  # type: ignore[name-defined]
+                                           data=list(data))
+        if missing:  # refused or not in time: reported as missing, as a detector that did not answer
+            self.timeout_signal.emit(list(missing))
+            logger.error('Timeout Fired during waiting for data to be acquired from: '
+                         + ', '.join(f'{key} ({why})' for key, why in missing.items()))
+            self._forget_pending_callback(ModuleType.Detector)
+            return
+        self.det_done_flag = True
+        self.settings.child(ModulesManagerParam.PROBE_DETECTORS).setValue(self.det_done_flag)
+        self.det_done_signal.emit(self.det_done_datas)
 
     def _overridden_detectors(self, selected: Sequence[str]) -> list[str]:
         """The detectors a selected DataMixer triggers itself: grabbing them would grab them twice"""
@@ -558,30 +566,11 @@ class ModulesManager(QObject, ParameterManager):
         return cast('DAQ_Viewer', self.get_mod_from_name('DataMixer', ModuleType.Detector)).settings.child(
             DETECTOR_SETTINGS_KEY, 'overridden_detectors').opts['limits']
 
-    @staticmethod
-    def _read_device_step(quantities: list[QuantityDetector]) -> None:
-        """One step read of a device's *quantities*, each emitting its grab_done_signal with its reading. A refused
-        read (the device closed, the quantity driven by another owner) is logged: they are then reported missing."""
-        def deliver(readings: dict, missing: list) -> None:
-            for quantity in quantities:
-                quantity.deliver(readings, missing)
-
-        controller = quantities[0].controller
-        owners = {quantity.owner for quantity in quantities}
-        try:
-            controller.read_step([quantity.name for quantity in quantities], deliver,
-                                 owner=owners.pop() if len(owners) == 1 else None)
-        except (RuntimeError, ValueError) as e:
-            logger.error(f'{quantities[0].device}: no reading of '
-                         f'{", ".join(quantity.name for quantity in quantities)}: {e}')
-
     def _arm_callback(self, timeout_timer: QTimer, interval_ms: float, done_signal: Signal,
                       callback: Callable, connect_modules: Callable[[bool], Any],
                       do_connect_modules: bool):
-        """ Shared preamble: watch `done_signal` for `callback`, backed by `timeout_timer`,
-        connecting the underlying modules first if asked. """
-        timeout_timer.setInterval(int(interval_ms))
-        timeout_timer.start()
+        """ Shared preamble: watch `done_signal` for `callback`, connecting the underlying modules first if asked.
+        The request (read/write) times out by itself: `timeout_timer` is not started any more. """
         done_signal.connect(callback)
         if do_connect_modules:
             connect_modules(True)
@@ -666,7 +655,8 @@ class ModulesManager(QObject, ParameterManager):
 
     def grab_data(self, check_do_override: bool = True, Naverage: Optional[int] = None,
                   **kwargs: Any) -> DataToExport:
-        """Do a single grab of connected and selected detectors
+        """Do a single grab of connected and selected detectors, and wait for it (deprecated: prefer
+        grab_data_with_callback, or read: this waits in a processEvents loop)
 
         Parameter
         ---------
@@ -678,19 +668,9 @@ class ModulesManager(QObject, ParameterManager):
         """
 
         self._grab_data(check_do_override=check_do_override, Naverage=Naverage, **kwargs)
-
-        tzero = time.perf_counter()
-        while not self.det_done_flag:
-            # wait for grab done signals to end
-            QtWidgets.QApplication.processEvents()  # mandatory for the det_done_flag boolean to be modified in the corresponding method
-            if time.perf_counter() - tzero > self.detector_timeout / 1000:
-                missing_detectors = self.get_missing_detectors()
-                self.timeout_signal.emit(self.get_missing_detectors())
-                logger.error('Timeout Fired during waiting for data to be acquired from: '
-                              f'{", ".join(missing_detectors)}')
-                break
+        while self._grab_token is not None:  # the request answers, or times out, by itself
+            QtWidgets.QApplication.processEvents()
             QThread.msleep(10)
-
         return self.det_done_datas
 
     # ── Channels: the interface extensions use, by key (see sources.py) ──────────────────────────────
@@ -722,7 +702,7 @@ class ModulesManager(QObject, ParameterManager):
 
     def read(self, keys: Sequence[str], on_done: Callable[[DataToExport, dict], Any],
              owner: Optional[str] = None, timeout_s: Optional[float] = None, check_do_override: bool = True,
-             policy: str = 'next') -> int:
+             policy: str = 'next', naverage: Optional[int] = None, grab_kwargs: Optional[dict] = None) -> int:
         """Read the channels *keys* once: each source is asked once, for all its channels (one plugin read per
         device, one grab per legacy detector). Returns the request's token.
 
@@ -736,6 +716,8 @@ class ModulesManager(QObject, ParameterManager):
 
         With *policy* ``'latest'``, nothing is triggered nor waited for: each channel answers at once with the
         hub's latest reading of it, missing if it has none.
+
+        *naverage* overrides the legacy detectors' own Naverage; *grab_kwargs* go with their grab command.
         """
         request = self._start_request(on_done, DataToExport('read', control_module='DAQ_Viewer'),
                                       timeout_s if timeout_s is not None else self.detector_timeout / 1000)
@@ -767,7 +749,9 @@ class ModulesManager(QObject, ParameterManager):
                 self._on_read(token, source, readings, missing)
             if isinstance(source, LegacyViewerSource):
                 request.cancel.append(lambda source=source, answered=answered: source.forget(answered))
-            source.read_step(triggered, answered, owner=owner)
+                source.read_step(triggered, answered, owner=owner, naverage=naverage, **(grab_kwargs or {}))
+            else:
+                source.read_step(triggered, answered, owner=owner)
         self._finish_if_done(request)
         return request.token
 
@@ -974,7 +958,7 @@ class ModulesManager(QObject, ParameterManager):
             if default_slot and signal == 'move_done':
                 for mod in self.actuators:
                     if hasattr(mod, 'move_failed_signal'):
-                        mod.move_failed_signal.connect(self._on_move_failed)
+                        mod.move_failed_signal.connect(self._on_module_move_failed)
 
         else:
 
@@ -987,7 +971,7 @@ class ModulesManager(QObject, ParameterManager):
             if default_slot and signal == 'move_done':
                 for mod in self.actuators:
                     try:
-                        mod.move_failed_signal.disconnect(self._on_move_failed)
+                        mod.move_failed_signal.disconnect(self._on_module_move_failed)
                     except (TypeError, AttributeError):
                         pass  # was not connected
 
@@ -1188,41 +1172,44 @@ class ModulesManager(QObject, ParameterManager):
 
     def _move_actuators(self, dte_act: DataToExport | DataToActuators,
                         mode: Union[MoveType, str] = MoveType.ABS) -> DataToExport:
+        """Move the selected actuators through :meth:`write`: ``move_done_signal`` follows (:meth:`_on_moved`), or
+        ``move_failed_signal`` per failed actuator, or ``timeout_signal`` with the ones that did not answer"""
         self.move_done_positions = DataToExport(name=__class__.__name__, control_module='DAQ_Move')  # type: ignore[name-defined]
         self.move_done_flag = False
         self.move_failed = False
         self.settings.child(ModulesManagerParam.PROBE_ACTUATORS).setValue(self.move_done_flag)
 
-        if mode == MoveType.ABS:
-            command = ControlToHardwareMove.MOVE_ABS
-        elif mode == MoveType.REL:
-            command = ControlToHardwareMove.MOVE_REL
-        else:
+        if mode not in (MoveType.ABS, MoveType.REL):
             logger.error(f'Invalid positioning mode: {mode}')
             return self.move_done_positions
-
-        if len(dte_act) == self.Nactuators:
-            for dact in dte_act:
-                act = self.get_mod_from_name(dact.name, ModuleType.Actuator)
-                if isinstance(act, QuantityActuator):
-                    self._move_quantity(act, dact, mode)
-                elif act is not None:
-                    act.command_hardware.emit(
-                        utils.ThreadCommand(command=command, attribute=[dact, True]))
-        else:
+        if len(dte_act) != self.Nactuators:
             logger.error('Invalid number of positions compared to selected actuators')
+            self.timeout_signal.emit(self.selected_actuators_name)  # none will move: reported at once
+            self._forget_pending_callback(ModuleType.Actuator)
+            return self.move_done_positions
+        self._move_token = -1  # pending until _on_moved, which may run before write() returns
+        token = self.write(dte_act, self._on_moved, mode=mode)
+        if self._move_token == -1:
+            self._move_token = token
         return self.move_done_positions
 
-
-    def _move_quantity(self, act: QuantityActuator, dact: DataActuator, mode: MoveType) -> None:
-        """Write *dact* to the quantity *act*: a refused write fails the move, as a failed DAQ_Move's"""
-        try:
-            if mode == MoveType.REL:
-                act.move_rel(dact)
-            else:
-                act.move_abs(dact)
-        except (RuntimeError, ValueError) as e:  # OwnershipError is a RuntimeError
-            act.move_failed_signal.emit(act.title, str(e))
+    def _on_moved(self, positions: DataToExport, failed: dict) -> None:
+        self._move_token = None
+        for position in positions:
+            self.move_done_positions.append(position)
+        refused = {key: why for key, why in failed.items() if why != NO_ANSWER}
+        if refused:
+            for key, why in refused.items():
+                self._on_move_failed(key, why)
+            return
+        if failed:
+            self.timeout_signal.emit(list(failed))
+            logger.error(f'Timeout Fired during waiting for actuators to be moved: {", ".join(failed)}')
+            self._forget_pending_callback(ModuleType.Actuator)
+            return
+        self.move_done_flag = True
+        self.settings.child(ModulesManagerParam.PROBE_ACTUATORS).setValue(self.move_done_flag)
+        self.move_done_signal.emit(self.move_done_positions)
 
     def move_actuators(self, dte_act: DataToExport,
                        mode: Union[MoveType, str] = MoveType.ABS,
@@ -1230,8 +1217,9 @@ class ModulesManager(QObject, ParameterManager):
                        ) -> DataToExport:
         """Apply positions to each currently selected actuator. By default the mode is absolute.
 
-        Deprecated, you should use move_actuators_with_callback to avoid using a polling mechanism which uses Qt event loop
-        processevents in a while loop
+        Deprecated with polling, you should use move_actuators_with_callback (or write) to avoid using a polling
+        mechanism which uses Qt event loop processevents in a while loop. Without polling, ``move_done_signal`` follows
+        once every actuator is done, without having to connect them (connect_actuators).
 
         Parameters
         ----------
@@ -1252,27 +1240,18 @@ class ModulesManager(QObject, ParameterManager):
         self._move_actuators(dte_act, mode)
 
         if polling:
-            tzero = time.perf_counter()
-            while not self.move_done_flag and not self.move_failed:  # polling move done
-
-                QtWidgets.QApplication.processEvents()  # mandatory for the det_done_flag boolean to be modified in the corresponding method
-                if time.perf_counter() - tzero > self.actuator_timeout:  # timeout in seconds
-                    missing_actuators = self.get_missing_actuators()
-                    self.timeout_signal.emit(missing_actuators)
-                    logger.error('Timeout Fired during waiting for actuators to be moved: '
-                                  f'{", ".join(missing_actuators)}')
-                    break
+            while self._move_token is not None:  # the request answers, or times out, by itself
+                QtWidgets.QApplication.processEvents()
                 QThread.msleep(10)
-
-        if not self.move_failed:  # a failed move was announced by move_failed_signal
-            self.move_done_signal.emit(self.move_done_positions)
         return self.move_done_positions
 
     def raise_actuator_timeout(self, module_name: str) -> None:
         """Placeholder, does nothing (to be overridden if needed)"""
 
     def reset_signals(self) -> None:
-        """Set the move and grab done flags so that the polling loops of move_actuators and grab_data end"""
+        """Set the move and grab done flags, and end the polling loops of move_actuators and grab_data (the pending
+        requests still answer, unseen)"""
+        self._grab_token = self._move_token = None
         self.move_done_flag = True
         self.det_done_flag = True
 
@@ -1284,8 +1263,13 @@ class ModulesManager(QObject, ParameterManager):
             pos.append(by_title[act] if act in by_title else positions.get_data_from_name(act))
         return pos
 
-    @Slot(DataActuator)
     @Slot(str, str)
+    def _on_module_move_failed(self, title: str, message: str) -> None:
+        """Slot connected to the move_failed_signal of the selected actuators (connect_actuators): steps aside while
+        a move of this manager is pending, its request reporting the failure (_on_moved)"""
+        if self._move_token is None:
+            self._on_move_failed(title, message)
+
     def _on_move_failed(self, title: str, message: str) -> None:
         """Slot connected to the move_failed_signal of the selected actuators
 
@@ -1303,6 +1287,8 @@ class ModulesManager(QObject, ParameterManager):
 
         Store the position of an actuator and emit move_done_signal once all the selected actuators have answered.
         """
+        if self._move_token is not None:
+            return  # a move of this manager is pending: its request answers (_on_moved)
         try:
             # match on the module, not the name (see module_title_of)
             title = self.module_title_of(data_act)
@@ -1323,6 +1309,8 @@ class ModulesManager(QObject, ParameterManager):
 
         Store the data of a detector and emit det_done_signal once all the selected detectors have answered.
         """
+        if self._grab_token is not None:
+            return  # a grab of this manager is pending: its request answers (_on_grabbed)
         if self.det_done_datas is not None:  # means that somehow data are not initialized so no further processing
             self._received_data += 1
             if len(data) != 0:
