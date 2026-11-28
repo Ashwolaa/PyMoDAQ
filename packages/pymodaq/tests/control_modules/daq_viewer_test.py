@@ -30,9 +30,6 @@ from pymodaq_gui.parameter import utils as putils
 
 config = GlobalConfig()
 
-config_viewer = config['pymodaq', 'viewer']
-config_viewer['viewer_in_thread'] = True
-
 
 @fixture
 def init_qt(qtbot):
@@ -149,6 +146,24 @@ class TestWithoutUI:
         assert pressed == [True]
         assert ['true', 'value'] in sent
         assert [{'checked': False}, 'options'] in sent
+
+    def test_a_parameter_added_and_then_removed_by_the_plugin_is_removed_in_the_gui_too(
+            self, ini_daq_viewer_without_ui):
+        prog, qtbot = ini_daq_viewer_without_ui
+        prog.detector = SelectedModule(DAQTypesEnum['DAQ0D'], 'Mock')
+        prog.init_hardware(True)
+        qtbot.waitUntil(lambda: prog.initialized_state, timeout=10000)
+        thread = prog.controller_and_thread.thread
+        plugin = thread._hardwares[next(iter(thread._hardwares))].plugin
+        gui_settings = prog.settings.child(DETECTOR_SETTINGS_KEY)
+
+        plugin.settings.addChild({'name': 'group', 'type': 'group', 'children': [
+            {'name': 'first', 'type': 'float', 'value': 1.}, {'name': 'second', 'type': 'float', 'value': 2.}]})
+        qtbot.waitUntil(lambda: 'group' in [child.name() for child in gui_settings.children()], timeout=5000)
+        plugin.settings.child('group').removeChild(plugin.settings.child('group', 'first'))
+
+        qtbot.waitUntil(lambda: [child.name() for child in gui_settings.child('group').children()] == ['second'],
+                        timeout=5000)
 
     def test_main_settings_recall_detector(self, ini_daq_viewer_without_ui):
         prog, qtbot = ini_daq_viewer_without_ui
@@ -333,13 +348,18 @@ def test_background_toolbar_group_structure(ini_daq_viewer_ui):
 
 
 def test_save_current_defaults_to_dated_folder_with_prefilled_name(
-        ini_daq_viewer_without_ui, tmp_path, monkeypatch):
+        ini_daq_viewer_without_ui, tmp_path, monkeypatch, request):
     """save_current's dialog should default into today's dataset folder (not the bare
     base path), with a timestamped .h5 name already filled in and the extension enforced."""
     prog, qtbot = ini_daq_viewer_without_ui
     prog._data_to_save_export = None
 
-    config['data', 'data_saving', 'h5file', 'save_path'] = str(tmp_path)
+    # The config is a process-wide singleton saved to the user's toml file at exit: put the original value back,
+    # or the temporary path stays in the user's config and later opens of an H5 saver fail.
+    save_path_key = ('data', 'data_saving', 'h5file', 'save_path')
+    original_save_path = config[save_path_key]
+    request.addfinalizer(lambda: config.__setitem__(save_path_key, original_save_path))
+    config[save_path_key] = str(tmp_path)
 
     captured = {}
 

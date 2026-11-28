@@ -21,21 +21,18 @@ PyMoDAQ Utils
 +-------------+-------------+---------------+
 |             | Linux       | Windows       |
 +=============+=============+===============+
-| Python 3.10 | |310-linux| | |310-windows| |
-+-------------+-------------+---------------+
 | Python 3.11 | |311-linux| | |311-windows| |
 +-------------+-------------+---------------+
 | Python 3.12 | |312-linux| | |312-windows| |
 +-------------+-------------+---------------+
 | Python 3.13 | |313-linux| | |313-windows| |
 +-------------+-------------+---------------+
+| Python 3.14 | |314-linux| | |314-windows| |
++-------------+-------------+---------------+
 
 
 
 
-
-.. |310-linux| image:: https://raw.githubusercontent.com/PyMoDAQ/PyMoDAQ/badges/pymodaq_utils/dev/tests_Linux_3.10.svg
-    :target: https://github.com/PyMoDAQ/PyMoDAQ/actions/workflows/tests-utils.yml
 
 .. |311-linux| image:: https://raw.githubusercontent.com/PyMoDAQ/PyMoDAQ/badges/pymodaq_utils/dev/tests_Linux_3.11.svg
     :target: https://github.com/PyMoDAQ/PyMoDAQ/actions/workflows/tests-utils.yml
@@ -46,7 +43,7 @@ PyMoDAQ Utils
 .. |313-linux| image:: https://raw.githubusercontent.com/PyMoDAQ/PyMoDAQ/badges/pymodaq_utils/dev/tests_Linux_3.13.svg
     :target: https://github.com/PyMoDAQ/PyMoDAQ/actions/workflows/tests-utils.yml
 
-.. |310-windows| image:: https://raw.githubusercontent.com/PyMoDAQ/PyMoDAQ/badges/pymodaq_utils/dev/tests_Windows_3.10.svg
+.. |314-linux| image:: https://raw.githubusercontent.com/PyMoDAQ/PyMoDAQ/badges/pymodaq_utils/dev/tests_Linux_3.14.svg
     :target: https://github.com/PyMoDAQ/PyMoDAQ/actions/workflows/tests-utils.yml
 
 .. |311-windows| image:: https://raw.githubusercontent.com/PyMoDAQ/PyMoDAQ/badges/pymodaq_utils/dev/tests_Windows_3.11.svg
@@ -58,6 +55,9 @@ PyMoDAQ Utils
 .. |313-windows| image:: https://raw.githubusercontent.com/PyMoDAQ/PyMoDAQ/badges/pymodaq_utils/dev/tests_Windows_3.13.svg
     :target: https://github.com/PyMoDAQ/PyMoDAQ/actions/workflows/tests-utils.yml
 
+.. |314-windows| image:: https://raw.githubusercontent.com/PyMoDAQ/PyMoDAQ/badges/pymodaq_utils/dev/tests_Windows_3.14.svg
+    :target: https://github.com/PyMoDAQ/PyMoDAQ/actions/workflows/tests-utils.yml
+
 
 
 
@@ -66,11 +66,11 @@ PyMoDAQ Utils
    :alt: shortcut
 
 
-PyMoDAQ__, Modular Data Acquisition with Python, is a set of **python** modules used to interface any kind of
-experiments. It simplifies the interaction with detector and actuator hardware to go straight to the data acquisition
-of interest.
+PyMoDAQ__ (Modular Data Acquisition with Python) is a free and open-source Python framework to control scientific
+instruments (cameras, spectrometers, motorized stages, power meters, digitizers...) and acquire data, from a
+graphical Dashboard or from scripts, with live data viewers, scans, logging and saving in HDF5 files. This package, ``pymodaq_utils``, holds the utilities shared by all the others.
 
-__ https://pymodaq.readthedocs.io/en/stable/?badge=latest
+__ https://pymodaq.cnrs.fr/en/latest/
 
 This present repository `pymodaq_utils` is a set of utilities (constants, methods and classes) that are used in the
 various subpackages of PyMoDAQ (PyMoDAQ itself, but also plugins and data management and user interfaces modules)
@@ -87,4 +87,4 @@ Published under the MIT FREE SOFTWARE LICENSE
 
 GitHub repo: https://github.com/PyMoDAQ
 
-Documentation: http://pymodaq.cnrs.fr/
+Homepage and documentation: https://pymodaq.cnrs.fr/en/latest/

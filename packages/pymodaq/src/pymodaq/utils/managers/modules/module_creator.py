@@ -192,8 +192,6 @@ class ModuleCreator:
     def add_actuator(self, actuator: DAQ_Move):
         compact = self.dashboard.compact_manager(actuators=True)  # created if needed
 
-        QtWidgets.QApplication.processEvents()
-
         compact.add_module(actuator)
         return actuator
 

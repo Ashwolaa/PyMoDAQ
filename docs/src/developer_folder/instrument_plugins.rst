@@ -76,6 +76,8 @@ and you can in the mean time look at this `video`__
 __ https://youtu.be/9O6pqz89UT8
 
 
+.. _instrument_plugin_naming_convention:
+
 Naming convention
 -----------------
 
@@ -289,7 +291,11 @@ In this example ``XxxxWrapper`` stands for the wrapper of your instrument that `
 
 ``move_rel_and_wait``, ``move_home_and_wait`` and ``make_detector`` / ``grab_and_wait`` / ``assert_units`` work the
 same way, and a slave axis of a multi-axes controller is created with ``make_actuator(plugin_class,
-controller=master.controller)``. The helpers reproduce what the Dashboard does around the plugin: the target is
+controller=master.controller)``. The other keyword arguments of ``make_actuator`` / ``make_detector`` set settings
+before the initialization: a top level setting by its name and, from PyMoDAQ 5.3.11, a group by a dict of the values
+of its children, as in ``make_actuator(plugin_class, epsilon=0.1, bounds={'is_bounds': True, 'max_bound': 5.})``
+(``pymodaq_gui.parameter.utils.set_param_values`` does it, and an unknown name raises a ``KeyError`` listing the valid
+ones). The helpers reproduce what the Dashboard does around the plugin: the target is
 expressed in the axis unit before reaching ``move_abs``, and the end of a move is signalled once ``poll_moving`` has
 run. After a ``move_home`` the position is not polled (as in PyMoDAQ): ``move_home_and_wait`` waits for the plugin to
 call ``self.move_done()`` and raises a ``SignalTimeout`` if it never does, see :ref:`move_home`. The tests of the helpers themselves (*tests/utils/plugin_harness_test.py* in the PyMoDAQ repository) contain
@@ -1109,6 +1115,8 @@ variables:
   * *limits*: the object should be a sequence listing the limits of the parameter (depends on the type of parameter)
   * *options*: the object is a dictionary defining the options to modify
   * *childAdded*: the object is a dictionary generated using SaveState of a given Parameter
+  * *childRemoved* (``update_settings`` only): the object is the name of the child to remove, and the path is the one
+    of its parent. The settings tree of a plugin sends it by itself when the plugin removes a parameter
 
 
 .. _daq_move_commands:
@@ -1135,6 +1143,12 @@ You can directly modify the printed current actuator's value using the
 ``emit_value(DataActuator(data=12.4, units='m'))`` method which is a shortcut
 of ``emit_status(ThreadCommand('get_actuator_value', DataActuator(data=12.4, units='m')))``.
 In that case the printed value would show ``12.4 m``.
+
+The position of an actuator can be an array (a waveform sent to an analog output, for instance). The UI then shows the
+mean of the data. To show another scalar (the amplitude of a sine, the index of a waveform in a list...), give it with
+the ``display_value`` extra attribute:
+``DataActuator('wave', data=[array], units='V', display_value=2.5)``
+(a number in the units of the data or a pint quantity, see :py:meth:`value_to_display<pymodaq.utils.data.DataActuator.value_to_display>`).
 
 You can also modify some SpinBox of the UI (the ones used to specify the absolute values) using the *set_allowed_values*
 command. In that case the attribute argument of the ThreadCommand should be a dictionary, see
