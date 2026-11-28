@@ -1091,6 +1091,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self.modules_manager.remove_modules(modules)
             for module in modules:
                 module.dispose()
+            self.modules_manager.hub.forget(instrument.controller)  # its pending requests fail, its readings go
             key = self._device_keys.pop(instrument.title, None)
             if key is not None:
                 HardwareRegistry.get().detach(key)

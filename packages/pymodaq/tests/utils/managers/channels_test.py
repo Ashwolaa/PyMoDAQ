@@ -17,6 +17,7 @@ from pymodaq_data.data import DataRaw
 from pymodaq.control_modules.hardware.controller import OwnershipError
 from pymodaq.control_modules.thread_commands import ControlToHardwareMove, ControlToHardwareViewer
 from pymodaq.utils.data import DataActuator, DataToExport
+from pymodaq.utils.managers.modules.channel_hub import ChannelHub
 from pymodaq.utils.managers.modules.modules_manager import ModulesManager
 from pymodaq.utils.managers.modules.quantity_modules import QuantityActuator, quantity_modules
 
@@ -90,13 +91,26 @@ def viewer():
 
 
 @pytest.fixture
-def manager(device, move, viewer):
+def hub():
+    return ChannelHub()  # each test its own
+
+
+@pytest.fixture
+def modules(device):
     modules = quantity_modules(device, 'stage')
-    manager = ModulesManager(actuators=[move] + [m for m in modules if isinstance(m, QuantityActuator)],
-                             detectors=[viewer] + [m for m in modules if not isinstance(m, QuantityActuator)])
-    yield manager
+    yield modules
     for module in modules:
         module.dispose()
+
+
+def make_manager(modules, move, viewer, hub) -> ModulesManager:
+    return ModulesManager(actuators=[move] + [m for m in modules if isinstance(m, QuantityActuator)],
+                          detectors=[viewer] + [m for m in modules if not isinstance(m, QuantityActuator)], hub=hub)
+
+
+@pytest.fixture
+def manager(modules, move, viewer, hub):
+    return make_manager(modules, move, viewer, hub)
 
 
 class Answer:
@@ -157,15 +171,6 @@ def test_a_late_grab_completes_nothing_it_was_not_asked_for(manager, viewer, qtb
     manager.read(['camera'], second)
     qtbot.waitUntil(lambda: second.done, timeout=3000)
     assert len(first.calls) == 1 and len(second.calls) == 1  # each completed exactly once
-
-
-def test_a_read_refused_by_an_owner_is_missing(manager, device, qtbot):
-    answer = Answer()
-    with device.claim(['power'], 'Logger'):
-        manager.read(['stage/power'], answer)
-    qtbot.waitUntil(lambda: answer.done, timeout=3000)
-    [(_data, missing)] = answer.calls
-    assert 'Logger' in missing['stage/power']
 
 
 # ── Writing ──────────────────────────────────────────────────────────────────
@@ -263,11 +268,69 @@ def test_listening_is_passive(manager, viewer, qtbot):
     assert len(heard) == 3
 
 
-def test_removing_a_module_drops_its_source(manager, move):
+def test_forgetting_a_module_drops_its_source(manager, move, hub):
     move.answer = False
     answer = Answer()
     manager.write(DataToExport('moves', data=[DataActuator('delay', data=1.)]), answer)
-    manager.remove_modules([move])
+    hub.forget(move)  # the Dashboard does, when it removes the module
     assert answer.calls[0][1] == {'delay': 'the module was removed'}  # its source let go of it, failing its move
+    manager.remove_modules([move])
     with pytest.raises(KeyError):
         manager.source_of('delay')
+
+
+# ── Sharing: the hub ─────────────────────────────────────────────────────────
+
+
+def test_a_channel_driven_by_someone_else_is_read_passively(manager, device, device_reads, qtbot):
+    device.claim(['power'], 'PID')
+    answer = Answer()
+    manager.read(['stage/power'], answer, owner='DAQ_Scan')
+    qtbot.wait(50)
+    assert device_reads == [] and not answer.done  # nothing triggered: it waits for the PID's next reading
+    device.read_step(['power'], owner='PID')  # the PID's iteration
+    qtbot.waitUntil(lambda: answer.done, timeout=3000)
+    [(data, missing)] = answer.calls
+    assert missing == {} and data.get_data_from_full_name('stage/power').value() == 2.5
+    assert device_reads == [['power']]  # the PID's read only
+
+
+def test_a_passive_read_of_a_legacy_detector(manager, viewer, qtbot):
+    manager.hub.source(viewer, actuator=False).claim(['camera'], 'PID')
+    answer = Answer()
+    manager.read(['camera'], answer, owner='DAQ_Scan')
+    viewer._answer()  # the PID's grab
+    assert answer.done and viewer.grabs == []  # never triggered by the read
+
+
+def test_a_passive_read_that_gets_nothing_is_missing(manager, device, qtbot):
+    device.claim(['power'], 'PID')
+    answer = Answer()
+    manager.read(['stage/power'], answer, owner='DAQ_Scan', timeout_s=0.2)
+    qtbot.waitUntil(lambda: answer.done, timeout=3000)
+    assert answer.calls[0][1] == {'stage/power': 'no answer in time'}
+    device.read_step(['power'], owner='PID')
+    qtbot.wait(100)
+    assert len(answer.calls) == 1  # the cancelled wait completes nothing
+
+
+def test_latest_answers_at_once(manager, qtbot):
+    first = Answer()
+    manager.read(['stage/power'], first)
+    qtbot.waitUntil(lambda: first.done, timeout=3000)
+    latest = Answer()
+    manager.read(['stage/power', 'stage/temperature'], latest, policy='latest')
+    [(data, missing)] = latest.calls  # at once
+    assert [dwa.get_full_name() for dwa in data] == ['stage/power']
+    assert missing == {'stage/temperature': 'no reading yet'}
+
+
+def test_managers_share_their_sources_and_readings(modules, move, viewer, hub, qtbot):
+    scan, pid = make_manager(modules, move, viewer, hub), make_manager(modules, move, viewer, hub)
+    assert scan.source_of('stage/power')[0] is pid.source_of('stage/power')[0]
+    heard = []
+    scan.listen('stage/power', heard.append)
+    answer = Answer()
+    pid.read(['stage/power'], answer)  # read by one: heard by the other
+    qtbot.waitUntil(lambda: len(heard) == 1, timeout=3000)
+    assert hub.latest('stage/power').counter == 1

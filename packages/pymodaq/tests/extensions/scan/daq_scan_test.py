@@ -113,7 +113,8 @@ class TestClaims:
         manager = scan_acquisition.modules_manager
         monkeypatch.setattr(type(manager), 'selected_actuators_name', property(lambda self: ['stage/x']))
         monkeypatch.setattr(type(manager), 'selected_detectors_name', property(lambda self: ['camera']))
-        record = Mock(claimed=[], released=[], refuse=None)
+        record = Mock(claimed=[], released=[], refuse=None, owners={})
+        monkeypatch.setattr(manager, 'owner_of', lambda key: record.owners.get(key))
 
         def claim(keys, owner, force=False):
             if record.refuse:
@@ -130,6 +131,12 @@ class TestClaims:
         assert claims.claimed == [(['stage/x', 'camera'], 'DAQ_Scan')]
         scan_acquisition.stop('done')
         assert claims.released == ['DAQ_Scan']
+
+    def test_a_detector_another_owner_drives_is_recorded_not_claimed(self, scan_acquisition, claims):
+        claims.owners['camera'] = 'PID'  # the PID stabilises on it: the scan takes its readings
+        scan_acquisition._running = True
+        scan_acquisition._start()
+        assert claims.claimed == [(['stage/x'], 'DAQ_Scan')] and scan_acquisition.is_running
 
     def test_a_refused_claim_does_not_start(self, scan_acquisition, claims, monkeypatch):
         claims.refuse = '"stage/x" is driven by Ramping'

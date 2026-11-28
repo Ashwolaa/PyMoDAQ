@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from pymodaq.utils.data import DataActuator, DataToExport
+from pymodaq.utils.managers.modules.channel_hub import ChannelHub
 from pymodaq.utils.managers.modules.modules_manager import ModulesManager
 from pymodaq.utils.managers.modules.quantity_modules import (
     QuantityActuator, QuantityDetector, quantity_modules, scalar_of)
@@ -21,7 +22,8 @@ def modules(device):
 @pytest.fixture
 def manager(modules):
     return ModulesManager(actuators=[m for m in modules.values() if isinstance(m, QuantityActuator)],
-                          detectors=[m for m in modules.values() if isinstance(m, QuantityDetector)])
+                          detectors=[m for m in modules.values() if isinstance(m, QuantityDetector)],
+                          hub=ChannelHub())
 
 
 def test_the_continuous_quantities_are_modules(modules):

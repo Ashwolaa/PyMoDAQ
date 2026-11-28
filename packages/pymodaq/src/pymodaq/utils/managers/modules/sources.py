@@ -15,10 +15,11 @@ A *source* is one device (:class:`DeviceSource`, over its
   channels that did not answer;
 - :meth:`Source.write`: write a control, answering once it is done (settled) or failed;
 - :meth:`Source.claim` / :meth:`Source.release`: who triggers a channel during a run. Enforced for a device (its
-  Controller refuses another owner), only warned about for a legacy module, whose own buttons bypass it anyway;
-- :meth:`Source.listen`: receive its readings, whoever triggered them.
+  Controller refuses another owner), only warned about for a legacy module, whose own buttons bypass it anyway.
 
-Only the :class:`ModulesManager` uses them: an extension asks it, by key, and never knows which kind of source
+Each source also publishes every reading of its channels to the :class:`~.channel_hub.ChannelHub`, whoever triggered
+it: that is how passive reads and listeners get them. The hub creates the sources and shares them between the
+managers; only the :class:`ModulesManager` uses them: an extension asks it, by key, and never knows which kind of source
 answers. Wrapping legacy plugins into devices later only changes the legacy sources' insides.
 
 A legacy module has no request tokens: a grab or move that timed out and answers late completes the next request of
@@ -26,6 +27,8 @@ that module. A device's step reads carry the Controller's tokens: a late answer 
 """
 from __future__ import annotations
 
+import copy
+import time
 import weakref
 from typing import TYPE_CHECKING, Callable, Optional
 
@@ -46,6 +49,7 @@ if TYPE_CHECKING:
     from pymodaq.control_modules.daq_move import DAQ_Move
     from pymodaq.control_modules.daq_viewer import DAQ_Viewer
     from pymodaq.control_modules.hardware.controller import Controller, Listener
+    from pymodaq.utils.managers.modules.channel_hub import ChannelHub
 
 __all__ = ['DeviceSource', 'LegacyMoveSource', 'LegacyViewerSource', 'Source', 'reading_to_data', 'scalar_of',
            'value_in_units']
@@ -72,9 +76,14 @@ def scalar_of(reading: object) -> Optional[float]:
 
 
 def reading_to_data(reading: object, name: str, origin: str, units: str = '') -> Optional[DataWithAxes]:
-    """A device's *reading* as data named *name* from *origin*; None if it holds no number"""
+    """A device's *reading* as data named *name* from *origin*; None if it holds no number
+
+    A reading the plugin built as data is not copied: a shallow copy, renamed, shares its arrays (readings are
+    read-only, see channel_hub)."""
     if isinstance(reading, DataWithAxes):
-        dwa = reading.deepcopy()
+        if reading.name == name and reading.origin == origin:
+            return reading
+        dwa = copy.copy(reading)
         dwa.name = name
     else:
         values = np.atleast_1d(reading)
@@ -105,6 +114,10 @@ class Source(QObject):
 
     title: str = ''
 
+    def __init__(self, hub: ChannelHub) -> None:
+        super().__init__()
+        self.hub = hub
+
     def key(self, name: str) -> str:
         raise NotImplementedError
 
@@ -126,10 +139,6 @@ class Source(QObject):
     def owner_of(self, name: str) -> Optional[str]:
         raise NotImplementedError
 
-    def listen(self, name: str, callback: Callable[[DataWithAxes], None]) -> Callable[[], None]:
-        """Call *callback(data)* with every reading of *name*; returns the function that stops it"""
-        raise NotImplementedError
-
     def dispose(self) -> None:
         """Stop following the device or module"""
 
@@ -147,8 +156,8 @@ class DeviceSource(Source):
         The device's title, the ``origin`` of its data and the first half of its keys.
     """
 
-    def __init__(self, controller: Controller, title: str) -> None:
-        super().__init__()
+    def __init__(self, controller: Controller, title: str, hub: ChannelHub) -> None:
+        super().__init__(hub)
         self.controller = controller
         self.title = title
         self._writes: dict[str, tuple[WriteDone, WriteFailed]] = {}  # the pending write of each control
@@ -156,6 +165,16 @@ class DeviceSource(Source):
         controller.settled.connect(self._on_settled)
         controller.write_failed.connect(self._on_write_failed)
         controller.ownership_lost.connect(self._on_ownership_lost)
+        capabilities = controller.capabilities
+        self._listeners: list[Listener] = [  # every reading reaching the Controller, to the hub
+            controller.listen(q.name, lambda reading, read_time, q=q: self._publish(q, reading, read_time),
+                              policy='all')
+            for q in capabilities.controls + capabilities.measurements]
+
+    def _publish(self, quantity: Quantity, reading: object, read_time: float) -> None:
+        dwa = reading_to_data(reading, quantity.name, self.title, quantity.units)
+        if dwa is not None:
+            self.hub.publish(self.key(quantity.name), dwa, read_time, self.controller.owner_of(quantity.name))
 
     def key(self, name: str) -> str:
         return f'{self.title}/{name}'
@@ -236,18 +255,10 @@ class DeviceSource(Source):
     def _on_ownership_lost(self, names: list, previous: str, owner: str) -> None:
         self.ownership_lost.emit([self.key(name) for name in names], previous, owner)
 
-    def listen(self, name: str, callback: Callable[[DataWithAxes], None]) -> Callable[[], None]:
-        units = self.quantity(name).units
-
-        def receive(reading: object, _read_time: float) -> None:
-            dwa = reading_to_data(reading, name, self.title, units)
-            if dwa is not None:
-                callback(dwa)
-
-        listener: Listener = self.controller.listen(name, receive)
-        return listener.close
-
     def dispose(self) -> None:
+        for listener in self._listeners:
+            listener.close()
+        self._listeners = []
         for signal, slot in ((self.controller.settled, self._on_settled),
                              (self.controller.write_failed, self._on_write_failed),
                              (self.controller.ownership_lost, self._on_ownership_lost)):
@@ -269,10 +280,13 @@ _legacy_owners: 'weakref.WeakKeyDictionary[QObject, str]' = weakref.WeakKeyDicti
 class _LegacySource(Source):
     """What both legacy sources share: one module, one channel named by its title, claims only warned about"""
 
-    def __init__(self, module) -> None:
-        super().__init__()
+    def __init__(self, module, hub: ChannelHub) -> None:
+        super().__init__(hub)
         self.module = module
         self.title = module.title
+
+    def _publish(self, data) -> None:
+        self.hub.publish(self.title, data, time.time(), _legacy_owners.get(self.module))
 
     def key(self, name: str) -> str:
         return self.title
@@ -296,11 +310,12 @@ class LegacyMoveSource(_LegacySource):
     """A ``DAQ_Move``: one control, moved through ``command_hardware``, done on ``move_done_signal`` only (never on
     ``current_value_signal``, which also fires while moving)"""
 
-    def __init__(self, module: DAQ_Move) -> None:
-        super().__init__(module)
+    def __init__(self, module: DAQ_Move, hub: ChannelHub) -> None:
+        super().__init__(module, hub)
         self._pending: Optional[tuple[WriteDone, WriteFailed]] = None
         module.move_done_signal.connect(self._on_move_done)
         module.move_failed_signal.connect(self._on_move_failed)
+        module.current_value_signal.connect(self._publish)
 
     def read_step(self, names: list[str], on_done: ReadDone, owner: Optional[str] = None) -> None:
         """Its current value, as last reported"""
@@ -315,6 +330,7 @@ class LegacyMoveSource(_LegacySource):
         self.module.command_hardware.emit(ThreadCommand(command=command, attribute=[value, True]))
 
     def _on_move_done(self, position: DataActuator) -> None:
+        self._publish(position)
         pending, self._pending = self._pending, None
         if pending is not None:
             pending[0](position)
@@ -324,13 +340,10 @@ class LegacyMoveSource(_LegacySource):
         if pending is not None:
             pending[1](message)
 
-    def listen(self, name: str, callback: Callable[[DataWithAxes], None]) -> Callable[[], None]:
-        self.module.current_value_signal.connect(callback)
-        return lambda: _disconnect(self.module.current_value_signal, callback)
-
     def dispose(self) -> None:
-        _disconnect(self.module.move_done_signal, self._on_move_done)
-        _disconnect(self.module.move_failed_signal, self._on_move_failed)
+        _disconnect_from(self.module, 'move_done_signal', self._on_move_done)
+        _disconnect_from(self.module, 'move_failed_signal', self._on_move_failed)
+        _disconnect_from(self.module, 'current_value_signal', self._publish)
         if self._pending is not None:
             self._pending[1]('the module was removed')
             self._pending = None
@@ -339,8 +352,8 @@ class LegacyMoveSource(_LegacySource):
 class LegacyViewerSource(_LegacySource):
     """A ``DAQ_Viewer``, selected as a whole: one grab (with the module's own Naverage) answers with all its data"""
 
-    def __init__(self, module: DAQ_Viewer) -> None:
-        super().__init__(module)
+    def __init__(self, module: DAQ_Viewer, hub: ChannelHub) -> None:
+        super().__init__(module, hub)
         self._pending: list[ReadDone] = []  # in request order: the next grab answers the first one
         module.grab_done_signal.connect(self._on_grab_done)
 
@@ -361,18 +374,12 @@ class LegacyViewerSource(_LegacySource):
             self._pending.remove(on_done)
 
     def _on_grab_done(self, dte: DataToExport) -> None:
+        self._publish(dte)
         if self._pending:
             self._pending.pop(0)({self.title: dte}, {})
 
-    def listen(self, name: str, callback: Callable[[DataWithAxes], None]) -> Callable[[], None]:
-        def receive(dte: DataToExport) -> None:
-            for dwa in dte:
-                callback(dwa)
-        self.module.grab_done_signal.connect(receive)
-        return lambda: _disconnect(self.module.grab_done_signal, receive)
-
     def dispose(self) -> None:
-        _disconnect(self.module.grab_done_signal, self._on_grab_done)
+        _disconnect_from(self.module, 'grab_done_signal', self._on_grab_done)
         pending, self._pending = self._pending, []
         for on_done in pending:
             on_done({}, {self.title: 'the module was removed'})
@@ -382,4 +389,12 @@ def _disconnect(signal, slot) -> None:
     try:
         signal.disconnect(slot)
     except (TypeError, RuntimeError):
+        pass
+
+
+def _disconnect_from(module, signal_name: str, slot) -> None:
+    """Disconnect *slot* from *module*'s signal, *module* possibly deleted already (its C++ part)"""
+    try:
+        _disconnect(getattr(module, signal_name), slot)
+    except RuntimeError:  # the module was deleted: its connections went with it
         pass

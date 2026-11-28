@@ -1493,9 +1493,12 @@ class DAQScanAcquisition(ExtensionWorker):
             self.set_ini_positions()
 
     def _claim_channels(self) -> bool:
-        """Claim the scanned actuators and detectors for the run: another owner of a device's channel (a ramp, a PID)
-        refuses the scan, which stops. A legacy module is only warned about."""
-        keys = self.modules_manager.selected_actuators_name + self.modules_manager.selected_detectors_name
+        """Claim the scanned channels for the run: every actuator (another owner of a device's control - a ramp, a
+        PID - refuses the scan, which stops; a legacy module is only warned about), and the detectors nobody else
+        drives. A detector another owner drives is recorded passively: each step takes its owner's next reading."""
+        manager = self.modules_manager
+        keys = manager.selected_actuators_name + [key for key in manager.selected_detectors_name
+                                                  if manager.owner_of(key) in (None, self.OWNER)]
         try:
             self._claim = self.modules_manager.claim(keys, self.OWNER)
         except Exception as e:  # OwnershipError: driven by someone else

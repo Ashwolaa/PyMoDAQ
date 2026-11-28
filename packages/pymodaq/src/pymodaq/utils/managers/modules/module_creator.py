@@ -368,6 +368,7 @@ class ModuleCreator:
                         compact_manager.close()
                         setattr(self.dashboard, compact_manager_attr, None)
                 module.quit_fun()
+                self.dashboard.modules_manager.hub.forget(module)  # its pending requests fail, its readings go
                 dock = self.dashboard.dockarea.docks.get(module.title, None)
                 if dock:
                     self.dashboard.docks_viewer.remove(dock)  # dereference the dock

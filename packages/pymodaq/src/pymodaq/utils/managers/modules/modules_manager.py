@@ -14,8 +14,8 @@ import time
 
 from pymodaq.utils.managers.modules.utils import ModuleType
 from pymodaq.utils.managers.modules.quantity_modules import QuantityActuator, QuantityDetector, QuantityModule
-from pymodaq.utils.managers.modules.sources import (
-    DeviceSource, LegacyMoveSource, LegacyViewerSource, Source)
+from pymodaq.utils.managers.modules.channel_hub import ChannelHub, Reading
+from pymodaq.utils.managers.modules.sources import LegacyViewerSource, Source
 from pymodaq_utils.enums import enum_checker, StrEnum
 from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils import utils
@@ -107,8 +107,11 @@ class ModulesManager(QObject, ParameterManager):
                  selected_detectors: Optional[Sequence['DAQ_Viewer']] = None,
                  selected_actuators: Optional[Sequence['DAQ_Move']] = None,
                  parent_name: str = '',
+                 hub: Optional[ChannelHub] = None,
                  **kwargs: Any) -> None:
         self.parent_name = parent_name
+        self.hub = hub if hub is not None else ChannelHub.get()  # the readings and sources, shared in the process
+        self._followed_sources: set[int] = set()  # the sources whose ownership_lost this manager relays
         # the self-detaching callback waiting for its move/grab (one per type of module), see _auto_forgetting:
         # module type -> (wrapper, disconnect_modules)
         self._pending_auto_forgetting: dict[ModuleType, tuple[Callable[..., Any], bool]] = {}
@@ -144,7 +147,6 @@ class ModulesManager(QObject, ParameterManager):
         self._detectors: list['DAQ_Viewer'] = []
         self._actuators: list['DAQ_Move'] = []
 
-        self._sources: dict[int, Source] = {}  # by id of its legacy module, or of its device's controller
         self._requests: dict[int, '_Request'] = {}  # pending reads and writes, by token
         self._tokens = itertools.count(1)
 
@@ -318,9 +320,6 @@ class ModulesManager(QObject, ParameterManager):
                            [mod for mod in self.actuators if id(mod) not in gone])
         self.set_detectors([mod for mod in self.detectors_all if id(mod) not in gone],
                            [mod for mod in self.detectors if id(mod) not in gone])
-        kept = {self._source_id(mod) for mod in self.modules_all}
-        for source_id in [source_id for source_id in self._sources if source_id not in kept]:
-            self._sources.pop(source_id).dispose()
 
     def set_actuators(self, actuators: list['DAQ_Move'], selected_actuators: list['DAQ_Move']) -> None:
         """Populates actuators and the subset to be selected in the UI"""
@@ -696,28 +695,17 @@ class ModulesManager(QObject, ParameterManager):
 
     # ── Channels: the interface extensions use, by key (see sources.py) ──────────────────────────────
 
-    @staticmethod
-    def _source_id(module) -> int:
-        return id(module.controller) if isinstance(module, QuantityModule) else id(module)
-
     def source_of(self, key: str) -> tuple[Source, str]:
-        """The source answering for the channel *key*, and the channel's name in it. Raises KeyError for a key that is
-        not one of the modules' titles"""
+        """The source answering for the channel *key* (the hub's, shared), and the channel's name in it. Raises
+        KeyError for a key that is not one of this manager's modules' titles"""
         module = next((mod for mod in self.modules_all if mod.title == key), None)
         if module is None:
             raise KeyError(f'No channel {key}')
-        source_id = self._source_id(module)
-        if source_id not in self._sources:
-            if isinstance(module, QuantityModule):
-                source: Source = DeviceSource(module.controller, module.device)
-            elif any(module is act for act in self._actuators):
-                source = LegacyMoveSource(module)
-            else:
-                source = LegacyViewerSource(module)
-            source.setParent(self)
+        source = self.hub.source(module, actuator=any(module is act for act in self._actuators))
+        if id(source) not in self._followed_sources:
+            self._followed_sources.add(id(source))
             source.ownership_lost.connect(self.ownership_lost)
-            self._sources[source_id] = source
-        return self._sources[source_id], module.name if isinstance(module, QuantityModule) else module.title
+        return source, module.name if isinstance(module, QuantityModule) else module.title
 
     def _by_source(self, keys: Sequence[str]) -> tuple[dict[Source, list[str]], list[str]]:
         """*keys* grouped by source (names in it), and the unknown ones"""
@@ -733,7 +721,8 @@ class ModulesManager(QObject, ParameterManager):
         return grouped, unknown
 
     def read(self, keys: Sequence[str], on_done: Callable[[DataToExport, dict], Any],
-             owner: Optional[str] = None, timeout_s: Optional[float] = None, check_do_override: bool = True) -> int:
+             owner: Optional[str] = None, timeout_s: Optional[float] = None, check_do_override: bool = True,
+             policy: str = 'next') -> int:
         """Read the channels *keys* once: each source is asked once, for all its channels (one plugin read per
         device, one grab per legacy detector). Returns the request's token.
 
@@ -741,25 +730,63 @@ class ModulesManager(QObject, ParameterManager):
         data), *missing* maps each key that did not answer to why - refused, failed, or not in time
         (:data:`NO_ANSWER`, after *timeout_s*, by default the detectors' timeout). A late answer completes nothing.
 
-        With *check_do_override*, the detectors a selected DataMixer triggers itself are not triggered: their next
-        grab answers.
+        A channel driven by someone else (claimed by another owner) is read passively: nothing is triggered, the
+        owner's next reading answers (see :class:`~.channel_hub.ChannelHub`). With *check_do_override*, so are the
+        detectors a selected DataMixer triggers itself.
+
+        With *policy* ``'latest'``, nothing is triggered nor waited for: each channel answers at once with the
+        hub's latest reading of it, missing if it has none.
         """
         request = self._start_request(on_done, DataToExport('read', control_module='DAQ_Viewer'),
                                       timeout_s if timeout_s is not None else self.detector_timeout / 1000)
         grouped, unknown = self._by_source(keys)
         request.failed.update({key: 'unknown channel' for key in unknown})
         request.waiting = {source.key(name) for source, names in grouped.items() for name in names}
+        if policy == 'latest':
+            for key in list(request.waiting):
+                reading = self.hub.latest(key)
+                if reading is None:
+                    self._on_missing(request.token, key, 'no reading yet')
+                else:
+                    self._on_reading(request.token, key, reading)
+            self._finish_if_done(request)
+            return request.token
         overridden = set(self._overridden_detectors(keys)) if check_do_override else set()
         for source, names in grouped.items():
+            passive = [name for name in names
+                       if source.owner_of(name) not in (None, owner) or source.title in overridden]
+            for name in passive:  # someone else triggers it: its next reading answers
+                key = source.key(name)
+                request.cancel.append(self.hub.wait_next(
+                    key, lambda reading, key=key, token=request.token: self._on_reading(token, key, reading)))
+            triggered = [name for name in names if name not in passive]
+            if not triggered:
+                continue
+
             def answered(readings: dict, missing: dict, source=source, token=request.token) -> None:
                 self._on_read(token, source, readings, missing)
-            request.forget.append((source, answered))
             if isinstance(source, LegacyViewerSource):
-                source.read_step(names, answered, owner=owner, trigger=source.title not in overridden)
-            else:
-                source.read_step(names, answered, owner=owner)
+                request.cancel.append(lambda source=source, answered=answered: source.forget(answered))
+            source.read_step(triggered, answered, owner=owner)
         self._finish_if_done(request)
         return request.token
+
+    def _on_reading(self, token: int, key: str, reading: Reading) -> None:
+        """A passive read's (or a latest read's) answer, from the hub"""
+        request = self._requests.get(token)
+        if request is None or key not in request.waiting:
+            return
+        request.data.append(reading.data)
+        request.waiting.discard(key)
+        self._finish_if_done(request)
+
+    def _on_missing(self, token: int, key: str, why: str) -> None:
+        request = self._requests.get(token)
+        if request is None or key not in request.waiting:
+            return
+        request.failed[key] = why
+        request.waiting.discard(key)
+        self._finish_if_done(request)
 
     def _on_read(self, token: int, source: Source, readings: dict, missing: dict) -> None:
         request = self._requests.get(token)
@@ -834,9 +861,8 @@ class ModulesManager(QObject, ParameterManager):
         for key in request.waiting:
             request.failed[key] = NO_ANSWER
         request.waiting.clear()
-        for source, callback in request.forget:
-            if isinstance(source, LegacyViewerSource):
-                source.forget(callback)
+        for cancel in request.cancel:  # passive reads still waiting, legacy grabs still expected
+            cancel()
         self._finish_if_done(request)
 
     def _finish_if_done(self, request: '_Request') -> None:
@@ -876,9 +902,14 @@ class ModulesManager(QObject, ParameterManager):
 
     def listen(self, key: str, callback: Callable[[DataWithAxes], Any]) -> Callable[[], None]:
         """Call *callback(data)* with every reading of the channel *key*, whoever triggered it (passive: it triggers
-        nothing). Returns the function that stops it."""
-        source, name = self.source_of(key)
-        return source.listen(name, callback)
+        nothing), once per data (a legacy detector's reading holds several). The data is shared: read-only. Returns
+        the function that stops it."""
+        self.source_of(key)  # an unknown key raises; the source feeds the hub from now on
+
+        def receive(reading: Reading) -> None:
+            for dwa in (reading.data if isinstance(reading.data, DataToExport) else [reading.data]):
+                callback(dwa)
+        return self.hub.listen(key, receive)
 
     def module_title_of(self, dwa: DataWithAxes) -> str:
         """The title of the module that sent *dwa*
@@ -1314,7 +1345,7 @@ class _Request:
         self.data = data
         self.waiting: set[str] = set()  # the keys still expected
         self.failed: dict[str, str] = {}  # key: why it did not answer
-        self.forget: list[tuple[Source, Callable]] = []  # the callbacks given to the sources
+        self.cancel: list[Callable[[], None]] = []  # to call on a timeout: what still waits for this request
         self.timer: QTimer = None  # type: ignore[assignment]
 
 
