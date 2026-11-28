@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+import itertools
 import warnings
 import numpy as np
 from typing import List, Union, TYPE_CHECKING, Optional, Sequence, Callable, Any, Iterator, cast
@@ -12,7 +13,9 @@ from qtpy import QtWidgets
 import time
 
 from pymodaq.utils.managers.modules.utils import ModuleType
-from pymodaq.utils.managers.modules.quantity_modules import QuantityActuator, QuantityDetector
+from pymodaq.utils.managers.modules.quantity_modules import QuantityActuator, QuantityDetector, QuantityModule
+from pymodaq.utils.managers.modules.sources import (
+    DeviceSource, LegacyMoveSource, LegacyViewerSource, Source)
 from pymodaq_utils.enums import enum_checker, StrEnum
 from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils import utils
@@ -75,6 +78,7 @@ class ModulesManager(QObject, ParameterManager):
     det_done_signal = Signal(DataToExport)  # dte here contains DataWithAxes
     move_done_signal = Signal(DataToExport)  # dte here contains DataActuators
     move_failed_signal = Signal(str, str)  # title of the actuator whose move failed (exception of its plugin), message
+    ownership_lost = Signal(list, str, str)  # (keys, previous owner, new owner): a forced takeover of a claim
     timeout_signal = Signal(list)  # list of titles of the modules whose origin wasn't found among
                                     # the received responses (see grab_data/move_actuators)
 
@@ -137,6 +141,10 @@ class ModulesManager(QObject, ParameterManager):
 
         self._detectors: list['DAQ_Viewer'] = []
         self._actuators: list['DAQ_Move'] = []
+
+        self._sources: dict[int, Source] = {}  # by id of its legacy module, or of its device's controller
+        self._requests: dict[int, '_Request'] = {}  # pending reads and writes, by token
+        self._tokens = itertools.count(1)
 
         self.actuators_connected = False
         self.detectors_connected = False
@@ -308,6 +316,9 @@ class ModulesManager(QObject, ParameterManager):
                            [mod for mod in self.actuators if id(mod) not in gone])
         self.set_detectors([mod for mod in self.detectors_all if id(mod) not in gone],
                            [mod for mod in self.detectors if id(mod) not in gone])
+        kept = {self._source_id(mod) for mod in self.modules_all}
+        for source_id in [source_id for source_id in self._sources if source_id not in kept]:
+            self._sources.pop(source_id).dispose()
 
     def set_actuators(self, actuators: list['DAQ_Move'], selected_actuators: list['DAQ_Move']) -> None:
         """Populates actuators and the subset to be selected in the UI"""
@@ -678,6 +689,185 @@ class ModulesManager(QObject, ParameterManager):
             QThread.msleep(10)
 
         return self.det_done_datas
+
+    # ── Channels: the interface extensions use, by key (see sources.py) ──────────────────────────────
+
+    @staticmethod
+    def _source_id(module) -> int:
+        return id(module.controller) if isinstance(module, QuantityModule) else id(module)
+
+    def source_of(self, key: str) -> tuple[Source, str]:
+        """The source answering for the channel *key*, and the channel's name in it. Raises KeyError for a key that is
+        not one of the modules' titles"""
+        module = next((mod for mod in self.modules_all if mod.title == key), None)
+        if module is None:
+            raise KeyError(f'No channel {key}')
+        source_id = self._source_id(module)
+        if source_id not in self._sources:
+            if isinstance(module, QuantityModule):
+                source: Source = DeviceSource(module.controller, module.device)
+            elif any(module is act for act in self._actuators):
+                source = LegacyMoveSource(module)
+            else:
+                source = LegacyViewerSource(module)
+            source.setParent(self)
+            source.ownership_lost.connect(self.ownership_lost)
+            self._sources[source_id] = source
+        return self._sources[source_id], module.name if isinstance(module, QuantityModule) else module.title
+
+    def _by_source(self, keys: Sequence[str]) -> tuple[dict[Source, list[str]], list[str]]:
+        """*keys* grouped by source (names in it), and the unknown ones"""
+        grouped: dict[Source, list[str]] = {}
+        unknown = []
+        for key in keys:
+            try:
+                source, name = self.source_of(key)
+            except KeyError:
+                unknown.append(key)
+                continue
+            grouped.setdefault(source, []).append(name)
+        return grouped, unknown
+
+    def read(self, keys: Sequence[str], on_done: Callable[[DataToExport, dict], Any],
+             owner: Optional[str] = None, timeout_s: Optional[float] = None) -> int:
+        """Read the channels *keys* once: each source is asked once, for all its channels (one plugin read per
+        device, one grab per legacy detector). Returns the request's token.
+
+        *on_done(data, missing)* is called exactly once: *data* holds every reading (a legacy detector's: all its
+        data), *missing* maps each key that did not answer to why - refused, failed, or not in time (*timeout_s*,
+        by default the detectors' timeout). A late answer completes nothing.
+        """
+        request = self._start_request(on_done, DataToExport('read', control_module='DAQ_Viewer'),
+                                      timeout_s if timeout_s is not None else self.detector_timeout / 1000)
+        grouped, unknown = self._by_source(keys)
+        request.failed.update({key: 'unknown channel' for key in unknown})
+        request.waiting = {source.key(name) for source, names in grouped.items() for name in names}
+        for source, names in grouped.items():
+            def answered(readings: dict, missing: dict, source=source, token=request.token) -> None:
+                self._on_read(token, source, readings, missing)
+            request.forget.append((source, answered))
+            source.read_step(names, answered, owner=owner)
+        self._finish_if_done(request)
+        return request.token
+
+    def _on_read(self, token: int, source: Source, readings: dict, missing: dict) -> None:
+        request = self._requests.get(token)
+        if request is None:
+            return  # timed out: a late answer completes nothing
+        for name, data in readings.items():
+            request.data.append(data)
+            request.waiting.discard(source.key(name))
+        for name, message in missing.items():
+            request.failed[source.key(name)] = message
+            request.waiting.discard(source.key(name))
+        self._finish_if_done(request)
+
+    def write(self, positions: DataToExport, on_done: Callable[[DataToExport, dict], Any],
+              mode: Union[MoveType, str] = MoveType.ABS, owner: Optional[str] = None,
+              timeout_s: Optional[float] = None) -> int:
+        """Write each position of *positions* to the control named by its ``name`` (its key). Returns the
+        request's token.
+
+        *on_done(positions, failed)* is called exactly once, when every control is done - settled for a device,
+        ``move_done_signal`` for a ``DAQ_Move`` - or failed: *positions* holds where each one ended, *failed* maps
+        each key that did not get there to why (refused, failed, or not in time: *timeout_s*, by default the
+        actuators' timeout).
+        """
+        request = self._start_request(on_done, DataToExport('write', control_module='DAQ_Move'),
+                                      timeout_s if timeout_s is not None else self.actuator_timeout)
+        targets = []
+        for dact in positions:
+            try:
+                targets.append((dact.name, dact, *self.source_of(dact.name)))
+            except KeyError:
+                request.failed[dact.name] = 'unknown channel'
+        request.waiting = {key for key, *_ in targets}  # all of them before any answers, even synchronously
+        for key, dact, source, name in targets:
+            def done(position: DataActuator, key=key, token=request.token) -> None:
+                self._on_write(token, key, position=position)
+
+            def failed(message: str, key=key, token=request.token) -> None:
+                self._on_write(token, key, message=message)
+            try:
+                source.write(name, dact, done, failed, mode=MoveType(mode), owner=owner)
+            except Exception as e:  # a source raising is a failed write, not one escaping mid-group
+                self._on_write(request.token, key, message=str(e))
+        self._finish_if_done(request)
+        return request.token
+
+    def _on_write(self, token: int, key: str, position: Optional[DataActuator] = None,
+                  message: Optional[str] = None) -> None:
+        request = self._requests.get(token)
+        if request is None or key not in request.waiting:
+            return
+        request.waiting.discard(key)
+        if position is not None:
+            request.data.append(position)
+        else:
+            request.failed[key] = message or 'failed'
+        self._finish_if_done(request)
+
+    def _start_request(self, on_done: Callable, data: DataToExport, timeout_s: float) -> '_Request':
+        request = _Request(next(self._tokens), on_done, data)
+        request.timer = QTimer(self)
+        request.timer.setSingleShot(True)
+        request.timer.timeout.connect(lambda token=request.token: self._on_request_timeout(token))
+        request.timer.start(int(timeout_s * 1000))
+        self._requests[request.token] = request
+        return request
+
+    def _on_request_timeout(self, token: int) -> None:
+        request = self._requests.get(token)
+        if request is None:
+            return
+        for key in request.waiting:
+            request.failed[key] = 'no answer in time'
+        request.waiting.clear()
+        for source, callback in request.forget:
+            if isinstance(source, LegacyViewerSource):
+                source.forget(callback)
+        self._finish_if_done(request)
+
+    def _finish_if_done(self, request: '_Request') -> None:
+        if request.waiting or request.token not in self._requests:
+            return
+        del self._requests[request.token]
+        request.timer.stop()
+        request.timer.deleteLater()  # one timer per request, gone with it
+        request.on_done(request.data, request.failed)
+
+    def claim(self, keys: Sequence[str], owner: str, force: bool = False) -> 'Claim':
+        """Make *owner* the one triggering the channels *keys* during a run; returns the :class:`Claim` to release
+        (a context manager, releasing even when the run raises).
+
+        All or nothing. A device refuses a channel another owner holds (OwnershipError naming it) unless *force*,
+        which takes it over: the previous owner gets ``ownership_lost``. A legacy module is only warned about.
+        Raises KeyError for an unknown key.
+        """
+        grouped, unknown = self._by_source(keys)
+        if unknown:
+            raise KeyError(f'No channel {", ".join(unknown)}')
+        claimed: list[tuple[Source, list[str]]] = []
+        try:
+            for source, names in grouped.items():
+                source.claim(names, owner, force=force)
+                claimed.append((source, names))
+        except Exception:
+            for source, names in claimed:
+                source.release(names, owner)
+            raise
+        return Claim(claimed, owner)
+
+    def owner_of(self, key: str) -> Optional[str]:
+        """Who triggers the channel *key* now, None if nobody claimed it"""
+        source, name = self.source_of(key)
+        return source.owner_of(name)
+
+    def listen(self, key: str, callback: Callable[[DataWithAxes], Any]) -> Callable[[], None]:
+        """Call *callback(data)* with every reading of the channel *key*, whoever triggered it (passive: it triggers
+        nothing). Returns the function that stops it."""
+        source, name = self.source_of(key)
+        return source.listen(name, callback)
 
     def module_title_of(self, dwa: DataWithAxes) -> str:
         """The title of the module that sent *dwa*
@@ -1103,6 +1293,44 @@ class ModulesManager(QObject, ParameterManager):
                 self.det_done_signal.emit(self.det_done_datas)
 
 
+
+class _Request:
+    """A pending read or write of the ModulesManager"""
+
+    def __init__(self, token: int, on_done: Callable, data: DataToExport) -> None:
+        self.token = token
+        self.on_done = on_done
+        self.data = data
+        self.waiting: set[str] = set()  # the keys still expected
+        self.failed: dict[str, str] = {}  # key: why it did not answer
+        self.forget: list[tuple[Source, Callable]] = []  # the callbacks given to the sources
+        self.timer: QTimer = None  # type: ignore[assignment]
+
+
+class Claim:
+    """What :meth:`ModulesManager.claim` returns: :meth:`release` it when the run ends or aborts, or use it as a
+    context manager"""
+
+    def __init__(self, claimed: list[tuple[Source, list[str]]], owner: str) -> None:
+        self._claimed = claimed
+        self.owner = owner
+
+    @property
+    def keys(self) -> list[str]:
+        return [source.key(name) for source, names in self._claimed for name in names]
+
+    def release(self) -> None:
+        """Release what the owner still holds (harmless after a forced takeover, or twice)"""
+        for source, names in self._claimed:
+            source.release(names, self.owner)
+
+    def __enter__(self) -> 'Claim':
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.release()
+
+
 if __name__ == '__main__':
     import sys
 
@@ -1125,5 +1353,3 @@ if __name__ == '__main__':
     print(dashboard.modules_manager.get_probed_data_full_names())
 
     sys.exit(app.exec())
-
-

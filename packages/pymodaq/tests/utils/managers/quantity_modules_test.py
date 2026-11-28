@@ -4,66 +4,15 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pymodaq.control_modules.hardware.capabilities import control, measurement
-from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
 from pymodaq.utils.data import DataActuator, DataToExport
-from pymodaq.utils.managers.instruments.model import DeviceInstrument
 from pymodaq.utils.managers.modules.modules_manager import ModulesManager
 from pymodaq.utils.managers.modules.quantity_modules import (
     QuantityActuator, QuantityDetector, quantity_modules, scalar_of)
 
 
-class _Reading:
-    def __init__(self, values: dict):
-        self._values = values
-
-    def get_data_from_name(self, name):
-        return np.array([self._values[name]])
-
-
-class Stage:
-    params: list = []
-    reads: list = []  # the names of each read() call, to see the batching
-    mode = control(values=['slow', 'fast'])  # discrete: not a module
-    x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01)
-    power = measurement(units='W')
-    temperature = measurement(units='K')
-
-    def open(self, settings):
-        self._x = 0.
-
-    def close(self):
-        pass
-
-    def read(self, names=None, fresh=True):
-        Stage.reads.append(sorted(names))
-        values = {'x': self._x, 'x_readback': self._x, 'power': 2.5, 'temperature': 300., 'mode': 'slow'}
-        return _Reading({name: values[name] for name in names})
-
-    def write(self, name, value):
-        if name == 'x':
-            self._x = value
-
-
 @pytest.fixture
-def registry():
-    registry = HardwareRegistry()
-    yield registry
-    registry.close_all()
-
-
-@pytest.fixture
-def stage(registry, qtbot):
-    controller = registry.attach(HardwareKey(hardware_class=Stage, controller_id=0), Stage)
-    DeviceInstrument(controller, 'stage').initialize(True)
-    qtbot.waitUntil(lambda: controller.connected, timeout=3000)
-    Stage.reads = []
-    return controller
-
-
-@pytest.fixture
-def modules(stage):
-    modules = {module.title: module for module in quantity_modules(stage, 'stage')}
+def modules(device):
+    modules = {module.title: module for module in quantity_modules(device, 'stage')}
     yield modules
     for module in modules.values():
         module.dispose()
@@ -91,7 +40,7 @@ def test_the_manager_lists_them_by_title(manager):
     assert manager.get_mod_from_name('stage/power').title == 'stage/power'
 
 
-def test_a_grab_reads_a_device_once_and_names_its_data(manager, qtbot):
+def test_a_grab_reads_a_device_once_and_names_its_data(manager, device_reads, qtbot):
     manager.selected_detectors_name = ['stage/power', 'stage/temperature']
     received = []
     manager.grab_data_with_callback(callback=received.append)
@@ -100,7 +49,7 @@ def test_a_grab_reads_a_device_once_and_names_its_data(manager, qtbot):
     assert sorted(dwa.get_full_name() for dwa in dte) == ['stage/power', 'stage/temperature']
     power = dte.get_data_from_full_name('stage/power')
     assert power.origin == 'stage' and power.name == 'power' and power.units == 'W' and power.value() == 2.5
-    assert Stage.reads == [['power', 'temperature']]  # one read() for the device's two detectors
+    assert device_reads == [['power', 'temperature']]  # one read() for the device's two detectors
     assert manager.get_missing_detectors() == []
 
 
@@ -127,12 +76,12 @@ def test_a_relative_move_starts_from_the_current_value(manager, modules, qtbot):
     assert blocker.args[0].value() == pytest.approx(2.5)
 
 
-def test_a_refused_move_fails_the_move(manager, stage, qtbot):
+def test_a_refused_move_fails_the_move(manager, device, qtbot):
     manager.selected_actuators_name = ['stage/x']
     failed = []
     manager.move_failed_signal.connect(lambda title, message: failed.append((title, message)))
     manager.connect_actuators()
-    with stage.claim(['x'], 'Ramping'):
+    with device.claim(['x'], 'Ramping'):
         manager.move_actuators(DataToExport('moves', data=[DataActuator('stage/x', data=1.)]), polling=False)
     assert failed and failed[0][0] == 'stage/x' and 'Ramping' in failed[0][1]
     manager.connect_actuators(False)

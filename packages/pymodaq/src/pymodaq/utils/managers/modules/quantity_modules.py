@@ -22,15 +22,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Optional
 
-import numpy as np
 from qtpy.QtCore import QObject, Signal
 
 from pymodaq_utils.logger import get_module_name, set_logger
 
-from pymodaq_data.data import DataRaw, DataToExport, DataWithAxes
+from pymodaq_data.data import DataToExport, DataWithAxes
 
 from pymodaq.control_modules.hardware.capabilities import Domain, Quantity
 from pymodaq.utils.data import DataActuator
+from pymodaq.utils.managers.modules.sources import reading_to_data, scalar_of, value_in_units
 
 if TYPE_CHECKING:
     from pymodaq.control_modules.hardware.controller import Controller
@@ -38,16 +38,6 @@ if TYPE_CHECKING:
 __all__ = ['QuantityActuator', 'QuantityDetector', 'QuantityModule', 'quantity_modules', 'scalar_of']
 
 logger = set_logger(get_module_name(__file__))
-
-
-def scalar_of(reading: object) -> Optional[float]:
-    """The number a reading holds (the first one if several), None if it holds none"""
-    if isinstance(reading, DataWithAxes):
-        return reading.value()
-    values = np.atleast_1d(reading).ravel()
-    if values.size == 0 or not np.issubdtype(values.dtype, np.number):
-        return None
-    return float(values[0])
 
 
 class QuantityModule(QObject):
@@ -139,16 +129,7 @@ class QuantityDetector(QuantityModule):
 
     def to_data(self, reading: object) -> Optional[DataWithAxes]:
         """*reading* as data named ``name`` from ``origin`` the device; None if it holds no number"""
-        if isinstance(reading, DataWithAxes):
-            dwa = reading.deepcopy()
-            dwa.name = self.name
-        else:
-            values = np.atleast_1d(reading)
-            if not np.issubdtype(values.dtype, np.number):
-                return None
-            dwa = DataRaw(self.name, data=[values], units=self.units, labels=[self.name])
-        dwa.origin = self.device
-        return dwa
+        return reading_to_data(reading, self.name, self.device, self.units)
 
 
 class QuantityActuator(QuantityModule):
@@ -180,9 +161,7 @@ class QuantityActuator(QuantityModule):
 
     def _to_value(self, value: DataActuator | float) -> float:
         """*value* in the control's units. Data without units is taken as in them, as a DAQ_Move does"""
-        if isinstance(value, DataActuator):
-            return value.value(self.units) if self.units and value.units else value.value()
-        return float(value)
+        return value_in_units(value, self.units)
 
     def move_abs(self, value: DataActuator | float) -> None:
         """Write *value* (in the control's units if given as data with other units). Raises if the device is not
