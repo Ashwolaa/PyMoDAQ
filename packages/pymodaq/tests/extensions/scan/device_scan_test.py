@@ -1,0 +1,83 @@
+"""The first slice of the Dashboard <-> Capabilities integration: a 1D scan over a device's control while a legacy
+detector records, end to end (Dashboard, DAQ_Scan, ModulesManager channels, HDF5 file)"""
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from pymodaq.control_modules.enums import DAQTypesEnum
+from pymodaq.control_modules.hardware import discovery
+from pymodaq.control_modules.hardware.capabilities import control, measurement
+from pymodaq.extensions.scan.daq_scan import DAQScan
+from pymodaq.utils.managers.experiment.devices import DeviceInfo
+from pymodaq.utils.plugin_testing import loaded_extension
+
+
+class _Reading:
+    def __init__(self, values: dict):
+        self._values = values
+
+    def get_data_from_name(self, name):
+        return np.array([self._values[name]])
+
+
+class ScanStage:
+    """x settles at once on its readback; power reads 10 * x"""
+    params: list = []
+    x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01)
+    power = measurement(units='W')
+
+    def open(self, settings):
+        self._x = 0.
+
+    def close(self):
+        pass
+
+    def read(self, names=None, fresh=True):
+        values = {'x': self._x, 'x_readback': self._x, 'power': 10 * self._x}
+        return _Reading({name: values[name] for name in names})
+
+    def write(self, name, value):
+        self._x = value
+
+
+@pytest.fixture
+def scan_with_a_device(monkeypatch, qtbot):
+    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'scan_stage': ScanStage}[name])
+    with loaded_extension(DAQScan) as (dashboard, scan):
+        [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='scan_stage', controller_id=61,
+                                                     do_init=True)])
+        qtbot.waitUntil(lambda: stage.initialized, timeout=5000)
+        viewer = dashboard.add_det('camera', DAQTypesEnum.DAQ0D, 'Mock')  # the legacy mock plugin
+        viewer.init_hardware_ui(True)
+        qtbot.waitUntil(lambda: viewer.initialized_state, timeout=10000)
+        dashboard.modules_manager.add_modules([viewer])  # as the module loader does: the extensions get it too
+        monkeypatch.setattr(scan, 'show_file_attributes', lambda *args: True)  # no metadata dialog
+        yield dashboard, scan, viewer
+        dashboard.remove_devices()
+
+
+def test_a_1d_scan_over_a_device_control_while_a_legacy_detector_records(scan_with_a_device, qtbot):
+    dashboard, scan, viewer = scan_with_a_device
+    manager = scan.modules_manager
+    assert 'stage/x' in manager.actuators_name and 'stage/power' in manager.detectors_name
+
+    manager.selected_actuators_name = ['stage/x']
+    manager.selected_detectors_name = [viewer.title, 'stage/power']
+    scan.scanner.set_scan_type_and_subtypes('Scan1D', 'Linear')
+    for name, value in (('start', 0.), ('stop', 2.), ('step', 1.)):
+        scan.scanner.scanner.settings.child(name).setValue(value)
+
+    scan.start_scan()
+    qtbot.waitUntil(lambda: scan.scan_acquisition.is_running, timeout=5000)
+    qtbot.waitUntil(lambda: not scan.scan_acquisition.is_running, timeout=30000)
+
+    assert dashboard.devices[0].controller.owner_of('x') is None  # released at the end of the run
+    saver = scan.module_and_data_saver
+    assert set(saver.detectors) >= {'stage', viewer.title}  # one group per device, one per legacy detector
+    h5saver = scan.h5saver
+    titles = {node.attrs['TITLE'] for node in h5saver.walk_nodes('/') if 'TITLE' in node.attrs}
+    assert 'stage' in titles and viewer.title in titles
+    power = next(node for node in h5saver.walk_nodes('/')
+                 if node.attrs['TITLE'] == 'power' and 'Data' in node.name)
+    np.testing.assert_allclose(np.asarray(power.read()).ravel(), [0., 10., 20.])

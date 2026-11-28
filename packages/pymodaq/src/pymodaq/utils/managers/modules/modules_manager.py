@@ -38,6 +38,8 @@ if TYPE_CHECKING:
 logger = set_logger(get_module_name(__file__))
 config = Config()
 
+NO_ANSWER = 'no answer in time'  # why a channel is missing from a read or write that timed out
+
 
 
 
@@ -538,12 +540,7 @@ class ModulesManager(QObject, ParameterManager):
         self.det_done_flag = False
         self.settings.child(ModulesManagerParam.PROBE_DETECTORS).setValue(self.det_done_flag)
 
-        if check_do_override and 'DataMixer' in self.selected_detectors_name:
-            overridden_detectors = cast('DAQ_Viewer', self.get_mod_from_name(
-                'DataMixer', ModuleType.Detector)).settings.child(
-                DETECTOR_SETTINGS_KEY, 'overridden_detectors').opts['limits']
-        else:
-            overridden_detectors = []
+        overridden_detectors = self._overridden_detectors(self.selected_detectors_name) if check_do_override else []
 
         by_device: dict[int, list[QuantityDetector]] = {}  # a device's quantities are read together
         for mod in self.detectors:
@@ -554,6 +551,13 @@ class ModulesManager(QObject, ParameterManager):
                 mod.command_hardware.emit(utils.ThreadCommand(ControlToHardwareViewer.SINGLE, kwargs))
         for quantities in by_device.values():
             self._read_device_step(quantities)
+
+    def _overridden_detectors(self, selected: Sequence[str]) -> list[str]:
+        """The detectors a selected DataMixer triggers itself: grabbing them would grab them twice"""
+        if 'DataMixer' not in selected:
+            return []
+        return cast('DAQ_Viewer', self.get_mod_from_name('DataMixer', ModuleType.Detector)).settings.child(
+            DETECTOR_SETTINGS_KEY, 'overridden_detectors').opts['limits']
 
     @staticmethod
     def _read_device_step(quantities: list[QuantityDetector]) -> None:
@@ -729,24 +733,31 @@ class ModulesManager(QObject, ParameterManager):
         return grouped, unknown
 
     def read(self, keys: Sequence[str], on_done: Callable[[DataToExport, dict], Any],
-             owner: Optional[str] = None, timeout_s: Optional[float] = None) -> int:
+             owner: Optional[str] = None, timeout_s: Optional[float] = None, check_do_override: bool = True) -> int:
         """Read the channels *keys* once: each source is asked once, for all its channels (one plugin read per
         device, one grab per legacy detector). Returns the request's token.
 
         *on_done(data, missing)* is called exactly once: *data* holds every reading (a legacy detector's: all its
-        data), *missing* maps each key that did not answer to why - refused, failed, or not in time (*timeout_s*,
-        by default the detectors' timeout). A late answer completes nothing.
+        data), *missing* maps each key that did not answer to why - refused, failed, or not in time
+        (:data:`NO_ANSWER`, after *timeout_s*, by default the detectors' timeout). A late answer completes nothing.
+
+        With *check_do_override*, the detectors a selected DataMixer triggers itself are not triggered: their next
+        grab answers.
         """
         request = self._start_request(on_done, DataToExport('read', control_module='DAQ_Viewer'),
                                       timeout_s if timeout_s is not None else self.detector_timeout / 1000)
         grouped, unknown = self._by_source(keys)
         request.failed.update({key: 'unknown channel' for key in unknown})
         request.waiting = {source.key(name) for source, names in grouped.items() for name in names}
+        overridden = set(self._overridden_detectors(keys)) if check_do_override else set()
         for source, names in grouped.items():
             def answered(readings: dict, missing: dict, source=source, token=request.token) -> None:
                 self._on_read(token, source, readings, missing)
             request.forget.append((source, answered))
-            source.read_step(names, answered, owner=owner)
+            if isinstance(source, LegacyViewerSource):
+                source.read_step(names, answered, owner=owner, trigger=source.title not in overridden)
+            else:
+                source.read_step(names, answered, owner=owner)
         self._finish_if_done(request)
         return request.token
 
@@ -771,7 +782,7 @@ class ModulesManager(QObject, ParameterManager):
         *on_done(positions, failed)* is called exactly once, when every control is done - settled for a device,
         ``move_done_signal`` for a ``DAQ_Move`` - or failed: *positions* holds where each one ended, *failed* maps
         each key that did not get there to why (refused, failed, or not in time: *timeout_s*, by default the
-        actuators' timeout).
+        actuators' timeout: :data:`NO_ANSWER`).
         """
         request = self._start_request(on_done, DataToExport('write', control_module='DAQ_Move'),
                                       timeout_s if timeout_s is not None else self.actuator_timeout)
@@ -821,7 +832,7 @@ class ModulesManager(QObject, ParameterManager):
         if request is None:
             return
         for key in request.waiting:
-            request.failed[key] = 'no answer in time'
+            request.failed[key] = NO_ANSWER
         request.waiting.clear()
         for source, callback in request.forget:
             if isinstance(source, LegacyViewerSource):

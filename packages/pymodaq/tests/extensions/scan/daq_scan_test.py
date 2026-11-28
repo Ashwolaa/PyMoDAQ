@@ -11,7 +11,9 @@ from pymodaq_data.data import Axis, DataRaw, DataToExport
 from pymodaq_gui.parameter import Parameter
 
 from pymodaq.extensions.scan.daq_scan import DAQScan, DAQScanAcquisition
+from pymodaq.control_modules.hardware.controller import OwnershipError
 from pymodaq.utils.managers.modules import ModulesManager
+from pymodaq.utils.managers.modules.modules_manager import NO_ANSWER
 from pymodaq_utils.utils import ThreadCommand
 
 
@@ -62,12 +64,14 @@ def scan_acquisition(qtbot, scan_settings, monkeypatch):
 
 
 class TestMoveFailed:
+    """A failed move arrives in the answer of the write (ModulesManager.write), with why"""
+
     def test_stops_scan_when_a_move_fails(self, qtbot, scan_acquisition):
         scan_acquisition._running = True
         scan_acquisition.init_things()
         scan_acquisition.scan_step_failed_signal.disconnect(scan_acquisition._on_scan_step_failed)
 
-        scan_acquisition.modules_manager.move_failed_signal.emit('X_axis', 'the board refused the position')
+        scan_acquisition._on_move_done(DataToExport('moves'), {'X_axis': 'the board refused the position'})
 
         assert not scan_acquisition.is_running
 
@@ -76,7 +80,7 @@ class TestMoveFailed:
         monkeypatch.setattr(scan_acquisition, 'set_ini_positions', lambda: None)
         scan_acquisition._start()
 
-        scan_acquisition.modules_manager.move_failed_signal.emit('X_axis', 'the board refused the position')
+        scan_acquisition._on_ini_positions(DataToExport('moves'), {'X_axis': 'the board refused the position'})
 
         assert not scan_acquisition.is_running
 
@@ -86,9 +90,60 @@ class TestMoveFailed:
         scan_acquisition.init_things()
         scan_acquisition.scan_step_failed_signal.disconnect(scan_acquisition._on_scan_step_failed)
 
-        scan_acquisition.modules_manager.move_failed_signal.emit('X_axis', 'the board refused the position')
+        scan_acquisition._on_move_done(DataToExport('moves'), {'X_axis': 'the board refused the position'})
 
         assert not scan_acquisition.app.batch_started
+
+    def test_a_move_not_answered_in_time_is_a_timeout(self, qtbot, scan_acquisition, scan_settings):
+        scan_settings.child('scan_options', 'stop_on_timeout').setValue(True)
+        scan_acquisition._running = True
+        scan_acquisition.init_things()
+
+        scan_acquisition._on_move_done(DataToExport('moves'), {'X_axis': NO_ANSWER})
+
+        assert scan_acquisition.timeout_scan_flag and not scan_acquisition.is_running
+
+
+class TestClaims:
+    """The scanned channels are claimed for the run, released when it stops"""
+
+    @pytest.fixture
+    def claims(self, scan_acquisition, monkeypatch):
+        """The manager's claims, faked: (keys, owner) per claim, the released ones, the claims to refuse"""
+        manager = scan_acquisition.modules_manager
+        monkeypatch.setattr(type(manager), 'selected_actuators_name', property(lambda self: ['stage/x']))
+        monkeypatch.setattr(type(manager), 'selected_detectors_name', property(lambda self: ['camera']))
+        record = Mock(claimed=[], released=[], refuse=None)
+
+        def claim(keys, owner, force=False):
+            if record.refuse:
+                raise OwnershipError(record.refuse)
+            record.claimed.append((list(keys), owner))
+            return Mock(release=lambda: record.released.append(owner))
+        monkeypatch.setattr(manager, 'claim', claim)
+        monkeypatch.setattr(scan_acquisition, 'set_ini_positions', lambda: None)
+        return record
+
+    def test_the_run_claims_its_channels_and_releases_them(self, scan_acquisition, claims):
+        scan_acquisition._running = True
+        scan_acquisition._start()
+        assert claims.claimed == [(['stage/x', 'camera'], 'DAQ_Scan')]
+        scan_acquisition.stop('done')
+        assert claims.released == ['DAQ_Scan']
+
+    def test_a_refused_claim_does_not_start(self, scan_acquisition, claims, monkeypatch):
+        claims.refuse = '"stage/x" is driven by Ramping'
+        moved = []
+        monkeypatch.setattr(scan_acquisition, 'set_ini_positions', lambda: moved.append(True))
+        scan_acquisition._running = True
+        scan_acquisition._start()
+        assert not scan_acquisition.is_running and moved == []
+
+    def test_a_forced_takeover_stops_the_scan(self, scan_acquisition, claims):
+        scan_acquisition._running = True
+        scan_acquisition._start()
+        scan_acquisition.modules_manager.ownership_lost.emit(['stage/x'], 'DAQ_Scan', 'PID')
+        assert not scan_acquisition.is_running and claims.released == ['DAQ_Scan']
 
 
 @pytest.mark.skip

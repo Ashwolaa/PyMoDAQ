@@ -344,13 +344,16 @@ class LegacyViewerSource(_LegacySource):
         self._pending: list[ReadDone] = []  # in request order: the next grab answers the first one
         module.grab_done_signal.connect(self._on_grab_done)
 
-    def read_step(self, names: list[str], on_done: ReadDone, owner: Optional[str] = None) -> None:
+    def read_step(self, names: list[str], on_done: ReadDone, owner: Optional[str] = None,
+                  trigger: bool = True) -> None:
+        """One grab; without *trigger*, the next grab another module triggers (a DataMixer's overridden detector)"""
         if not names:
             on_done({}, {})
             return
         self._pending.append(on_done)
-        self.module.command_hardware.emit(
-            ThreadCommand(ControlToHardwareViewer.SINGLE, dict(Naverage=self.module.Naverage)))
+        if trigger:
+            self.module.command_hardware.emit(
+                ThreadCommand(ControlToHardwareViewer.SINGLE, dict(Naverage=self.module.Naverage)))
 
     def forget(self, on_done: ReadDone) -> None:
         """A request that timed out: its grab, if it comes, will answer the next one"""
