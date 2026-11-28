@@ -266,6 +266,12 @@ def test_a_device_shows_its_settings_in_the_settings_dock(host, qtbot):
 # ── In the Dashboard ─────────────────────────────────────────────────────────
 
 
+def placed_docks(dashboard) -> dict:
+    """The docks in the Dashboard's dock area. Not ``dockarea.docks``: a closed pyqtgraph ``Dock`` is in a reference
+    cycle (its ``dockdrop`` and ``label`` point back to it), so it stays in that weak dictionary until a collection"""
+    return dashboard.dockarea.findAll()[1]
+
+
 @pytest.fixture
 def dashboard(qtbot, monkeypatch):
     import qt_themes
@@ -290,10 +296,10 @@ def test_the_dashboard_loads_places_and_removes_devices(dashboard, qtbot, tmp_pa
     assert dashboard.instruments_model.in_use(stage) == ['stage/power', 'stage/x']
     assert dashboard.compact_actuator_manager is not None and dashboard.compact_detector_manager is not None
     dashboard.device_host.device('stage').rows['power'].get_action('power_show_graph').trigger()
-    assert 'stage/power' in dashboard.dockarea.docks
+    assert 'stage/power' in placed_docks(dashboard)
 
     dashboard.instruments_model.set_device_placement(stage, Placement.DEVICE)
-    assert 'stage' in dashboard.dockarea.docks and 'stage/power' not in dashboard.dockarea.docks
+    assert 'stage' in placed_docks(dashboard) and 'stage/power' not in placed_docks(dashboard)
     assert dashboard.compact_actuator_manager is None  # its only row went to the device dock
     layout = tmp_path / 'with_device.dock'
     dashboard.save_layout_state(layout)
