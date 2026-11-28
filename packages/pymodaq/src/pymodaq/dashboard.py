@@ -61,6 +61,8 @@ from pymodaq.utils.managers.experiment.devices import DeviceInfo
 from pymodaq.utils.managers.instruments.host import DashboardCommonDocks, DeviceHost
 from pymodaq.utils.managers.instruments.model import DeviceInstrument, InstrumentsModel
 from pymodaq.utils.managers.instruments.panel import InstrumentsPanel
+from pymodaq.utils.managers.modules.quantity_modules import (
+    QuantityActuator, QuantityDetector, QuantityModule, quantity_modules)
 
 from pymodaq_gui.managers.manager_base import ManagerActions, ManagerBase # should be imported afterwards
 
@@ -198,6 +200,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.module_creator = ModuleCreator(self)
         self.instruments_model = InstrumentsModel()  # every instrument, shown in the Instruments panel
         self._device_keys: dict[str, object] = {}  # a device's registry key, by title
+        self._quantity_modules: dict[str, list[QuantityModule]] = {}  # a device's quantity modules, by title
         self._applying_layout = False
         self.modules_manager.modules_added_signal.connect(self.update_instruments)
 
@@ -213,21 +216,34 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
         logger.info("Dashboard Initialized")
 
+    # The modules manager holds the control modules and the devices' quantities (see quantity_modules): the
+    # extensions see both. These two lists are the control modules only, what the Dashboard itself handles.
+
     @property
     def actuators_modules(self) -> list[DAQ_Move]:
-        return self.modules_manager.actuators_all
+        return [mod for mod in self.modules_manager.actuators_all if not isinstance(mod, QuantityModule)]
 
     @actuators_modules.setter
     def actuators_modules(self, modules: list[DAQ_Move]):
-        self.modules_manager.actuators_all = modules
+        self.modules_manager.actuators_all = list(modules) + self.quantity_actuators
 
     @property
     def detector_modules(self) -> list[DAQ_Viewer]:
-        return self.modules_manager.detectors_all
+        return [mod for mod in self.modules_manager.detectors_all if not isinstance(mod, QuantityModule)]
 
     @detector_modules.setter
     def detector_modules(self, modules: list[DAQ_Viewer]):
-        self.modules_manager.detectors_all = modules
+        self.modules_manager.detectors_all = list(modules) + self.quantity_detectors
+
+    @property
+    def quantity_actuators(self) -> list[QuantityActuator]:
+        """The devices' continuous controls, among the modules manager's actuators"""
+        return [mod for mods in self._quantity_modules.values() for mod in mods if isinstance(mod, QuantityActuator)]
+
+    @property
+    def quantity_detectors(self) -> list[QuantityDetector]:
+        """The devices' continuous measurements, among the modules manager's detectors"""
+        return [mod for mods in self._quantity_modules.values() for mod in mods if isinstance(mod, QuantityDetector)]
 
     def do_things_after_ui_setup(self):
         self.experiment_manager = ExperimentManager(dashboard=self)
@@ -1016,7 +1032,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     def update_instruments(self):
         """Show the current legacy modules in the Instruments panel, grouped by controller"""
-        self.instruments_model.set_legacy_modules(self.modules_manager.modules_all)
+        self.instruments_model.set_legacy_modules(self.actuators_modules + self.detector_modules)
 
     @property
     def devices(self) -> list[DeviceInstrument]:
@@ -1057,6 +1073,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
                 logger.warning(f'{info.title} no longer declares {vanished}: dropped from the quantities in use')
             self._device_keys[info.title] = key
             self.instruments_model.add(instrument, in_use=info.in_use & names)  # the title is free: checked above
+            self._quantity_modules[info.title] = quantity_modules(controller, info.title)
+            self.modules_manager.add_modules(self._quantity_modules[info.title])
             if info.do_init:
                 instrument.initialize(True)
             added.append(instrument)
@@ -1069,6 +1087,10 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
         for instrument in list(self.devices if devices is None else devices):
             self.instruments_model.remove(instrument)
+            modules = self._quantity_modules.pop(instrument.title, [])
+            self.modules_manager.remove_modules(modules)
+            for module in modules:
+                module.dispose()
             key = self._device_keys.pop(instrument.title, None)
             if key is not None:
                 HardwareRegistry.get().detach(key)

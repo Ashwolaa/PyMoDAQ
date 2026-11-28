@@ -351,17 +351,17 @@ class ModuleCreator:
         modules: list
             Modules to remove.
         module_list: list
-            The dashboard-level list (self.actuators_modules or self.detector_modules)
-            from which modules are removed.
+            The dashboard-level list (self.actuators_modules or self.detector_modules) holding them: the ones in it are
+            removed from the modules manager.
         compact_manager_attr: str
             Name of the compact manager attribute on self.
         remove_dock_widgets: bool
             Whether to call dock.removeWidgets() before dock.close() (needed for actuators).
         """
+        # through the modules manager: the dashboard's lists are copies (the devices' quantities left out)
+        self.dashboard.modules_manager.remove_modules([module for module in modules if module in module_list])
         for module in modules[:]:
             try:
-                if module in module_list:
-                    module_list.remove(module)
                 compact_manager = getattr(self.dashboard, compact_manager_attr)
                 if compact_manager:
                     if compact_manager.remove_module(module):

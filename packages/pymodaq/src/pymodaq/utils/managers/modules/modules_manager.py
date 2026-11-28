@@ -12,12 +12,13 @@ from qtpy import QtWidgets
 import time
 
 from pymodaq.utils.managers.modules.utils import ModuleType
+from pymodaq.utils.managers.modules.quantity_modules import QuantityActuator, QuantityDetector
 from pymodaq_utils.enums import enum_checker, StrEnum
 from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils import utils
 from pymodaq_utils.config import GlobalConfig as Config
 
-from pymodaq_data.data import DataToExport, DataSource, DataDim
+from pymodaq_data.data import DataToExport, DataSource, DataDim, DataWithAxes
 
 from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.managers.parameter_manager import ParameterManager
@@ -281,10 +282,17 @@ class ModulesManager(QObject, ParameterManager):
             logger.warning(f'No detector with this name: {name}')
             return None
 
-    def add_modules(self, modules: list[Union['DAQ_Move', 'DAQ_Viewer']]) -> None:
-        """ Add new modules to the manager keeping the initial set of selected actuators or detectors"""
-        actuators = [act for act in modules if act.__class__.__name__ == 'DAQ_Move']
-        detectors = [det for det in modules if det.__class__.__name__ == 'DAQ_Viewer']
+    def add_modules(self, modules: list[Union['DAQ_Move', 'DAQ_Viewer', QuantityActuator, QuantityDetector]]
+                    ) -> None:
+        """ Add new modules to the manager keeping the initial set of selected actuators or detectors
+
+        A device's quantities (see :mod:`.quantity_modules`) are added as the control modules are: a control among
+        the actuators, a measurement among the detectors.
+        """
+        actuators = [act for act in modules
+                     if act.__class__.__name__ == 'DAQ_Move' or isinstance(act, QuantityActuator)]
+        detectors = [det for det in modules
+                     if det.__class__.__name__ == 'DAQ_Viewer' or isinstance(det, QuantityDetector)]
 
         self.set_actuators(self.actuators_all + actuators, self.actuators)
         self.set_detectors(self.detectors_all + detectors, self.detectors)
@@ -292,6 +300,14 @@ class ModulesManager(QObject, ParameterManager):
                      f"Total list is: {self.modules_name}")
         self.modules_added_signal.emit()
 
+
+    def remove_modules(self, modules: Sequence[Any]) -> None:
+        """Remove these modules from the manager (from the selection too), keeping the other selected ones"""
+        gone = {id(mod) for mod in modules}
+        self.set_actuators([mod for mod in self.actuators_all if id(mod) not in gone],
+                           [mod for mod in self.actuators if id(mod) not in gone])
+        self.set_detectors([mod for mod in self.detectors_all if id(mod) not in gone],
+                           [mod for mod in self.detectors if id(mod) not in gone])
 
     def set_actuators(self, actuators: list['DAQ_Move'], selected_actuators: list['DAQ_Move']) -> None:
         """Populates actuators and the subset to be selected in the UI"""
@@ -518,10 +534,32 @@ class ModulesManager(QObject, ParameterManager):
         else:
             overridden_detectors = []
 
+        by_device: dict[int, list[QuantityDetector]] = {}  # a device's quantities are read together
         for mod in self.detectors:
-            if mod.title not in overridden_detectors:
+            if isinstance(mod, QuantityDetector):
+                by_device.setdefault(id(mod.controller), []).append(mod)
+            elif mod.title not in overridden_detectors:
                 kwargs.update(dict(Naverage=Naverage if Naverage is not None else mod.Naverage))
                 mod.command_hardware.emit(utils.ThreadCommand(ControlToHardwareViewer.SINGLE, kwargs))
+        for quantities in by_device.values():
+            self._read_device_step(quantities)
+
+    @staticmethod
+    def _read_device_step(quantities: list[QuantityDetector]) -> None:
+        """One step read of a device's *quantities*, each emitting its grab_done_signal with its reading. A refused
+        read (the device closed, the quantity driven by another owner) is logged: they are then reported missing."""
+        def deliver(readings: dict, missing: list) -> None:
+            for quantity in quantities:
+                quantity.deliver(readings, missing)
+
+        controller = quantities[0].controller
+        owners = {quantity.owner for quantity in quantities}
+        try:
+            controller.read_step([quantity.name for quantity in quantities], deliver,
+                                 owner=owners.pop() if len(owners) == 1 else None)
+        except (RuntimeError, ValueError) as e:
+            logger.error(f'{quantities[0].device}: no reading of '
+                         f'{", ".join(quantity.name for quantity in quantities)}: {e}')
 
     def _arm_callback(self, timeout_timer: QTimer, interval_ms: float, done_signal: Signal,
                       callback: Callable, connect_modules: Callable[[bool], Any],
@@ -641,22 +679,32 @@ class ModulesManager(QObject, ParameterManager):
 
         return self.det_done_datas
 
-    def get_missing_detectors(self) -> list[str]:
-        """match on origin (stable per-module id) rather than name, since a single
-        detector emits one DataWithAxes per channel, each possibly named differently
+    def module_title_of(self, dwa: DataWithAxes) -> str:
+        """The title of the module that sent *dwa*
+
+        A control module stamps its title as the ``origin`` of its data (a detector sends one data per channel, each
+        named differently). A device's quantity sends data from ``origin`` the device, ``name`` the quantity: its
+        title is the data's full name.
         """
-        received_origins = {dwa.origin for dwa in self.det_done_datas}
-        return [det_title for det_title in self.selected_detectors_name
-                if det_title not in received_origins]
+        full_name = dwa.get_full_name()
+        if full_name in self._quantity_titles():
+            return full_name
+        return dwa.origin
+
+    def _quantity_titles(self) -> set[str]:
+        return {mod.title for mod in self.modules_all if isinstance(mod, (QuantityActuator, QuantityDetector))}
+
+    def get_missing_detectors(self) -> list[str]:
+        """The selected detectors that did not answer, matched on the title of the module that sent each data
+        (see :meth:`module_title_of`)"""
+        received = {self.module_title_of(dwa) for dwa in self.det_done_datas}
+        return [det_title for det_title in self.selected_detectors_name if det_title not in received]
 
     def get_missing_actuators(self) -> list[str]:
-        """ match on origin (stable per-module id) rather than name: dte_act's
-         `.name` holds the requested actuator's title, which is what gets
-         stamped as `.origin` on the DataActuator the actuator reports back
-        """
-        received_origins = {dwa.origin for dwa in self.move_done_positions}
-        return [act_title for act_title in self.selected_actuators_name
-                if act_title not in received_origins]
+        """The selected actuators that did not answer, matched on the title of the module that sent each
+        position (see :meth:`module_title_of`)"""
+        received = {self.module_title_of(dwa) for dwa in self.move_done_positions}
+        return [act_title for act_title in self.selected_actuators_name if act_title not in received]
 
     def grab_datas(self, **kwargs: Any) -> DataToExport:
         """ For back compatibility but use self.grab_data"""
@@ -924,13 +972,25 @@ class ModulesManager(QObject, ParameterManager):
         if len(dte_act) == self.Nactuators:
             for dact in dte_act:
                 act = self.get_mod_from_name(dact.name, ModuleType.Actuator)
-                if act is not None:
+                if isinstance(act, QuantityActuator):
+                    self._move_quantity(act, dact, mode)
+                elif act is not None:
                     act.command_hardware.emit(
                         utils.ThreadCommand(command=command, attribute=[dact, True]))
         else:
             logger.error('Invalid number of positions compared to selected actuators')
         return self.move_done_positions
 
+
+    def _move_quantity(self, act: QuantityActuator, dact: DataActuator, mode: MoveType) -> None:
+        """Write *dact* to the quantity *act*: a refused write fails the move, as a failed DAQ_Move's"""
+        try:
+            if mode == MoveType.REL:
+                act.move_rel(dact)
+            else:
+                act.move_abs(dact)
+        except (RuntimeError, ValueError) as e:  # OwnershipError is a RuntimeError
+            act.move_failed_signal.emit(act.title, str(e))
 
     def move_actuators(self, dte_act: DataToExport,
                        mode: Union[MoveType, str] = MoveType.ABS,
@@ -986,10 +1046,10 @@ class ModulesManager(QObject, ParameterManager):
 
     def order_positions(self, positions: DataToExport) -> DataToExport:
         """ Reorder the content of the DataToExport given the order of the selected actuators"""
-        actuators = self.selected_actuators_name
+        by_title = {self.module_title_of(dwa): dwa for dwa in positions}
         pos = DataToExport('actuators')
-        for act in actuators:
-            pos.append(positions.get_data_from_name(act))
+        for act in self.selected_actuators_name:
+            pos.append(by_title[act] if act in by_title else positions.get_data_from_name(act))
         return pos
 
     @Slot(DataActuator)
@@ -1012,8 +1072,9 @@ class ModulesManager(QObject, ParameterManager):
         Store the position of an actuator and emit move_done_signal once all the selected actuators have answered.
         """
         try:
-            # match on origin, not name, for the same reason as in move_actuators above
-            if data_act.origin not in {dact.origin for dact in self.move_done_positions}:
+            # match on the module, not the name (see module_title_of)
+            title = self.module_title_of(data_act)
+            if title not in {self.module_title_of(dact) for dact in self.move_done_positions}:
                 self.move_done_positions.append(data_act)
 
             if len(self.move_done_positions) == len(self.actuators):

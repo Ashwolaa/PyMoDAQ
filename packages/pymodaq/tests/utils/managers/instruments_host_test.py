@@ -319,6 +319,24 @@ def test_the_dashboard_loads_places_and_removes_devices(dashboard, qtbot, tmp_pa
     assert dashboard.devices == [] and HardwareRegistry.get().ref_count(key) == 0
 
 
+def test_a_devices_quantities_are_in_the_modules_manager(dashboard):
+    from pymodaq.utils.dashboard_mixin import DashboardMixin
+    [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=44)])
+    manager = dashboard.modules_manager
+    assert manager.actuators_name == ['stage/x', 'stage/gain']  # 'enable' is discrete: not a module
+    assert manager.detectors_name == ['stage/power', 'stage/x_readback']
+    assert dashboard.actuators_modules == [] and dashboard.detector_modules == []  # the control modules only
+
+    class Extension(DashboardMixin):  # an extension, its own modules manager by default
+        pass
+    extension = Extension()
+    extension.init_dashboard(dashboard)  # an extension's own modules manager sees them
+    assert extension.modules_manager.actuators_name == ['stage/x', 'stage/gain']
+
+    dashboard.remove_devices()
+    assert manager.actuators_name == [] and manager.detectors_name == []
+
+
 def test_a_title_already_taken_is_not_loaded(dashboard):
     [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=42)])
     assert dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=43)]) == []
