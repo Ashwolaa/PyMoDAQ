@@ -1,7 +1,7 @@
 """A Capabilities device's quantities as modules of the :class:`ModulesManager`
 
-A continuous control is a :class:`QuantityActuator`, listed among the actuators; a continuous measurement (a readback
-included) is a :class:`QuantityDetector`, listed among the detectors. Each is a thin object over the device's
+A control is a :class:`QuantityActuator`, listed among the actuators; a measurement (a readback included) is a
+:class:`QuantityDetector`, listed among the detectors. Each is a thin object over the device's
 :class:`~pymodaq.control_modules.hardware.controller.Controller`, titled with its key ``device/quantity``, and offers
 what extensions use of a ``DAQ_Move`` / ``DAQ_Viewer``: ``title``, ``units``, ``initialized_state``, ``init_signal``,
 ``move_done_signal`` (a settled write), ``move_failed_signal``, ``current_value_signal``, ``grab_done_signal``,
@@ -11,8 +11,9 @@ what extensions use of a ``DAQ_Move`` / ``DAQ_Viewer``: ``title``, ``units``, ``
 module fails loudly on a quantity, which lists what it has to migrate.
 
 Their data is named as the device's data is everywhere: ``origin`` the device, ``name`` the quantity, so that its
-full name (``DataWithAxes.get_full_name()``) is the module's title. A discrete quantity (``values=``) is not a module:
-its value is a label, which a scan can neither step nor record.
+full name (``DataWithAxes.get_full_name()``) is the module's title. A discrete quantity (``values=``) is handled by
+index into its ``values`` (:attr:`QuantityModule.values` holds the labels): moved to an index, read as one, its data
+carrying the labels (see sources.quantity_data) - so it is scanned and saved like any other.
 
 The :class:`ModulesManager` batches its grabs: the detectors of one device are read in one
 :meth:`Controller.read_step <pymodaq.control_modules.hardware.controller.Controller.read_step>`, each answering with
@@ -28,9 +29,10 @@ from pymodaq_utils.logger import get_module_name, set_logger
 
 from pymodaq_data.data import DataToExport, DataWithAxes
 
-from pymodaq.control_modules.hardware.capabilities import Domain, Quantity
+from pymodaq.control_modules.hardware.capabilities import Quantity
 from pymodaq.utils.data import DataActuator
-from pymodaq.utils.managers.modules.sources import reading_to_data, scalar_of, value_in_units
+from pymodaq.utils.managers.modules.sources import (
+    is_discrete, label_at, quantity_data, quantity_value, scalar_of, value_in_units)
 
 if TYPE_CHECKING:
     from pymodaq.control_modules.hardware.controller import Controller
@@ -82,6 +84,11 @@ class QuantityModule(QObject):
         return self.quantity.units
 
     @property
+    def values(self) -> Optional[list[str]]:
+        """A discrete quantity's labels, its positions being their indices; None for a continuous one"""
+        return [str(value) for value in self.quantity.values] if is_discrete(self.quantity) else None
+
+    @property
     def initialized_state(self) -> bool:
         return self.controller.connected
 
@@ -128,8 +135,9 @@ class QuantityDetector(QuantityModule):
             self.grab_done_signal.emit(DataToExport(self.title, data=[dwa]))
 
     def to_data(self, reading: object) -> Optional[DataWithAxes]:
-        """*reading* as data named ``name`` from ``origin`` the device; None if it holds no number"""
-        return reading_to_data(reading, self.name, self.device, self.units)
+        """*reading* as data named ``name`` from ``origin`` the device (a discrete one's: its index); None if it holds
+        no number"""
+        return quantity_data(reading, self.quantity, self.device)
 
 
 class QuantityActuator(QuantityModule):
@@ -146,7 +154,8 @@ class QuantityActuator(QuantityModule):
 
     def __init__(self, controller: Controller, device: str, quantity: Quantity) -> None:
         super().__init__(controller, device, quantity)
-        self._current_value = self._data(float(quantity.lo) if quantity.lo is not None else 0.)
+        self._current_value = self._data(float(quantity.lo) if quantity.lo is not None and not is_discrete(quantity)
+                                         else 0.)
         self._listener = controller.listen(quantity.readback or quantity.name, self._on_reading)
         controller.settled.connect(self._on_settled)
         controller.write_failed.connect(self._on_write_failed)
@@ -160,20 +169,24 @@ class QuantityActuator(QuantityModule):
         return DataActuator(self.name, data=value, units=self.units, origin=self.device)
 
     def _to_value(self, value: DataActuator | float) -> float:
-        """*value* in the control's units. Data without units is taken as in them, as a DAQ_Move does"""
-        return value_in_units(value, self.units)
+        """*value* in the control's units (an index for a discrete one). Data without units is taken as in them, as a
+        DAQ_Move does"""
+        return value_in_units(value, '' if is_discrete(self.quantity) else self.units)
 
     def move_abs(self, value: DataActuator | float) -> None:
-        """Write *value* (in the control's units if given as data with other units). Raises if the device is not
-        open, or if another owner drives the control."""
-        self.controller.write(self.name, self._to_value(value), owner=self.owner)
+        """Write *value* (in the control's units if given as data with other units; a discrete control's index: its
+        label is written). Raises if the device is not open, if another owner drives the control, or (ValueError) for
+        an index outside a discrete control's values."""
+        target = self._to_value(value)
+        self.controller.write(self.name, label_at(self.quantity, target) if is_discrete(self.quantity) else target,
+                              owner=self.owner)
 
     def move_rel(self, value: DataActuator | float) -> None:
         """Write the current value plus *value*"""
         self.move_abs(self._current_value.value() + self._to_value(value))
 
     def _on_reading(self, reading: object, _read_time: float) -> None:
-        value = scalar_of(reading)
+        value = quantity_value(self.quantity, reading)
         if value is not None:
             self._current_value = self._data(value)
             self.current_value_signal.emit(self._current_value)
@@ -181,7 +194,7 @@ class QuantityActuator(QuantityModule):
     def _on_settled(self, name: str, reading: object) -> None:
         if name != self.name:
             return
-        value = scalar_of(reading)
+        value = quantity_value(self.quantity, reading)
         if value is not None:
             self._current_value = self._data(value)
         self.move_done_signal.emit(self._current_value)
@@ -202,9 +215,8 @@ class QuantityActuator(QuantityModule):
 
 
 def quantity_modules(controller: Controller, device: str) -> list[QuantityModule]:
-    """The modules of a device's continuous quantities: its controls, then its measurements (readbacks included),
-    in declaration order"""
+    """The modules of a device's quantities, discrete ones included: its controls, then its measurements (readbacks
+    included), in declaration order"""
     capabilities = controller.capabilities
-    return ([QuantityActuator(controller, device, q) for q in capabilities.controls if q.domain is Domain.CONTINUOUS]
-            + [QuantityDetector(controller, device, q) for q in capabilities.measurements
-               if q.domain is Domain.CONTINUOUS])
+    return ([QuantityActuator(controller, device, q) for q in capabilities.controls]
+            + [QuantityDetector(controller, device, q) for q in capabilities.measurements])

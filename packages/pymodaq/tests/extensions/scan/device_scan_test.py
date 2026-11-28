@@ -21,24 +21,34 @@ class _Reading:
         return np.array([self._values[name]])
 
 
+TRANSMISSIONS = {'open': 1., 'red': 0.5, 'blue': 0.25}
+
+
 class ScanStage:
-    """x settles at once on its readback; power reads 10 * x"""
+    """x settles at once on its readback; power reads 10 * x; a filter wheel (discrete) sets the transmission"""
     params: list = []
     x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01)
+    filter = control(values=list(TRANSMISSIONS))
     power = measurement(units='W')
+    transmission = measurement()
 
     def open(self, settings):
         self._x = 0.
+        self._filter = 'open'
 
     def close(self):
         pass
 
     def read(self, names=None, fresh=True):
-        values = {'x': self._x, 'x_readback': self._x, 'power': 10 * self._x}
+        values = {'x': self._x, 'x_readback': self._x, 'power': 10 * self._x, 'filter': self._filter,
+                  'transmission': TRANSMISSIONS[self._filter]}
         return _Reading({name: values[name] for name in names})
 
     def write(self, name, value):
-        self._x = value
+        if name == 'x':
+            self._x = value
+        else:
+            self._filter = value
 
 
 @pytest.fixture
@@ -81,3 +91,27 @@ def test_a_1d_scan_over_a_device_control_while_a_legacy_detector_records(scan_wi
     power = next(node for node in h5saver.walk_nodes('/')
                  if node.attrs['TITLE'] == 'power' and 'Data' in node.name)
     np.testing.assert_allclose(np.asarray(power.read()).ravel(), [0., 10., 20.])
+
+
+def test_a_scan_over_a_discrete_control_steps_its_values_by_index(scan_with_a_device, qtbot):
+    dashboard, scan, _viewer = scan_with_a_device
+    manager = scan.modules_manager
+    manager.selected_actuators_name = ['stage/filter']
+    manager.selected_detectors_name = ['stage/transmission']
+    scan.scanner.set_scan_type_and_subtypes('Scan1D', 'Linear')
+    for name, value in (('start', 0.), ('stop', 2.), ('step', 1.)):
+        scan.scanner.scanner.settings.child(name).setValue(value)
+
+    scan.start_scan()
+    qtbot.waitUntil(lambda: scan.scan_acquisition.is_running, timeout=5000)
+    qtbot.waitUntil(lambda: not scan.scan_acquisition.is_running, timeout=30000)
+
+    h5saver = scan.h5saver
+    transmission = next(node for node in h5saver.walk_nodes('/')
+                        if node.attrs['TITLE'] == 'transmission' and 'Data' in node.name)
+    np.testing.assert_allclose(np.asarray(transmission.read()).ravel(), [1., 0.5, 0.25])
+    axis = next(node for node in h5saver.walk_nodes('/')
+                if node.attrs['TITLE'] == 'stage/filter' and 'Axis' in node.name)
+    assert list(axis.attrs['discrete_values']) == ['open', 'red', 'blue']
+    np.testing.assert_allclose(np.asarray(axis.read()).ravel(), [0., 1., 2.])
+

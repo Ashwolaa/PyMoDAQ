@@ -334,3 +334,36 @@ def test_managers_share_their_sources_and_readings(modules, move, viewer, hub, q
     pid.read(['stage/power'], answer)  # read by one: heard by the other
     qtbot.waitUntil(lambda: len(heard) == 1, timeout=3000)
     assert hub.latest('stage/power').counter == 1
+
+
+# ── Discrete quantities: by index ────────────────────────────────────────────
+
+
+def test_a_discrete_control_is_written_by_index_and_read_as_one(manager, device_writes, qtbot):
+    answer = Answer()
+    manager.write(DataToExport('moves', data=[DataActuator('stage/mode', data=1)]), answer)
+    qtbot.waitUntil(lambda: answer.done, timeout=3000)
+    [(positions, failed)] = answer.calls
+    assert failed == {} and device_writes == [('mode', 'fast')]
+    position = positions.get_data_from_full_name('stage/mode')
+    assert position.value() == 1 and position.discrete_values == ['slow', 'fast', 'turbo']
+
+    relative = Answer()
+    manager.write(DataToExport('moves', data=[DataActuator('stage/mode', data=1)]), relative, mode='rel')
+    qtbot.waitUntil(lambda: relative.done, timeout=3000)
+    assert device_writes[-1] == ('mode', 'turbo')
+
+    read = Answer()
+    manager.read(['stage/mode'], read)
+    qtbot.waitUntil(lambda: read.done, timeout=3000)
+    [(data, missing)] = read.calls
+    reading = data.get_data_from_full_name('stage/mode')
+    assert missing == {} and reading.value() == 2 and reading.discrete_values == ['slow', 'fast', 'turbo']
+
+
+def test_an_index_outside_the_values_fails(manager, device_writes, qtbot):
+    answer = Answer()
+    manager.write(DataToExport('moves', data=[DataActuator('stage/mode', data=5)]), answer)
+    [(_positions, failed)] = answer.calls  # at once
+    assert 'no value at index 5' in failed['stage/mode'] and device_writes == []
+

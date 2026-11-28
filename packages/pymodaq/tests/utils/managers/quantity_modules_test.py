@@ -26,18 +26,19 @@ def manager(modules):
                           hub=ChannelHub())
 
 
-def test_the_continuous_quantities_are_modules(modules):
+def test_every_quantity_is_a_module(modules):
     assert {title: type(module) for title, module in modules.items()} == {
-        'stage/x': QuantityActuator,  # 'mode' is discrete: not a module
+        'stage/mode': QuantityActuator, 'stage/x': QuantityActuator,  # discrete ones too, moved by index
         'stage/x_readback': QuantityDetector, 'stage/power': QuantityDetector, 'stage/temperature': QuantityDetector}
     x = modules['stage/x']
     assert x.units == 'mm' and x.initialized_state and x.ui is None and not x.master
+    assert x.values is None and modules['stage/mode'].values == ['slow', 'fast', 'turbo']
     assert not hasattr(x, 'settings') and not hasattr(x, 'command_hardware')  # what an extension must migrate
 
 
 def test_the_manager_lists_them_by_title(manager):
     manager.add_modules([])  # a no-op: they are sorted between actuators and detectors at construction
-    assert manager.actuators_name == ['stage/x']
+    assert manager.actuators_name == ['stage/mode', 'stage/x']
     assert set(manager.detectors_name) == {'stage/x_readback', 'stage/power', 'stage/temperature'}
     assert manager.get_mod_from_name('stage/power').title == 'stage/power'
 
@@ -92,10 +93,23 @@ def test_a_refused_move_fails_the_move(manager, device, qtbot):
 def test_removing_them(manager, modules):
     manager.selected_detectors_name = ['stage/power']
     manager.remove_modules([modules['stage/power'], modules['stage/x']])
-    assert manager.actuators_name == [] and manager.selected_detectors_name == []
+    assert manager.actuators_name == ['stage/mode'] and manager.selected_detectors_name == []
     assert 'stage/power' not in manager.detectors_name
 
 
 @pytest.mark.parametrize('reading, value', [(np.array([1.5, 2.]), 1.5), (3, 3.), ('slow', None)])
 def test_scalar_of(reading, value):
     assert scalar_of(reading) == value
+
+
+def test_a_discrete_control_moves_by_index(modules, device_writes, qtbot):
+    mode = modules['stage/mode']
+    with qtbot.waitSignal(mode.move_done_signal, timeout=3000) as done:
+        mode.move_abs(2)
+    assert device_writes[-1] == ('mode', 'turbo') and done.args[0].value() == 2
+    with qtbot.waitSignal(mode.move_done_signal, timeout=3000) as done:
+        mode.move_rel(-1)
+    assert device_writes[-1] == ('mode', 'fast') and done.args[0].value() == 1
+    with pytest.raises(ValueError, match='0 to 2'):
+        mode.move_abs(3)
+

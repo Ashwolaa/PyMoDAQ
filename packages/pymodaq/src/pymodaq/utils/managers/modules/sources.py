@@ -41,7 +41,7 @@ from pymodaq_utils.utils import ThreadCommand
 from pymodaq_data.data import DataRaw, DataToExport, DataWithAxes
 
 from pymodaq.control_modules.enums import MoveType
-from pymodaq.control_modules.hardware.capabilities import Quantity
+from pymodaq.control_modules.hardware.capabilities import Domain, Quantity
 from pymodaq.control_modules.thread_commands import ControlToHardwareMove, ControlToHardwareViewer
 from pymodaq.utils.data import DataActuator
 
@@ -51,8 +51,10 @@ if TYPE_CHECKING:
     from pymodaq.control_modules.hardware.controller import Controller, Listener
     from pymodaq.utils.managers.modules.channel_hub import ChannelHub
 
-__all__ = ['DeviceSource', 'LegacyMoveSource', 'LegacyViewerSource', 'Source', 'reading_to_data', 'scalar_of',
-           'value_in_units']
+__all__ = ['DISCRETE_VALUES', 'DeviceSource', 'LegacyMoveSource', 'LegacyViewerSource', 'Source', 'is_discrete',
+           'label_at', 'quantity_data', 'quantity_value', 'reading_to_data', 'scalar_of', 'value_in_units']
+
+DISCRETE_VALUES = 'discrete_values'  # the extra attribute holding a discrete quantity's labels, its data being an index
 
 logger = set_logger(get_module_name(__file__))
 
@@ -90,6 +92,50 @@ def reading_to_data(reading: object, name: str, origin: str, units: str = '') ->
         if not np.issubdtype(values.dtype, np.number):
             return None
         dwa = DataRaw(name, data=[values], units=units, labels=[name])
+    dwa.origin = origin
+    return dwa
+
+
+def is_discrete(quantity: Quantity) -> bool:
+    return quantity.domain is Domain.DISCRETE
+
+
+def quantity_value(quantity: Quantity, reading: object) -> Optional[float]:
+    """The number standing for *reading*: a discrete quantity's index into its ``values`` (from its label), the
+    reading's own number otherwise; None if there is none"""
+    if is_discrete(quantity):
+        labels = [str(value) for value in quantity.values]
+        if isinstance(reading, DataWithAxes):
+            return reading.value()  # already an index
+        values = np.atleast_1d(reading).ravel()
+        if values.size == 0:
+            return None
+        if str(values[0]) in labels:
+            return float(labels.index(str(values[0])))
+        return float(values[0]) if np.issubdtype(values.dtype, np.number) else None
+    return scalar_of(reading)
+
+
+def label_at(quantity: Quantity, index: float) -> object:
+    """The label of a discrete *quantity* at *index* (rounded). Raises ValueError outside its ``values``"""
+    position = int(round(index))
+    if not 0 <= position < len(quantity.values):
+        raise ValueError(f'{quantity.name}: no value at index {position} (0 to {len(quantity.values) - 1}: '
+                         f'{", ".join(str(value) for value in quantity.values)})')
+    return quantity.values[position]
+
+
+def quantity_data(reading: object, quantity: Quantity, origin: str) -> Optional[DataWithAxes]:
+    """A device's *reading* of *quantity* as data (see :func:`reading_to_data`). A discrete quantity's reading, a label,
+    becomes its index into ``values``, the labels going with it as the :data:`DISCRETE_VALUES` extra attribute: data
+    stays numeric (scannable, savable), and readers can still show the label."""
+    if not is_discrete(quantity):
+        return reading_to_data(reading, quantity.name, origin, quantity.units)
+    index = quantity_value(quantity, reading)
+    if index is None:
+        return None
+    dwa = DataRaw(quantity.name, data=[np.array([index])], labels=[quantity.name])
+    dwa.add_extra_attribute(**{DISCRETE_VALUES: [str(value) for value in quantity.values]})
     dwa.origin = origin
     return dwa
 
@@ -172,7 +218,7 @@ class DeviceSource(Source):
             for q in capabilities.controls + capabilities.measurements]
 
     def _publish(self, quantity: Quantity, reading: object, read_time: float) -> None:
-        dwa = reading_to_data(reading, quantity.name, self.title, quantity.units)
+        dwa = quantity_data(reading, quantity, self.title)
         if dwa is not None:
             self.hub.publish(self.key(quantity.name), dwa, read_time, self.controller.owner_of(quantity.name))
 
@@ -191,7 +237,7 @@ class DeviceSource(Source):
         def done(readings: dict, missing: list) -> None:
             data, failed = {}, {name: 'no reading' for name in missing}
             for name, reading in readings.items():
-                dwa = reading_to_data(reading, name, self.title, self.quantity(name).units)
+                dwa = quantity_data(reading, self.quantity(name), self.title)
                 if dwa is None:
                     failed[name] = 'not a number'
                 else:
@@ -205,12 +251,13 @@ class DeviceSource(Source):
 
     def write(self, name: str, value: DataActuator, on_done: WriteDone, on_failed: WriteFailed,
               mode: MoveType = MoveType.ABS, owner: Optional[str] = None) -> None:
+        """A discrete control is written by index into its ``values``: its label goes to the device"""
         quantity = self.quantity(name)
-        target = value_in_units(value, quantity.units)
+        target = value_in_units(value, '' if is_discrete(quantity) else quantity.units)
         if mode == MoveType.REL:
             current = self._settled.get(name)
             if current is None:
-                current = scalar_of(getattr(self.controller, quantity.readback or name))
+                current = quantity_value(quantity, getattr(self.controller, quantity.readback or name))
             if current is None:
                 on_failed(f'{self.key(name)}: no current value to move from, read it first')
                 return
@@ -219,7 +266,7 @@ class DeviceSource(Source):
         if previous is not None:
             previous[1]('superseded by a new write')
         try:
-            self.controller.write(name, target, owner=owner)
+            self.controller.write(name, label_at(quantity, target) if is_discrete(quantity) else target, owner=owner)
         except (RuntimeError, ValueError) as e:
             on_failed(str(e))
             return
@@ -227,11 +274,14 @@ class DeviceSource(Source):
 
     def _position(self, name: str, reading: object) -> DataActuator:
         quantity = self.quantity(name)
-        value = scalar_of(reading)
-        return DataActuator(name, data=value if value is not None else 0., units=quantity.units, origin=self.title)
+        value = quantity_value(quantity, reading)
+        position = DataActuator(name, data=value if value is not None else 0., units=quantity.units, origin=self.title)
+        if is_discrete(quantity):
+            position.add_extra_attribute(**{DISCRETE_VALUES: [str(label) for label in quantity.values]})
+        return position
 
     def _on_settled(self, name: str, reading: object) -> None:
-        value = scalar_of(reading)
+        value = quantity_value(self.quantity(name), reading)
         if value is not None:
             self._settled[name] = value
         pending = self._writes.pop(name, None)

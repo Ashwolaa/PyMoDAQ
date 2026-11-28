@@ -23,25 +23,31 @@ class _Reading:
 class ChannelStage:
     params: list = []
     reads: list = []
-    mode = control(values=['slow', 'fast'])  # discrete: not a module
+    mode = control(values=['slow', 'fast', 'turbo'])  # discrete: moved by index, the label written
     x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01)
     power = measurement(units='W')
     temperature = measurement(units='K')
 
+    writes: list = []  # (name, value) of each write() call
+
     def open(self, settings):
         self._x = 0.
+        self._mode = 'slow'
 
     def close(self):
         pass
 
     def read(self, names=None, fresh=True):
         ChannelStage.reads.append(sorted(names))
-        values = {'x': self._x, 'x_readback': self._x, 'power': 2.5, 'temperature': 300., 'mode': 'slow'}
+        values = {'x': self._x, 'x_readback': self._x, 'power': 2.5, 'temperature': 300., 'mode': self._mode}
         return _Reading({name: values[name] for name in names})
 
     def write(self, name, value):
+        ChannelStage.writes.append((name, value))
         if name == 'x':
             self._x = value
+        elif name == 'mode':
+            self._mode = value
 
 
 @pytest.fixture
@@ -58,7 +64,13 @@ def device(device_registry, qtbot):
     DeviceInstrument(controller, 'stage').initialize(True)
     qtbot.waitUntil(lambda: controller.connected, timeout=3000)
     ChannelStage.reads = []
+    ChannelStage.writes = []
     return controller
+
+
+@pytest.fixture
+def device_writes(device):
+    return ChannelStage.writes
 
 
 @pytest.fixture

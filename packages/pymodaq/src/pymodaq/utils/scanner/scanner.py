@@ -283,7 +283,15 @@ class Scanner(QObject, ParameterManager):
                         selected_actuators=[act.title for act in self.actuators])
 
     def get_nav_axes(self):
-        return self._scanner.get_nav_axes()
+        """The scanner's navigation axes. The axis of a discrete actuator (a device's control with ``values``, moved
+        by index) carries its labels as the ``discrete_values`` extra attribute, saved with the axis."""
+        axes = self._scanner.get_nav_axes()
+        labels = {actuator.title: actuator.values for actuator in self.actuators
+                  if isinstance(getattr(actuator, 'values', None), list)}
+        for axis in axes:
+            if axis.label in labels:
+                axis.add_extra_attribute(discrete_values=labels[axis.label])
+        return axes
 
     def get_scan_shape(self):
         return self._scanner.get_scan_shape()

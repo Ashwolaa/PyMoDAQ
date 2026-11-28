@@ -323,7 +323,7 @@ def test_a_devices_quantities_are_in_the_modules_manager(dashboard):
     from pymodaq.utils.dashboard_mixin import DashboardMixin
     [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=44)])
     manager = dashboard.modules_manager
-    assert manager.actuators_name == ['stage/x', 'stage/gain']  # 'enable' is discrete: not a module
+    assert manager.actuators_name == ['stage/enable', 'stage/x', 'stage/gain']  # 'enable', discrete: by index
     assert manager.detectors_name == ['stage/power', 'stage/x_readback']
     assert dashboard.actuators_modules == [] and dashboard.detector_modules == []  # the control modules only
 
@@ -331,7 +331,7 @@ def test_a_devices_quantities_are_in_the_modules_manager(dashboard):
         pass
     extension = Extension()
     extension.init_dashboard(dashboard)  # an extension's own modules manager sees them
-    assert extension.modules_manager.actuators_name == ['stage/x', 'stage/gain']
+    assert extension.modules_manager.actuators_name == ['stage/enable', 'stage/x', 'stage/gain']
 
     dashboard.remove_devices()
     assert manager.actuators_name == [] and manager.detectors_name == []
