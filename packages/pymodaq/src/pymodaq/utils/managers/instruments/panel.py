@@ -1,22 +1,25 @@
 """The Instruments panel: a :class:`ParameterManager` showing one :class:`~.model.InstrumentsModel`.
 
-Each instrument is a group, collapsed until opened:
+Each instrument is a group, collapsed until opened. Its title line holds the buttons of a device's
+:class:`~pymodaq.control_modules.hardware_widgets.InstrumentBar` and its status (see :mod:`.panel_items`):
 
-- **Ini.**, an ``action_led``: its button opens and closes the instrument, its LED shows its status (the
-  :class:`~pymodaq_gui.utils.status_palette.Status` names: off, idle, running, error);
-- **Settings**, shown in the Dashboard's Settings dock while checked;
-- a device's **Placement**, and its rows, one per toolbar, each ticked while its toolbar is shown, with its
-  readback and the controls merged into it under it; or a legacy controller's modules, each with its status LED.
+- **Ini.** opens and closes the instrument;
+- **Settings** shows its settings in the Dashboard's Settings dock while checked;
+- its status LED (the :class:`~pymodaq_gui.utils.status_palette.Status` names: off, idle, running, error).
+
+Under it, a device's **Placement** and its rows, one per toolbar, each with a show action checked while its toolbar
+is shown, its readback and the controls merged into it under it; or a legacy controller's modules, each with its
+status LED. **Open all** / **Close all** open or close every instrument.
 
 Two views of the same model: **by device**, and **by role** (Controls / Measurements, the extensions' actuators
-and detectors, each row named with its instrument). A tick in one is the same tick in the other: the views only
+and detectors, each row named with its instrument). Showing a row in one shows it in the other: the views only
 read the model and ask it for changes, and are rebuilt from it when switched. The search box (Ctrl+F) filters the
 tree. Right-click a device row to place it with its role or in its device's own dock, or a device's Placement to
 place all its rows at once.
 """
 from __future__ import annotations
 
-from qtpy import QtGui, QtWidgets
+from qtpy import QtCore, QtGui, QtWidgets
 
 from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.parameter import Parameter
@@ -25,8 +28,10 @@ from pymodaq_gui.utils.styling import create_icon
 from pymodaq_utils.enums import StrEnum
 
 from pymodaq.control_modules.enums import ActionIconNames
+from pymodaq.control_modules.hardware_widgets import _colors as theme_colors  # as HardwareModule does
 from pymodaq.utils.managers.instruments.model import (
     DeviceInstrument, Instrument, InstrumentsModel, Item, Placement, Role, quantity_key)
+from pymodaq.utils.managers.instruments.panel_items import INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE, InstrumentParameter
 
 __all__ = ['InstrumentsPanel', 'ViewMode']
 
@@ -77,8 +82,12 @@ class InstrumentsPanel(ParameterManager):
             group.addAction(action)
         self.by_device_action.setChecked(True)
         self.toolbar.addSeparator()
-        self.init_all_action = self.toolbar.addAction(create_icon(ActionIconNames.INI), 'Init all')
-        self.close_all_action = self.toolbar.addAction(create_icon('close'), 'Close all')
+        colors = theme_colors()  # Ini.'s colours: green open, red closed
+        self.init_all_action = self.toolbar.addAction(create_icon(ActionIconNames.INI, colors.green), 'Open all')
+        self.init_all_action.setToolTip('Open every instrument')
+        self.close_all_action = self.toolbar.addAction(create_icon(ActionIconNames.INI, colors.red), 'Close all')
+        self.close_all_action.setToolTip('Close every instrument')
+        self.toolbar.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
         self.widget = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(self.widget)
@@ -184,16 +193,12 @@ class InstrumentsPanel(ParameterManager):
                 self._items[child.opts['item_key']] = child
             if 'instrument_index' in child.opts:
                 self._instruments[self.model.instruments[child.opts['instrument_index']]] = child
+                child.sig_ini_requested.connect(self._on_ini_requested)
+                child.sig_settings_requested.connect(self._on_settings_requested)
             self._index_params(child)
 
     def _instrument_group(self, index: int, instrument: Instrument) -> dict:
-        children = [
-            {'title': 'Ini.', 'name': 'ini', 'type': 'action_led', 'label': 'Ini.', 'checkable': True,
-             'checked': instrument.initialized, 'limits': STATUSES, 'value': instrument.status,
-             'tip': 'Open the instrument (press again to close it); the LED shows its status'},
-            {'title': 'Settings', 'name': 'settings', 'type': 'bool', 'value': instrument.settings_shown,
-             'tip': "Show its settings in the Dashboard's Settings dock"},
-        ]
+        children = []
         if isinstance(instrument, DeviceInstrument):
             children.append({'title': 'Placement', 'name': 'placement', 'type': 'str', 'readonly': True,
                              'value': self._placement_text(instrument), 'context': PLACEMENT_MENU,
@@ -201,7 +206,9 @@ class InstrumentsPanel(ParameterManager):
             children += [self._row_param(instrument, head, with_device=False) for head in instrument.row_heads]
         else:
             children += [self._module_param(item) for item in instrument.items]
-        return {'title': instrument.title, 'name': f'instrument{index}', 'type': 'group',
+        return {'title': instrument.title, 'name': f'instrument{index}', 'type': INSTRUMENT_TYPE,
+                'initialized': instrument.initialized, 'settings_shown': instrument.settings_shown,
+                'status': instrument.status, 'limits': STATUSES,
                 'expanded': instrument.title in self._expanded, 'instrument_index': index, 'children': children}
 
     def _role_group(self, role: Role) -> dict:
@@ -217,11 +224,11 @@ class InstrumentsPanel(ParameterManager):
                 'children': children}
 
     def _row_param(self, instrument: DeviceInstrument, head: str, with_device: bool) -> dict:
-        """A device's row: ticked while its toolbar is shown, with what else it shows under it"""
+        """A device's row: its show action, checked while its toolbar is shown, and what else it shows under it"""
         item = instrument.item(quantity_key(instrument.title, head))
         title = f'{instrument.title}/{item.label}' if with_device else item.label
         others = [instrument.item(quantity_key(instrument.title, name)) for name in instrument.channels(head)[1:]]
-        return {'title': _owned(title, item.owner), 'name': self._param_name(item), 'type': 'bool',
+        return {'title': _owned(title, item.owner), 'name': self._param_name(item), 'type': SHOW_TOGGLE_TYPE,
                 'value': self.model.is_in_use(item.key), 'item_key': item.key, 'plain_title': title,
                 'context': PLACEMENT_MENU, 'tip': f'{item.key}: show its toolbar; right-click to place it',
                 'expanded': False,
@@ -255,8 +262,7 @@ class InstrumentsPanel(ParameterManager):
     def _update_instrument(self, instrument: Instrument) -> None:
         group = self._instruments.get(instrument)
         if group is not None:
-            ini = group.child('ini')
-            self._quietly(lambda: (ini.setValue(instrument.status), ini.setOpts(checked=instrument.initialized)))
+            group.setOpts(status=instrument.status, initialized=instrument.initialized)
 
     def _update_item(self, item: Item) -> None:
         param = self._items.get(item.key)
@@ -274,8 +280,8 @@ class InstrumentsPanel(ParameterManager):
 
     def _update_settings_shown(self, instrument: Instrument, shown: bool) -> None:
         group = self._instruments.get(instrument)
-        if group is not None and group['settings'] != shown:
-            self._quietly(lambda: group.child('settings').setValue(shown))
+        if group is not None:
+            group.setOpts(settings_shown=shown)
 
     def _update_placements(self, *_args) -> None:
         for instrument, group in self._instruments.items():
@@ -285,27 +291,26 @@ class InstrumentsPanel(ParameterManager):
 
     # ── From the tree ────────────────────────────────────────────────────────
 
-    def _instrument_of(self, param: Parameter) -> Instrument | None:
-        parent = param.parent()
-        return next((instrument for instrument, group in self._instruments.items() if group is parent), None)
+    def _instrument_of(self, group: Parameter) -> Instrument | None:
+        """The instrument whose group is *group*"""
+        return next((instrument for instrument, param in self._instruments.items() if param is group), None)
 
     def value_changed(self, param: Parameter) -> None:
         if self._updating:
             return
         key = param.opts.get('item_key')
-        if key is not None and param.type() == 'bool':
+        if key is not None and param.type() == SHOW_TOGGLE_TYPE:
             self.model.set_in_use(key, param.value())
-        elif param.name() == 'settings':
-            instrument = self._instrument_of(param)
-            if instrument is not None:
-                instrument.show_settings(param.value())
 
-    def param_activated(self, param: Parameter) -> None:
-        if self._updating or param.name() != 'ini':
-            return
-        instrument = self._instrument_of(param)
+    def _on_ini_requested(self, group: InstrumentParameter, opened: bool) -> None:
+        instrument = self._instrument_of(group)
         if instrument is not None:
-            instrument.initialize(bool(param.opts.get('checked')))
+            instrument.initialize(opened)
+
+    def _on_settings_requested(self, group: InstrumentParameter, shown: bool) -> None:
+        instrument = self._instrument_of(group)
+        if instrument is not None:
+            instrument.show_settings(shown)
 
     def menu_changed(self, param: Parameter, data: str) -> None:
         """A placement chosen in the context menu of a device's row, or of its Placement (all its rows)"""
@@ -315,6 +320,6 @@ class InstrumentsPanel(ParameterManager):
             if isinstance(item.instrument, DeviceInstrument):
                 self.model.set_placement(item.instrument.row_key(item.name), data)
         elif param.name() == 'placement':
-            device = self._instrument_of(param)
+            device = self._instrument_of(param.parent())
             if isinstance(device, DeviceInstrument):
                 self.model.set_device_placement(device, data)

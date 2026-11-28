@@ -13,6 +13,7 @@ from pymodaq.utils.managers.instruments import model as model_module
 from pymodaq.utils.managers.instruments.model import (
     DeviceInstrument, InstrumentsModel, LegacyInstrument, Placement, Role, group_legacy_modules)
 from pymodaq.utils.managers.instruments.panel import InstrumentsPanel, ViewMode
+from pymodaq.utils.managers.instruments.panel_items import INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE
 
 
 class _Reading:
@@ -315,13 +316,13 @@ def tree(param):
 
 def test_by_device_an_instrument_is_a_collapsed_group(panel):
     assert tree(panel.settings) == {
-        'stage': {'Ini.': {}, 'Settings': {}, 'Placement': {}, 'power': {},
+        'stage': {'Placement': {}, 'power': {},
                   'X': {'X readback': {}, 'enable': {}}},  # one entry per toolbar, what it shows under it
-        'move': {'Ini.': {}, 'Settings': {}, 'move': {}, 'cam': {}}}
+        'move': {'move': {}, 'cam': {}}}
     stage = panel.instrument_param(panel.model.instrument('stage'))
-    assert not stage.opts['expanded']
-    assert stage.child('ini').type() == 'action_led' and stage['ini'] == Status.OFF
-    assert panel.item_param('stage/x').value() and panel.item_param('stage/x').type() == 'bool'
+    assert not stage.opts['expanded'] and stage.type() == INSTRUMENT_TYPE
+    assert stage.opts['status'] == Status.OFF and not stage.opts['initialized'] and not stage.opts['settings_shown']
+    assert panel.item_param('stage/x').value() and panel.item_param('stage/x').type() == SHOW_TOGGLE_TYPE
     assert panel.item_param('cam').type() == 'led'  # a legacy module: its status, no tick
 
 
@@ -358,15 +359,34 @@ def test_the_search_filters_the_tree(panel):
     assert set(tree(panel.settings)) == {'stage', 'move'}
 
 
+def header_of(group):
+    """The title line shown for an instrument's group in the panel's tree"""
+    [item] = group.items
+    return item.treeWidget().itemWidget(item, 1)
+
+
+def test_the_title_line_holds_ini_settings_and_the_status(panel, qtbot):
+    stage = panel.model.instrument('stage')
+    header = header_of(panel.instrument_param(stage))
+    assert header.ini.icon().cacheKey() != header.settings.icon().cacheKey()
+    assert not header.ini.isChecked() and header.led.get_state() == Status.OFF
+    header.ini.trigger()  # a click
+    qtbot.waitUntil(lambda: stage.initialized, timeout=2000)
+    assert header.ini.isChecked() and header.led.get_state() == Status.IDLE
+    header.ini.trigger()
+    qtbot.waitUntil(lambda: not stage.initialized, timeout=2000)
+    assert not header.ini.isChecked() and header.led.get_state() == Status.OFF
+
+
 def test_ini_opens_and_shows_the_status(panel, qtbot):
     stage = panel.model.instrument('stage')
-    ini = panel.instrument_param(stage).child('ini')
-    ini.toggle(True)  # its button pressed
+    group = panel.instrument_param(stage)
+    group.request_ini(True)  # its button pressed
     qtbot.waitUntil(lambda: stage.initialized, timeout=2000)
-    assert ini.value() == Status.IDLE and ini.opts['checked']
-    ini.toggle(False)
+    assert group.opts['status'] == Status.IDLE and group.opts['initialized']
+    group.request_ini(False)
     qtbot.waitUntil(lambda: not stage.initialized, timeout=2000)
-    assert ini.value() == Status.OFF and not ini.opts['checked']
+    assert group.opts['status'] == Status.OFF and not group.opts['initialized']
 
 
 def test_settings_follow_both_ways(panel):
@@ -374,10 +394,20 @@ def test_settings_follow_both_ways(panel):
     shown = []
     stage.settings_requested = shown.append
     group = panel.instrument_param(stage)
-    group.child('settings').setValue(True)
-    assert shown == [True] and stage.settings_shown
-    stage.show_settings(False)  # closed elsewhere: the box follows
-    assert not group['settings']
+    header_of(group).settings.trigger()  # a click
+    assert shown == [True] and stage.settings_shown and group.opts['settings_shown']
+    stage.show_settings(False)  # closed elsewhere: the button follows
+    assert not group.opts['settings_shown'] and not header_of(group).settings.isChecked()
+
+
+def test_a_row_is_shown_with_its_show_action(panel):
+    param = panel.item_param('stage/power')
+    [item] = param.items
+    assert item.widget.action.isChecked()
+    item.widget.action.trigger()  # a click
+    assert not panel.model.is_in_use('stage/power') and not param.value()
+    panel.model.set_in_use('stage/power', True)
+    assert item.widget.action.isChecked()
 
 
 def test_the_owner_is_in_the_title(panel):
