@@ -10,6 +10,7 @@ from serializall import SerializableFactory
 
 from pymodaq_utils.config import GlobalConfig
 from pymodaq_utils.enums import StrEnum
+from pymodaq_utils.logger import get_module_name, set_logger
 from pymodaq_utils.abstract import abstract_attribute
 
 from pymodaq_data import DataToExport
@@ -20,6 +21,7 @@ from pymodaq_gui.parameter.utils import Parameter, ParameterWithPath
 from pymodaq.utils.data import DataActuator, DataToActuators
 
 from pymodaq.utils.managers.modules.modules_manager import ModuleType
+from pymodaq.utils.managers.modules.quantity_modules import QuantityModule
 from pymodaq_utils.enums import StrEnum
 from pymodaq.utils.managers.modules_manager import ModuleType
 from pymodaq.extensions import ExtensionEnum
@@ -38,6 +40,9 @@ if TYPE_CHECKING:
 
 ser_factory = SerializableFactory()
 config = GlobalConfig()
+logger = set_logger(get_module_name(__file__))
+
+STATE_OWNER = 'State'  # who moves the controls of a state while it is applied
 
 
 class StateSubEntryHandlerTypes(StrEnum):
@@ -109,14 +114,13 @@ class StateSettingsEntryHandler(StateSubEntryHandler):
 class ActuatorValueSubEntryHandler(StateSubEntryHandler):
 
     handler_name = StateSubEntryHandlerTypes.ACTUATOR_VALUE
+    write_ended = QtCore.Signal()  # its move is over, done or failed: the state may release its controls
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.actuator_timeout_timer = QtCore.QTimer()
-        self.actuator_timeout_timer.setSingleShot(True)
-
-        self.module: Union['DAQ_Move', 'DAQ_Viewer'] = None
+        self.writing = False  # its move is under way, see write_ended
+        self.position: DataActuator | None = None  # where the actuator ended, once written
 
     def setup_widgets(self):
         self.actuator_cb = QtWidgets.QComboBox()
@@ -131,7 +135,9 @@ class ActuatorValueSubEntryHandler(StateSubEntryHandler):
     def get_units_from_module_name(self, actuator_name: str):
 
         module = self.dashboard.modules_manager.get_mod_from_name(actuator_name, ModuleType.Actuator)
-        if module is not None:
+        if isinstance(module, QuantityModule):
+            units = module.units
+        elif module is not None:
             units = module.get_unit_to_display(module.units)
         else:
             mods_settings = [group.child('name').value() for
@@ -159,47 +165,41 @@ class ActuatorValueSubEntryHandler(StateSubEntryHandler):
             path=()))
 
     def execute_subentry(self, entry: SubEntry, dashboard: 'DashBoard'):
-        """ Execute the given subentry """
-        self._dashboard = dashboard
-        module = self.get_module(entry, dashboard)
+        """ Move the actuator (a legacy module, or a device's control by its key) through the ModulesManager's
+        channel interface, as the state's owner: done once it settled (``move_done_signal`` for a legacy module).
+        A discrete control's value is the index of its target in its values."""
+        manager = dashboard.modules_manager
+        module = manager.get_mod_from_name(entry.module_name, ModuleType.Actuator)
+        if module is None:
+            raise SubEntryError(f'No actuator {entry.module_name} in the Dashboard')
         if not module.initialized_state:
             raise SubEntryError('Could not move an actuator that is not initialized')
-        try:
-            units = entry.setting.parameter.opts.get('suffix', None)
-            if units is None or units == '':
-                units = module.units
+        units = entry.setting.parameter.opts.get('suffix', None) or module.units
+        dwa = DataActuator(entry.module_name, data=entry.setting.parameter.value(), units=units)
+        self.writing = True
+        self._reported = False  # whether the state was told this sub-entry is over (executed or failed)
+        manager.write(DataToExport('state', data=[dwa]), self._on_written, owner=STATE_OWNER,
+                      timeout_s=config('pymodaq', 'actuator', 'polling_timeout_s'))
+        if not self.blocking and not self._reported:  # started: the state goes on
+            self._report()
 
-            dwa = DataActuator(entry.module_name, data=entry.setting.parameter.value(),
-                             units=units)
+    def _report(self, error: SubEntryError | None = None) -> None:
+        self._reported = True
+        if error is None:
+            self.executed_signal.emit(self._ind_subentry)
+        else:
+            self.execution_failed.emit(error)
 
-            self.module = dashboard.modules_manager.get_mod_from_name(entry.module_name, ModuleType.Actuator)
-
-            if self.blocking:
-                self.module.move_done_signal.connect(self._on_move_done)
-                self.actuator_timeout_timer.timeout.connect(self._on_timeout)
-
-                self.actuator_timeout_timer.setInterval(config('pymodaq', 'actuator', 'polling_timeout_s') * 1000)
-                self.actuator_timeout_timer.start()
-            self.module.move_abs(dwa)
-            if not self.blocking:
-                self.executed_signal.emit(self._ind_subentry)
-
-        except Exception as e:
-            self.execution_failed.emit(SubEntryError(str(e),
-                              self._ind_subentry))
-            dashboard.modules_manager.timeout_signal.disconnect(self._on_timeout)
-
-    def _on_move_done(self):
-        self.actuator_timeout_timer.stop()
-        self.module.move_done_signal.disconnect(self._on_move_done)
-
-        self.executed_signal.emit(self._ind_subentry)
-
-    def _on_timeout(self):
-        self.actuator_timeout_timer.stop()
-        self.module.move_done_signal.disconnect(self._on_move_done)
-        self.execution_failed.emit(SubEntryError('Timeout while waiting for actuators to be moved',
-                              self._ind_subentry))
+    def _on_written(self, positions: DataToExport, failed: dict) -> None:
+        self.writing = False
+        if len(positions) > 0:
+            self.position = positions[0]
+        message = '; '.join(f'{key}: {reason}' for key, reason in failed.items())
+        if not self._reported:  # the state waits for this move (blocking), or it failed at once
+            self._report(SubEntryError(f'Could not move {message}', self._ind_subentry) if failed else None)
+        elif failed:  # the state went on without it
+            logger.warning(f'Could not move {message}')
+        self.write_ended.emit()
 
 
 @SubEntryHandlerFactory.register_handler()

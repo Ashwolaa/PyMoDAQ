@@ -18,7 +18,10 @@ from pymodaq_gui.parameter import Parameter, ioxml
 from pymodaq_gui.parameter.utils import ParameterWithPath
 
 
+from pymodaq.control_modules.hardware.controller import OwnershipError
 from pymodaq.utils.managers.state.subentries import (
+    STATE_OWNER,
+    ActuatorValueSubEntryHandler,
     SubEntryHandlerFactory,
     StateSubEntryHandler,
     SubEntryError,
@@ -74,6 +77,7 @@ class StateManager(DashboardMixin, SettingsManager):
     _requested_blocking: bool | None = None
     _shown_settings_signature: bytes | str | None = None  # settings of the modules the tree was built from
     _blocking_in_parallel = True  # value of the 'blocking_execution' action to restore in parallel mode
+    _claim = None  # the controls held while a state is applied, see _claim_controls
 
     def __init__(self,
                  dashboard: 'DashBoard' = None):
@@ -297,6 +301,9 @@ class StateManager(DashboardMixin, SettingsManager):
                            f'while the current applied experiment is: {self.experiment_manager.applied_entry_name}')
             return False
 
+        if not self._claim_controls():
+            return False
+
         if len(self.config_subentries) > 0:
             self.show_subentries(self.config_subentries, f'Loading State: {self.entry}')
 
@@ -306,6 +313,34 @@ class StateManager(DashboardMixin, SettingsManager):
 
         self._advance()
         return None
+
+    def _claim_controls(self) -> bool:
+        """Claim the controls the state moves, as ``State``, until they are all moved (see :meth:`_release_controls`).
+        Refused, nothing is applied: another owner (a scan...) drives one of them."""
+        manager = self.dashboard.modules_manager
+        keys = list(dict.fromkeys(entry.module_name for entry in self.config_subentries
+                                  if entry.entry_type == StateSubEntryHandlerTypes.ACTUATOR_VALUE
+                                  and entry.module_name in manager.actuators_name))  # unknown ones fail alone
+        if self._claim is not None:  # a move of the previous execution still under way: this one takes over
+            self._claim.release()
+            self._claim = None
+        if not keys:
+            return True
+        try:
+            self._claim = manager.claim(keys, STATE_OWNER)
+        except OwnershipError as error:
+            logger.error(f'The state {self.entry} is not applied: {error}')
+            return False
+        return True
+
+    def _release_controls(self, *_args) -> None:
+        """Once the state is over and none of its moves is under way (a non-blocking one may outlast it)"""
+        if self._claim is None or self._execution_pending:
+            return
+        if any(getattr(handler, 'writing', False) for handler in self.subentry_handlers):
+            return
+        self._claim.release()
+        self._claim = None
 
     @staticmethod
     def _subentries_from_data(data: list) -> list:
@@ -329,6 +364,8 @@ class StateManager(DashboardMixin, SettingsManager):
             actuators=self.actuators,
             detectors=self.detectors,
             ind_subentry=self._ind_subentry, blocking=self._blocking_subentries))
+        if isinstance(self.subentry_handlers[-1], ActuatorValueSubEntryHandler):
+            self.subentry_handlers[-1].write_ended.connect(self._release_controls)
         try:
             self.subentry_handlers[-1].executed_signal.connect(self._on_executed)
             self.subentry_handlers[-1].execution_failed.connect(self._on_execution_failed)
@@ -361,9 +398,10 @@ class StateManager(DashboardMixin, SettingsManager):
     def _on_executed(self, ind_subentry):
         entry: SubEntry = self.config_subentries[ind_subentry]  # not the loop counter: all started in parallel mode
         if entry.entry_type == StateSubEntryHandlerTypes.ACTUATOR_VALUE:
-            module = self.modules_manager.get_mod_from_name(entry.module_name,
-                                                            mod=ModuleType.Actuator)
-            self.actuator_moved.emit(module.target_value)
+            handler = next((handler for handler in self.subentry_handlers
+                            if handler._ind_subentry == ind_subentry), None)
+            if getattr(handler, 'position', None) is not None:  # None: not waited for, still moving
+                self.actuator_moved.emit(handler.position)
 
         self._processed_subentries += 1
         self.subentries_model.set_status(ind_subentry, True)
@@ -377,6 +415,7 @@ class StateManager(DashboardMixin, SettingsManager):
 
     def finalize(self):
         self._execution_pending = False
+        self._release_controls()
         self.close_subentries_display(100)
         self.save_new_history_entry()
         self.set_entry_applied(True)

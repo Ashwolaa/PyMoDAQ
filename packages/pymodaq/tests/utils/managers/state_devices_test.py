@@ -1,0 +1,113 @@
+"""States applied to a device's controls through the ModulesManager's channel interface, in a real Dashboard"""
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from pymodaq_gui.parameter import Parameter
+from pymodaq_gui.parameter.utils import ParameterWithPath
+from pymodaq_gui.managers.settings.subentries import SubEntry
+
+from pymodaq.control_modules.hardware import discovery
+from pymodaq.control_modules.hardware.capabilities import control, measurement
+from pymodaq.utils.managers.experiment.devices import DeviceInfo
+from pymodaq.utils.managers.state import state_manager as state_manager_module
+from pymodaq.utils.managers.state.state_manager import StateManager
+from pymodaq.utils.managers.state.subentries import STATE_OWNER, StateSubEntryHandlerTypes
+
+
+class _Reading:
+    def __init__(self, values: dict):
+        self._values = values
+
+    def get_data_from_name(self, name):
+        return np.array([self._values[name]])
+
+
+class Stage:
+    params: list = []
+    x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01)
+    mode = control(values=['slow', 'fast', 'turbo'])
+    power = measurement(units='W')
+
+    def open(self, settings):
+        self.values = {'x': 0., 'mode': 'slow'}
+        self.writes = []
+
+    def close(self):
+        pass
+
+    def read(self, names=None, fresh=True):
+        values = {**self.values, 'x_readback': self.values['x'], 'power': 1.}
+        return _Reading({name: values[name] for name in names})
+
+    def write(self, name, value):
+        self.writes.append((name, value))
+        self.values[name] = value
+
+
+@pytest.fixture
+def dashboard(qtbot, monkeypatch):
+    import qt_themes
+    from pymodaq_utils.config import GlobalConfig
+    from pymodaq.dashboard import create_load_dashboard
+    config = GlobalConfig()
+    qt_themes.set_theme(theme=config('gui', 'style', 'theme')[0], style=config('gui', 'style', 'style')[0])
+    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'stage': Stage}[name])
+    shared_ui, dashboard = create_load_dashboard()
+    qtbot.addWidget(shared_ui.mainwindow)
+    [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=71, do_init=True)])
+    qtbot.waitUntil(lambda: stage.initialized, timeout=3000)
+    yield dashboard
+    dashboard.remove_devices()
+    shared_ui.quit_fun()
+
+
+def actuator_step(key: str, value: float, units: str = '') -> SubEntry:
+    return SubEntry(StateSubEntryHandlerTypes.ACTUATOR_VALUE, key, setting=ParameterWithPath(
+        parameter=Parameter.create(title='Actuator Value', name='ActuatorValue', type='float', value=value,
+                                   suffix=units), path=()))
+
+
+@pytest.fixture
+def apply_state(dashboard, monkeypatch):
+    """apply_state(steps): apply a state of these steps with the Dashboard's state manager, the caller blocked"""
+    state_manager: StateManager = dashboard.state_manager
+    monkeypatch.setattr(state_manager, 'save_new_history_entry', lambda: None)
+    monkeypatch.setattr(StateManager, 'experiment_filename', property(lambda self: 'default'))
+    monkeypatch.setattr(type(state_manager.experiment_manager), 'applied_entry_name', property(lambda self: 'default'))
+
+    def apply(steps: list[SubEntry]) -> bool:
+        monkeypatch.setattr(state_manager_module, 'read_binary_and_deserialize', lambda path: [False] + steps)
+        state_manager.execute_entry('unused.state', blocking=True, timeout=5)
+        return state_manager.entry_applied
+    return apply
+
+
+def plugin(dashboard) -> Stage:
+    return dashboard.devices[0].controller.thread._plugin
+
+
+def test_a_state_moves_a_device_control_and_a_discrete_one(dashboard, apply_state, qtbot):
+    owners = []
+    controller = dashboard.devices[0].controller
+    controller.owner_changed.connect(lambda name, owner: owners.append((name, owner)))
+
+    assert apply_state([actuator_step('stage/x', 2.5, 'mm'), actuator_step('stage/mode', 2)])
+    assert plugin(dashboard).writes == [('x', 2.5), ('mode', 'turbo')]  # a discrete one by index
+    assert ('x', STATE_OWNER) in owners and ('mode', STATE_OWNER) in owners  # claimed while applied
+    assert controller.owner_of('x') is None and controller.owner_of('mode') is None  # then released
+
+
+def test_a_state_is_refused_while_another_owner_drives_its_controls(dashboard, apply_state):
+    controller = dashboard.devices[0].controller
+    with controller.claim(['x'], 'DAQ_Scan'):
+        assert not apply_state([actuator_step('stage/x', 2.5, 'mm')])
+        assert plugin(dashboard).writes == [] and controller.owner_of('x') == 'DAQ_Scan'
+
+
+def test_a_failed_step_does_not_keep_the_controls(dashboard, apply_state):
+    controller = dashboard.devices[0].controller
+    assert apply_state([actuator_step('stage/mode', 5), actuator_step('stage/x', 1., 'mm')])  # no index 5
+    assert plugin(dashboard).writes == [('x', 1.)]  # the state goes on
+    assert controller.owner_of('mode') is None and controller.owner_of('x') is None

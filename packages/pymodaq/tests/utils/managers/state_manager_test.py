@@ -16,7 +16,8 @@ from pymodaq_utils.config import GlobalConfig
 from pymodaq.utils.managers.state import state_manager as state_manager_module
 from pymodaq.utils.managers.state.state_manager import StateManager
 from pymodaq.utils.managers.state.subentries import (
-    SubEntryHandlerFactory, StateSubEntryHandlerTypes, ActuatorValueSubEntryHandler)
+    STATE_OWNER, SubEntryHandlerFactory, StateSubEntryHandlerTypes, ActuatorValueSubEntryHandler)
+from pymodaq_data import DataToExport
 
 
 factory = SubEntryHandlerFactory()
@@ -386,23 +387,52 @@ class TestWithSubEntries:
 
 class TestActuatorHandlerBlocking:
 
-    @pytest.mark.parametrize('blocking', [True, False])
-    def test_executed_when_started_or_when_moved(self, init_qt, blocking):
+    @staticmethod
+    def handler_and_write(blocking):
         handler = ActuatorValueSubEntryHandler(MagicMock(), MagicMock(), ind_subentry=3, blocking=blocking)
-        module = MagicMock(initialized_state=True, units='mm')
         dashboard = MagicMock()
-        dashboard.modules_manager.get_mod_from_name.return_value = module
+        dashboard.modules_manager.get_mod_from_name.return_value = MagicMock(initialized_state=True, units='mm')
         entry = MagicMock(module_name='act', setting=MagicMock())
         entry.setting.parameter.opts = {'suffix': 'mm'}
         entry.setting.parameter.value.return_value = 1.
-        executed = []
+        executed, failed = [], []
         handler.executed_signal.connect(executed.append)
-        handler.get_module = lambda entry, dashboard: module
-
+        handler.execution_failed.connect(failed.append)
         handler.execute_subentry(entry, dashboard)
-        module.move_abs.assert_called_once()
-        assert executed == ([] if blocking else [3])  # blocking: waits for move_done_signal
-        assert module.move_done_signal.connect.called == blocking
+        write = dashboard.modules_manager.write
+        return handler, write, executed, failed
+
+    @pytest.mark.parametrize('blocking', [True, False])
+    def test_executed_when_started_or_when_moved(self, init_qt, blocking):
+        handler, write, executed, failed = self.handler_and_write(blocking)
+        [positions, on_done], kwargs = write.call_args
+        assert positions[0].name == 'act' and positions[0].value() == 1. and kwargs['owner'] == STATE_OWNER
+        assert executed == ([] if blocking else [3]) and handler.writing  # blocking: waits for the move
+        on_done(positions, {})
+        assert executed == [3] and not failed and not handler.writing
+        assert handler.position is positions[0]
+
+    def test_a_failed_move_fails_its_subentry(self, init_qt):
+        handler, write, executed, failed = self.handler_and_write(True)
+        [positions, on_done], _ = write.call_args
+        on_done(DataToExport('state'), {'act': "'act' is driven by Scan"})
+        assert not executed and failed[0].args == ("Could not move act: 'act' is driven by Scan", 3)
+
+    def test_a_move_failing_at_once_fails_a_non_blocking_subentry_too(self, init_qt):
+        """Not started, so the state must not go on as if it was"""
+        handler = ActuatorValueSubEntryHandler(MagicMock(), MagicMock(), ind_subentry=0, blocking=False)
+        dashboard = MagicMock()
+        dashboard.modules_manager.get_mod_from_name.return_value = MagicMock(initialized_state=True, units='')
+        dashboard.modules_manager.write.side_effect = lambda positions, on_done, **kw: on_done(
+            DataToExport('state'), {'act': 'no value at index 5'})
+        executed, failed = [], []
+        handler.executed_signal.connect(executed.append)
+        handler.execution_failed.connect(failed.append)
+        entry = MagicMock(module_name='act')
+        entry.setting.parameter.opts = {}
+        entry.setting.parameter.value.return_value = 5
+        handler.execute_subentry(entry, dashboard)
+        assert not executed and len(failed) == 1
 
 
 class TestSpecialEntryFactory:
