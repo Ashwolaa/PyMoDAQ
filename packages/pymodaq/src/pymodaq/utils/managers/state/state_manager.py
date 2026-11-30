@@ -15,6 +15,8 @@ from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils.config import GlobalConfig as Config, get_set_local_dir
 
 from pymodaq_gui.parameter import Parameter, ioxml
+from pymodaq_gui.parameter.ioxml import VALID_FOR_CONFIGURATION
+from pymodaq.utils.managers.experiment.devices import DEVICE_GROUP
 from pymodaq_gui.parameter.utils import ParameterWithPath
 
 
@@ -54,6 +56,23 @@ logger = set_logger(get_module_name(__file__))
 handler_factory = SubEntryHandlerFactory()
 ser_factory = SerializableFactory()
 config = Config()
+
+
+def add_device_settings(settings: Parameter, devices: list[tuple[str, Parameter]]) -> None:
+    """Add a Devices group to a state's tree: one group per device (title, settings), holding a copy of its
+    settings - a Settings step on them writes the device's controller's (see StateSettingsEntryHandler)"""
+    if not devices:
+        return
+    settings.addChild({'title': 'Devices:', 'name': ModuleType.Device.value, 'type': 'group',
+                       VALID_FOR_CONFIGURATION: True})
+    for ind, (title, device_settings) in enumerate(devices):
+        copy = Parameter.create(name='settings', type='group', children=[])
+        copy.restoreState(device_settings.saveState())
+        group = settings.child(ModuleType.Device).addChild(
+            {'title': title, 'name': f'{ModuleType.Device}_{ind:03.0f}', 'type': 'group',
+             'children': [{'title': 'Name:', 'name': 'name', 'type': 'str', 'value': title,
+                           VALID_FOR_CONFIGURATION: False}]})
+        group.addChildren(copy.children())
 
 
 class StateManager(DashboardMixin, SettingsManager):
@@ -117,6 +136,8 @@ class StateManager(DashboardMixin, SettingsManager):
                 self.dashboard.actuators_modules,  # have no settings of their own
                 self.dashboard.detector_modules,
             )
+            add_device_settings(settings, [(device.title, device.controller.settings)
+                                           for device in self.dashboard.devices])
             signature = ioxml.parameter_to_xml_string(settings)
             if signature != self._shown_settings_signature or not self.settings.children():
                 # building the tree is what takes time: skip it if the modules did not change since last time
@@ -169,6 +190,7 @@ class StateManager(DashboardMixin, SettingsManager):
             actuators=self.actuators,
             detectors=self.detectors,
             extensions=self.extensions,
+            devices=self.devices,
             dashboard=self.dashboard)
         self.subentry_handler.show_dialog()
 
@@ -363,6 +385,7 @@ class StateManager(DashboardMixin, SettingsManager):
             self.settings,
             actuators=self.actuators,
             detectors=self.detectors,
+            devices=self.devices,
             ind_subentry=self._ind_subentry, blocking=self._blocking_subentries))
         if isinstance(self.subentry_handlers[-1], ActuatorValueSubEntryHandler):
             self.subentry_handlers[-1].write_ended.connect(self._release_controls)
@@ -451,6 +474,15 @@ class StateManager(DashboardMixin, SettingsManager):
             return [param.opts['title'] for param in self.settings.child(ModuleType.Detector).children()]
 
     @property
+    def devices(self) -> list[str]:
+        """The titles of the Dashboard's devices (their quantities are among the actuators and detectors)"""
+        if self.dashboard is not None:
+            return [device.title for device in self.dashboard.devices]
+        if ModuleType.Device in [child.name() for child in self.settings.children()]:
+            return [param.opts['title'] for param in self.settings.child(ModuleType.Device).children()]
+        return []
+
+    @property
     def extensions(self) -> list[str]:
         return ExtensionEnum.values()
 
@@ -517,6 +549,9 @@ class StateManager(DashboardMixin, SettingsManager):
                 experiment_settings.child(ModuleType.Actuator.value).children(),
                 experiment_settings.child(ModuleType.Detector.value).children(),
             )
+            if DEVICE_GROUP in [child.name() for child in experiment_settings.children()]:
+                add_device_settings(settings, [(entry['name'], entry.child('settings'))
+                                               for entry in experiment_settings.child(DEVICE_GROUP).children()])
         if isinstance(settings, Parameter):
             self.populate_from_settings(settings)
         elif isinstance(settings, Path):

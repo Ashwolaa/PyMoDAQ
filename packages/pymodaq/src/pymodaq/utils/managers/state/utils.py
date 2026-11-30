@@ -17,7 +17,14 @@ special_entry_factory = SubEntryHandlerFactory()
 
 
 
+def is_device_path(path) -> bool:
+    """Whether *path* is that of a device's setting in a state's tree: (root, 'device', its group, ...)"""
+    return len(path) > 2 and path[1] == ModuleType.Device
+
+
 def get_module_index_from_param(param: ParameterWithPath) -> Union[int, None]:
+    if is_device_path(param.path):
+        return len(param.path) - 2
     if ModuleType.Actuator in param.path or 'Moves' in param.path:
         try:
             index = param.path[::-1].index(ModuleType.Actuator)
@@ -37,7 +44,9 @@ def get_module_from_param(param: ParameterWithPath) -> Union[tuple[str, ModuleTy
     index = get_module_index_from_param(param)
     if index is None:
         return None
-    if ModuleType.Actuator in param.path or 'Moves' in param.path:
+    if is_device_path(param.path):
+        module_type = ModuleType.Device
+    elif ModuleType.Actuator in param.path or 'Moves' in param.path:
         module_type = ModuleType.Actuator
     elif 'Detectors' in param.path or ModuleType.Detector in param.path:
         module_type = ModuleType.Detector

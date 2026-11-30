@@ -24,9 +24,12 @@ class _Reading:
         return np.array([self._values[name]])
 
 
+STOPPED = []  # the quantities whose stop action ran
+
+
 class Stage:
-    params: list = []
-    x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01)
+    params = [{'title': 'Speed:', 'name': 'speed', 'type': 'float', 'value': 10.0}]
+    x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01, stop=lambda plugin: STOPPED.append('x'))
     mode = control(values=['slow', 'fast', 'turbo'])
     power = measurement(units='W')
 
@@ -84,6 +87,12 @@ def apply_state(dashboard, monkeypatch):
     return apply
 
 
+def step(kind: str, module: str, value, path=()) -> SubEntry:
+    return SubEntry(kind, module, setting=ParameterWithPath(
+        parameter=Parameter.create(title=kind, name='step', type='bool' if isinstance(value, bool) else 'float',
+                                   value=value), path=path))
+
+
 def plugin(dashboard) -> Stage:
     return dashboard.devices[0].controller.thread._plugin
 
@@ -111,3 +120,42 @@ def test_a_failed_step_does_not_keep_the_controls(dashboard, apply_state):
     assert apply_state([actuator_step('stage/mode', 5), actuator_step('stage/x', 1., 'mm')])  # no index 5
     assert plugin(dashboard).writes == [('x', 1.)]  # the state goes on
     assert controller.owner_of('mode') is None and controller.owner_of('x') is None
+
+
+def test_a_device_settings_are_in_the_state_tree(dashboard):
+    state_manager = dashboard.state_manager
+    state_manager.show()
+    group = state_manager.settings.child('device').children()[0]
+    assert group['name'] == 'stage' and group['speed'] == 10.
+    assert state_manager.get_module_from_param(ParameterWithPath(group.child('speed'))) == 'stage'
+    assert 'stage' in state_manager.devices
+
+
+def test_a_settings_step_writes_the_device_settings(dashboard, apply_state, qtbot):
+    path = ['control_modules_settings', 'device', 'device_000', 'speed']
+    assert apply_state([step(StateSubEntryHandlerTypes.SETTINGS, 'stage', 3., path)])
+    assert dashboard.devices[0].controller.settings['speed'] == 3.
+
+
+def test_init_steps_close_and_open_a_device(dashboard, apply_state, qtbot):
+    stage = dashboard.devices[0]
+    assert apply_state([step(StateSubEntryHandlerTypes.INIT, 'stage', False)])
+    assert not stage.initialized
+    assert apply_state([step(StateSubEntryHandlerTypes.INIT, 'stage', True)])
+    assert stage.initialized
+
+
+def test_stop_steps_stop_a_device(dashboard, apply_state, qtbot):
+    STOPPED.clear()
+    assert apply_state([step(StateSubEntryHandlerTypes.STOP, 'stage', True)])
+    qtbot.waitUntil(lambda: STOPPED == ['x'], timeout=2000)
+    assert apply_state([step(StateSubEntryHandlerTypes.STOP_ALL, 'None', True)])
+    qtbot.waitUntil(lambda: STOPPED == ['x', 'x'], timeout=2000)
+
+
+def test_init_and_stop_list_devices_not_their_quantities(dashboard):
+    from pymodaq.utils.managers.state.subentries import InitSubEntryHandler
+    state_manager = dashboard.state_manager
+    handler = InitSubEntryHandler(state_manager.config_model, state_manager.settings, actuators=state_manager.actuators,
+                                  detectors=state_manager.detectors, devices=state_manager.devices)
+    assert handler.modules_and_devices == ['stage']
