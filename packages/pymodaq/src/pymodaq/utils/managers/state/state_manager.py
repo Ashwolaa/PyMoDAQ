@@ -109,9 +109,9 @@ class StateManager(DashboardMixin, SettingsManager):
         entry will be set as readonly and the settings are taken from the modules
         """
         if self.dashboard is not None:
-            settings = ModulesSettingsManager().create_settings_all(
-                self.dashboard.modules_manager.actuators_all,
-                self.dashboard.modules_manager.detectors_all,
+            settings = ModulesSettingsManager().create_settings_all(  # the legacy modules: a device's quantities
+                self.dashboard.actuators_modules,  # have no settings of their own
+                self.dashboard.detector_modules,
             )
             signature = ioxml.parameter_to_xml_string(settings)
             if signature != self._shown_settings_signature or not self.settings.children():

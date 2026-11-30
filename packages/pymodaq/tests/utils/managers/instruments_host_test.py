@@ -356,3 +356,16 @@ def test_legacy_modules_appear_in_the_panel(dashboard, qtbot):
     titles = {instrument.title for instrument in dashboard.instruments_model.legacy}
     assert titles and titles == {group[0].title for group in
                                  group_legacy_modules(dashboard.modules_manager.modules_all)}
+
+
+def test_the_dashboard_tools_skip_device_quantities(dashboard, qtbot):
+    """The ROI and state managers walk every module of the Dashboard: a device's quantities have neither viewers
+    nor settings of their own, they are left out until those tools are ported"""
+    [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=42, do_init=True)])
+    qtbot.waitUntil(lambda: stage.initialized, timeout=3000)
+    assert 'stage/power' in dashboard.modules_manager.detectors_name  # what the extensions see
+
+    dashboard.roi_manager.update_viewer_list_from_dashboard()  # raised AttributeError: no 'viewers'
+    assert not any(name.startswith('stage/') for name in dashboard.roi_manager.settings['viewers']['all_items'])
+    dashboard.state_manager.show()  # raised AttributeError: no 'settings'
+    dashboard.remove_devices()
