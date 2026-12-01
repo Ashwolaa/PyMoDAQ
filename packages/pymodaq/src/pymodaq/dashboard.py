@@ -58,6 +58,7 @@ from pymodaq.utils.shared_ui import SharedUI
 from pymodaq.utils.managers.state.state_manager import StateManager
 from pymodaq.utils.managers.extra_managers import get_extra_managers, show_toolbar_in_dashboard
 from pymodaq.utils.managers.experiment.devices import DeviceInfo
+from pymodaq_gui.utils.styling import ThemeColor
 from pymodaq.utils.managers.instruments.host import DashboardCommonDocks, DeviceHost
 from pymodaq.utils.managers.instruments.model import DeviceInstrument, InstrumentsModel
 from pymodaq.utils.managers.instruments.panel import InstrumentsPanel
@@ -451,14 +452,25 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
         self.add_action("state", "State", auto_toolbar=False)
 
-        self.add_widget('add_module', self.module_creator.menu_button, tip='Select a Module to add to this Dashboard',
-                        toolbar='experiment')
+        # the Instruments panel shown or hidden by a click, the arrow adds an instrument
+        self.instruments_button = self.add_action_group(
+            'show_instruments', 'Instruments', 'construction',
+            'Show or hide the Instruments panel. The arrow adds a device, an actuator or a detector',
+            checkable=True, checked=True, icon_checked_color=ThemeColor.GREEN, toolbar='experiment')
+        self.get_menu(MenuToolbarNames.VIEW).addAction(self.get_action('show_instruments'))
+        self._add_device_menu = self._build_add_device_menu()
+        self.set_action_group_submenu('show_instruments', 'devices', self._add_device_menu)
+        self._add_module_menus: list[QtWidgets.QMenu] = []
+        self._update_add_module_menus()
 
     def connect_things(self):
         self.status_signal[str].connect(self.add_status)
         self.connect_action("load_layout", self.load_layout_state)
         self.connect_action("save_layout", self.save_layout_state)
         self.connect_action("show_log_widget", self.show_log_widget)
+        self.connect_action('show_instruments', self.show_instruments)
+        self.instruments_model.remove_requested.connect(lambda device: self.remove_devices([device]))
+        self.modules_manager.modules_added_signal.connect(self._update_add_module_menus)
 
         # self.connect_action('show_remote', self.show_remote)
         # self.connect_action("new_remote", self.create_remote)
@@ -511,6 +523,45 @@ class DashBoard(CustomApp, LECOComponentMixin):
     # def show_remote(self, show=True):
     #     self.remote_widget.setVisible(show)
     #     self.remote_widget.closeEvent = lambda event: self.set_action_checked('show_remote', False)
+
+    def show_instruments(self, show: bool = True):
+        """Show or hide the Instruments panel"""
+        self.instruments_dock.setVisible(show)
+        self.set_action_checked('show_instruments', show)
+
+    def _build_add_device_menu(self) -> QtWidgets.QMenu:
+        """One entry per installed device (listed without importing them)"""
+        from pymodaq.control_modules.hardware import discovery
+        menu = QtWidgets.QMenu('Add device', self.mainwindow)
+        names = discovery.get_device_names()
+        for name in names:
+            menu.addAction(name).triggered.connect(lambda _checked=False, name=name: self.add_device(name))
+        if not names:
+            menu.addAction('No device installed').setEnabled(False)
+        return menu
+
+    def _update_add_module_menus(self):
+        """The menus adding an actuator or a detector, built again as their Slave of: entries follow the Masters"""
+        old = self._add_module_menus
+        self._add_module_menus = self.module_creator.build_add_menus(parent=self.mainwindow)
+        for key, menu in zip(('actuators', 'detectors'), self._add_module_menus):
+            self.set_action_group_submenu('show_instruments', key, menu)
+        for menu in old:
+            menu.deleteLater()
+
+    def add_device(self, name: str) -> DeviceInstrument | None:
+        """Add the device *name* (its discovery name), opened, titled after it (with a number if taken), and show
+        the Instruments panel to tick its rows"""
+        title, index = name, 1
+        while self.instruments_model.has_title(title):
+            index += 1
+            title = f'{name}_{index}'
+        used = {module.id for module in self.modules_manager.modules_all}
+        used |= {key.controller_id for key in self._device_keys.values()}
+        controller_id = next(i for i in range(1, len(used) + 2) if i not in used)
+        added = self.load_devices([DeviceInfo(title=title, device=name, controller_id=controller_id, do_init=True)])
+        self.show_instruments(True)
+        return added[0] if added else None
 
     def show_log_widget(self, show=True):
         self.logger_widget.setVisible(show)

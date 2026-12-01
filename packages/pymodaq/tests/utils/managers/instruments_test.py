@@ -469,3 +469,34 @@ def test_a_measurement_is_taken_over_for_its_acquisition_only(panel):
             'take_over:x_readback': "Take over X readback's acquisition from Scan"}
         assert stage.controller.owner_of('x') is None
     assert takeovers(panel.item_param('stage/x')) == {}
+
+
+def test_a_device_is_removed_from_its_title_line_once_confirmed(panel):
+    stage = panel.model.instrument('stage')
+    header = header_of(panel.instrument_param(stage))
+    assert not header.remove_button.isHidden()
+    assert header_of(panel.instrument_param(panel.model.instrument('move'))).remove_button.isHidden()  # legacy
+    requested, asked = [], []
+    panel.model.remove_requested.connect(requested.append)
+
+    panel.confirm_remove = lambda title: asked.append(title) or False
+    header.remove.trigger()  # declined
+    assert asked == ['stage'] and requested == []
+
+    panel.confirm_remove = lambda title: True
+    header.remove.trigger()
+    assert requested == [stage]  # the host removes it: its modules and hardware are its own
+
+
+def test_a_device_something_launches_is_not_removed(panel):
+    stage = panel.model.instrument('stage')
+    stage.controller.thread.ini_hardware()
+    requested, told = [], []
+    panel.model.remove_requested.connect(requested.append)
+    panel.confirm_remove = lambda title: pytest.fail('nothing to confirm')
+    panel.tell = told.append
+
+    with stage.controller.claim(['x'], 'Scan'):
+        header_of(panel.instrument_param(stage)).remove.trigger()
+    assert requested == []
+    assert told == ['stage is not removed: Scan launches X. Stop it, or take X over, first.']

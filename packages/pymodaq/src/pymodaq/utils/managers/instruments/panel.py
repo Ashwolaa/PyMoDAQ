@@ -67,6 +67,17 @@ def _ask_take_over(label: str, role: Role, owner: str) -> bool:
     return answer == QtWidgets.QMessageBox.StandardButton.Yes
 
 
+def _ask_remove(title: str) -> bool:
+    """Ask before removing a device from the Dashboard"""
+    answer = QtWidgets.QMessageBox.question(
+        None, 'Remove', f'Remove {title} from the Dashboard? It is closed, and its rows and viewers go.')
+    return answer == QtWidgets.QMessageBox.StandardButton.Yes
+
+
+def _tell(text: str) -> None:
+    QtWidgets.QMessageBox.information(None, 'Instruments', text)
+
+
 def _owned(title: str, owner: str | None) -> str:
     """A row's title, naming who drives it while someone does"""
     return f'{title} (driven by {owner})' if owner else title
@@ -92,6 +103,8 @@ class InstrumentsPanel(ParameterManager):
         self._expanded: set[str] = set()  # the groups left open, by title, kept across rebuilds
         self._following: list = []  # (model signal, slot): disconnected when the widget is destroyed
         self.confirm_take_over = _ask_take_over  # callable(label, role, owner) -> bool, replaceable (tests)
+        self.confirm_remove = _ask_remove  # callable(title) -> bool, replaceable (tests)
+        self.tell = _tell  # callable(text), replaceable (tests)
         super().__init__(action_list=('search',))
 
         self.toolbar = QtWidgets.QToolBar('Instruments')
@@ -216,6 +229,7 @@ class InstrumentsPanel(ParameterManager):
                 self._instruments[self.model.instruments[child.opts['instrument_index']]] = child
                 child.sig_ini_requested.connect(self._on_ini_requested)
                 child.sig_settings_requested.connect(self._on_settings_requested)
+                child.sig_remove_requested.connect(self._on_remove_requested)
             self._index_params(child)
 
     def _instrument_group(self, index: int, instrument: Instrument) -> dict:
@@ -230,6 +244,7 @@ class InstrumentsPanel(ParameterManager):
         return {'title': instrument.title, 'name': f'instrument{index}', 'type': INSTRUMENT_TYPE,
                 'initialized': instrument.initialized, 'settings_shown': instrument.settings_shown,
                 'status': instrument.status, 'limits': STATUSES,
+                'removable': isinstance(instrument, DeviceInstrument),
                 'expanded': instrument.title in self._expanded, 'instrument_index': index, 'children': children}
 
     def _role_group(self, role: Role) -> dict:
@@ -346,6 +361,22 @@ class InstrumentsPanel(ParameterManager):
         instrument = self._instrument_of(group)
         if instrument is not None:
             instrument.show_settings(shown)
+
+    def _on_remove_requested(self, group: InstrumentParameter) -> None:
+        """Remove a device, once confirmed. Not while something launches one of its quantities: it would be pulled
+        from under that run (a scan...); Take over is there to stop it first"""
+        device = self._instrument_of(group)
+        if not isinstance(device, DeviceInstrument):
+            return
+        for head in device.row_heads:
+            for name, owner in device.claimed(head).items():
+                item = device.item(quantity_key(device.title, name))
+                label = _what_is_launched(item.label, item.role)
+                self.tell(f'{device.title} is not removed: {owner} launches {label}. '
+                          f'Stop it, or take {item.label} over, first.')
+                return
+        if self.confirm_remove(device.title):
+            self.model.request_remove(device)
 
     def menu_changed(self, param: Parameter, data: str) -> None:
         """From the context menu of a device's row (a placement, or Take over), or of its Placement (all its rows)"""

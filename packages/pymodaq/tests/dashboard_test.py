@@ -8,6 +8,9 @@ from pymodaq.utils.config import get_set_experiment_path
 from pymodaq_utils.config import GlobalConfig
 from pytest import fixture, raises
 from pymodaq.dashboard import create_load_dashboard
+from pymodaq.control_modules.hardware import discovery
+from pymodaq.control_modules.hardware.capabilities import measurement
+from qtpy import QtWidgets
 
 import qt_themes
 from pymodaq.utils.dashboard_mixin import DashboardMixin
@@ -93,6 +96,131 @@ class TestGeneral:
             assert not shared_ui.mainwindow.isVisible()
         finally:
             shared_ui.quit_fun()  # quits the dashboard too, as its Quit action
+
+
+class Thermometer:
+    """A device for the Instruments button: one measurement"""
+    params: list = []
+    temperature = measurement(units='K')
+
+    def open(self, settings):
+        pass
+
+    def close(self):
+        pass
+
+    def read(self, names=None, fresh=True):
+        raise NotImplementedError
+
+
+class TestInstrumentsButton:
+    """The construction button: shows/hides the Instruments dock, its menu adds devices and legacy modules"""
+
+    @fixture
+    def dashboard(self, init_qt, monkeypatch):
+        monkeypatch.setattr(discovery, 'get_device_names', lambda: ['thermometer'])
+        monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'thermometer': Thermometer}[name])
+        shared_ui, dashboard = create_load_dashboard()
+        init_qt.addWidget(shared_ui.mainwindow)
+        yield dashboard
+        dashboard.remove_devices()
+        shared_ui.quit_fun()
+
+    @staticmethod
+    def submenu(dashboard, title):
+        return next(action.menu() for action in dashboard.instruments_button.menu().actions()
+                    if action.text() == title)
+
+    def test_it_replaces_add_module_in_the_toolbar_and_is_in_view(self, dashboard):
+        toolbar = dashboard.get_toolbar('experiment')
+        assert any(toolbar.widgetForAction(action) is dashboard.instruments_button for action in toolbar.actions())
+        assert not dashboard.has_action('add_module')
+        action = dashboard.get_action('show_instruments')
+        assert action in dashboard.get_menu(dashboard_module.MenuToolbarNames.VIEW).actions()
+
+    def test_clicking_it_shows_and_hides_the_instruments_dock(self, dashboard):
+        action = dashboard.get_action('show_instruments')
+        assert action.isCheckable() and action.isChecked()
+        assert not dashboard.instruments_dock.isHidden()
+
+        action.trigger()
+        assert dashboard.instruments_dock.isHidden()
+        action.trigger()
+        assert not dashboard.instruments_dock.isHidden()
+
+    def test_its_icon_is_green_while_the_panel_is_shown(self, dashboard):
+        from qtpy import QtGui
+
+        def color(state):
+            image = dashboard.get_action('show_instruments').icon().pixmap(
+                20, 20, QtGui.QIcon.Mode.Normal, state).toImage()
+            pixels = [image.pixelColor(x, y) for x in range(20) for y in range(20)]
+            pixels = [pixel for pixel in pixels if pixel.alpha() >= 200]
+            return [sum(getattr(p, c)() for p in pixels) / len(pixels) for c in ('red', 'green', 'blue')]
+
+        red, green, blue = color(QtGui.QIcon.State.On)
+        assert green > red + 40 and green > blue + 40
+        assert color(QtGui.QIcon.State.Off) != [red, green, blue]
+
+    def test_its_menu_adds_devices_actuators_and_detectors(self, dashboard):
+        assert [action.text() for action in dashboard.instruments_button.menu().actions()] == \
+            ['Add device', 'Add actuator', 'Add detector']
+        assert dashboard.instruments_button.popupMode() == QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup
+
+    def test_adding_a_device_names_it_after_the_device_and_shows_the_panel(self, dashboard):
+        dashboard.get_action('show_instruments').trigger()  # the panel hidden
+        [entry] = self.submenu(dashboard, 'Add device').actions()
+        assert entry.text() == 'thermometer'
+
+        entry.trigger()
+        entry.trigger()
+        assert [device.title for device in dashboard.devices] == ['thermometer', 'thermometer_2']
+        ids = {dashboard._device_keys[title].controller_id for title in ('thermometer', 'thermometer_2')}
+        assert len(ids) == 2  # two devices, not one shared
+        assert not dashboard.instruments_dock.isHidden()
+        assert dashboard.get_action('show_instruments').isChecked()
+
+    def test_the_instruments_panel_removes_a_device(self, dashboard, monkeypatch):
+        from pymodaq.control_modules.hardware.hardware_registry import HardwareRegistry
+        device = dashboard.add_device('thermometer')
+        key = dashboard._device_keys['thermometer']
+        assert 'thermometer/temperature' in dashboard.modules_manager.detectors_name
+        panel = dashboard.instruments_panel
+        panel.confirm_remove = lambda title: True
+        [item] = panel.instrument_param(device).items
+        item.treeWidget().itemWidget(item, 1).remove.trigger()
+
+        assert dashboard.devices == [] and not dashboard.instruments_model.has_title('thermometer')
+        assert 'thermometer/temperature' not in dashboard.modules_manager.detectors_name
+        assert key not in HardwareRegistry.get()._entries  # its hardware thread let go of
+
+    def test_with_no_device_installed_the_entry_says_so(self, init_qt, monkeypatch):
+        monkeypatch.setattr(discovery, 'get_device_names', lambda: [])
+        shared_ui, dashboard = create_load_dashboard()
+        init_qt.addWidget(shared_ui.mainwindow)
+        try:
+            [entry] = self.submenu(dashboard, 'Add device').actions()
+            assert entry.text() == 'No device installed' and not entry.isEnabled()
+        finally:
+            shared_ui.quit_fun()
+
+    def test_a_legacy_entry_adds_that_module(self, dashboard, monkeypatch):
+        added = []
+        monkeypatch.setattr(dashboard.module_creator, '_add_module', added.append)
+        detectors = self.submenu(dashboard, 'Add detector')
+        daq0d = next(action.menu() for action in detectors.actions() if action.text() == 'DAQ0D')
+        mock = next(action.menu() for action in daq0d.actions() if action.text() == 'Mock')
+        master = next(action for action in mock.actions() if action.text() == 'Master')
+        master.trigger()
+        assert added == [('Detectors:', 'DAQ0D', 'Mock', 'Master')]
+
+    def test_the_legacy_menus_follow_the_masters(self, dashboard):
+        before = self.submenu(dashboard, 'Add actuator')
+        dashboard.modules_manager.modules_added_signal.emit()
+        after = self.submenu(dashboard, 'Add actuator')
+        assert after is not before
+        assert [action.text() for action in dashboard.instruments_button.menu().actions()] == \
+            ['Add device', 'Add actuator', 'Add detector']
 
 
 def test_quit_while_loading_experiment(init_qt):

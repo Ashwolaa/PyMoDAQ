@@ -409,6 +409,7 @@ class InstrumentsModel(QObject):
 
     instrument_added = Signal(object)
     instrument_removed = Signal(object)
+    remove_requested = Signal(object)  # a DeviceInstrument the user asked to remove: the host removes it
     instrument_changed = Signal(object)  # an Instrument whose own status changed
     item_changed = Signal(object)  # an Item whose status or owner changed
     in_use_changed = Signal(str, bool)  # (quantity key, in use)
@@ -475,6 +476,11 @@ class InstrumentsModel(QObject):
             self._in_use.pop(item.key, None)
             self._placement.pop(item.key, None)
         self.instrument_removed.emit(instrument)
+
+    def request_remove(self, device: 'DeviceInstrument') -> None:
+        """Ask the host to remove *device* (:attr:`remove_requested`): its quantity modules and its hardware thread are
+        the host's, which then calls :meth:`remove`"""
+        self.remove_requested.emit(device)
 
     def set_legacy_modules(self, modules: Iterable) -> None:
         """Show these legacy modules, grouped by controller, in place of the ones shown so far"""
