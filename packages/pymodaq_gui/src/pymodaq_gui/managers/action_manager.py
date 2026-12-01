@@ -944,6 +944,25 @@ class ActionManager:
         finally:
             group.entries_changed.emit()
 
+    def set_action_group_submenu(self, short_name: str, key: str, menu: Optional[QtWidgets.QMenu]) -> None:
+        """Show a menu built elsewhere as a submenu of a group, e.g. a nested menu of choices too large or too
+        changing to be entries of their own
+
+        The submenus come after the entries, in the order of their keys. Given again for a known *key*, the menu
+        replaces the previous one at its place; ``None`` removes it. The menu stays its owner's. A submenu counts as
+        an entry for the dropdown arrow (see :meth:`add_action_group`).
+
+        Parameters
+        ----------
+        short_name: str
+            the name of the group
+        key: str
+            identifies the submenu in the group
+        menu: QMenu or None
+            the menu to show, None to remove the one of *key*
+        """
+        self.get_action_group(short_name).set_submenu(key, menu)
+
     def set_action_group_indicator(self, short_name: str, indicator: Indicator, tip: str = '') -> None:
         """Tell, with the colour of the group icon, about the state of entries hidden in its dropdown
 

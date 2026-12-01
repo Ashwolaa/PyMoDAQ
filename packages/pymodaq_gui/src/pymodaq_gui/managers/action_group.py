@@ -97,6 +97,7 @@ class ActionGroup(QtCore.QObject):
         self._entry_names: dict[str, str] = {}  # key -> short name the entry is registered with
         self._remembered: dict[str, bool] = {}  # key -> checked state, kept when entries are replaced
         self._subgroups: list['ActionGroup'] = []
+        self._submenus: OrderedDictType[str, QtWidgets.QMenu] = OrderedDict()  # menus built elsewhere
         self._action_group = QtGui.QActionGroup(self) if exclusive else None
         if self._action_group is not None:
             self._action_group.setExclusive(True)
@@ -152,8 +153,9 @@ class ActionGroup(QtCore.QObject):
             self._remembered[key] = action.isChecked()
         if self._action_group is not None:
             self._action_group.addAction(action)
-        if before_subgroups and self._subgroups:
-            self.menu.insertAction(self._subgroups[0].menu.menuAction(), action)
+        first_submenu = self._first_submenu_action() if before_subgroups else None
+        if first_submenu is not None:
+            self.menu.insertAction(first_submenu, action)
         else:
             self.menu.addAction(action)
         # slots of this QObject (no lambda): Qt drops the connections if the group is deleted first
@@ -169,6 +171,40 @@ class ActionGroup(QtCore.QObject):
         self._subgroups.append(group)
         self.menu.addMenu(group.menu)
         group.entries_changed.connect(self.entries_changed)
+        if notify:
+            self.entries_changed.emit()
+
+    def _first_submenu_action(self) -> Optional[QtGui.QAction]:
+        """The menu entry of the first nested group or external submenu, None if there is none"""
+        submenus = [group.menu.menuAction() for group in self._subgroups]
+        submenus += [menu.menuAction() for menu in self._submenus.values()]
+        return next((action for action in self.menu.actions() if action in submenus), None)
+
+    def set_submenu(self, key: str, menu: Optional[QtWidgets.QMenu], notify: bool = True) -> None:
+        """Show *menu*, built elsewhere, as a submenu of the group: after the entries, in the order of the keys
+
+        A menu given again for a known *key* replaces the previous one at its place; ``None`` removes it. The
+        menus stay their owner's: the group neither reparents nor deletes them. A submenu counts as an entry: the
+        dropdown arrow shows while its menu entry is visible and enabled.
+        """
+        old = self._submenus.get(key)
+        if old is not None:
+            try:
+                old.menuAction().changed.disconnect(self.entries_changed)
+            except (RuntimeError, TypeError):
+                pass
+        if menu is None:
+            if old is not None:
+                self.menu.removeAction(old.menuAction())
+                del self._submenus[key]
+        else:
+            if old is not None:
+                self.menu.insertMenu(old.menuAction(), menu)
+                self.menu.removeAction(old.menuAction())
+            else:
+                self.menu.addMenu(menu)
+            self._submenus[key] = menu
+            menu.menuAction().changed.connect(self.entries_changed)
         if notify:
             self.entries_changed.emit()
 
@@ -196,12 +232,14 @@ class ActionGroup(QtCore.QObject):
         return names
 
     def has_entries(self) -> bool:
-        return len(self._entries) > 0 or len(self._subgroups) > 0
+        return len(self._entries) > 0 or len(self._subgroups) > 0 or len(self._submenus) > 0
 
     def is_available(self) -> bool:
         """True if at least one entry (or nested group) can be used: visible and enabled"""
         return (any(action.isVisible() and action.isEnabled() for action in self._entries.values()) or
-                any(group.is_available() for group in self._subgroups))
+                any(group.is_available() for group in self._subgroups) or
+                any(menu.menuAction().isVisible() and menu.menuAction().isEnabled()
+                    for menu in self._submenus.values()))
 
     @QtCore.Slot(bool)
     def _on_entry_toggled(self, checked: bool) -> None:

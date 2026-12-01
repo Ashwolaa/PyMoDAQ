@@ -427,3 +427,58 @@ class TestNested:
         action_manager.set_action_group_indicator('transform', Indicator.ACTIVE)
 
         assert_icon_color(transform.menu.menuAction().icon(), ThemeColor.GREEN)
+
+
+class TestExternalSubmenus:
+    """A menu built elsewhere (e.g. a nested menu of choices) shown in the dropdown of a group"""
+
+    @staticmethod
+    def make_menu(title, *texts):
+        menu = QtWidgets.QMenu(title)
+        for text in texts:
+            menu.addAction(text)
+        return menu
+
+    def test_a_submenu_alone_gives_the_dropdown_arrow(self, action_manager):
+        button = action_manager.add_action_group('instruments', 'Instruments', 'visibility', checkable=True)
+        assert button.menu() is None
+        menu = self.make_menu('Add actuator', 'Mock')
+        action_manager.set_action_group_submenu('instruments', 'actuators', menu)
+
+        assert button.popupMode() == QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup
+        assert [action.menu() for action in button.menu().actions()] == [menu]
+
+    def test_replacing_a_submenu_keeps_its_place(self, action_manager):
+        button = action_manager.add_action_group('instruments', 'Instruments', 'visibility', checkable=True,
+                                                 secondary_actions=[checkable('first')])
+        action_manager.set_action_group_submenu('instruments', 'actuators', self.make_menu('Add actuator'))
+        action_manager.set_action_group_submenu('instruments', 'detectors', self.make_menu('Add detector'))
+        new = self.make_menu('Add actuator', 'Mock')
+        action_manager.set_action_group_submenu('instruments', 'actuators', new)
+
+        titles = [action.text() for action in button.menu().actions()]
+        assert titles == ['first', 'Add actuator', 'Add detector']
+        assert button.menu().actions()[1].menu() is new
+
+    def test_entries_set_later_come_before_the_submenus(self, action_manager):
+        button = action_manager.add_action_group('instruments', 'Instruments', 'visibility', checkable=True)
+        action_manager.set_action_group_submenu('instruments', 'actuators', self.make_menu('Add actuator'))
+        action_manager.set_action_group_entries('instruments', [checkable('device')])
+
+        assert [action.text() for action in button.menu().actions()] == ['device', 'Add actuator']
+
+    def test_removing_the_last_submenu_removes_the_arrow(self, action_manager):
+        button = action_manager.add_action_group('instruments', 'Instruments', 'visibility', checkable=True)
+        action_manager.set_action_group_submenu('instruments', 'actuators', self.make_menu('Add actuator'))
+        action_manager.set_action_group_submenu('instruments', 'actuators', None)
+
+        assert button.menu() is None
+        assert button.popupMode() != QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup
+
+    def test_a_disabled_submenu_is_not_available(self, action_manager):
+        button = action_manager.add_action_group('instruments', 'Instruments', 'visibility', checkable=True)
+        menu = self.make_menu('Add actuator')
+        action_manager.set_action_group_submenu('instruments', 'actuators', menu)
+        menu.menuAction().setEnabled(False)
+
+        assert button.popupMode() == QtWidgets.QToolButton.ToolButtonPopupMode.DelayedPopup
