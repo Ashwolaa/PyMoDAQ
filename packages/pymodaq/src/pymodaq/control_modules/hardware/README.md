@@ -43,6 +43,7 @@ flowchart LR
 | Hardware thread | `hardware_thread.py` | the plugin instance, its settings tree, every poll timer | `HardwareRegistry._make_thread`, on first `attach` |
 | Registry | `hardware_registry.py` | one `(thread, Controller)` entry per `HardwareKey`, reference-counted | `HardwareRegistry.get()` (process-wide), or a test's own instance |
 | Controller | `controller.py` | the GUI/script-facing signal wiring and one property per quantity | `HardwareRegistry.attach`, on first attach |
+| Data device | `data_device.py` | the Controller in PyMoDAQ data: writes of `DataActuator` (units, relative, a discrete control by index), done once settled; step reads as `DataWithAxes` | `DataDevice(controller, title)`, by whoever drives a device from outside its widgets (the extensions' `DeviceSource`, the shim's quantity modules) |
 
 `Controller` is deliberately the *only* object anything outside this subpackage is allowed to talk
 to. A script can use it exactly the way a GUI would (`Controller.read_blocking` exists for
@@ -50,6 +51,9 @@ precisely that: no window, no event loop of its own needed on the caller's side)
 callers attaching to the same `HardwareKey` share the same `Controller` instance - so its cached
 last values, its polling subscriptions and its write/read timeouts are shared state across all of
 them, not duplicated per caller.
+
+`DataDevice` is a layer over it, not a second way in: it holds no device state beyond where its own writes
+settled, and passes every call, with its owner, to the `Controller`.
 
 ## 2. Lifecycle
 
