@@ -1,21 +1,21 @@
-# Consortium status — generated 2026-12-04 19:03 by `scripts/status.py`
+# Consortium status — generated 2026-12-04 23:36 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `880144904`; 383 commits ahead of upstream/dev (65 files changed, 882 insertions(+), 231 deletions(-))
+- `dev_agent` at `3dcdcacad`; 384 commits ahead of upstream/dev (65 files changed, 882 insertions(+), 231 deletions(-))
 - today: runs 0/20, specialist_runs 0/10, prs_opened 0/6, reviews 0/10; outcomes: none
 - last /usage reading: 2026-12-04T17:49:33.882000+00:00  session 46% (resets Dec 4, 6:50pm (Europe/Paris))  week 76% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq-001 .agents/plans/2026-11-28-pymodaq.md`
+- next cycle step: `run T-pymodaq_utils-M06 .agents/plans/2026-11-19-pymodaq_utils-merged.md`
 
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
-- blocked: **T-pymodaq_utils-M06** — blocked — pymodaq test scope hangs (extension_loading_test::test_load[Scanner]) on both Qt backends and on the base commit, so qt-backend checks cannot be recorded; code and utils tests are fine
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
+- T-pymodaq_utils-M06 Moved plugin_tools shims never call deprecation_msg — approved — owner, 2026-12-04 (pymodaq suite hang no longer reproduces)
 - T-pymodaq-001 Remove the dead first DAQ_Move_base.ini_stage_init body — approved
 - T-pymodaq-003 Move return out of finally (B012) in four plugin-discovery helpers — approved — owner, 2026-12-04
 - T-pymodaq-004 Replace three bare excepts around disconnect calls — approved
