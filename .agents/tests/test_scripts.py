@@ -1,9 +1,11 @@
 """The scripts' decision logic: merge gate, budget kinds, CI triggers, cost check, the upstream guard."""
 import json
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -236,3 +238,81 @@ def test_scan_jscpd_ignores_generated_icon_resources(monkeypatch, tmp_path):
     cmd = calls[0]
     assert cmd[cmd.index("--ignore") + 1] == pattern
     assert pattern in lines[0] and lines[0].startswith("## jscpd")
+
+
+# ---- task.py checks --backend: a detached worker, bounded waits, exit 2 = call again (2026-12-04)
+def _job_env(tmp_path, monkeypatch, worker_src):
+    """task.py wired to tmp_path: run records there, no git, and a fake worker script instead of the test suites."""
+    import task
+    monkeypatch.setattr(task, "runs_dir", lambda: tmp_path)
+    monkeypatch.setattr(task, "profile", lambda: {"checks": {"qt_backends": ["pyqt6", "pyside6"]}})
+    monkeypatch.setattr(task, "clean_on", lambda branch: None)
+    monkeypatch.setattr(task, "git", lambda *a, **k: "f" * 40)
+    worker = tmp_path / "worker.py"
+    worker.write_text("import json, sys, time\nfrom pathlib import Path\njob = Path(sys.argv[1])\n" + worker_src)
+    monkeypatch.setattr(task, "worker_cmd",
+                        lambda run_id, b, head: [sys.executable, str(worker), str(task.job_path(run_id, b))])
+    rec = {"run_id": "R", "branch": "agent/x", "base": "b", "checks": {}}
+    return task, rec
+
+
+DONE = ("time.sleep({s})\nprint('pyqt6 x: 3 passed')\n"
+        "d = json.loads(job.read_text()); d['status'] = 'done'; job.write_text(json.dumps(d))\n")
+
+
+def test_backend_check_exits_2_while_running_and_the_next_call_reattaches(tmp_path, monkeypatch):
+    task, rec = _job_env(tmp_path, monkeypatch, DONE.format(s=3))
+    assert task.backend_job(rec, "pyqt6", None, wait=0.5) == 2
+    job = task.running_job("R")
+    assert job and job["backend"] == "pyqt6"
+    assert task.backend_job(rec, "pyqt6", job, wait=30) == 0  # same worker, not a second one
+    assert task.job_read("R", "pyqt6")["pid"] == job["pid"]
+    assert "3 passed" in task.log_tail(task.job_read("R", "pyqt6"))
+
+
+def test_backend_check_worker_that_dies_without_recording_is_reported(tmp_path, monkeypatch, capsys):
+    task, rec = _job_env(tmp_path, monkeypatch, "print('boom'); sys.exit(1)\n")
+    assert task.backend_job(rec, "pyqt6", None, wait=30) == 1
+    assert task.job_read("R", "pyqt6")["status"] == "crashed"
+    assert "boom" in capsys.readouterr().out
+
+
+def test_no_second_check_while_another_backend_runs(tmp_path, monkeypatch):
+    task, rec = _job_env(tmp_path, monkeypatch, DONE.format(s=5))
+    monkeypatch.setattr(task, "load", lambda run_id: rec)
+    assert task.backend_job(rec, "pyqt6", None, wait=0.2) == 2
+    for backend in ("pyside6", None):  # the other binding, and the static checks (the worker may be on the base)
+        with pytest.raises(SystemExit):
+            task.cmd_checks(SimpleNamespace(run_id="R", backend=backend, wait=1))
+    os.killpg(task.running_job("R")["pid"], signal.SIGKILL)
+
+
+def test_step_counts_background_bash_launches():
+    import step
+    assert step.background_launch({"type": "tool_use", "name": "Bash",
+                                   "input": {"command": "pytest x", "run_in_background": True}}) == "pytest x"
+    assert step.background_launch({"type": "tool_use", "name": "Bash", "input": {"command": "pytest x"}}) is None
+    assert step.background_launch({"type": "text", "text": "hi"}) is None
+
+
+@pytest.mark.parametrize("ok", [True, False])
+def test_checks_worker_records_the_result_then_its_status(tmp_path, monkeypatch, ok):
+    task, rec = _job_env(tmp_path, monkeypatch, "")
+    store = {"R": json.loads(json.dumps(rec))}
+    monkeypatch.setattr(task, "load", lambda run_id: json.loads(json.dumps(store[run_id])))
+    monkeypatch.setattr(task, "save", lambda r: store.__setitem__(r["run_id"], r))
+
+    def fake_checks(rec, backend, head):
+        if not ok:
+            raise RuntimeError("suite crashed")
+        return {"head": head, "scopes": {}}
+    monkeypatch.setattr(task, "backend_checks", fake_checks)
+    task.job_write({"run_id": "R", "backend": "pyqt6", "head": "h", "pid": 1, "status": "running", "log": "x"})
+    args = SimpleNamespace(run_id="R", backend="pyqt6", head="h")
+    if ok:
+        task.cmd_checks_worker(args)
+    else:
+        with pytest.raises(RuntimeError):
+            task.cmd_checks_worker(args)
+    assert task.job_read("R", "pyqt6")["status"] == ("done" if ok else "crashed")
+    assert ("pyqt6" in store["R"]["checks"]) is ok

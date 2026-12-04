@@ -8,7 +8,10 @@ or claimed without evidence (rules.md 16). Usage, in this order:
   task.py checks RUN [--backend B]          on the branch, committed head: without --backend the static checks
                                              (lint_blocking, layering, merge_gate lint); with it the touched
                                              scopes' tests under that Qt binding. Tests failing here are rerun on
-                                             the base commit: failing there too = pre-existing
+                                             the base commit: failing there too = pre-existing.
+                                             --backend runs in a detached worker and waits at most 540 s (--wait):
+                                             exit 2 = still running, call it again in the foreground (it reattaches,
+                                             never starts a second run); never put it in the background
   git push [--force-with-lease] origin <branch>
   task.py ci RUN                            optional, not part of the normal flow: CI runs once, on the PR
                                              (/optimize-merge); kept for a branch whose CI must be seen early
@@ -241,68 +244,201 @@ def pytest_failures(out):
     return sorted({m.split(" - ")[0] for m in re.findall(r"^(?:FAILED|ERROR) (\S+(?: - .*)?)$", out, re.M)})
 
 
-def cmd_checks(a):
-    rec = load(a.run_id)
-    clean_on(rec["branch"])
-    head = git("rev-parse", "HEAD")
+CHECK_WAIT_S = 540  # one call of `checks --backend` waits at most this long: under the 600 s cap of one Bash call
+
+
+def backend_checks(rec, backend, head):
+    """The touched scopes' tests under one Qt binding, for `head` (run by the checks worker)."""
     ck = profile()["checks"]
     scopes = touched_scopes(rec["base"], head)
-    if a.backend:
-        if a.backend not in ck["qt_backends"]:
-            fail(f"--backend must be one of {ck['qt_backends']}")
-        result = {"head": head, "scopes": {}}
-        for s in scopes:
-            r, timed_out = run_tests(a.backend, s)
-            tail = (r.stdout.strip().splitlines() or ["(no output)"])[-1]
-            failed = pytest_failures(r.stdout)
-            entry = {"rc": r.returncode, "summary": tail, "failed": failed, "preexisting": [], "flaky": []}
-            if timed_out:
-                entry["error"] = (f"timed out after {ck.get('test_timeout_s', 1500)} s (hung test, killed). "
-                                  "Thread stacks dumped by faulthandler: " + dump_of(r.stdout + r.stderr))
-            elif r.returncode and not failed:
-                entry["error"] = "pytest failed without a failing test id (crash or collection error): " + \
-                                 (r.stdout + r.stderr).strip()[-400:]
-            elif not timed_out and not re.search(r"\b\d+ passed\b", tail):
-                entry["error"] = f"no test passed ({tail}): the check proves nothing"
-            if failed and not timed_out:
-                # 1. rerun the failures on the branch: green the second time = flaky, recorded, not blocking
-                r2, _ = run_tests(a.backend, s, failed)
-                still = [f for f in failed if f in pytest_failures(r2.stdout)]
-                entry["flaky"] = [f for f in failed if f not in still]
-                # 2. rerun the remaining ones on the base commit: failing there too = pre-existing
-                if still:
-                    git("switch", "-q", "--detach", rec["base"])
-                    try:
-                        b, _ = run_tests(a.backend, s, still)
-                        entry["preexisting"] = [f for f in still if f in pytest_failures(b.stdout)]
-                    finally:
-                        git("switch", "-q", rec["branch"])
-            entry["new"] = [f for f in failed if f not in entry["preexisting"] and f not in entry["flaky"]]
-            result["scopes"][s] = entry
-            print(f"{a.backend} {s}: {tail}" + (f"; pre-existing: {', '.join(entry['preexisting'])}" if entry["preexisting"] else "")
-                  + (f"; flaky (passed on rerun): {', '.join(entry['flaky'])}" if entry["flaky"] else "")
-                  + (f"; NEW FAILURES: {', '.join(entry['new'])}" if entry["new"] else "") + (f"; {entry['error']}" if entry.get("error") else ""))
-        if not scopes:
-            print(f"{a.backend}: no package touched, no scope tests to run")
-        rec["checks"][a.backend] = result
+    result = {"head": head, "scopes": {}}
+    for s in scopes:
+        r, timed_out = run_tests(backend, s)
+        tail = (r.stdout.strip().splitlines() or ["(no output)"])[-1]
+        failed = pytest_failures(r.stdout)
+        entry = {"rc": r.returncode, "summary": tail, "failed": failed, "preexisting": [], "flaky": []}
+        if timed_out:
+            entry["error"] = (f"timed out after {ck.get('test_timeout_s', 1500)} s (hung test, killed). "
+                              "Thread stacks dumped by faulthandler: " + dump_of(r.stdout + r.stderr))
+        elif r.returncode and not failed:
+            entry["error"] = "pytest failed without a failing test id (crash or collection error): " + \
+                             (r.stdout + r.stderr).strip()[-400:]
+        elif not timed_out and not re.search(r"\b\d+ passed\b", tail):
+            entry["error"] = f"no test passed ({tail}): the check proves nothing"
+        if failed and not timed_out:
+            # 1. rerun the failures on the branch: green the second time = flaky, recorded, not blocking
+            r2, _ = run_tests(backend, s, failed)
+            still = [f for f in failed if f in pytest_failures(r2.stdout)]
+            entry["flaky"] = [f for f in failed if f not in still]
+            # 2. rerun the remaining ones on the base commit: failing there too = pre-existing
+            if still:
+                git("switch", "-q", "--detach", rec["base"])
+                try:
+                    b, _ = run_tests(backend, s, still)
+                    entry["preexisting"] = [f for f in still if f in pytest_failures(b.stdout)]
+                finally:
+                    git("switch", "-q", rec["branch"])
+        entry["new"] = [f for f in failed if f not in entry["preexisting"] and f not in entry["flaky"]]
+        result["scopes"][s] = entry
+        print(f"{backend} {s}: {tail}" + (f"; pre-existing: {', '.join(entry['preexisting'])}" if entry["preexisting"] else "")
+              + (f"; flaky (passed on rerun): {', '.join(entry['flaky'])}" if entry["flaky"] else "")
+              + (f"; NEW FAILURES: {', '.join(entry['new'])}" if entry["new"] else "") + (f"; {entry['error']}" if entry.get("error") else ""), flush=True)
+    if not scopes:
+        print(f"{backend}: no package touched, no scope tests to run", flush=True)
+    return result
+
+
+# A backend check runs in a detached worker, so that it outlives the Bash call that starts it: one scope can take
+# test_timeout_s (1500 s) plus the reruns, a Bash call at most 600 s. 2026-12-04: the agent started the suites in
+# the background to get past that cap, ended its turn waiting for them, and step.py killed the session: no checks
+# recorded, branch never pushed. Now `checks --backend` waits CHECK_WAIT_S, exits 2 if the worker still runs, and
+# the next call reattaches to the same worker (never a second one).
+def job_path(run_id, backend) -> Path:
+    return runs_dir() / f"{run_id}.checks-{backend}.json"
+
+
+def job_read(run_id, backend):
+    p = job_path(run_id, backend)
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+def job_write(job):
+    p = job_path(job["run_id"], job["backend"])
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(job, indent=1, sort_keys=True))
+    tmp.replace(p)
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def running_job(run_id):
+    for b in profile()["checks"]["qt_backends"]:
+        j = job_read(run_id, b)
+        if j and j.get("status") == "running" and j.get("pid") and alive(j["pid"]):
+            return j
+    return None
+
+
+def log_tail(job, n=None):
+    p = Path(job["log"])
+    text = p.read_text(errors="replace").rstrip() if p.exists() else ""
+    return "\n".join(text.splitlines()[-n:]) if n else text
+
+
+def worker_cmd(run_id, backend, head):
+    return [PY, str(Path(__file__).resolve()), "checks-worker", run_id, "--backend", backend, "--head", head]
+
+
+def backend_job(rec, backend, job, wait):
+    """Start (or reattach to) the backend worker and wait for it at most `wait` s. Exit code: 0 recorded,
+    1 the worker died without recording, 2 still running (call again)."""
+    import subprocess
+    import time
+    run_id, proc = rec["run_id"], None
+    branch_head = git("rev-parse", rec["branch"])
+    if job is None:
+        clean_on(rec["branch"])
+        head = git("rev-parse", "HEAD")
+        log = job_path(run_id, backend).with_suffix(".log")
+        job = {"run_id": run_id, "backend": backend, "head": head, "pid": None, "status": "running",
+               "started": now(), "log": str(log)}
+        job_write(job)
+        with open(log, "w") as f:
+            proc = subprocess.Popen(worker_cmd(run_id, backend, head), cwd=REPO, stdout=f, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, start_new_session=True)
+        job["pid"] = proc.pid
+        job_write(job)
+        print(f"{backend} checks started for {head[:9]} (worker pid {proc.pid}, log {log})", flush=True)
+    elif job["head"] != branch_head:
+        fail(f"the running {backend} checks (pid {job['pid']}) are for {job['head'][:9]}, the branch is now at "
+             f"{branch_head[:9]}: call this again once they end, then once more for the new head")
     else:
-        result = {"head": head, "items": {}}
-        for s in scopes:
-            r = sh(f"{env_prefix()}; {ck['lint_blocking'].format(scope=s)}", check=False, shell=True)
-            result["items"][f"lint_blocking {s}"] = {"rc": r.returncode, "out": (r.stdout + r.stderr).strip()[-300:]}
-        r = sh(f"{env_prefix('pyqt6')}; {ck['layering']} -q -p no:cacheprovider", check=False, shell=True)
-        result["items"]["layering"] = {"rc": r.returncode, "out": (r.stdout.strip().splitlines() or [""])[-1]}
-        r = script("merge_gate.py", "lint", "--branch", rec["branch"], "--task-id", rec["task_id"], "--base", rec["base"],
-                   check=False)
-        result["items"]["merge_gate lint"] = {"rc": r.returncode, "out": (r.stdout + r.stderr).strip()}
-        if rec["branch"].startswith("agent-tool/"):
-            # a tool branch touches no package: the agents' own test suite is what proves it
-            r = sh(f"{env_prefix()}; cd {shlex.quote(str(REPO))} && timeout -k 10 600 python3 -m pytest .agents/tests -q "
-                   f"-p no:cacheprovider", check=False, shell=True)
-            result["items"]["agents tests"] = {"rc": r.returncode, "out": (r.stdout.strip().splitlines() or [""])[-1]}
-        for k, v in result["items"].items():
-            print(f"{'ok  ' if v['rc'] == 0 else 'FAIL'} {k}: {v['out'].splitlines()[-1] if v['out'] else ''}")
-        rec["checks"]["static"] = result
+        print(f"{backend} checks already running for {job['head'][:9]} since {job['started']} "
+              f"(pid {job['pid']}): waiting for them", flush=True)
+    deadline = time.time() + wait
+    while True:
+        j = job_read(run_id, backend) or job
+        if j.get("status") != "running":
+            break
+        dead = (proc.poll() is not None) if proc else not alive(j["pid"])
+        if dead:
+            j = job_read(run_id, backend) or j  # it may have written its status just before exiting
+            if j.get("status") == "running":
+                j["status"] = "crashed"
+                job_write(j)
+            break
+        if time.time() >= deadline:
+            tail = log_tail(j, 3)
+            print(f"{backend} checks still running after {wait} s (pid {j['pid']}, started {j['started']}). "
+                  f"Call `task.py checks {run_id} --backend {backend}` again, in the foreground: it waits for the "
+                  f"same worker and never starts a second one." + (f"\nlast output:\n{tail}" if tail else ""))
+            return 2
+        time.sleep(min(5, max(0.1, deadline - time.time())))
+    print(log_tail(j))
+    if j["status"] != "done":
+        print(f"{backend} checks: the worker ended without recording a result ({j['status']}); "
+              "read the output above, then run the check again")
+        return 1
+    return 0
+
+
+def cmd_checks_worker(a):
+    """Internal: run by `checks --backend`, detached; records the result in the run record, then its job status."""
+    import signal
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so `finally` runs and the branch is switched back
+    job = job_read(a.run_id, a.backend) or {"run_id": a.run_id, "backend": a.backend, "head": a.head}
+    status = "crashed"
+    try:
+        result = backend_checks(load(a.run_id), a.backend, a.head)
+        rec = load(a.run_id)  # reread: the record may have changed while the tests ran
+        rec["checks"][a.backend] = result
+        save(rec)
+        status = "done"
+    finally:
+        job = job_read(a.run_id, a.backend) or job
+        job.update(status=status, ended=now())
+        job_write(job)
+
+
+def cmd_checks(a):
+    rec = load(a.run_id)
+    ck = profile()["checks"]
+    if a.backend and a.backend not in ck["qt_backends"]:
+        fail(f"--backend must be one of {ck['qt_backends']}")
+    job = running_job(a.run_id)
+    if job and job["backend"] != a.backend:
+        fail(f"the {job['backend']} checks of this run are still running (pid {job['pid']}, since {job['started']}): "
+             f"wait for them first with `task.py checks {a.run_id} --backend {job['backend']}`")
+    if a.backend:
+        sys.exit(backend_job(rec, a.backend, job, a.wait))
+    clean_on(rec["branch"])
+    head = git("rev-parse", "HEAD")
+    scopes = touched_scopes(rec["base"], head)
+    result = {"head": head, "items": {}}
+    for s in scopes:
+        r = sh(f"{env_prefix()}; {ck['lint_blocking'].format(scope=s)}", check=False, shell=True)
+        result["items"][f"lint_blocking {s}"] = {"rc": r.returncode, "out": (r.stdout + r.stderr).strip()[-300:]}
+    r = sh(f"{env_prefix('pyqt6')}; {ck['layering']} -q -p no:cacheprovider", check=False, shell=True)
+    result["items"]["layering"] = {"rc": r.returncode, "out": (r.stdout.strip().splitlines() or [""])[-1]}
+    r = script("merge_gate.py", "lint", "--branch", rec["branch"], "--task-id", rec["task_id"], "--base", rec["base"],
+               check=False)
+    result["items"]["merge_gate lint"] = {"rc": r.returncode, "out": (r.stdout + r.stderr).strip()}
+    if rec["branch"].startswith("agent-tool/"):
+        # a tool branch touches no package: the agents' own test suite is what proves it
+        r = sh(f"{env_prefix()}; cd {shlex.quote(str(REPO))} && timeout -k 10 600 python3 -m pytest .agents/tests -q "
+               f"-p no:cacheprovider", check=False, shell=True)
+        result["items"]["agents tests"] = {"rc": r.returncode, "out": (r.stdout.strip().splitlines() or [""])[-1]}
+    for k, v in result["items"].items():
+        print(f"{'ok  ' if v['rc'] == 0 else 'FAIL'} {k}: {v['out'].splitlines()[-1] if v['out'] else ''}")
+    rec["checks"]["static"] = result
     save(rec)
 
 
@@ -442,7 +578,13 @@ def main():
     c = sub.add_parser("checks")
     c.add_argument("run_id")
     c.add_argument("--backend", default=None)
+    c.add_argument("--wait", type=int, default=CHECK_WAIT_S, help="with --backend: seconds to wait before exit 2")
     c.set_defaults(fn=cmd_checks)
+    w = sub.add_parser("checks-worker")  # internal, started by `checks --backend`
+    w.add_argument("run_id")
+    w.add_argument("--backend", required=True)
+    w.add_argument("--head", required=True)
+    w.set_defaults(fn=cmd_checks_worker)
     for name, fn in (("ci", cmd_ci), ("close", cmd_close), ("show", cmd_show)):
         x = sub.add_parser(name)
         x.add_argument("run_id")

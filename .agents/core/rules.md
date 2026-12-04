@@ -33,6 +33,9 @@
     Product files are edited by specialists only, reworks included; `merge_gate.py lint` runs before every push.
 17. Run every step in the foreground and wait for it. A Bash call lasts at most 10 minutes (`timeout` 600000), so call
     `ci.py` with `--timeout 540` and call it again on exit 2: it resumes the same runs, it never dispatches twice.
+    Same for `task.py checks RUN --backend B`: it waits at most 540 s and exits 2 while its worker still runs; call it
+    again (Bash `timeout` 600000) until it exits 0 or 1. Never start a check or a test run with `run_in_background`
+    or end your turn waiting for one: the step dies with it (2026-12-04: T-pymodaq-001, no checks recorded).
     Sub-agents also run in the background: after launching them, call `Yield` and keep calling it until every one has
     reported. Never end your turn, and never write the final report, while a launched agent is still running: the
     headless runner (`step.py`) takes the first end of turn as the final result and kills the session (2026-11-22:
