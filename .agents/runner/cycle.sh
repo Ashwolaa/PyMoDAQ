@@ -70,6 +70,8 @@ for i in $(seq 1 "$MAX_STEPS"); do
   u=$(reading); S=$(pct "$u" session); W_=$(pct "$u" week)
   [ -n "$S" ] && [ -n "$W_" ] && python3 .agents/runner/cost.py record "$1" "$units" "$S0" "$W0" "$S" "$W_" && log "  cost: session +$((S - S0))%, week +$((W_ - W0))% (after: $u)"
   [ $rc -eq 3 ] && { log "STOP: usage limit hit"; publish "$next (limit)"; break; }
+  bg=$(tail -1 "$LOGDIR/steps.jsonl" | python3 -c "import sys,json; print(json.loads(sys.stdin.read() or '{}').get('background') or 0)" 2>/dev/null)
+  [ "${bg:-0}" -gt 0 ] && log "  warning: the step started $bg background command(s); they died with it (see its log)"
   clean || { log "STOP: the step left the worktree dirty or off dev_agent"; break; }
   publish "$next"
   last=$(tail -1 .agents/ledger.jsonl | python3 -c "import sys,json; print(json.loads(sys.stdin.read()).get('outcome'))")
