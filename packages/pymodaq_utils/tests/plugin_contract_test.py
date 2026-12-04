@@ -34,3 +34,22 @@ def test_old_module_paths_are_aliases():
     from pymodaq_utils.plugin_tools import checks, rules, scaffold
     for old, new in (('plugin_checks', checks), ('plugin_rules', rules), ('plugin_scaffold', scaffold)):
         assert importlib.import_module(f'pymodaq_utils.{old}') is new
+
+
+def test_old_module_paths_emit_one_deprecation_warning():
+    import importlib
+    import sys
+    import warnings
+    from pymodaq_utils.plugin_tools import checks, rules, scaffold
+    for old, new in (('plugin_checks', checks), ('plugin_rules', rules), ('plugin_scaffold', scaffold)):
+        name = f'pymodaq_utils.{old}'
+        saved = sys.modules.pop(name, None)
+        try:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter('always')
+                assert importlib.import_module(name) is new
+            messages = [str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]
+            assert messages == [f'{name} is deprecated, use {new.__name__} instead']
+        finally:
+            if saved is not None:
+                sys.modules[name] = saved

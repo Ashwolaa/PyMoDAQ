@@ -7,6 +7,9 @@
 import sys
 
 from pymodaq_utils.plugin_tools import checks as _module
+from pymodaq_utils.warnings import deprecation_msg
+
+deprecation_msg('pymodaq_utils.plugin_checks is deprecated, use pymodaq_utils.plugin_tools.checks instead')
 
 if __name__ == '__main__':  # python -m pymodaq_utils.plugin_checks
     raise SystemExit(_module.main())
