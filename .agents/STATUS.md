@@ -1,10 +1,10 @@
-# Consortium status — generated 2026-11-28 10:15 by `scripts/status.py`
+# Consortium status — generated 2026-12-04 17:29 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `e2bce2f88`; 376 commits ahead of upstream/dev (66 files changed, 931 insertions(+), 274 deletions(-))
-- today: runs 2/20, specialist_runs 0/10, prs_opened 1/6, reviews 1/10; outcomes: ok 2
+- `dev_agent` at `71701cfdc`; 377 commits ahead of upstream/dev (158 files changed, 1308 insertions(+), 5026 deletions(-))
+- today: runs 0/20, specialist_runs 0/10, prs_opened 0/6, reviews 0/10; outcomes: none
 - last /usage reading: 2026-11-27T23:17:57.450000+00:00  session 82% (resets Nov 28, 2am (Europe/Paris))  week 24% (resets Nov 29, 12am (Europe/Paris))
 - next cycle step: `run T-pymodaq-001 .agents/plans/2026-11-28-pymodaq.md`
 
@@ -13,10 +13,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-pymodaq-007** Fix the "Enable scripting" tooltip — proposed (`.agents/plans/2026-11-28-pymodaq.md`)
 - approve or drop **T-pymodaq-011** None sentinel for mutable default arguments — proposed (`.agents/plans/2026-11-28-pymodaq.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
-- **T-pymodaq_gui-001** — done — PR #30 open, awaiting the human: touches tests: packages/pymodaq_gui/tests/parameter_test/param_ioxml_mutable_default_test.py, packages/pymodaq_gui/tests/utils/h5tree_to_qtree_test.py; touches
-- **T-pymodaq_gui-002** — done — PR #31 open, awaiting the human: touches tests: packages/pymodaq_gui/tests/utils/widgets/pattern_completer_test.py; touches a UI scope: packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/patter
-- **T-pymodaq_gui-003** — done — PR #32 open, awaiting the human: registry risk is medium; plan risk is medium; reviewer: public_api yes; touches tests: packages/pymodaq_gui/tests/managers/manager_base_test.py; touches a UI sc
-- **T-pymodaq_gui-005** — done — PR #29 open, awaiting the human: touches a UI scope: packages/pymodaq_gui/src/pymodaq_gui/managers/settings/subentries.py, packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/pixmap.p
 - blocked: **T-pymodaq_utils-M06** — blocked — pymodaq test scope hangs (extension_loading_test::test_load[Scanner]) on both Qt backends and on the base commit, so qt-backend checks cannot be recorded; code and utils tests are fine
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
@@ -72,4 +68,4 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-11-28-plan-pymodaq | optimize-plan | ok | 6.7 | 140567 |  |
 
 ## Done so far
-- tasks done: 35; PRs merged into dev_agent: 26
+- tasks done: 35; PRs merged into dev_agent: 30
