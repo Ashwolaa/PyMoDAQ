@@ -5,7 +5,7 @@ Scripting PyMoDAQ
 
 PyMoDAQ can be controlled from a plain Python script.
 The :mod:`pymodaq_scripting` package provides a small, synchronous and asynchronous API
-that lets you move actuators, acquire data, and manage experiments or states programmatically.
+that lets you move actuators, acquire data, and manage experiments and states programmatically.
 
 Communication between the script and the running PyMoDAQ application uses
 `LECO`_.  Before running any script you must therefore have:
@@ -29,7 +29,7 @@ Three classes are available directly from :mod:`pymodaq_scripting`:
    * - Class
      - Purpose
    * - :class:`~pymodaq_scripting.devices.Dashboard`
-     - Connect to a running Dashboard, apply experiments/states, retrieve
+     - Connect to a running Dashboard, apply experiments and states, retrieve
        the list of loaded modules.
    * - :class:`~pymodaq_scripting.devices.Actuator`
      - Move an actuator (absolute, relative, home), read its current position,
@@ -70,7 +70,7 @@ the corresponding :class:`~pymodaq_scripting.devices.Actuator` and
    # >>> ['default']
    dashboard.apply_experiment('default').result()
 
-   # list available states (instrument settings and actuator values) and apply one
+   # list the states of the experiment and apply one
    print(dashboard.get_states().result())
    # >>> ['default', 'my_custom_state']
    dashboard.apply_state('default').result()
@@ -116,8 +116,6 @@ Acquiring Data with Detectors
 
 .. code-block:: python
 
-   import time
-
    from pymodaq_scripting import Detector
 
    camera = Detector('Camera')
@@ -125,16 +123,18 @@ Acquiring Data with Detectors
    # single acquisition (blocking)
    data = camera.snap().result()   # returns a DataToExport
 
-   # continuous acquisition: each call to grab() toggles, the first one starts it
-   frames = camera.grab(keep=True)  # list, filled with each DataToExport received
-   time.sleep(2)
-   camera.grab()                    # second call: stops the grab, returns None
-   print(len(frames))
+   # continuous acquisition: collect 10 data sets
+   import time
 
-``grab(keep=True)`` returns the list only from the call that starts the grab;
-``keep`` is ignored by the call that stops it, and ``grab()`` without ``keep``
-returns ``None``. :meth:`~pymodaq_scripting.devices.Detector.stop_grab` also
-stops the grab. While grabbing, ``snap()`` sends nothing and returns ``None``.
+   frames = camera.grab(keep=True)   # starts grabbing; the list fills up as data sets arrive
+   while len(frames) < 10:
+       time.sleep(0.1)
+   camera.stop_grab()
+
+.. note::
+
+   Each call to ``grab()`` toggles the acquisition: the first call starts it, the next one stops it.
+   Use ``stop_grab()`` to stop it explicitly. While a grab is running, ``snap()`` returns ``None``.
 
 
 A Complete Scan Script

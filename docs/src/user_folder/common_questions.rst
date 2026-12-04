@@ -15,7 +15,7 @@ With PyMoDAQ, in four steps and no GUI code:
 
    .. code-block:: bash
 
-      pip install pymodaq pyside6      # or pyqt6
+      pip install "pymodaq[pyside6]"      # or "pymodaq[pyqt6]"
       pip install pymodaq_plugins_thorlabs   # example: plugins for your camera and your stage
 
    Plugins are Python packages named ``pymodaq_plugins_<name>``, they can also be installed from the plugin manager
