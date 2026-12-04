@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-04 23:36 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 00:23 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `3dcdcacad`; 384 commits ahead of upstream/dev (65 files changed, 882 insertions(+), 231 deletions(-))
-- today: runs 0/20, specialist_runs 0/10, prs_opened 0/6, reviews 0/10; outcomes: none
-- last /usage reading: 2026-12-04T17:49:33.882000+00:00  session 46% (resets Dec 4, 6:50pm (Europe/Paris))  week 76% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_utils-M06 .agents/plans/2026-11-19-pymodaq_utils-merged.md`
+- `dev_agent` at `35c2a0169`; 385 commits ahead of upstream/dev (65 files changed, 882 insertions(+), 231 deletions(-))
+- today: runs 1/20, specialist_runs 1/10, prs_opened 0/6, reviews 0/10; outcomes: ok 1
+- last /usage reading: 2026-12-04T22:36:31.708000+00:00  session 5% (resets Dec 4, 11:50pm (Europe/Paris))  week 76% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
@@ -15,7 +15,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
-- T-pymodaq_utils-M06 Moved plugin_tools shims never call deprecation_msg — approved — owner, 2026-12-04 (pymodaq suite hang no longer reproduces)
+- `agent/pymodaq_utils/refactor/2026-12-04` (T-pymodaq_utils-M06, risk medium): pushed, waiting for /optimize-merge
 - T-pymodaq-001 Remove the dead first DAQ_Move_base.ini_stage_init body — approved
 - T-pymodaq-003 Move return out of finally (B012) in four plugin-discovery helpers — approved — owner, 2026-12-04
 - T-pymodaq-004 Replace three bare excepts around disconnect calls — approved
@@ -51,11 +51,12 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_gui] The 6 touched files still have other unused imports (e.g. roi.py LinearRegionItem, Slot; pixmap.py QByteArray, QObject; filter.py QtCore, roi_format),
 - [pymodaq_gui] flake8 on pymodaq_gui prints SyntaxWarning invalid escape '\*' at <unknown>:457 (file not identified)
 - [pymodaq] PIDRunner with default setpoints=[] raises IndexError at setpoints[ind]
+- [pymodaq] PySide6 pymodaq suite aborts randomly (rc 134) and task.py keeps only the last 400 chars, so the faulthandler stack is lost
+- [pymodaq_utils] legacy_to_current.rst was stale: regenerating added an unrelated pymodaq_utils.packages.get_entrypoints entry
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-11-26-merge-T-pymodaq_gui-005-r1 | optimize-merge | ok | 8.4 | 7983 | T-pymodaq_gui-005: done — PR #29 open, awaiting the human: touches a U |
 | 2026-11-26-run-T-pymodaq_gui-001 | optimize-run | ok | 12.8 | 12291 | mutable defaults fixed in 5 files, 2 regression tests; local gui suite |
 | 2026-11-27-merge-T-pymodaq_gui-001-r1 | optimize-merge | ok | 8.8 | 8553 | T-pymodaq_gui-001: done — PR #30 open, awaiting the human: touches tes |
 | 2026-11-27-run-T-pymodaq_gui-002 | optimize-run | ok | 8.0 | 5843 | qtpy QListView in update_completer_config; word_wrap test fails on PyS |
@@ -65,6 +66,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-11-27-run-T-pymodaq_gui-004 | optimize-run | ok | 1.4 | 4960 | jscpd --ignore material_icons resources; 55 agents tests green |
 | 2026-11-28-merge-T-pymodaq_gui-004-r1 | optimize-merge | ok | 3.1 | 7116 | T-pymodaq_gui-004: done — PR #33 merged (auto: low risk, approved by d |
 | 2026-11-28-plan-pymodaq | optimize-plan | ok | 6.7 | 140567 |  |
+| 2026-12-04-run-T-pymodaq_utils-M06 | optimize-run | ok | 46.2 | 13024 | pyside6 pymodaq suite aborted once (rc 134, no test id), green on reru |
 
 ## Done so far
-- tasks done: 35; PRs merged into dev_agent: 30
+- tasks done: 36; PRs merged into dev_agent: 30
