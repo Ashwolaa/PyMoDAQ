@@ -1,17 +1,14 @@
-# Consortium status — generated 2026-12-04 17:29 by `scripts/status.py`
+# Consortium status — generated 2026-12-04 18:25 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `71701cfdc`; 377 commits ahead of upstream/dev (158 files changed, 1308 insertions(+), 5026 deletions(-))
+- `dev_agent` at `45d62564d`; 378 commits ahead of upstream/dev (158 files changed, 1308 insertions(+), 5026 deletions(-))
 - today: runs 0/20, specialist_runs 0/10, prs_opened 0/6, reviews 0/10; outcomes: none
 - last /usage reading: 2026-11-27T23:17:57.450000+00:00  session 82% (resets Nov 28, 2am (Europe/Paris))  week 24% (resets Nov 29, 12am (Europe/Paris))
 - next cycle step: `run T-pymodaq-001 .agents/plans/2026-11-28-pymodaq.md`
 
 ## Needs you
-- approve or drop **T-pymodaq-003** Move return out of finally (B012) in four plugin-discovery helpers — proposed (`.agents/plans/2026-11-28-pymodaq.md`)
-- approve or drop **T-pymodaq-007** Fix the "Enable scripting" tooltip — proposed (`.agents/plans/2026-11-28-pymodaq.md`)
-- approve or drop **T-pymodaq-011** None sentinel for mutable default arguments — proposed (`.agents/plans/2026-11-28-pymodaq.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - blocked: **T-pymodaq_utils-M06** — blocked — pymodaq test scope hangs (extension_loading_test::test_load[Scanner]) on both Qt backends and on the base commit, so qt-backend checks cannot be recorded; code and utils tests are fine
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
@@ -20,10 +17,13 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 
 ## In flight
 - T-pymodaq-001 Remove the dead first DAQ_Move_base.ini_stage_init body — approved
+- T-pymodaq-003 Move return out of finally (B012) in four plugin-discovery helpers — approved — owner, 2026-12-04
 - T-pymodaq-004 Replace three bare excepts around disconnect calls — approved
 - T-pymodaq-005 Remove three duplicate definitions (dict key, imports) — approved
+- T-pymodaq-007 Fix the "Enable scripting" tooltip — approved — owner, 2026-12-04
 - T-pymodaq-009 Regenerate legacy_to_current.rst — approved
 - T-pymodaq-010 Use ThreadStatus enum members instead of raw strings — approved
+- T-pymodaq-011 None sentinel for mutable default arguments — approved — owner, 2026-12-04
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [pymodaq_data] numpy_func.py:47 returns NotImplementedError instead of raising/returning NotImplemented
