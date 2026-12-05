@@ -1,15 +1,13 @@
-# Handoff: pymodaq_utils — 2026-12-05 (after /optimize-run T-pymodaq_utils-021)
+# Handoff: pymodaq_utils — 2026-12-05 (after /optimize-merge)
 
 ## Done
 - T-pymodaq_utils-017: PR #42 merged (docstring only).
 - T-pymodaq_utils-018: pr-reviewer approve (r1), PR #44 ready, CI green. Not auto-merged (medium risk,
   touches tests). Awaiting the human.
-- T-pymodaq_utils-021: branch agent/pymodaq_utils/refactor/2026-12-05 pushed (2cf86e425), awaiting review.
-  Scaffold MOVE/VIEWER templates import ThreadStatus and emit
-  `ThreadCommand(ThreadStatus.UPDATE_STATUS, '<msg>')` (plain string). Enum check: first in a732b00c5,
-  earliest tag 5.1.0, present at 5.2.0 (scaffold targets >=5.2.0), so no veto. New parametrized test
-  `test_template_emits_thread_status` (5 kinds). Local checks: flake8 blocking 0, layering 3 passed,
-  merge_gate lint OK (20 lines), pyqt6 359 passed / 1 skipped, pyside6 359 passed / 1 skipped.
+- T-pymodaq_utils-021: pr-reviewer approve (r1), PR #45 ready, CI green (tests-utils, typing, compile-doc).
+  Not auto-merged: touches tests (packages/pymodaq_utils/tests/plugin_scaffold_test.py). Awaiting the human.
+  Scaffold MOVE/VIEWER templates import ThreadStatus and emit `ThreadCommand(ThreadStatus.UPDATE_STATUS, '<msg>')`;
+  enum present since pymodaq 5.1.0 (scaffold targets >=5.2.0).
 
 ## Open findings (ranked)
 1. `config.py:114-121` get_set_path PermissionError fallback untested (filed by merge.py decide). [risk: low]
@@ -24,10 +22,10 @@
 - T-019 waits for PR #44 merged; T-020 waits for T-019's PR merged (arbiter, binding).
 
 ## Next step
-- `/optimize-merge T-pymodaq_utils-021` (adds a test, so it stays for the human after review).
 - Human: review and merge PR #44 (https://github.com/Ashwolaa/PyMoDAQ/pull/44), then
   `/optimize-run T-pymodaq_utils-019`.
+- Human: review and merge PR #45 (https://github.com/Ashwolaa/PyMoDAQ/pull/45).
 
 ## Evidence
+- review report: .agents/reports/pymodaq_utils/2026-12-05-pr-review-T-pymodaq_utils-021-r1.md
 - specialist report: .agents/reports/pymodaq_utils/2026-12-05-T-pymodaq_utils-021-spec-refactor.md
-- check logs: .git/agent-runs/2026-12-05-run-T-pymodaq_utils-021.checks-{pyqt6,pyside6}.log
