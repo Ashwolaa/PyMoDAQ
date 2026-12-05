@@ -1,11 +1,11 @@
-# Consortium status — generated 2026-12-05 19:10 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 19:11 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `a594cd54c`; 506 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
+- `dev_agent` at `b9842a7ee`; 507 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
 - today: runs 33/60, specialist_runs 15/30, prs_opened 13/20, reviews 14/30; outcomes: ok 33
-- last /usage reading: 2026-12-05T18:08:00.476000+00:00  session 27% (resets Dec 5, 11:20pm (Europe/Paris))  week 90% (resets Dec 6, 12am (Europe/Paris))
+- last /usage reading: 2026-12-05T18:11:15.479000+00:00  session 29% (resets Dec 5, 11:20pm (Europe/Paris))  week 90% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `merge`
 
 ## Needs you
