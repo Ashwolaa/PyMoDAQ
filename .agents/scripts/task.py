@@ -549,7 +549,7 @@ def cmd_close(a):
     git("add", ".agents")
     what = "blocked" if rec.get("blocked") else f"branch pushed, CI {ci_word(rec)}"
     git("commit", "-q", "-m", f"Log /optimize-run {rec['task_id']} ({what}) [skip ci]\n\nAgent-Run: {rec['run_id']}")
-    git("push", "-q", "origin", "dev_agent")
+    gitx.push_dev_agent()
     rec["closed"] = now()
     save(rec)
     print(f"closed {rec['run_id']}: state committed and pushed on dev_agent")

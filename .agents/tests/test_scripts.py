@@ -403,3 +403,32 @@ def test_next_skips_an_approved_task_whose_dependency_is_not_merged(monkeypatch)
     monkeypatch.setattr(status, "queue", lambda: q)
     monkeypatch.setattr(status, "blocked_by_deps", lambda: {"T-a-019": ["T-a-018"]})
     assert status.next_step() == "run T-a-021 p.md"
+
+
+# ---- gitx.push_dev_agent: the owner merging on GitHub mid-step no longer makes the agent's push fail (2026-12-05)
+def test_push_dev_agent_rebases_state_commits_on_the_owners_merges(tmp_path):
+    from agentlib import gitx
+    g = lambda cwd, *a: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+    remote, agent, owner = tmp_path / "remote.git", tmp_path / "agent", tmp_path / "owner"
+    g(tmp_path, "init", "-q", "--bare", "-b", "dev_agent", str(remote))
+    for clone in (agent, owner):
+        g(tmp_path, "clone", "-q", str(remote), str(clone))
+        g(clone, "config", "user.email", "t@t")
+        g(clone, "config", "user.name", "t")
+        g(clone, "checkout", "-q", "-B", "dev_agent")
+    (agent / "a.txt").write_text("a\n")
+    g(agent, "add", "a.txt")
+    g(agent, "commit", "-q", "-m", "init")
+    g(agent, "push", "-q", "origin", "dev_agent")
+    g(owner, "pull", "-q", "origin", "dev_agent")
+    (owner / "product.py").write_text("x = 1\n")  # the owner merges a PR on GitHub
+    g(owner, "add", "product.py")
+    g(owner, "commit", "-q", "-m", "Merge pull request #44")
+    g(owner, "push", "-q", "origin", "dev_agent")
+    (agent / ".agents").mkdir()
+    (agent / ".agents" / "ledger.jsonl").write_text("{}\n")  # the step's unpushed state commit
+    g(agent, "add", ".agents")
+    g(agent, "commit", "-q", "-m", "Log /optimize-merge")
+    gitx.push_dev_agent(cwd=agent)
+    log = g(remote, "log", "--format=%s", "dev_agent")
+    assert log.splitlines()[:2] == ["Log /optimize-merge", "Merge pull request #44"]

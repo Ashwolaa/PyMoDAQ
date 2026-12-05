@@ -51,3 +51,18 @@ def head(ref="HEAD", cwd=None) -> str:
 def remote_head(ref, remote="origin", cwd=None):
     out = git("ls-remote", remote, f"refs/heads/{ref}", cwd=cwd).split()
     return out[0] if out else None
+
+
+def push_dev_agent(cwd=None):
+    """Push dev_agent, first rebasing its unpushed commits on origin/dev_agent. The owner merges PRs on GitHub at any
+    time; a plain push after that is refused (2026-12-05: #44 merged during a merge step). Only .agents/ state commits
+    are ever unpushed on dev_agent, and the owner's merges touch product files, so the rebase does not conflict in
+    practice; if it does, it is aborted and the error stops the step for a human."""
+    run(["git", "fetch", "-q", "origin", "dev_agent"], cwd=cwd)
+    r = run(["git", "rebase", "-q", "origin/dev_agent"], check=False, cwd=cwd)
+    if r.returncode:
+        run(["git", "rebase", "--abort"], check=False, cwd=cwd)
+        print(f"dev_agent could not be rebased on origin/dev_agent: {(r.stderr or r.stdout).strip()[-400:]}",
+              file=sys.stderr)
+        sys.exit(2)
+    run(["git", "push", "-q", "origin", "dev_agent"], cwd=cwd)

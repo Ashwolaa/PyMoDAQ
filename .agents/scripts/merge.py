@@ -334,7 +334,7 @@ def cmd_gate(a):
         # the PR's checks validated this head: no second CI run on the merge commit
         T.sh(["gh", "pr", "merge", str(rec["pr"]), "-R", fork(), "--merge",
               "--subject", f"Merge PR #{rec['pr']}: {rec['task_id']} [skip ci]"])
-        T.git("pull", "-q", "--ff-only", "origin", "dev_agent")
+        T.git("pull", "-q", "--rebase", "origin", "dev_agent")  # unpushed state commits ride on top
         T.script("registry.py", "set-status", "--branch", rec["branch"], "--status", "merged")
         set_status(rec, f"done — PR #{rec['pr']} merged (auto: {line.removeprefix('AUTO-MERGE: ')[:140]})")
         key = re.search(r"^- finding:\s*(.+)$", T.task_block(REPO / rec["plan"], rec["task_id"]), re.M)
@@ -363,7 +363,7 @@ def cmd_close(a):
     T.script("status.py", "--write")
     T.git("add", ".agents")
     T.git("commit", "-q", "-m", f"Log /optimize-merge {rec['task_id']} ({rec['outcome_status'][:80]}) [skip ci]\n\nAgent-Run: {rec['run_id']}")
-    T.git("push", "-q", "origin", "dev_agent")
+    gitx.push_dev_agent()
     rec["closed"] = T.now()
     T.save(rec)
     print(f"closed {rec['run_id']}: {rec['outcome_status']}")
