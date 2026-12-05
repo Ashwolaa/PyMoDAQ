@@ -1,21 +1,21 @@
-# Consortium status — generated 2026-12-05 00:24 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 01:02 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `a91d4f331`; 386 commits ahead of upstream/dev (65 files changed, 882 insertions(+), 231 deletions(-))
-- today: runs 1/20, specialist_runs 1/10, prs_opened 0/6, reviews 0/10; outcomes: ok 1
-- last /usage reading: 2026-12-04T23:24:03.359000+00:00  session 2% (resets Dec 5, 4:50am (Europe/Paris))  week 77% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `d1efadfe1`; 387 commits ahead of upstream/dev (65 files changed, 882 insertions(+), 231 deletions(-))
+- today: runs 2/20, specialist_runs 1/10, prs_opened 1/6, reviews 1/10; outcomes: ok 2
+- last /usage reading: 2026-12-04T23:24:15.463000+00:00  session 2% (resets Dec 5, 4:50am (Europe/Paris))  week 77% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq-001 .agents/plans/2026-11-28-pymodaq.md`
 
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
+- blocked: **T-pymodaq_utils-M06** — blocked — PR CI red: NEW-FAILURE repo | compile-doc | exit 100 | gh run view 47449120846 --log-failed -R Ashwolaa/PyMoDAQ
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
-- `agent/pymodaq_utils/refactor/2026-12-04` (T-pymodaq_utils-M06, risk medium): pushed, waiting for /optimize-merge
 - T-pymodaq-001 Remove the dead first DAQ_Move_base.ini_stage_init body — approved
 - T-pymodaq-003 Move return out of finally (B012) in four plugin-discovery helpers — approved — owner, 2026-12-04
 - T-pymodaq-004 Replace three bare excepts around disconnect calls — approved
@@ -53,11 +53,12 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq] PIDRunner with default setpoints=[] raises IndexError at setpoints[ind]
 - [pymodaq] PySide6 pymodaq suite aborts randomly (rc 134) and task.py keeps only the last 400 chars, so the faulthandler stack is lost
 - [pymodaq_utils] legacy_to_current.rst was stale: regenerating added an unrelated pymodaq_utils.packages.get_entrypoints entry
+- [pymodaq] CI tests-pymodaq.yml tests (ubuntu-latest, pyside6): crash (Fatal Python error: Segmentation), also on upstream/dev
+- [repo] compile-doc.yml setup: apt install fails with 404 (libegl-mesa0, stale index, no apt-get update / --fix-missing); infra, not branch-caused
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-11-26-run-T-pymodaq_gui-001 | optimize-run | ok | 12.8 | 12291 | mutable defaults fixed in 5 files, 2 regression tests; local gui suite |
 | 2026-11-27-merge-T-pymodaq_gui-001-r1 | optimize-merge | ok | 8.8 | 8553 | T-pymodaq_gui-001: done — PR #30 open, awaiting the human: touches tes |
 | 2026-11-27-run-T-pymodaq_gui-002 | optimize-run | ok | 8.0 | 5843 | qtpy QListView in update_completer_config; word_wrap test fails on PyS |
 | 2026-11-27-merge-T-pymodaq_gui-002-r1 | optimize-merge | ok | 9.0 | 6690 | T-pymodaq_gui-002: done — PR #31 open, awaiting the human: touches tes |
@@ -67,6 +68,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-11-28-merge-T-pymodaq_gui-004-r1 | optimize-merge | ok | 3.1 | 7116 | T-pymodaq_gui-004: done — PR #33 merged (auto: low risk, approved by d |
 | 2026-11-28-plan-pymodaq | optimize-plan | ok | 6.7 | 140567 |  |
 | 2026-12-04-run-T-pymodaq_utils-M06 | optimize-run | ok | 46.2 | 13024 | pyside6 pymodaq suite aborted once (rc 134, no test id), green on reru |
+| 2026-12-05-merge-T-pymodaq_utils-M06-r1 | optimize-merge | ok | 38.1 | 11935 | T-pymodaq_utils-M06: blocked — PR CI red: NEW-FAILURE repo / compile-d |
 
 ## Done so far
-- tasks done: 36; PRs merged into dev_agent: 30
+- tasks done: 35; PRs merged into dev_agent: 30
