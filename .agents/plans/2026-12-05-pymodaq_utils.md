@@ -33,7 +33,7 @@ Dropped advisor items: B006 defaults, F401 re-exports (abstractmethod used by py
 - depends on: T-pymodaq_utils-018 merged
 - conditions: per grill config-reconcile: retyped key and list->scalar reset to template default, missing keys added, `<file>.<stamp>.bak` last 3 kept, one warning, atomic write, no lock; off in BaseConfig, switched on only by the core Config classes (utils, data, gui, pymodaq), CacheConfig off, plugin configs untouched (veto otherwise); load/__call__/__getitem__/save signatures unchanged, helpers private; reconcile before the user file is read in (before config.py:466-467) so atexit save does not write stale values back; keep the save() pytest guard as is; tests only in temp PYMODAQ_CONFIG_DIR, assert every Direction point + scalar debug_level comes back as template value; no existing test weakened, config.py coverage not lower; ≤300 lines else split; layering + both Qt bindings; fork only; update T-017 docstring if raise conditions change
 - verdicts: decider-compat-risk: approve — matches Direction, high, conditions; decider-test-change: approve — new test file only, conditions; arbiter: after T-018
-- status: approved — owner, 2026-12-05
+- status: done — branch agent/pymodaq_utils/refactor/2026-12-05-reconcile-on-load, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations
 - scope: pymodaq_utils/config.py   specialty: refactor
