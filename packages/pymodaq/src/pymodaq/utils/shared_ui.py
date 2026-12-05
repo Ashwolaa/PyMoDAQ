@@ -43,7 +43,8 @@ class SharedUI(SharedUI):
         super().setup_actions()
 
         self.add_action("scripting", "Enable scripting", "code_blocks",
-                        "Enable usage of scripting to control this component. Also runs a Coordinator",
+                        "Let scripts control this component through LECO. Needs a running LECO Coordinator "
+                        "(\"Run Leco Coordinator\" or started at startup)",
                         auto_toolbar=False, menu=MenuToolbarNames.TOOLS, icon_color='green', icon_checked="code_blocks",
                         icon_checked_color='red')
         self.add_action("leco", "Run Leco Coordinator", "router", "Run a Coordinator on this localhost",
