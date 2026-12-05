@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-05 16:54 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 16:56 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `95d46d755`; 456 commits ahead of upstream/dev (82 files changed, 969 insertions(+), 297 deletions(-))
-- today: runs 17/60, specialist_runs 8/30, prs_opened 7/20, reviews 8/30; outcomes: ok 17
-- last /usage reading: 2026-12-05T15:54:12.384000+00:00  session 50% (resets Dec 5, 6:20pm (Europe/Paris))  week 85% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_utils-017 .agents/plans/2026-12-05-pymodaq_utils.md`
+- `dev_agent` at `db1948368`; 457 commits ahead of upstream/dev (82 files changed, 969 insertions(+), 297 deletions(-))
+- today: runs 18/60, specialist_runs 9/30, prs_opened 7/20, reviews 8/30; outcomes: ok 18
+- last /usage reading: 2026-12-05T15:54:25.936000+00:00  session 50% (resets Dec 5, 6:20pm (Europe/Paris))  week 85% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-pymodaq_utils-018** Session-wide config isolation for the pymodaq_utils tests — proposed (`.agents/plans/2026-12-05-pymodaq_utils.md`)
@@ -21,7 +21,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
-- T-pymodaq_utils-017 ConfigError docstring names the wrong-value-type case — approved
+- `agent/pymodaq_utils/docs/2026-12-05` (T-pymodaq_utils-017, risk low): pushed, waiting for /optimize-merge
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [pymodaq_data] numpy_func.py:47 returns NotImplementedError instead of raising/returning NotImplemented
@@ -53,7 +53,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-run-T-pymodaq-005 | optimize-run | ok | 20.0 | 7115 | 9 lines, 3 files; pyqt6 942 passed, pyside6 942 passed (12.6 min vs 4. |
 | 2026-12-05-merge-T-pymodaq-005-r1 | optimize-merge | ok | 40.6 | 7327 | T-pymodaq-005: blocked — PR CI red: NEW-FAILURE repo / compile-doc / e |
 | 2026-12-05-run-T-pymodaq-007 | optimize-run | ok | 37.4 | 10160 | pyside6 suite aborted 3x in conftest gc.collect teardown (also on base |
 | 2026-12-05-merge-T-pymodaq-007-r1 | optimize-merge | ok | 12.1 | 5778 | T-pymodaq-007: done — PR #39 open, awaiting the human: touches a UI sc |
@@ -63,6 +62,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-merge-T-pymodaq-011-r1 | optimize-merge | ok | 1.3 | 6400 | T-pymodaq-011: done — branch agent/pymodaq/refactor/2026-12-05-none-se |
 | 2026-12-05-merge-T-pymodaq-011-r2 | optimize-merge | ok | 11.2 | 4745 | T-pymodaq-011: done — PR #41 open, awaiting the human: touches a UI sc |
 | 2026-12-05-plan-pymodaq_utils | optimize-plan | ok | 4.5 | 83629 |  |
+| 2026-12-05-run-T-pymodaq_utils-017 | optimize-run | ok | 1.3 | 3336 | ConfigError docstring covers wrong-type values; checks green |
 
 ## Done so far
-- tasks done: 43; PRs merged into dev_agent: 36
+- tasks done: 44; PRs merged into dev_agent: 36

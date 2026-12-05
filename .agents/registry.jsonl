@@ -38,3 +38,4 @@
 {"branch": "agent/pymodaq/uiux/2026-12-05", "date": "2026-12-05", "pr": 39, "risk": "low", "run_id": "2026-12-05-run-T-pymodaq-007", "scope": "pymodaq", "specialty": "uiux", "status": "merged", "task_id": "T-pymodaq-007"}
 {"branch": "agent/pymodaq/refactor/2026-12-05", "date": "2026-12-05", "pr": 40, "risk": "low", "run_id": "2026-12-05-run-T-pymodaq-010", "scope": "pymodaq", "specialty": "refactor", "status": "open", "task_id": "T-pymodaq-010"}
 {"branch": "agent/pymodaq/refactor/2026-12-05-none-sentinel-for", "date": "2026-12-05", "pr": 41, "risk": "low", "run_id": "2026-12-05-run-T-pymodaq-011", "scope": "pymodaq", "specialty": "refactor", "status": "open", "task_id": "T-pymodaq-011"}
+{"branch": "agent/pymodaq_utils/docs/2026-12-05", "date": "2026-12-05", "pr": null, "risk": "low", "run_id": "2026-12-05-run-T-pymodaq_utils-017", "scope": "pymodaq_utils", "specialty": "docs", "status": "pushed", "task_id": "T-pymodaq_utils-017"}
