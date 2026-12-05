@@ -1,0 +1,651 @@
+# Scan: pymodaq_gui
+path: packages/pymodaq_gui/src/pymodaq_gui   tree: cc03e917430f
+tools: ruff 0.17.5, vulture 2.16, radon 6.0.1, jscpd 5.4.3
+
+## ruff (933 findings, repo config)
+### Bug risk (83)
+- packages/pymodaq_gui/src/pymodaq_gui/config_saver_loader.py:71 F841 Local variable `e` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/config_saver_loader.py:86 F841 Local variable `e` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/examples/action_checked_icons.py:38 F841 Local variable `mywidget` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/examples/action_manager_example.py:135 F841 Local variable `edit_menu` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/examples/action_manager_example.py:234 F841 Local variable `help_menu` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/examples/action_manager_example.py:255 F841 Local variable `retrieved_file_toolbar` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/browsing.py:392 F841 Local variable `msg_box` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/browsing.py:721 B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/browsing.py:725 B028 No explicit `stacklevel` keyword argument found
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/h5browser.py:20 F811 Redefinition of unused `sys` from line 3: `sys` redefined here
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/saving.py:279 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/saving.py:386 F841 Local variable `scan_type` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/saving.py:501 F841 Local variable `scan_paths` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:386 E722 Do not use bare `except`
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:781 B028 No explicit `stacklevel` keyword argument found
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:1391 B013 A length-one tuple literal is redundant in exception handlers
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:1391 F841 Local variable `e` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:1407 F811 Redefinition of unused `is_action_visible` from line 1398: `is_action_visible` redefined here
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:1427 F811 Redefinition of unused `is_action_checked` from line 1418: `is_action_checked` redefined here
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:1447 F811 Redefinition of unused `set_action_visible` from line 1438: `set_action_visible` redefined here
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:1464 F811 Redefinition of unused `set_action_checked` from line 1453: `set_action_checked` redefined here
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:1482 F811 Redefinition of unused `set_action_enabled` from line 1470: `set_action_enabled` redefined here
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:1497 F811 Redefinition of unused `is_action_enabled` from line 1488: `is_action_enabled` redefined here
+- packages/pymodaq_gui/src/pymodaq_gui/managers/config_manager.py:49 F841 Local variable `cancel_button` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/managers/config_manager.py:53 F841 Local variable `ret` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/managers/manager_base.py:611 F841 Local variable `checked` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/managers/manager_base.py:656 F841 Local variable `blocker` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/managers/manager_base.py:658 B007 Loop control variable `ind_file` not used within loop body
+- packages/pymodaq_gui/src/pymodaq_gui/managers/manager_base.py:669 F841 Local variable `e` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/managers/manager_base.py:673 B007 Loop control variable `ind_file` not used within loop body
+- packages/pymodaq_gui/src/pymodaq_gui/managers/manager_base.py:703 B007 Loop control variable `ind_file` not used within loop body
+- packages/pymodaq_gui/src/pymodaq_gui/managers/parameter_manager.py:483 F841 Local variable `path` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/utils.py:106 E722 Do not use bare `except`
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/utils.py:435 F841 Local variable `e` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:12 F811 Redefinition of unused `Path` from line 6: `Path` redefined here
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:16 F811 Redefinition of unused `np` from line 8: `np` redefined here
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:277 F841 Local variable `e` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:555 F841 Local variable `tree` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/__init__.py:17 F811 Redefinition of unused `GroupParameter` from line 2: `GroupParameter` redefined here
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/list.py:77 F841 Local variable `t` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/table.py:65 F841 Local variable `e` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/tableview.py:64 F841 Local variable `e` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer0D.py:181 F841 Local variable `yaxis` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer0D.py:453 F841 Local variable `prog` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:733 F841 Local variable `y2` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:735 F841 Local variable `tau2` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:865 F841 Local variable `prog` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1Dbasic.py:234 B018 Found useless expression. Either assign it to a variable or remove it.
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:1091 F841 Local variable `pos` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:1092 F841 Local variable `size` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:1094 F841 Local variable `offset_x` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:1095 F841 Local variable `offset_y` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:1289 F841 Local variable `prog` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:374 F841 Local variable `e` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:377 B012 `return` inside `finally` blocks cause exceptions to be silenced
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:477 F841 Local variable `e` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:516 F841 Local variable `e` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:519 B012 `return` inside `finally` blocks cause exceptions to be silenced
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/image_viewer.py:63 F841 Local variable `e` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/crosshair.py:6 F811 Redefinition of unused `np` from line 2: `np` redefined here
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/image.py:333 F841 Local variable `profile` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/image.py:353 F841 Local variable `axes` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:361 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:465 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:465 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:522 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:522 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:533 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:533 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:552 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:552 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi_sync.py:239 B009 Do not call `getattr` with a constant attribute value. It is not any safer than normal property access.
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi_sync.py:241 B009 Do not call `getattr` with a constant attribute value. It is not any safer than normal property access.
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/axes_viewer.py:35 B007 Loop control variable `ind` not used within loop body
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/lineout.py:141 F841 Local variable `color` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/widgets.py:53 F841 Local variable `layout` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/qt_utils.py:150 F841 Local variable `row` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/qt_utils.py:151 F841 Local variable `col` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/qt_utils.py:155 B007 Loop control variable `ind` not used within loop body
+- packages/pymodaq_gui/src/pymodaq_gui/utils/shared_ui.py:364 F841 Local variable `ret` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/utils/shared_ui.py:365 F841 Local variable `e` is assigned to but never used
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:1865 B007 Loop control variable `widget_id` not used within loop body
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/factories.py:105 B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+### Unused imports (221)
+- packages/pymodaq_gui/src/pymodaq_gui/__init__.py:1 F401 `importlib.util` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/__init__.py:67 F401 `pymodaq_gui.config` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/__init__.py:119 F401 `pymodaq_gui.plotting.data_viewers` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/config_saver_loader.py:1 F401 `collections.abc.Iterable` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/action_checked_icons.py:6 F401 `qtpy.QtCore` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/action_checked_icons.py:6 F401 `qtpy.QtGui` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/custom_viewer.py:6 F401 `pymodaq_gui.utils` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/icons.py:3 F401 `PyQt6.QtWidgets.QApplication` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/material_icon_ex.py:6 F401 `qtpy.QtGui` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/material_icon_ex.py:8 F401 `pymodaq_gui.resources.material_icons.MaterialIcon` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/material_icon_ex.py:9 F401 `pymodaq_gui.utils.styling.resource_path_exists` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/material_icon_ex.py:10 F401 `pymodaq_gui.utils.custom_app.CustomApp` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/parameter_ex.py:6 F401 `qtpy.QtWidgets` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/pattern_completer_demo.py:18 F401 `qtpy.QtWidgets.QPushButton` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/saving_loading.py:17 F401 `pymodaq_data.h5modules.data_saving.DataToExportSaver` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/view2D_parts.py:5 F401 `pymodaq_data.DataToExport` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/3_advanced_sync_example.py:20 F401 `qtpy.QtGui.QColor` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/3_advanced_sync_example.py:20 F401 `qtpy.QtGui.QPalette` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/3_advanced_sync_example.py:22 F401 `pymodaq_gui.utils.widget_sync.BaseWidgetSync` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/5_extending_sync_example.py:25 F401 `qtpy.QtWidgets.QPushButton` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/5_extending_sync_example.py:26 F401 `qtpy.QtWidgets.QDoubleSpinBox` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/5_extending_sync_example.py:30 F401 `pymodaq_gui.utils.widget_sync.BaseWidgetSync` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/6_parameter_binding_example.py:23 F401 `qtpy.QtWidgets.QHBoxLayout` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/browsing.py:9 F401 `collections.OrderedDict` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/browsing.py:12 F401 `logging` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/browsing.py:13 F401 `webbrowser` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/browsing.py:14 F401 `numpy` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/browsing.py:37 F401 `pymodaq_gui.managers.action_manager.ActionManager` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/h5browser.py:3 F401 `sys` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/h5browser.py:5 F401 `qtpy.QtWidgets` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/saving.py:28 F401 `pymodaq_gui.parameter.ParameterTree` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/saving.py:28 F401 `pymodaq_gui.parameter.Parameter` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:16 F401 `pymodaq_gui.utils.styling.ThemeColor` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/h5manager.py:8 F401 `pymodaq_gui.parameter.ParameterTree` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/parameter_manager.py:7 F401 `qtpy.QtCore` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/roi_viewer_manager.py:1 F401 `dataclasses` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/roi_viewer_manager.py:2 F401 `collections.OrderedDict` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/roi_viewer_manager.py:7 F401 `numpy` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/roi_viewer_manager.py:10 F401 `qtpy.QtCore.QObject` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/roi_viewer_manager.py:10 F401 `qtpy.QtCore.QSignalBlocker` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/roi_viewer_manager.py:10 F401 `qtpy.QtCore.Slot` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/roi_viewer_manager.py:11 F401 `qtpy.QtGui.QIcon` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/roi_viewer_manager.py:11 F401 `qtpy.QtGui.QPixmap` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/roi_viewer_manager.py:23 F401 `pymodaq_gui.parameter.utils` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/roi_viewer_manager.py:24 F401 `pymodaq_gui.parameter.ParameterTree` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/roi_viewer_manager.py:25 F401 `pymodaq_gui.managers.action_manager.QAction` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/runner_thread_manager.py:2 F401 `typing.Any` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/settings_manager.py:6 F401 `toml` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/settings_manager.py:14 F401 `pymodaq_utils.config.get_set_local_dir` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/settings_manager.py:23 F401 `pymodaq_gui.managers.settings.subentries.SubEntryError` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/settings_manager.py:30 F401 `pymodaq_gui.managers.manager_base.ManagerActions` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/subentries.py:2 F401 `time` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/subentries.py:22 F401 `pymodaq_gui.managers.settings.settings_manager.SettingsManager` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/utils.py:4 F401 `typing.Any` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/utils.py:9 F401 `qtpy.QtWidgets.QDialogButtonBox` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/utils.py:9 F401 `qtpy.QtWidgets.QDialog` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/utils.py:11 F401 `pymodaq_gui.managers.settings.subentries.SubEntryHandlerTypes` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/utils.py:28 F401 `serializall.SerializableBase` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/messenger.py:1 F401 `warnings` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/__init__.py:1 F401 `contextlib.contextmanager` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/__init__.py:2 F401 `typing.Any` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/__init__.py:6 F401 `pyqtgraph.parametertree.parameterTypes` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/__init__.py:7 F401 `.pymodaq_ptypes` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:3 F401 `copy` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:14 F401 `collections.OrderedDict` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:25 F401 `pyqtgraph.parametertree.Parameter.PARAM_NAMES` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/__init__.py:2 F401 `pyqtgraph.parametertree.parameterTypes.basetypes.GroupParameterItem` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/__init__.py:2 F401 `pyqtgraph.parametertree.parameterTypes.basetypes.SimpleParameter` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/__init__.py:6 F401 `.slide.SliderSpinBox` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/__init__.py:11 F401 `.tableview.TableViewCustom` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/__init__.py:18 F401 `pyqtgraph.parametertree.Parameter.registerParameterItemType` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/action_led.py:5 F401 `pymodaq_gui.utils.widgets.DEFAULT_STATES` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/date.py:2 F401 `pyqtgraph.functions` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/date.py:4 F401 `pyqtgraph.parametertree.ParameterItem` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/date.py:5 F401 `pymodaq_gui.parameter.Parameter` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/filedir.py:4 F401 `pyqtgraph.parametertree.Parameter.ParameterItem` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/list.py:3 F401 `pyqtgraph.parametertree.Parameter.ParameterItem` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/pixmap.py:3 F401 `qtpy.QtCore.QByteArray` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/pixmap.py:3 F401 `qtpy.QtCore.QObject` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/tableview.py:2 F401 `collections.OrderedDict` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text.py:1 F401 `os` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text.py:2 F401 `pathlib.Path` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text.py:4 F401 `pyqtgraph.parametertree.Parameter.ParameterItem` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/__init__.py:1 F401 `.base.ViewerError` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/__init__.py:1 F401 `.base.ViewersEnum` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/__init__.py:3 F401 `.viewer0D.Viewer0D` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/__init__.py:4 F401 `.viewer1D.Viewer1D` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/__init__.py:5 F401 `.viewer2D.Viewer2D` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/__init__.py:6 F401 `.viewerND.ViewerND` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/__init__.py:7 F401 `.viewer.ViewerDispatcher` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/base.py:15 F401 `pymodaq_gui.utils.dock.Dock` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/base.py:19 F401 `pymodaq_gui.plotting.data_viewers.viewerND.ViewerND` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer.py:7 F401 `pymodaq_data.data.Averaging` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer0D.py:1 F401 `typing.Union` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer0D.py:15 F401 `pymodaq_utils.utils` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer0D.py:29 F401 `collections.OrderedDict` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer0D.py:30 F401 `datetime` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:2 F401 `datetime` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:3 F401 `collections.OrderedDict` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:8 F401 `qtpy.QtCore.QRectF` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:14 F401 `pymodaq_data.data.DataCalculated` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:14 F401 `pymodaq_data.data.DataFromRoi` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:19 F401 `pymodaq_utils.utils` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1Dbasic.py:1 F401 `qtpy.QtGui` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1Dbasic.py:2 F401 `qtpy.QtCore.QDateTime` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1Dbasic.py:2 F401 `qtpy.QtCore.QLocale` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1Dbasic.py:2 F401 `qtpy.QtCore.QSize` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1Dbasic.py:2 F401 `qtpy.QtCore.QThread` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1Dbasic.py:9 F401 `pymodaq_utils.utils` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:13 F401 `pymodaq_data` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:20 F401 `pymodaq_utils.utils` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D_basic.py:4 F401 `qtpy.QtCore.QObject` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D_basic.py:4 F401 `qtpy.QtCore.Signal` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D_basic.py:120 F401 `qtpy.QtGui` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:1 F401 `abc.ABCMeta` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:12 F401 `scipy.spatial.qhull.Delaunay` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:15 F401 `qtpy.QtCore.QPointF` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:15 F401 `qtpy.QtCore.QRectF` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:15 F401 `qtpy.QtCore.Slot` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/crosshair.py:1 F401 `os` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/crosshair.py:3 F401 `qtpy.QtCore` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/crosshair.py:3 F401 `qtpy.QtGui` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/crosshair.py:6 F401 `numpy` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:3 F401 `typing.List` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:3 F401 `typing.TYPE_CHECKING` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:17 F401 `pyqtgraph.LinearRegionItem` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:21 F401 `qtpy.QtCore.Slot` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:26 F401 `pymodaq_gui.plotting.utils.plot_utils` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi_sync.py:2 F401 `pyqtgraph.parametertree.parameterTypes.SimpleParameter` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/navigator.py:1 F401 `sys` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/navigator.py:2 F401 `os` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/navigator.py:4 F401 `pathlib.Path` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/plotter/plotters/qt_plotters.py:1 F401 `typing.Any` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/plotter/plotters/qt_plotters.py:1 F401 `typing.List` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/plotter/plotters/qt_plotters.py:1 F401 `typing.TYPE_CHECKING` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/plotter/plotters/qt_plotters.py:1 F401 `typing.Tuple` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/plotter/plotters/qt_plotters.py:12 F401 `pymodaq_gui.plotting.data_viewers.Viewer2D` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/plotter/plotters/qt_plotters.py:12 F401 `pymodaq_gui.plotting.data_viewers.ViewerND` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/plotter/plotters/qt_plotters.py:13 F401 `pymodaq_gui.plotting.data_viewers.Viewer0D` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/axes_viewer.py:13 F401 `pymodaq_utils.math_utils.find_index` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/filter.py:5 F401 `qtpy.QtCore` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/filter.py:7 F401 `typing.List` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/filter.py:7 F401 `typing.Tuple` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/filter.py:11 F401 `pymodaq_gui.plotting.items.roi_sync.roi_format` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/lineout.py:17 F401 `pymodaq_utils.utils` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/plot_utils.py:10 F401 `multipledispatch.dispatch` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/qt_utils.py:2 F401 `os` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/qt_utils.py:3 F401 `sys` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/qt_utils.py:4 F401 `warnings` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/qt_utils.py:12 F401 `qtpy.QtGui.QColor` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/qt_utils.py:12 F401 `qtpy.QtGui.QPainter` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/qt_utils.py:14 F401 `qtpy.QtSvg.QSvgRenderer` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/resources/__init__.py:3 F401 `importlib.util.module_from_spec` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/resources/__init__.py:3 F401 `importlib.util.spec_from_file_location` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/resources/material_icons/resources/icons_rounded_20.py:12 F401 `PySide2.QtGui` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/resources/material_icons/resources/icons_rounded_20.py:12 F401 `PySide2.QtWidgets` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/resources/material_icons/resources/icons_rounded_40.py:12 F401 `PySide2.QtGui` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/resources/material_icons/resources/icons_rounded_40.py:12 F401 `PySide2.QtWidgets` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:1 F401 `.dock.DockArea` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:1 F401 `.dock.Dock` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:2 F401 `.list_picker.ListPicker` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:3 F401 `.file_io.select_file` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:4 F401 `.widgets.table.BooleanDelegate` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:4 F401 `.widgets.table.SpinBoxDelegate` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:4 F401 `.widgets.table.TableModel` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:4 F401 `.widgets.table.TableView` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:5 F401 `.widgets.push.EditPushInfo` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:5 F401 `.widgets.push.EditPushRel` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:5 F401 `.widgets.push.EditPush` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:5 F401 `.widgets.push.PushButtonIcon` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:6 F401 `.widgets.qled.QLED` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:7 F401 `.widgets.spinbox.QSpinBoxWithShortcut` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:7 F401 `.widgets.spinbox.QSpinBox_ro` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:8 F401 `.custom_app.CustomApp` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:10 F401 `.utils.set_dark_palette` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/__init__.py:11 F401 `.status_palette.StatusPalette` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/app_worker.py:2 F401 `dataclasses.dataclass` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/app_worker.py:19 F401 `pymodaq_utils.utils.ThreadCommand` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/custom_app.py:3 F401 `typing.TYPE_CHECKING` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/custom_app.py:7 F401 `qtpy.QtCore.QLocale` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/custom_app.py:13 F401 `pymodaq_gui.managers.h5manager.FileStatus` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/dock.py:1 F401 `warnings` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/dock.py:3 F401 `qtpy.QtCore.QObject` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/dock.py:4 F401 `qtpy.QtCore` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/dock.py:4 F401 `qtpy.QtGui` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/dock.py:5 F401 `pyqtgraph.dockarea.DockLabel` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/dock.py:7 F401 `pyqtgraph.widgets.VerticalLabel.VerticalLabel` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:1 F401 `.qled.QLED` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:2 F401 `.multistate_led.DEFAULT_STATES` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:2 F401 `.multistate_led.LedState` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:2 F401 `.multistate_led.MultistateLED` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:3 F401 `pymodaq_gui.utils.status_palette.StatusPalette` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:3 F401 `pymodaq_gui.utils.status_palette.Status` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:4 F401 `.painter_utils.GRADIENTS` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:4 F401 `.painter_utils.SHAPES` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:4 F401 `.painter_utils.desaturate` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:4 F401 `.painter_utils.draw_shape` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:4 F401 `.painter_utils.make_brush` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:5 F401 `.push.EditPushRel` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:5 F401 `.push.EditPush` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:5 F401 `.push.PushButtonIcon` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:6 F401 `.spinbox.QSpinBoxWithShortcut` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:6 F401 `.spinbox.QSpinBox_ro` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:6 F401 `.spinbox.SpinBox` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:7 F401 `.table.TableModel` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:7 F401 `.table.TableView` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/__init__.py:8 F401 `.label.LabelWithFont` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/collapsible_widget.py:11 F401 `qtpy.QtCore.Qt` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/highlighted_combo.py:1 F401 `sys` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/label.py:8 F401 `qtpy.QtCore` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/push.py:5 F401 `qtpy.QtWidgets.QWidget` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/qled.py:1 F401 `os` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/qled.py:2 F401 `numpy` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/qled.py:3 F401 `qtpy.QtCore` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/qled.py:3 F401 `qtpy.QtWidgets` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/qled.py:5 F401 `qtpy.QtCore.QObject` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/table.py:7 F401 `pymodaq_utils.utils` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/table.py:11 F401 `pymodaq_data.Q_` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_layout.py:2 F401 `qtpy.QtCore.QLocale` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_toml.py:16 F401 `pymodaq_gui.parameter.ParameterTree` imported but unused
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_toml.py:19 F401 `pymodaq_utils.config.create_toml_from_dict` imported but unused
+### Simplifications (109)
+- packages/pymodaq_gui/src/pymodaq_gui/__init__.py:107 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/__init__.py:116 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/config.py:10 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/config_saver_loader.py:68 SIM105 Use `contextlib.suppress(ConfigError, TypeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/editor/monaco.py:60 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/editor/monaco.py:61 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/editor/monaco.py:62 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/editor/monaco.py:63 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/editor/monaco.py:210 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/examples/action_group_example.py:101 SIM118 Use `key in dict` instead of `key in dict.keys()`
+- packages/pymodaq_gui/src/pymodaq_gui/examples/action_group_example.py:109 SIM118 Use `key in dict` instead of `key in dict.keys()`
+- packages/pymodaq_gui/src/pymodaq_gui/examples/parameter_ex.py:191 SIM910 Use `data.get("visible")` instead of `data.get("visible", None)`
+- packages/pymodaq_gui/src/pymodaq_gui/examples/saving_loading.py:113 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/examples/saving_loading.py:309 SIM105 Use `contextlib.suppress(TypeError, AttributeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/2_dict_sync_example.py:207 E741 Ambiguous variable name: `l`
+- packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/3_advanced_sync_example.py:441 E741 Ambiguous variable name: `l`
+- packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/3_advanced_sync_example.py:686 E741 Ambiguous variable name: `l`
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/browsing.py:390 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_group.py:63 SIM105 Use `contextlib.suppress(RuntimeError, TypeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:22 SIM105 Use `contextlib.suppress(ImportError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:402 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/managers/manager_base.py:192 SIM105 Use `contextlib.suppress(RuntimeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/managers/parameter_manager.py:259 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/managers/parameter_manager.py:262 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/managers/parameter_manager.py:265 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/managers/parameter_manager.py:268 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/managers/parameter_manager.py:347 SIM105 Use `contextlib.suppress(TypeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/managers/parameter_manager.py:395 SIM105 Use `contextlib.suppress(TypeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/managers/parameter_manager.py:717 SIM300 Yoda condition detected
+- packages/pymodaq_gui/src/pymodaq_gui/managers/runner_thread_manager.py:90 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/subentries.py:207 SIM118 Use `key in dict` instead of `key in dict.keys()`
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/utils.py:249 SIM210 Remove unnecessary `True if ... else False`
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:62 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:140 SIM114 Combine `if` branches using logical `or` operator
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:264 SIM118 Use `key in dict` instead of `key in dict.keys()`
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:280 SIM118 Use `key in dict` instead of `key in dict.keys()`
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:295 SIM118 Use `key in dict` instead of `key in dict.keys()`
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:473 SIM114 Combine `if` branches using logical `or` operator
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/action_led.py:68 SIM105 Use `contextlib.suppress(ValueError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/filedir.py:54 SIM208 Use `folder_name` instead of `not (not folder_name)`
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/itemselect.py:209 SIM201 Use `text != ""` instead of `not text == ""`
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/led.py:126 SIM105 Use `contextlib.suppress(ValueError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/list.py:107 SIM201 Use `text != ""` instead of `not text == ""`
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/list.py:114 SIM201 Use `text != ""` instead of `not text == ""`
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/pixmap.py:155 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/slide.py:171 SIM105 Use `contextlib.suppress(AttributeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text.py:127 SIM201 Use `text != ""` instead of `not text == ""`
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text_pattern.py:270 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text_pattern.py:279 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text_pattern.py:300 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text_pattern.py:301 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text_pattern.py:317 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text_pattern.py:318 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text_pattern.py:335 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text_pattern.py:336 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text_pattern.py:353 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text_pattern.py:354 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/utils.py:102 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/utils.py:340 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/utils.py:437 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/utils.py:443 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/base.py:183 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:642 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:644 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:700 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:204 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:1142 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:1144 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:1146 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:1152 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:377 SIM107 Don't use `return` in `try`-`except` and `finally`
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:519 SIM107 Don't use `return` in `try`-`except` and `finally`
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:537 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:679 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/image.py:274 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/navigator.py:215 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/plotter/plotters/qt_plotters.py:59 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/lineout.py:43 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/lineout.py:123 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/utils/app_worker.py:239 SIM105 Use `contextlib.suppress(AttributeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/app_worker.py:248 SIM105 Use `contextlib.suppress(AttributeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/app_worker.py:285 SIM105 Use `contextlib.suppress(TypeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/app_worker.py:300 SIM105 Use `contextlib.suppress(TypeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/app_worker.py:328 SIM105 Use `contextlib.suppress(TypeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/file_io.py:34 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/utils/file_io.py:43 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/utils/styling.py:185 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/utils/utils.py:233 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/utils/utils.py:234 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:333 SIM105 Use `contextlib.suppress(TypeError, RuntimeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:348 SIM105 Use `contextlib.suppress(TypeError, RuntimeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:434 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:480 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:562 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:706 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:1591 SIM118 Use `key in dict` instead of `key in dict.keys()`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:1682 SIM118 Use `key in dict` instead of `key in dict.keys()`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/pattern_completer.py:187 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/pattern_completer.py:203 SIM105 Use `contextlib.suppress(TypeError, RuntimeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/pattern_completer.py:219 SIM105 Use `contextlib.suppress(TypeError, RuntimeError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/table.py:136 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/table.py:175 SIM210 Remove unnecessary `True if ... else False`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/table.py:238 F541 f-string without any placeholders
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_layout.py:123 SIM118 Use `key in dict` instead of `key in dict.keys()`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_layout.py:125 SIM118 Use `key in dict` instead of `key in dict.keys()`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_layout.py:141 SIM118 Use `key in dict` instead of `key in dict.keys()`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_layout.py:143 SIM118 Use `key in dict` instead of `key in dict.keys()`
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_layout.py:146 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_layout.py:146 SIM118 Use `key in dict` instead of `key in dict.keys()`
+### Style, counted only (520; per rule: findings / files)
+- E402: 12 / 3
+- E721: 2 / 2
+- I001: 151 / 121
+- UP006: 103 / 19
+- UP007: 6 / 2
+- UP008: 7 / 5
+- UP009: 10 / 10
+- UP015: 2 / 1
+- UP024: 1 / 1
+- UP031: 1 / 1
+- UP032: 8 / 6
+- UP034: 4 / 4
+- UP035: 55 / 28
+- UP037: 3 / 2
+- UP039: 3 / 3
+- UP045: 11 / 2
+- W291: 69 / 14
+- W292: 27 / 27
+- W293: 43 / 12
+- W605: 2 / 1
+
+## vulture (315 findings at >= 60% confidence)
+### >= 80% confidence (16)
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/saving.py:460 unused variable 'create_scan_folder' (100%)
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/saving.py:461 unused variable 'create_dataset_folder' (100%)
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:25 unused import 'PARAM_NAMES' (90%)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer.py:7 unused import 'Averaging' (90%)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:297 unused variable 'parent_image_item' (100%)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:1 unused import 'ABCMeta' (90%)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/image.py:459 unused variable 'fileName' (100%)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/image.py:463 unused variable 'targetHistogramSize' (100%)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:338 unused variable 'opt' (100%)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:500 unused variable 'opt' (100%)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/navigator.py:326 unused variable 'log_type' (100%)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/lineout.py:232 unused variable 'curve_key' (100%)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/app_worker.py:27 unused import 'ModulesManager' (90%)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/dock.py:5 unused import 'DockLabel' (90%)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/dock.py:7 unused import 'VerticalLabel' (90%)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_toml.py:19 unused import 'create_toml_from_dict' (90%)
+### 60-79% confidence, counted per file (mostly public API seen as unused)
+- packages/pymodaq_gui/src/pymodaq_gui/__init__.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/config.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/config_saver_loader.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/editor/monaco.py: 4
+- packages/pymodaq_gui/src/pymodaq_gui/examples/action_checked_icons.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/examples/action_manager_example.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/examples/saving_loading.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/5_extending_sync_example.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/browsing.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/saving.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_group.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/managers/config_manager.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/managers/h5manager.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/managers/manager_base.py: 16
+- packages/pymodaq_gui/src/pymodaq_gui/managers/roi_viewer_manager.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/managers/runner_thread_manager.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/runner.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/subentries.py: 6
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/utils.py: 8
+- packages/pymodaq_gui/src/pymodaq_gui/messenger.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/action_led.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/bool.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/date.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/filedir.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/itemselect.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/led.py: 6
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/pixmap.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/slide.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/table.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/tableview.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text_pattern.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/utils.py: 5
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/__init__.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/base.py: 11
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer.py: 11
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer0D.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py: 11
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1Dbasic.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py: 12
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D_basic.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py: 4
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/image_viewer.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/axis_scaled.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/image.py: 9
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py: 12
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/navigator.py: 5
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/plot_theme.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/plotter/plotters/qt_plotters.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/axes_viewer.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/filter.py: 7
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/lineout.py: 12
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/plot_utils.py: 7
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/widgets.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/resources/material_icons/_icon.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/resources/material_icons/resources/icons_rounded_20.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/resources/material_icons/resources/icons_rounded_40.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/utils/app_worker.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/utils/custom_app.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/utils/dock.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/utils/layout.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/utils/list_picker.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/utils/shared_ui.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/utils/styling.py: 23
+- packages/pymodaq_gui/src/pymodaq_gui/utils/utils.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/__init__.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py: 10
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/factories.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/collapsible_widget.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/multistate_led.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/pattern_completer.py: 6
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/push.py: 3
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/qled.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/spinbox.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/table.py: 8
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_layout.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/widget_bkg.py: 1
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/widget_with_label_title.py: 2
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/widget_with_title_in_toolbar.py: 2
+
+## radon cyclomatic complexity, rank C or worse (48)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/plot_utils.py:272 makeAlphaTriangles E(38)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:252 UniformDataDisplayer.update_viewer_data D(25)
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:447 set_txt_from_elt D(23)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:655 ViewerND.set_data_test D(23)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/image.py:59 UniformImageItem.setImage D(22)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:1603 DictSync.bind_parameter D(22)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/pattern_completer.py:334 PatternCompleter._pattern_on_text_changed C(20)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:217 addaction C(18)
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:124 add_text_to_elt C(17)
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:186 dict_from_param C(17)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/base.py:99 ViewersEnum.get_viewers_enum_from_data C(17)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:568 BaseWidgetSync._handle_initialization C(17)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:965 ActionManager.add_menu C(16)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/utils.py:172 SettingsManagerModel.data C(16)
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/ioxml.py:245 elt_to_dict C(16)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/image.py:210 SpreadImageItem.setImage C(16)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:1150 ValueSync.add C(16)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/pattern_completer.py:256 PatternCompleter._find_active_trigger C(16)
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/saving.py:563 H5SaverBase.value_changed C(15)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1Dbasic.py:102 Viewer1DBasic.update_labels C(15)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/utils.py:246 h5tree_to_QTree C(15)
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/browsing.py:659 H5Browser.populate_tree C(14)
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/utils.py:421 set_param_from_param C(14)
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/utils.py:463 filter_parameter_tree C(14)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/base.py:61 ViewersEnum.get_viewers_enum_from_metadata C(14)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/plot_theme.py:92 _restyle_item C(14)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_toml.py:47 TreeFromToml._post_process_params C(14)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:336 addwidget C(13)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/plot_utils.py:500 Data0DWithHistory.add_data_dict C(13)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/styling.py:300 create_icon C(13)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_toml.py:169 TreeFromToml.dict_to_param C(13)
+- packages/pymodaq_gui/src/pymodaq_gui/__init__.py:7 set_and_check_qt_backend_or_die C(12)
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/saving.py:417 H5SaverBase.find_part_in_path_and_subpath C(12)
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text_pattern.py:54 PatternParameterItem.optsChanged C(12)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:136 DataDisplayer.update_plot C(12)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:400 SpreadDataDisplayer.update_viewer_data C(12)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:463 SpreadDataDisplayer.update_nav_data C(12)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:745 ViewerND.update_widget_visibility C(12)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/file_io.py:9 select_file_filter C(12)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/pattern_completer.py:147 PatternCompleter.update_completer_config C(12)
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/browsing.py:696 browse_data C(11)
+- packages/pymodaq_gui/src/pymodaq_gui/h5modules/saving.py:223 H5SaverBase._check_swmr_compatibility C(11)
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/itemselect.py:113 ItemSelect.set_value C(11)
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/utils.py:268 iter_children_params C(11)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer0D.py:224 DataDisplayer.update_plots C(11)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:340 UniformDataDisplayer.get_nav_data C(11)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/filter.py:140 Filter2DFromCrosshair.get_data_from_uniform C(11)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:1451 DictSync._setup_property_binding C(11)
+
+## jscpd duplication (ignoring **/resources/material_icons/resources/**): 1.71% of lines, 54 clones
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:237-275 = packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py:368-406 (39 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:1564-1585 = packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:1814-1835 (22 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:311-331 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:446-466 (21 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/examples/custom_viewer.py:61-80 = packages/pymodaq_gui/src/pymodaq_gui/examples/data_picker.py:78-97 (20 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/utils.py:417-436 = packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/tableview.py:46-65 (20 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:358-377 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:500-519 (20 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/2_dict_sync_example.py:198-215 = packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/3_advanced_sync_example.py:432-449 (18 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:347-362 = packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:743-758 (16 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:314-329 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:359-374 (16 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:727-741 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1Dbasic.py:216-229 (15 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/image.py:136-150 = packages/pymodaq_gui/src/pymodaq_gui/plotting/items/image.py:293-307 (15 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/factories.py:184-198 = packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/factories.py:217-231 (15 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/examples/curves.py:101-114 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:1193-1206 (14 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/examples/curves.py:116-129 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:1229-1241 (14 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/examples/curves.py:136-149 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:1249-1260 (14 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/examples/parameter_ex.py:29-42 = packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text_pattern.py:218-231 (14 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:281-294 = packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:650-663 (14 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/pattern_completer.py:498-511 = packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/pattern_completer.py:512-525 (14 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/pattern_completer.py:498-511 = packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/pattern_completer.py:526-539 (14 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/utils.py:242-254 = packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/table.py:168-180 (13 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/resources/icons.svg:108-120 = packages/pymodaq_gui/src/pymodaq_gui/resources/icons.svg:128-140 (13 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/examples/custom_viewer.py:93-104 = packages/pymodaq_gui/src/pymodaq_gui/examples/data_picker.py:111-122 (12 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/file_io.py:10-21 = packages/pymodaq_gui/src/pymodaq_gui/utils/file_io.py:64-75 (12 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/examples/view2D_parts.py:20-30 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:1224-1233 (11 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:266-276 = packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:635-645 (11 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:343-353 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:392-402 (11 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:395-405 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:775-785 (11 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:255-265 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:416-427 (11 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/items/image.py:21-31 = packages/pymodaq_gui/src/pymodaq_gui/plotting/items/image.py:39-49 (11 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/examples/curves.py:150-159 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer2D.py:1262-1271 (10 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:239-248 = packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:594-603 (10 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/collapsible_widget.py:105-114 = packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/collapsible_widget.py:117-126 (10 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:842-850 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:892-899 (9 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/table.py:7-14 = packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/tableview.py:8-15 (8 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/pattern_completer.py:418-425 = packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/pattern_completer.py:448-455 (8 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/examples/custom_viewer.py:26-32 = packages/pymodaq_gui/src/pymodaq_gui/examples/data_picker.py:64-71 (7 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/2_dict_sync_example.py:168-174 = packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/3_advanced_sync_example.py:392-398 (7 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/3_advanced_sync_example.py:787-793 = packages/pymodaq_gui/src/pymodaq_gui/examples/widget_sync/3_advanced_sync_example.py:815-821 (7 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:49-55 = packages/pymodaq_gui/src/pymodaq_gui/utils/styling.py:300-306 (7 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:221-227 = packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:574-580 (7 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/parameter_manager.py:753-759 = packages/pymodaq_gui/src/pymodaq_gui/managers/parameter_manager.py:797-803 (7 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/list.py:22-28 = packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/text.py:66-73 (7 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:795-801 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewer1D.py:845-851 (7 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:664-670 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:687-693 (7 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/lineout.py:170-176 = packages/pymodaq_gui/src/pymodaq_gui/plotting/utils/lineout.py:180-187 (7 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_layout.py:121-127 = packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/tree_layout.py:139-145 (7 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:48-53 = packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:222-226 (6 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/utils.py:197-202 = packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/table.py:107-112 (6 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/managers/settings/utils.py:289-294 = packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/table.py:190-195 (6 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/action_led.py:108-113 = packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/led.py:161-165 (6 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/list.py:152-157 = packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/tableview.py:120-125 (6 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:670-675 = packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:693-698 (6 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/__init__.py:20-25 = packages/pymodaq_gui/src/pymodaq_gui/utils/widget_sync/core.py:1362-1367 (6 lines)
+- packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/widget_with_label_title.py:37-42 = packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/widget_with_title_in_toolbar.py:20-25 (6 lines)
+sha256: 3502e0e5fb0aba2d
+(scanned at commit c6e2c7c7b; not part of the hash)

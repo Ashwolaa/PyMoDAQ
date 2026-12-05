@@ -1,33 +1,29 @@
-# Handoff: pymodaq_gui — 2026-11-28 /optimize-merge (max 40 lines, overwrite each run)
+# Handoff: pymodaq_gui — 2026-12-05 /optimize-plan (max 40 lines, overwrite each run)
 
 ## Done
-- T-pymodaq_gui-004 (run 2026-11-28-merge-T-pymodaq_gui-004-r1): PR #33 merged into dev_agent (auto:
-  low risk, decider-compat-risk + decider-triage + pr-reviewer approve, 30 lines, tool code only).
-  scan.py now passes `--ignore "**/resources/material_icons/resources/**"` to jscpd; reviewer measured
-  pymodaq_gui duplication 24.22% -> 1.72% (917 generated-icon clones gone).
-- Rebased on dev_agent before review; local checks green (layering, lint, agents tests 55 passed).
+- Plan .agents/plans/2026-12-05-pymodaq_gui.md (run 2026-12-05-plan-pymodaq_gui): 4 tasks, 1 approved, 2 proposed, 1 blocked.
+- Plan 2026-11-26: T-001..T-005 all merged (PRs #29-#33, human merged #29-#32 on 2026-11-27); statuses corrected.
+- Scan .agents/scans/pymodaq_gui-cc03e917430f.md, sha256 d0015a0c...ecf3e; jscpd duplication now 1.71%.
 
 ## Awaiting the human
-- PR #32 (T-003): risk medium, public_api yes (`.colors` GlobalColor -> QColor); add the screenshots in
-  .agents/reports/pymodaq_gui/screenshots/T-pymodaq_gui-003/{before,after}_{light,dark}.png to its body.
-- PR #31 (T-002), PR #30 (T-001), PR #29 (T-005, touches a UI scope): still open.
+- GRILL monaco-run-concurrency: editor/monaco.py:215-217 freezes the GUI on re-run (`/optimize-grill monaco-run-concurrency`).
+- T-008 blocked: both decisioners veto the skip; accept the reworded task in the plan (diagnose, product fix or runtime xfail, coverage diff).
+- T-006 (tests) and T-009 (UI + public API DEFAULT_STATES) proposed: need the owner's go.
 
 ## Open findings (ranked)
-1. test-icon-qt-preexisting-fail: action_manager_test.py::test_icon_qt fails on base and branch.
-2. flake8-syntaxwarning-escape-457: invalid escape '\*' at <unknown>:457 (file unidentified).
-3. remaining-unused-imports (review, T-005 files).
+- none open: roi.py remaining-unused-imports + flake8-syntaxwarning-escape-457 -> T-007 (planned); test-icon-qt-preexisting-fail -> T-008 (planned, task blocked).
 - editor_test / editor_cache_test collection errors (QtWebEngine) are pre-existing.
 
 ## Blocked
-- none.
+- T-pymodaq_gui-008 (see above).
 
 ## Queue
-- Plan 2026-11-26-pymodaq_gui: no approved task left; no merge candidate left.
-- Expected: scan sha256 of every scope changes on the next scan (jscpd ignore).
+- Approved: T-pymodaq_gui-007 (unused imports + roi.py docstring escape, hygiene, low).
+- Avoid files with processEvents(): owner's branch cleanup/reduce-process-events.
 
 ## Next step
-- Human: review PR #32 (attach screenshots), then #31, #30, #29.
-- Agents: re-scan pymodaq_gui (`/optimize-plan pymodaq_gui`) once the open PRs are settled.
+- Agents: `/optimize-run pymodaq_gui` for T-007.
+- Human: answer the grill; approve or reword T-006, T-008, T-009.
 
 ## Evidence
-- PR #33, merge commit a228e575b; review .agents/reports/pymodaq_gui/2026-11-28-pr-review-T-pymodaq_gui-004-r1.md
+- .agents/reports/pymodaq_gui/2026-12-05-plan-advisors.md (advisors, open findings verbatim, triage)
