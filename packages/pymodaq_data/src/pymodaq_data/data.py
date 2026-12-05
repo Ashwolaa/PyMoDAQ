@@ -1499,10 +1499,10 @@ class DataBase(ExtraAttributesMixin, DataLowLevel, NDArrayOperatorsMixin):
                 self.force_units(str(data.units))
                 data = [data.magnitude]
             elif isinstance(data, np.ndarray):
-                warnings.warn(DataTypeWarning('Your data should be a list of numpy arrays, not just a single numpy array. Wrapping it in a list.'))
+                warnings.warn(DataTypeWarning('Your data should be a list of numpy arrays, not just a single numpy array. Wrapping it in a list.'), stacklevel=2)
                 data = [data]
             elif isinstance(data, numbers.Number):
-                warnings.warn(DataTypeWarning('Your data should be a list of numpy arrays, not just a single number. Wrapping it in a list.'))
+                warnings.warn(DataTypeWarning('Your data should be a list of numpy arrays, not just a single number. Wrapping it in a list.'), stacklevel=2)
                 data = [np.array([data])]
             else:
                 raise TypeError('Data should be a non-empty list of non-empty numpy arrays')
@@ -1565,7 +1565,7 @@ class DataBase(ExtraAttributesMixin, DataLowLevel, NDArrayOperatorsMixin):
             if self._dim != dim:
                 warnings.warn(
                     DataDimWarning('The specified dimensionality is not coherent with the data '
-                                   'shape, replacing it'))
+                                   'shape, replacing it'), stacklevel=2)
                 self._dim = dim
 
     def _check_same_shape(self, data: List[np.ndarray]):
@@ -1752,7 +1752,6 @@ class AxesManagerBase:
         else:
             logger.warning('Could not set the corresponding sig_indexes into the data object, should be an iterable')
         self.sig_indexes = self.compute_sig_indexes()
-        self.shape
 
     @property
     def sig_indexes(self) -> Tuple[IndexType, ...]:  # numpy integers if computed from the shape
@@ -1879,7 +1878,7 @@ class AxesManagerUniform(AxesManagerBase):
                 raise TypeError(f'An axis of {self.__class__.__name__} should be an Axis object')
             if self.get_shape_from_index(axis.index) != axis.size:
                 warnings.warn(DataSizeWarning('The size of the axis is not coherent with the shape of the data. '
-                                              'Replacing it with a linspaced version: np.array([0, 1, 2, ...])'))
+                                              'Replacing it with a linspaced version: np.array([0, 1, 2, ...])'), stacklevel=2)
                 axis.size = self.get_shape_from_index(axis.index)
                 axis.scaling = 1
                 axis.offset = 0
@@ -1911,11 +1910,11 @@ class AxesManagerUniform(AxesManagerBase):
         if not has_axis:
             if create:
                 warnings.warn(DataIndexWarning(f'The axis requested with index {index} is not present, '
-                                               f'creating a linear one...'))
+                                               f'creating a linear one...'), stacklevel=2)
                 axis = Axis(index=index, offset=0, scaling=1)
                 axis.size = self.get_shape_from_index(index)
             else:
-                warnings.warn(DataIndexWarning(f'The axis requested with index {index} is not present, returning None'))
+                warnings.warn(DataIndexWarning(f'The axis requested with index {index} is not present, returning None'), stacklevel=2)
         return [axis]
 
     def get_axis_from_index_spread(self, index: int, spread_order: int) -> Optional[Axis]:
@@ -2068,11 +2067,11 @@ class AxesManagerSpread(AxesManagerBase):
             if not has_axis and index in self.sig_indexes:
                 if create:
                     warnings.warn(DataIndexWarning(f'The axis requested with index {index} is not present, '
-                                                   f'creating a linear one...'))
+                                                   f'creating a linear one...'), stacklevel=2)
                     axis = Axis(index=index, offset=0, scaling=1)
                     axis.size = self.get_shape_from_index(index)
                 else:
-                    warnings.warn(DataIndexWarning(f'The axis requested with index {index} is not present, returning None'))
+                    warnings.warn(DataIndexWarning(f'The axis requested with index {index} is not present, returning None'), stacklevel=2)
 
             return [axis]
 

@@ -345,7 +345,6 @@ class GROUP(Node):
             return sorted(list(self.node._v_children.keys()))
         else:
             return sorted(list(self.node.keys()))
-        pass
 
     def remove_children(self):
         children_dict = self.children()
