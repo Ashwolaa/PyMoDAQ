@@ -33,3 +33,4 @@
 {"branch": "agent/pymodaq_utils/refactor/2026-12-04", "date": "2026-12-05", "pr": 34, "risk": "medium", "run_id": "2026-12-04-run-T-pymodaq_utils-M06", "scope": "pymodaq_utils", "specialty": "refactor", "status": "open", "task_id": "T-pymodaq_utils-M06"}
 {"branch": "agent/pymodaq/hygiene/2026-12-05", "date": "2026-12-05", "pr": 35, "risk": "low", "run_id": "2026-12-05-run-T-pymodaq-001", "scope": "pymodaq", "specialty": "hygiene", "status": "open", "task_id": "T-pymodaq-001"}
 {"branch": "agent/pymodaq/hygiene/2026-12-05-move-return-out", "date": "2026-12-05", "pr": 36, "risk": "medium", "run_id": "2026-12-05-run-T-pymodaq-003", "scope": "pymodaq", "specialty": "hygiene", "status": "open", "task_id": "T-pymodaq-003"}
+{"branch": "agent/pymodaq/hygiene/2026-12-05-replace-three-bare", "date": "2026-12-05", "pr": null, "risk": "low", "run_id": "2026-12-05-run-T-pymodaq-004", "scope": "pymodaq", "specialty": "hygiene", "status": "pushed", "task_id": "T-pymodaq-004"}
