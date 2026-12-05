@@ -335,3 +335,27 @@ def test_ci_verdict_reruns_a_run_only_on_its_first_attempt(monkeypatch, attempt,
         ci.verdict({"tests-x.yml": 7}, deadline=0, rerun=True)
     assert e.value.code == 1  # still red either way
     assert sum(1 for c in calls if c[:3] == ("gh", "run", "rerun")) == reruns
+
+
+# ---- merge.py: after a rebase, the local Qt suites rerun only if the rebase touched the branch's files (2026-12-05)
+def test_rebase_overlap_is_the_files_both_sides_changed():
+    import merge
+    assert merge.rebase_overlap(["a.py", "docs/x.rst"], ["b.py", "a.py"]) == ["a.py"]
+    assert merge.rebase_overlap(["docs/x.rst"], ["b.py"]) == []
+
+
+@pytest.mark.parametrize("recheck, missing", [(True, 2), (False, 0), (None, 2)])  # None: a record from before the field
+def test_review_problems_ask_for_backend_checks_only_when_the_rebase_overlaps(tmp_path, monkeypatch, recheck, missing):
+    import merge
+    report = tmp_path / "r.md"
+    report.write_text("x")
+    monkeypatch.setattr(merge, "REPO", tmp_path)
+    monkeypatch.setattr(merge.ev, "launches", lambda session, since: {"pr-reviewer": 1})
+    monkeypatch.setattr(merge.T, "git", lambda *a, **k: "h")
+    monkeypatch.setattr(merge.T, "profile", lambda: {"checks": {"qt_backends": ["pyqt6", "pyside6"]}})
+    rec = {"session": "s", "started": "2000-01-01T00:00:00Z", "report": "r.md", "branch": "b", "head": "h",
+           "rebased": True, "checks": {"static": {"head": "h"}}}
+    if recheck is not None:
+        rec["recheck_backends"] = recheck
+    problems = [p for p in merge.review_problems(rec) if "--backend" in p]
+    assert len(problems) == missing
