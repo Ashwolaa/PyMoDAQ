@@ -1,9 +1,9 @@
-# Consortium status — generated 2026-12-05 12:28 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 12:35 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `ff8e8a80d`; 415 commits ahead of upstream/dev (71 files changed, 947 insertions(+), 232 deletions(-))
+- `dev_agent` at `a608bafdf`; 428 commits ahead of upstream/dev (81 files changed, 967 insertions(+), 296 deletions(-))
 - today: runs 9/20, specialist_runs 5/10, prs_opened 4/6, reviews 4/10; outcomes: ok 9
 - last /usage reading: 2026-12-05T11:27:59.454000+00:00  session 30% (resets Dec 5, 1pm (Europe/Paris))  week 80% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `run T-pymodaq-007 .agents/plans/2026-11-28-pymodaq.md`
@@ -51,11 +51,8 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq] PySide6 pymodaq suite aborts randomly (rc 134) and task.py keeps only the last 400 chars, so the faulthandler stack is lost
 - [pymodaq_utils] legacy_to_current.rst was stale: regenerating added an unrelated pymodaq_utils.packages.get_entrypoints entry
 - [pymodaq] CI tests-pymodaq.yml tests (ubuntu-latest, pyside6): crash (Fatal Python error: Segmentation), also on upstream/dev
-- [repo] compile-doc.yml setup: apt install fails with 404 (libegl-mesa0, stale index, no apt-get update / --fix-missing); infra, not branch-caused
 - [pymodaq] PySide6 pymodaq suite aborted (core dump) after ~70 tests, green on rerun
 - [pymodaq] dev_agent: legacy_to_current_test::test_page_is_up_to_date fails on the base itself; ci.py calls it NEW-FAILURE (not on upstream/dev), blocking every 
-- [repo] compile-doc fails in setup: apt 404 on libegl-mesa0 (stale package index)
-- [pymodaq] CI compile-doc fails in "Setup compilation environment": apt-get 404 on a stale mesa package (no apt update before install?); blocked PR #34 and PR #3
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
