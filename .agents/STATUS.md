@@ -1,11 +1,11 @@
-# Consortium status — generated 2026-12-05 20:46 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 20:51 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `c696385e6`; 529 commits ahead of upstream/dev (85 files changed, 1035 insertions(+), 318 deletions(-))
+- `dev_agent` at `c7d3322b7`; 534 commits ahead of upstream/dev (85 files changed, 1035 insertions(+), 318 deletions(-))
 - today: runs 41/60, specialist_runs 18/30, prs_opened 17/20, reviews 18/30; outcomes: ok 41
-- last /usage reading: 2026-12-05T19:45:57.636000+00:00  session 80% (resets Dec 5, 11:20pm (Europe/Paris))  week 94% (resets Dec 6, 12am (Europe/Paris))
+- last /usage reading: 2026-12-05T19:46:10.598000+00:00  session 80% (resets Dec 5, 11:20pm (Europe/Paris))  week 94% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `plan pymodaq_gui`
 
 ## Needs you
@@ -57,7 +57,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_scripting] docs/automodule.py run twice appends a second :exclude-members: H5Exporter line, breaking the build
 - [pymodaq_scripting] pymodaq_scripting/examples/*.py connect to LECO at import; autodoc or test collection importing them hangs
 - [pymodaq_scripting] scan example never imports pymodaq, so per findings.jsonl:78 the DataActuator reply may fail to decode and `move_abs(...).result()` hang (unverified e
-- [pymodaq_scripting] tests-scripting.yml 'Install the libraries Qt needs' fails: apt 404 on libegl-mesa0 (stale package index, no apt-get update / --fix-missing)
 - [pymodaq_utils] get_set_path mkdir() lacks parents=True: PYMODAQ_CONFIG_DIR pointing to a missing folder makes import fail with FileNotFoundError
 - [pymodaq_utils] External plugins subclassing pymodaq_utils Config (not BaseConfig) inherit _reconcile_on_load=True; none in repo, external plugins unverified
 - [pymodaq] test_load[Sequencer] failed once under pyside6, passed on rerun (flaky)
