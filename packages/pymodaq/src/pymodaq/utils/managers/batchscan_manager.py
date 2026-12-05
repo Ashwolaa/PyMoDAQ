@@ -1,7 +1,7 @@
 from collections import OrderedDict
 from pathlib import Path
 import sys
-from typing import List
+from typing import List, Optional
 
 from qtpy import QtWidgets, QtCore
 from qtpy.QtWidgets import QMessageBox, QDialog, QDialogButtonBox
@@ -34,8 +34,11 @@ class BatchManager(ParameterManager):
     params = [{'title': 'Filename:', 'name': 'filename', 'type': 'str', 'value': 'batch_default'},
               {'title': 'Scans', 'name': 'scans', 'type': 'group', 'children': []}]
 
-    def __init__(self, msgbox=False, actuators=[], detectors=[], path=None):
+    def __init__(self, msgbox=False, actuators: Optional[list] = None, detectors: Optional[list] = None,
+                 path=None):
         super().__init__()
+        actuators = [] if actuators is None else actuators
+        detectors = [] if detectors is None else detectors
 
         self.modules_manager: ModulesManager = ModulesManager(detectors, actuators)
         self.modules_manager.show_only_control_modules(True)
@@ -226,8 +229,10 @@ class BatchManager(ParameterManager):
 
 
 class BatchScanner(QtCore.QObject):
-    def __init__(self, area, actuators=[], detectors=[]):
+    def __init__(self, area, actuators: Optional[list] = None, detectors: Optional[list] = None):
         super().__init__()
+        actuators = [] if actuators is None else actuators
+        detectors = [] if detectors is None else detectors
         self.dockarea = area
         self.batchmanager = BatchManager(actuators=actuators, detectors=detectors, path=batch_path)
 
