@@ -52,4 +52,4 @@ Dropped advisor items: B006 defaults, F401 re-exports (abstractmethod used by py
 - conditions: emit `ThreadCommand(ThreadStatus.UPDATE_STATUS, '<msg>')` with a plain string, not a list; add `from pymodaq.control_modules.thread_commands import ThreadStatus` to both MOVE and VIEWER templates (text only, never imported by pymodaq_utils; layering_test parses real imports only); confirm the oldest pymodaq the scaffold targets (rules.py:351 suggests >=5.2.0) has the enum (`git log -S "UPDATE_STATUS = 'update_status'"` vs upstream tags), veto if not; test that generated text has no 'Update_Status' and has the import; no reformat (hard rule 5)
 - verdicts: decider-compat-risk: approve — low, conditions; decider-triage (2nd): approve — low, enum present in tree, first release unverified
 - notes: stays proposed because it adds a test (rule: tests stay proposed)
-- status: done — branch agent/pymodaq_utils/refactor/2026-12-05, local checks green, CI on the PR, awaiting review
+- status: done — PR #45 open, awaiting the human: touches tests: packages/pymodaq_utils/tests/plugin_scaffold_test.py
