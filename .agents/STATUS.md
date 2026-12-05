@@ -1,11 +1,11 @@
-# Consortium status — generated 2026-12-05 16:15 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 16:17 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `9e54c0b1c`; 443 commits ahead of upstream/dev (81 files changed, 967 insertions(+), 296 deletions(-))
-- today: runs 14/20, specialist_runs 8/10, prs_opened 6/6, reviews 6/10; outcomes: ok 14
-- last /usage reading: 2026-12-05T15:15:45.718000+00:00  session 21% (resets Dec 5, 6:20pm (Europe/Paris))  week 82% (resets Dec 6, 12am (Europe/Paris))
+- `dev_agent` at `4d53ec8ae`; 444 commits ahead of upstream/dev (81 files changed, 967 insertions(+), 296 deletions(-))
+- today: runs 15/20, specialist_runs 8/10, prs_opened 6/6, reviews 7/10; outcomes: ok 15
+- last /usage reading: 2026-12-05T15:15:57.896000+00:00  session 21% (resets Dec 5, 6:20pm (Europe/Paris))  week 82% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `merge`
 
 ## Needs you
@@ -55,11 +55,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq] Scripting/LECO actions: silent no-op and stale wording
 - [pymodaq] PIDRunner raises IndexError with default (empty) setpoints when Nsetpoints >= 1; :832 uses setpoints[0] for every PID
 - [pymodaq] test_average_cannot_be_set_for_a_spread_scan failed then passed on rerun under PySide6
+- [pymodaq] PIDRunner default-setpoints IndexError is filed twice under two different keys (lines 50 and 63)
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-merge-T-pymodaq-003-r1 | optimize-merge | ok | 46.5 | 13595 | T-pymodaq-003: blocked — PR CI red: NEW-FAILURE pymodaq / tests (ubunt |
 | 2026-12-05-run-T-pymodaq-004 | optimize-run | ok | 19.9 | 4783 | 3 bare excepts -> Exception + logger.debug; checks green bar pre-exist |
 | 2026-12-05-merge-T-pymodaq-004-r1 | optimize-merge | ok | 31.3 | 6888 | T-pymodaq-004: blocked — PR CI red: NEW-FAILURE repo / compile-doc / e |
 | 2026-12-05-run-T-pymodaq-005 | optimize-run | ok | 20.0 | 7115 | 9 lines, 3 files; pyqt6 942 passed, pyside6 942 passed (12.6 min vs 4. |
@@ -69,6 +69,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-run-T-pymodaq-010 | optimize-run | ok | 20.1 | 5203 | 5 raw status strings -> ThreadStatus enum members; pyqt6+pyside6 942 p |
 | 2026-12-05-merge-T-pymodaq-010-r1 | optimize-merge | ok | 12.7 | 6430 | T-pymodaq-010: done — PR #40 open, awaiting the human: touches a UI sc |
 | 2026-12-05-run-T-pymodaq-011 | optimize-run | ok | 16.3 | 6790 | 4 mutable defaults -> None sentinel; pyqt6 942 passed, pyside6 green ( |
+| 2026-12-05-merge-T-pymodaq-011-r1 | optimize-merge | ok | 1.3 | 6400 | T-pymodaq-011: done — branch agent/pymodaq/refactor/2026-12-05-none-se |
 
 ## Done so far
 - tasks done: 43; PRs merged into dev_agent: 35
