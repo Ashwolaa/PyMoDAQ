@@ -15,6 +15,7 @@ from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTit
 from pymodaq_utils.enums import StrEnum
 from pymodaq_utils.utils import ThreadCommand
 from pymodaq_utils.config import GlobalConfig as Config
+from pymodaq_utils.logger import set_logger, get_module_name
 
 from pymodaq.control_modules.thread_commands import UiToMainSaving
 
@@ -22,6 +23,7 @@ from pymodaq.control_modules.thread_commands import UiToMainSaving
 if TYPE_CHECKING:
     from pymodaq.control_modules.utils import ControlModule
 
+logger = set_logger(get_module_name(__file__))
 config = Config()
 
 
@@ -368,7 +370,6 @@ def register_uis(parent_module_name: str = 'pymodaq.control_modules.daq_move_ui'
                     uis.append(import_module(f'.{file.stem}', module.__name__))
                 except (ModuleNotFoundError, Exception) as e:
                     pass
-    except ModuleNotFoundError:
-        pass
-    finally:
-        return uis
+    except Exception as e:
+        logger.warning(str(e))
+    return uis
