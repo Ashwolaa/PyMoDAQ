@@ -384,3 +384,22 @@ def test_run_tests_with_crash_isolation_still_dumps_a_hung_test(tmp_path, monkey
     r, timed_out = task.run_tests("pyqt6", "x")
     assert timed_out
     assert "test_hang" in task.dump_of(r.stdout + r.stderr)
+
+
+# ---- status.py next: a task whose `depends on:` is not merged waits; the wheel picks a ready one (2026-12-05)
+def test_unmet_deps_reads_task_ids_and_prs():
+    import status
+    reg = [{"task_id": "T-a-001", "pr": 23, "status": "merged"}, {"task_id": "T-a-002", "pr": 44, "status": "open"}]
+    assert status.unmet_deps("PR #23 (T-a-001) merged", reg) == []
+    assert status.unmet_deps("T-a-002 merged", reg) == ["T-a-002"]
+    assert status.unmet_deps("PR #44 merged; fresh branch off dev_agent", reg) == ["PR #44"]
+    assert status.unmet_deps("", reg) == []
+
+
+def test_next_skips_an_approved_task_whose_dependency_is_not_merged(monkeypatch):
+    import status
+    q = [("T-a-019", "x", "approved", "p.md", "pymodaq_utils"), ("T-a-021", "y", "approved", "p.md", "pymodaq_utils")]
+    monkeypatch.setattr(status, "pending", lambda: [])
+    monkeypatch.setattr(status, "queue", lambda: q)
+    monkeypatch.setattr(status, "blocked_by_deps", lambda: {"T-a-019": ["T-a-018"]})
+    assert status.next_step() == "run T-a-021 p.md"
