@@ -631,16 +631,16 @@ class DAQ_Move_base(PluginBase):
                 for data_array in position:
                     if np.any(data_array > self.settings['bounds', 'max_bound']) or \
                             np.any(data_array < self.settings['bounds', 'min_bound']):
-                        self.emit_status(ThreadCommand('outofbounds'))
+                        self.emit_status(ThreadCommand(ThreadStatusMove.OUT_OF_BOUNDS))
                     data_array[data_array > self.settings['bounds', 'max_bound']] = self.settings['bounds', 'max_bound']
                     data_array[data_array < self.settings['bounds', 'min_bound']] = self.settings['bounds', 'min_bound']
 
             else:
                 if position > self.settings['bounds', 'max_bound']:
-                    self.emit_status(ThreadCommand('outofbounds'))
+                    self.emit_status(ThreadCommand(ThreadStatusMove.OUT_OF_BOUNDS))
                     position = self.settings['bounds', 'max_bound']
                 elif position < self.settings['bounds', 'min_bound']:
-                    self.emit_status(ThreadCommand('outofbounds'))
+                    self.emit_status(ThreadCommand(ThreadStatusMove.OUT_OF_BOUNDS))
                     position = self.settings['bounds', 'min_bound']
         return position
 
