@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-05 18:56 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 19:00 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `ec8e000fc`; 500 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
-- today: runs 30/60, specialist_runs 13/30, prs_opened 12/20, reviews 13/30; outcomes: ok 30
-- last /usage reading: 2026-12-05T17:55:57.707000+00:00  session 20% (resets Dec 5, 11:20pm (Europe/Paris))  week 89% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_data-004 .agents/plans/2026-12-05-pymodaq_data.md`
+- `dev_agent` at `ebafda254`; 501 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
+- today: runs 31/60, specialist_runs 14/30, prs_opened 12/20, reviews 13/30; outcomes: ok 31
+- last /usage reading: 2026-12-05T17:56:10.732000+00:00  session 20% (resets Dec 5, 11:20pm (Europe/Paris))  week 89% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
@@ -18,9 +18,9 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
+- `agent/pymodaq_data/refactor/2026-12-05` (T-pymodaq_data-004, risk medium): pushed, waiting for /optimize-merge
 - T-pymodaq_utils-019 Reconcile on load, part 1: retyped keys, list->scalar, backups — approved — owner, 2026-12-05
 - T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations — approved — owner, 2026-12-05
-- T-pymodaq_data-004 file_copy timer race: a fired timer pops a newer one — approved — owner, 2026-12-05
 - T-pymodaq_data-005 Restore module names PR #16 removed (ureg, H5Backend) — approved — owner, 2026-12-05
 
 ## Open findings (go to the next /optimize-plan of their scope)
@@ -55,7 +55,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-run-T-pymodaq_data-003 | optimize-run | ok | 1.9 | 5885 | branched before T-002 merged (owner invoked T-003 directly; T-002 stil |
 | 2026-12-05-merge-T-pymodaq_data-003-r1 | optimize-merge | ok | 5.7 | 5919 | T-pymodaq_data-003: done — PR #43 merged (auto: low risk, approved by  |
 | 2026-12-05-research-upstream-strategy | optimize-research | ok |  |  | R4 upstream-strategy: rd-researcher launched from the owner's session  |
 | 2026-12-05-run-T-pymodaq_utils-018 | optimize-run | ok | 6.9 | 27560 | conftest sets temp PYMODAQ_CONFIG_DIR at import; isolated_home for uns |
@@ -65,6 +64,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-merge-T-pymodaq_utils-021-r1 | optimize-merge | ok | 4.5 | 6755 | T-pymodaq_utils-021: done — PR #45 open, awaiting the human: touches t |
 | 2026-12-05-run-T-pymodaq_data-002 | optimize-run | ok | 2.5 | 6983 | fix + 1 test, 22 lines; pyqt6/pyside6 704 passed |
 | 2026-12-05-merge-T-pymodaq_data-002-r1 | optimize-merge | ok | 5.6 | 7212 | T-pymodaq_data-002: done — PR #46 open, awaiting the human: reviewer:  |
+| 2026-12-05-run-T-pymodaq_data-004 | optimize-run | ok | 3.8 | 7744 | identity check in _run; also stops a fired timer taken by flush() from |
 
 ## Done so far
-- tasks done: 48; PRs merged into dev_agent: 40
+- tasks done: 49; PRs merged into dev_agent: 40
