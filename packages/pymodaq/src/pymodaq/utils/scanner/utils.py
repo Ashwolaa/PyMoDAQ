@@ -39,10 +39,9 @@ def register_scanner(parent_module_name: str = 'pymodaq.utils.scanner'):
                     scanners.append(import_module(f'.{file.stem}', scanner_module.__name__))
                 except (ModuleNotFoundError, Exception) as e:
                     pass
-    except ModuleNotFoundError:
-        pass
-    finally:
-        return scanners
+    except Exception as e:
+        logger.warning(str(e))
+    return scanners
 
 
 def register_scanners() -> list:

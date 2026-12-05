@@ -25,8 +25,7 @@ def register_choice_models(parent_module_name: str = 'pymodaq_plugins_sequencer.
                     logger.warning(str(e))
     except Exception as e:
         logger.warning(str(e))
-    finally:
-        return models
+    return models
 
 
 class ChoiceModelFactory:
