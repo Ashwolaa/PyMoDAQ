@@ -1,11 +1,11 @@
-# Consortium status — generated 2026-12-05 22:59 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 23:23 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `1f4498a7a`; 557 commits ahead of upstream/dev (99 files changed, 1401 insertions(+), 344 deletions(-))
-- today: runs 43/60, specialist_runs 18/30, prs_opened 17/20, reviews 20/30; outcomes: ok 43
-- last /usage reading: 2026-12-05T19:46:10.598000+00:00  session 80% (resets Dec 5, 11:20pm (Europe/Paris))  week 94% (resets Dec 6, 12am (Europe/Paris))
+- `dev_agent` at `f3dfb9714`; 559 commits ahead of upstream/dev (99 files changed, 1401 insertions(+), 344 deletions(-))
+- today: runs 44/60, specialist_runs 18/30, prs_opened 17/20, reviews 20/30; outcomes: ok 43, failed 1
+- last /usage reading: 2026-12-05T22:23:38.952000+00:00  session 2% (resets Dec 6, 4:20am (Europe/Paris))  week 95% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `run T-pymodaq_utils-020 .agents/plans/2026-12-05-pymodaq_utils.md`
 
 ## Needs you
@@ -54,11 +54,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_utils] External plugins subclassing pymodaq_utils Config (not BaseConfig) inherit _reconcile_on_load=True; none in repo, external plugins unverified
 - [pymodaq] test_load[Sequencer] failed once under pyside6, passed on rerun (flaky)
 - [pymodaq_utils] external plugins subclassing pymodaq_utils Config would be reconciled on load, unverified whether any exist
+- [pymodaq_utils] task.py start refuses T-pymodaq_utils-020: agent/pymodaq_utils/refactor/2026-12-05 and its title-suffixed fallback -reconcile-on-load both exist (T-01
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-merge-T-pymodaq_data-005-r1 | optimize-merge | ok | 4.9 | 5924 | T-pymodaq_data-005: done — PR #48 open, awaiting the human: reviewer:  |
 | 2026-12-05-plan-pymodaq_scripting | optimize-plan | ok | 4.0 | 70616 |  |
 | 2026-12-05-run-T-pymodaq_scripting-003 | optimize-run | ok | 16.2 | 16824 | docs wiring + guide fixes; DataRaw note omitted (specialist found deco |
 | 2026-12-05-merge-T-pymodaq_scripting-003-r1 | optimize-merge | ok | 8.3 | 10163 | T-pymodaq_scripting-003: blocked — PR CI red: NEW-FAILURE pymodaq_scri |
@@ -68,6 +68,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-merge-T-pymodaq_scripting-004-r1 | optimize-merge | ok | 7.6 | 6096 | T-pymodaq_scripting-004: blocked — PR CI red: NEW-FAILURE pymodaq_scri |
 | 2026-12-05-merge-T-pymodaq_scripting-003-r2 | optimize-merge | ok | 3.6 | 5001 | T-pymodaq_scripting-003: done — PR #49 open, awaiting the human: a dec |
 | 2026-12-05-merge-T-pymodaq_scripting-004-r2 | optimize-merge | ok | 3.8 | 4735 | T-pymodaq_scripting-004: done — PR #51 merged (auto: low risk, approve |
+| 2026-12-05-run-T-pymodaq_utils-020 | optimize-run | failed | 0.6 | 3902 | task.py start refused: branch name collides with merged T-019 branch;  |
 
 ## Done so far
 - tasks done: 53; PRs merged into dev_agent: 48
