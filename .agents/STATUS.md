@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-05 01:23 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 08:58 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `5b64fb2a2`; 391 commits ahead of upstream/dev (65 files changed, 882 insertions(+), 231 deletions(-))
+- `dev_agent` at `c09bee7cb`; 393 commits ahead of upstream/dev (65 files changed, 882 insertions(+), 231 deletions(-))
 - today: runs 3/20, specialist_runs 2/10, prs_opened 1/6, reviews 1/10; outcomes: ok 3
-- last /usage reading: 2026-12-05T00:23:41.410000+00:00  session 9% (resets Dec 5, 4:50am (Europe/Paris))  week 77% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `merge`
+- last /usage reading: 2026-12-05T07:58:53.980000+00:00  session 7% (resets Dec 5, 1pm (Europe/Paris))  week 78% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq-003 .agents/plans/2026-11-28-pymodaq.md`
 
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
@@ -16,7 +16,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
-- `agent/pymodaq/hygiene/2026-12-05` (T-pymodaq-001, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq-003 Move return out of finally (B012) in four plugin-discovery helpers — approved — owner, 2026-12-04
 - T-pymodaq-004 Replace three bare excepts around disconnect calls — approved
 - T-pymodaq-005 Remove three duplicate definitions (dict key, imports) — approved
@@ -55,6 +54,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_utils] legacy_to_current.rst was stale: regenerating added an unrelated pymodaq_utils.packages.get_entrypoints entry
 - [pymodaq] CI tests-pymodaq.yml tests (ubuntu-latest, pyside6): crash (Fatal Python error: Segmentation), also on upstream/dev
 - [repo] compile-doc.yml setup: apt install fails with 404 (libegl-mesa0, stale index, no apt-get update / --fix-missing); infra, not branch-caused
+- [agents] merge.py gate reruns failed PR jobs on every call: a 12-min CI attempt never fits one 540 s call, so the gate livelocks
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
