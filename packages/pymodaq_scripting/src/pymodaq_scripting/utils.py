@@ -200,7 +200,8 @@ class LECOActuatorWrapper(LECODeviceWrapper):
 
         return future
 
-    def move_abs(self, value: Union['DataActuator', int, float, str]) -> Future['DataActuator']:
+    def _ask_move(self, rpc_name: str,
+                  value: Union['DataActuator', int, float, str]) -> Future['DataActuator']:
         future = Future()
         self._move_done_future = future
 
@@ -208,21 +209,15 @@ class LECOActuatorWrapper(LECODeviceWrapper):
         serialize = SerializableFactory().get_apply_serializer
 
         self.set_remote_name()
-        self._director.ask_rpc("move_abs", position=None, additional_payload=[serialize(value)])
+        self._director.ask_rpc(rpc_name, position=None, additional_payload=[serialize(value)])
 
         return future
+
+    def move_abs(self, value: Union['DataActuator', int, float, str]) -> Future['DataActuator']:
+        return self._ask_move("move_abs", value)
 
     def move_rel(self, value: Union['DataActuator', int, float, str]) -> Future['DataActuator']:
-        future = Future()
-        self._move_done_future = future
-
-        value = value_to_data_actuator(value)
-        serialize = SerializableFactory().get_apply_serializer
-
-        self.set_remote_name()
-        self._director.ask_rpc("move_rel", position=None, additional_payload=[serialize(value)])
-
-        return future
+        return self._ask_move("move_rel", value)
 
     def stop_move(self) -> Future['DataActuator']:
         future = Future()
