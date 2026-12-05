@@ -1,10 +1,10 @@
-# Consortium status — generated 2026-12-05 20:56 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 21:00 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `0424a1de1`; 536 commits ahead of upstream/dev (85 files changed, 1035 insertions(+), 318 deletions(-))
-- today: runs 42/60, specialist_runs 18/30, prs_opened 17/20, reviews 19/30; outcomes: ok 42
+- `dev_agent` at `af3d60c80`; 539 commits ahead of upstream/dev (86 files changed, 1042 insertions(+), 332 deletions(-))
+- today: runs 43/60, specialist_runs 18/30, prs_opened 17/20, reviews 20/30; outcomes: ok 43
 - last /usage reading: 2026-12-05T19:46:10.598000+00:00  session 80% (resets Dec 5, 11:20pm (Europe/Paris))  week 94% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `plan pymodaq_gui`
 
@@ -20,7 +20,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
-- blocked: **T-pymodaq_scripting-004** — blocked — PR CI unavailable: apt 404 in tests-scripting.yml, fixed on dev_agent 2026-12-05; retry the merge (owner's session)
 
 ## In flight
 - T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations — approved — owner, 2026-12-05
@@ -65,7 +64,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-run-T-pymodaq_data-005 | optimize-run | ok | 2.3 | 6536 | ureg + H5Backend restored as plain imports; identity test; 705 passed  |
 | 2026-12-05-merge-T-pymodaq_data-005-r1 | optimize-merge | ok | 4.9 | 5924 | T-pymodaq_data-005: done — PR #48 open, awaiting the human: reviewer:  |
 | 2026-12-05-plan-pymodaq_scripting | optimize-plan | ok | 4.0 | 70616 |  |
 | 2026-12-05-run-T-pymodaq_scripting-003 | optimize-run | ok | 16.2 | 16824 | docs wiring + guide fixes; DataRaw note omitted (specialist found deco |
@@ -75,6 +73,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-run-T-pymodaq_scripting-004 | optimize-run | ok | 1.1 | 5100 | _ask_move helper; move_abs/move_rel delegate; example dead var removed |
 | 2026-12-05-merge-T-pymodaq_scripting-004-r1 | optimize-merge | ok | 7.6 | 6096 | T-pymodaq_scripting-004: blocked — PR CI red: NEW-FAILURE pymodaq_scri |
 | 2026-12-05-merge-T-pymodaq_scripting-003-r2 | optimize-merge | ok | 3.6 | 5001 | T-pymodaq_scripting-003: done — PR #49 open, awaiting the human: a dec |
+| 2026-12-05-merge-T-pymodaq_scripting-004-r2 | optimize-merge | ok | 3.8 | 4735 | T-pymodaq_scripting-004: done — PR #51 merged (auto: low risk, approve |
 
 ## Done so far
-- tasks done: 52; PRs merged into dev_agent: 41
+- tasks done: 53; PRs merged into dev_agent: 42
