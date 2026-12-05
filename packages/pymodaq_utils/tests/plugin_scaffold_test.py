@@ -37,3 +37,11 @@ def test_cli(package, capsys):
     sc.main(['1D', 'Bar', '--folder', str(package)])
     assert (package / 'daq_viewer_plugins' / 'plugins_1D' / 'daq_1Dviewer_Bar.py').is_file()
     assert 'Created' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('kind', ['move', '0D', '1D', '2D', 'ND'])
+def test_template_emits_thread_status(package, kind):
+    code = sc.create_instrument(kind, 'Foo', package).read_text()
+    assert 'Update_Status' not in code
+    assert 'from pymodaq.control_modules.thread_commands import ThreadStatus' in code
+    assert "ThreadCommand(ThreadStatus.UPDATE_STATUS, 'Some info you want to log')" in code
