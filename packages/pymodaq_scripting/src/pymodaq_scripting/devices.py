@@ -19,7 +19,8 @@ class Actuator(Device[LECOActuatorWrapper]):
 
     All the commands return at once with a :class:`concurrent.futures.Future`, filled when the Dashboard
     answers: call ``result()`` on it to wait for the answer. A new command of the same kind replaces the
-    previous one, whose future then never completes (the four moves share the same future).
+    previous one, whose future then never completes (the four calls move_home, move_abs, move_rel and stop_move
+    share the same future).
 
     Parameters
     ----------

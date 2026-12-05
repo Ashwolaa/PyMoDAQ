@@ -14,4 +14,5 @@ Library Reference
    /api/pymodaq_utils/pymodaq_utils
    /api/pymodaq_gui/pymodaq_gui
    /api/pymodaq_data/pymodaq_data
+   /api/pymodaq_scripting/pymodaq_scripting
    /api/api_callable_v4to5

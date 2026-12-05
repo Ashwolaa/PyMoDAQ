@@ -6,12 +6,14 @@ import importlib.util
 # modules not to be documented (relative to their package): developer scripts or examples not meant as API
 EXCLUDED = {
     "pymodaq_gui": ["resources/check_icons_dev.py", "examples/icons.py"],
+    # the example scripts connect to a LECO coordinator when imported: autodoc would hang on them
+    "pymodaq_scripting": ["examples"],
 }
 
 
 if __name__ == "__main__":
     doc_path = Path(__file__).parent
-    installed_modules = filter(lambda s : s and s.origin, map(lambda m : importlib.util.find_spec(m), ["pymodaq_utils", "pymodaq_gui", "pymodaq_data"]))
+    installed_modules = filter(lambda s : s and s.origin, map(lambda m : importlib.util.find_spec(m), ["pymodaq_utils", "pymodaq_gui", "pymodaq_data", "pymodaq_scripting"]))
     for module in installed_modules:
         module_path = Path(module.origin).parent
         template_path = doc_path / "src" / "_templates" / "apidoc"
