@@ -7,6 +7,9 @@
 import sys
 
 from pymodaq_utils.plugin_tools import scaffold as _module
+from pymodaq_utils.warnings import deprecation_msg
+
+deprecation_msg('pymodaq_utils.plugin_scaffold is deprecated, use pymodaq_utils.plugin_tools.scaffold instead')
 
 if __name__ == '__main__':  # python -m pymodaq_utils.plugin_scaffold
     raise SystemExit(_module.main())
