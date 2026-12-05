@@ -24,7 +24,6 @@ from pymodaq_gui.utils.widgets import LabelWithFont
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 
 
-from pymodaq_utils.utils import ThreadCommand
 from pymodaq.control_modules.daq_move_ui.utils import UiType
 from pymodaq_gui.utils.styling import ThemeColor
 from pymodaq.control_modules.daq_move_ui.actuator_selector import ActuatorSelector
