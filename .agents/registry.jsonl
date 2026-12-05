@@ -31,3 +31,4 @@
 {"branch": "agent/pymodaq_gui/uiux/2026-11-27", "date": "2026-11-27", "pr": 32, "risk": "medium", "run_id": "2026-11-27-run-T-pymodaq_gui-003", "scope": "pymodaq_gui", "specialty": "uiux", "status": "merged", "task_id": "T-pymodaq_gui-003"}
 {"branch": "agent-tool/T-pymodaq_gui-004", "date": "2026-11-27", "pr": 33, "risk": "low", "run_id": "2026-11-27-run-T-pymodaq_gui-004", "scope": "pymodaq_gui", "specialty": "tool", "status": "merged", "task_id": "T-pymodaq_gui-004"}
 {"branch": "agent/pymodaq_utils/refactor/2026-12-04", "date": "2026-12-05", "pr": 34, "risk": "medium", "run_id": "2026-12-04-run-T-pymodaq_utils-M06", "scope": "pymodaq_utils", "specialty": "refactor", "status": "open", "task_id": "T-pymodaq_utils-M06"}
+{"branch": "agent/pymodaq/hygiene/2026-12-05", "date": "2026-12-05", "pr": null, "risk": "low", "run_id": "2026-12-05-run-T-pymodaq-001", "scope": "pymodaq", "specialty": "hygiene", "status": "pushed", "task_id": "T-pymodaq-001"}
