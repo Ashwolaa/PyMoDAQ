@@ -39,6 +39,7 @@ from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_data.plotting.plotter.plotter import PlotterFactory
 from pymodaq_data.numpy_func import HANDLED_FUNCTIONS, HANDLED_UFUNCS, process_arguments_for_ufuncs
 from pymodaq_data import Q_, Unit
+from pymodaq_data import ureg  # noqa: F401
 from pymodaq_data.slicing import SpecialSlicersData
 from serializall import SerializableFactory, SerializableBase
 
