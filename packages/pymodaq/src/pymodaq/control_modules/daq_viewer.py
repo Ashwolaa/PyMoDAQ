@@ -1262,7 +1262,7 @@ class DetectorWorker(HardwareWorkerBase):
                 kwargs['wait_time'] = self.wait_time
             else:
                 kwargs['wait_time'] = 0
-            self.status_sig.emit(ThreadCommand('grab'))
+            self.status_sig.emit(ThreadCommand(ThreadStatusViewer.GRAB))
             while True:
                 try:
                     if not self.waiting_for_data:
@@ -1287,7 +1287,7 @@ class DetectorWorker(HardwareWorkerBase):
                         break   # if not in grab mode  breaks the while loop
                 except Exception as e:
                     self.report_error(e, 'grab')
-            self.status_sig.emit(ThreadCommand('grab_stopped'))
+            self.status_sig.emit(ThreadCommand(ThreadStatusViewer.GRAB_STOPPED))
 
         except Exception as e:
             self.report_error(e, 'grab')
