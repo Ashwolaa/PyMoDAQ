@@ -1,10 +1,10 @@
-# Consortium status — generated 2026-12-05 20:51 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 20:56 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `2b6b3bc99`; 535 commits ahead of upstream/dev (85 files changed, 1035 insertions(+), 318 deletions(-))
-- today: runs 41/60, specialist_runs 18/30, prs_opened 17/20, reviews 18/30; outcomes: ok 41
+- `dev_agent` at `0424a1de1`; 536 commits ahead of upstream/dev (85 files changed, 1035 insertions(+), 318 deletions(-))
+- today: runs 42/60, specialist_runs 18/30, prs_opened 17/20, reviews 19/30; outcomes: ok 42
 - last /usage reading: 2026-12-05T19:46:10.598000+00:00  session 80% (resets Dec 5, 11:20pm (Europe/Paris))  week 94% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `plan pymodaq_gui`
 
@@ -14,12 +14,12 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - **T-pymodaq_data-002** — done — PR #46 open, awaiting the human: reviewer: public_api yes; touches tests: packages/pymodaq_data/tests/data_test.py
 - **T-pymodaq_data-004** — done — PR #47 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_data/tests/h5module_test/file_copy_test.py
 - **T-pymodaq_data-005** — done — PR #48 open, awaiting the human: reviewer: public_api yes; touches tests: packages/pymodaq_data/tests/reexports_test.py
+- **T-pymodaq_scripting-003** — done — PR #49 open, awaiting the human: a decider vetoed or blocked it in the plan; plan shows 1 approving decider(s), 2 needed
 - **T-pymodaq_utils-019** — done — PR #50 open, awaiting the human: registry risk is high; plan risk is high; touches tests: packages/pymodaq_utils/tests/config_schema_test.py; touches a UI scope: packages/pymodaq/src/pymodaq/ut
 - **T-pymodaq_utils-021** — done — PR #45 open, awaiting the human: touches tests: packages/pymodaq_utils/tests/plugin_scaffold_test.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
-- blocked: **T-pymodaq_scripting-003** — blocked — PR CI unavailable: apt 404 in tests-scripting.yml, fixed on dev_agent 2026-12-05; retry the merge (owner's session)
 - blocked: **T-pymodaq_scripting-004** — blocked — PR CI unavailable: apt 404 in tests-scripting.yml, fixed on dev_agent 2026-12-05; retry the merge (owner's session)
 
 ## In flight
@@ -65,7 +65,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-merge-T-pymodaq_data-004-r1 | optimize-merge | ok | 5.8 | 7450 | T-pymodaq_data-004: done — PR #47 open, awaiting the human: registry r |
 | 2026-12-05-run-T-pymodaq_data-005 | optimize-run | ok | 2.3 | 6536 | ureg + H5Backend restored as plain imports; identity test; 705 passed  |
 | 2026-12-05-merge-T-pymodaq_data-005-r1 | optimize-merge | ok | 4.9 | 5924 | T-pymodaq_data-005: done — PR #48 open, awaiting the human: reviewer:  |
 | 2026-12-05-plan-pymodaq_scripting | optimize-plan | ok | 4.0 | 70616 |  |
@@ -75,6 +74,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-merge-T-pymodaq_utils-019-r1 | optimize-merge | ok | 15.3 | 15866 | T-pymodaq_utils-019: done — PR #50 open, awaiting the human: registry  |
 | 2026-12-05-run-T-pymodaq_scripting-004 | optimize-run | ok | 1.1 | 5100 | _ask_move helper; move_abs/move_rel delegate; example dead var removed |
 | 2026-12-05-merge-T-pymodaq_scripting-004-r1 | optimize-merge | ok | 7.6 | 6096 | T-pymodaq_scripting-004: blocked — PR CI red: NEW-FAILURE pymodaq_scri |
+| 2026-12-05-merge-T-pymodaq_scripting-003-r2 | optimize-merge | ok | 3.6 | 5001 | T-pymodaq_scripting-003: done — PR #49 open, awaiting the human: a dec |
 
 ## Done so far
-- tasks done: 51; PRs merged into dev_agent: 41
+- tasks done: 52; PRs merged into dev_agent: 41
