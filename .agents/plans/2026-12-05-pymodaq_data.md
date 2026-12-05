@@ -31,7 +31,7 @@ Dropped: F811 append (@dispatch overloads, data.py:4255-4277); B007 (cosmetic, h
 - finding: pymodaq_data:file-copy-timer-race
 - conditions: identity check only (`self._timers.get(path) is threading.current_thread()`; if a newer timer replaced it, return without copying); no per-path lock; `_run`/`from_timer` signatures and flush() behaviour unchanged; deterministic test (stub thread / patched Timer / Event, no sleep), fails before fix, passes 20x in a row, cancels timers at teardown; rest of file_copy_test unchanged, coverage not lower; pyqt6 + pyside6
 - verdicts: decider-compat-risk: approve — private names only, medium; decider-test-change: approve — adds test only, medium
-- status: done — branch agent/pymodaq_data/refactor/2026-12-05, local checks green, CI on the PR, awaiting review
+- status: done — PR #47 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_data/tests/h5module_test/file_copy_test.py
 
 ## T-pymodaq_data-005 Restore module names PR #16 removed (ureg, H5Backend)
 - scope: pymodaq_data   specialty: hygiene

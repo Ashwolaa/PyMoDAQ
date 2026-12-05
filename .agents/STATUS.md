@@ -1,16 +1,17 @@
-# Consortium status — generated 2026-12-05 19:00 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 19:07 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `ebe0bdf0d`; 502 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
-- today: runs 31/60, specialist_runs 14/30, prs_opened 12/20, reviews 13/30; outcomes: ok 31
-- last /usage reading: 2026-12-05T18:00:44.089000+00:00  session 23% (resets Dec 5, 11:20pm (Europe/Paris))  week 89% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `0fb709819`; 503 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
+- today: runs 32/60, specialist_runs 14/30, prs_opened 13/20, reviews 14/30; outcomes: ok 32
+- last /usage reading: 2026-12-05T18:00:57.415000+00:00  session 23% (resets Dec 5, 11:20pm (Europe/Paris))  week 89% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_data-005 .agents/plans/2026-12-05-pymodaq_data.md`
 
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - **T-pymodaq_data-002** — done — PR #46 open, awaiting the human: reviewer: public_api yes; touches tests: packages/pymodaq_data/tests/data_test.py
+- **T-pymodaq_data-004** — done — PR #47 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_data/tests/h5module_test/file_copy_test.py
 - **T-pymodaq_utils-018** — done — PR #44 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_utils/tests/config_test.py, packages/pymodaq_utils/tests/conftest.py
 - **T-pymodaq_utils-021** — done — PR #45 open, awaiting the human: touches tests: packages/pymodaq_utils/tests/plugin_scaffold_test.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
@@ -18,7 +19,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
-- `agent/pymodaq_data/refactor/2026-12-05` (T-pymodaq_data-004, risk medium): pushed, waiting for /optimize-merge
 - T-pymodaq_utils-019 Reconcile on load, part 1: retyped keys, list->scalar, backups — approved — owner, 2026-12-05
 - T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations — approved — owner, 2026-12-05
 - T-pymodaq_data-005 Restore module names PR #16 removed (ureg, H5Backend) — approved — owner, 2026-12-05
@@ -55,7 +55,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-merge-T-pymodaq_data-003-r1 | optimize-merge | ok | 5.7 | 5919 | T-pymodaq_data-003: done — PR #43 merged (auto: low risk, approved by  |
 | 2026-12-05-research-upstream-strategy | optimize-research | ok |  |  | R4 upstream-strategy: rd-researcher launched from the owner's session  |
 | 2026-12-05-run-T-pymodaq_utils-018 | optimize-run | ok | 6.9 | 27560 | conftest sets temp PYMODAQ_CONFIG_DIR at import; isolated_home for uns |
 | 2026-12-05-merge-T-pymodaq_utils-018-r1 | optimize-merge | ok | 6.8 | 8802 | T-pymodaq_utils-018: done — PR #44 open, awaiting the human: registry  |
@@ -65,6 +64,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-run-T-pymodaq_data-002 | optimize-run | ok | 2.5 | 6983 | fix + 1 test, 22 lines; pyqt6/pyside6 704 passed |
 | 2026-12-05-merge-T-pymodaq_data-002-r1 | optimize-merge | ok | 5.6 | 7212 | T-pymodaq_data-002: done — PR #46 open, awaiting the human: reviewer:  |
 | 2026-12-05-run-T-pymodaq_data-004 | optimize-run | ok | 3.8 | 7744 | identity check in _run; also stops a fired timer taken by flush() from |
+| 2026-12-05-merge-T-pymodaq_data-004-r1 | optimize-merge | ok | 5.8 | 7450 | T-pymodaq_data-004: done — PR #47 open, awaiting the human: registry r |
 
 ## Done so far
 - tasks done: 49; PRs merged into dev_agent: 40
