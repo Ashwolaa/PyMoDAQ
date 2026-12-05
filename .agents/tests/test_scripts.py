@@ -447,3 +447,14 @@ def test_push_dev_agent_rebases_state_commits_on_the_owners_merges(tmp_path):
 def test_gate_reads_only_the_verdict_of_each_decider(verdicts, approvers, veto):
     import merge_gate
     assert merge_gate.approving_deciders(verdicts) == (approvers, veto)
+
+
+# ---- task.py start: a free branch name even when two tasks' titles start alike (2026-12-05: T-019/T-020)
+def test_free_branch_name_adds_the_title_then_a_number():
+    import task
+    title = "Reconcile on load, part 2: snapshot"
+    base, named = "agent/u/refactor/2026-12-05", "agent/u/refactor/2026-12-05-reconcile-on-load"
+    assert task.free_branch_name(base, title, set().__contains__) == base
+    assert task.free_branch_name(base, title, {base}.__contains__) == named
+    assert task.free_branch_name(base, title, {base, named}.__contains__) == named + "-2"
+    assert task.free_branch_name(base, title, {base, named, named + "-2"}.__contains__) == named + "-3"
