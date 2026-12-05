@@ -13,7 +13,7 @@ Dropped advisor items: B006 defaults, F401 re-exports (abstractmethod used by py
 - finding: packages/pymodaq_utils/src/pymodaq_utils/config.py:ConfigError|docstring now incomplete
 - conditions: docstring text only, no rename or base change, no reformat (hard rule 5); word it generally ("a config value of the wrong type", e.g. debug_level in set_logger), so it stays true after T-019
 - verdicts: decider-compat-risk: approve — docstring only, low; decider-triage (2nd): approve — verified both raise sites, low; arbiter: separate PR, first
-- status: done — branch agent/pymodaq_utils/docs/2026-12-05, local checks green, CI on the PR, awaiting review
+- status: done — PR #42 merged (auto: low risk, approved by decider-compat-risk, decider-triage, reviewer approve, 6 lines, no tests/UI/API)
 
 ## T-pymodaq_utils-018 Session-wide config isolation for the pymodaq_utils tests
 - scope: pymodaq_utils/tests   specialty: test-quality
