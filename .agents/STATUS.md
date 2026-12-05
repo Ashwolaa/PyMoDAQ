@@ -1,23 +1,22 @@
-# Consortium status — generated 2026-12-05 10:51 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 11:23 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `740ea860d`; 406 commits ahead of upstream/dev (71 files changed, 947 insertions(+), 232 deletions(-))
-- today: runs 6/20, specialist_runs 4/10, prs_opened 2/6, reviews 2/10; outcomes: ok 6
-- last /usage reading: 2026-12-05T09:41:36.649000+00:00  session 19% (resets Dec 5, 1pm (Europe/Paris))  week 79% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `40d36e78a`; 408 commits ahead of upstream/dev (71 files changed, 947 insertions(+), 232 deletions(-))
+- today: runs 7/20, specialist_runs 4/10, prs_opened 3/6, reviews 3/10; outcomes: ok 7
+- last /usage reading: 2026-12-05T09:51:32.458000+00:00  session 20% (resets Dec 5, 1pm (Europe/Paris))  week 79% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq-005 .agents/plans/2026-11-28-pymodaq.md`
 
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
-- blocked: **T-pymodaq_utils-M06** — blocked — PR CI red: NEW-FAILURE repo | compile-doc | exit 100 | gh run view 47449120846 --log-failed -R Ashwolaa/PyMoDAQ
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-003** — blocked — PR CI red: NEW-FAILURE pymodaq | tests (ubuntu-latest, 3.12, pyside6) | failed tests/utils/legacy_to_current_test.py::test_page_is_up_to_date | gh run view 47501
+- blocked: **T-pymodaq-004** — blocked — PR CI red: NEW-FAILURE repo | compile-doc | exit 100 | gh run view 47508085228 --log-failed -R Ashwolaa/PyMoDAQ
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
-- `agent/pymodaq/hygiene/2026-12-05-replace-three-bare` (T-pymodaq-004, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq-005 Remove three duplicate definitions (dict key, imports) — approved
 - T-pymodaq-007 Fix the "Enable scripting" tooltip — approved — owner, 2026-12-04
 - T-pymodaq-010 Use ThreadStatus enum members instead of raw strings — approved
@@ -56,11 +55,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq] PySide6 pymodaq suite aborted (core dump) after ~70 tests, green on rerun
 - [pymodaq] dev_agent: legacy_to_current_test::test_page_is_up_to_date fails on the base itself; ci.py calls it NEW-FAILURE (not on upstream/dev), blocking every 
 - [repo] compile-doc fails in setup: apt 404 on libegl-mesa0 (stale package index)
+- [pymodaq] CI compile-doc fails in "Setup compilation environment": apt-get 404 on a stale mesa package (no apt update before install?); blocked PR #34 and PR #3
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-11-27-merge-T-pymodaq_gui-003-r1 | optimize-merge | ok | 7.9 | 8309 | T-pymodaq_gui-003: done — PR #32 open, awaiting the human: registry ri |
 | 2026-11-27-run-T-pymodaq_gui-004 | optimize-run | ok | 1.4 | 4960 | jscpd --ignore material_icons resources; 55 agents tests green |
 | 2026-11-28-merge-T-pymodaq_gui-004-r1 | optimize-merge | ok | 3.1 | 7116 | T-pymodaq_gui-004: done — PR #33 merged (auto: low risk, approved by d |
 | 2026-11-28-plan-pymodaq | optimize-plan | ok | 6.7 | 140567 |  |
@@ -70,6 +69,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-run-T-pymodaq-003 | optimize-run | ok | 20.5 | 8360 | B012 fixed in 4 helpers; outer except widened to Exception+warning in  |
 | 2026-12-05-merge-T-pymodaq-003-r1 | optimize-merge | ok | 46.5 | 13595 | T-pymodaq-003: blocked — PR CI red: NEW-FAILURE pymodaq / tests (ubunt |
 | 2026-12-05-run-T-pymodaq-004 | optimize-run | ok | 19.9 | 4783 | 3 bare excepts -> Exception + logger.debug; checks green bar pre-exist |
+| 2026-12-05-merge-T-pymodaq-004-r1 | optimize-merge | ok | 31.3 | 6888 | T-pymodaq-004: blocked — PR CI red: NEW-FAILURE repo / compile-doc / e |
 
 ## Done so far
-- tasks done: 37; PRs merged into dev_agent: 30
+- tasks done: 37; PRs merged into dev_agent: 31
