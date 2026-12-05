@@ -1,9 +1,9 @@
-# Consortium status — generated 2026-12-05 08:58 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 09:09 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `c09bee7cb`; 393 commits ahead of upstream/dev (65 files changed, 882 insertions(+), 231 deletions(-))
+- `dev_agent` at `30ce95a3f`; 396 commits ahead of upstream/dev (65 files changed, 882 insertions(+), 231 deletions(-))
 - today: runs 3/20, specialist_runs 2/10, prs_opened 1/6, reviews 1/10; outcomes: ok 3
 - last /usage reading: 2026-12-05T07:58:53.980000+00:00  session 7% (resets Dec 5, 1pm (Europe/Paris))  week 78% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `run T-pymodaq-003 .agents/plans/2026-11-28-pymodaq.md`
@@ -54,7 +54,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_utils] legacy_to_current.rst was stale: regenerating added an unrelated pymodaq_utils.packages.get_entrypoints entry
 - [pymodaq] CI tests-pymodaq.yml tests (ubuntu-latest, pyside6): crash (Fatal Python error: Segmentation), also on upstream/dev
 - [repo] compile-doc.yml setup: apt install fails with 404 (libegl-mesa0, stale index, no apt-get update / --fix-missing); infra, not branch-caused
-- [agents] merge.py gate reruns failed PR jobs on every call: a 12-min CI attempt never fits one 540 s call, so the gate livelocks
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
