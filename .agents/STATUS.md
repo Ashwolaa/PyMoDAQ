@@ -1,11 +1,11 @@
-# Consortium status — generated 2026-12-05 18:32 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 18:33 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `0b5caa980`; 485 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
-- today: runs 25/60, specialist_runs 11/30, prs_opened 10/20, reviews 11/30; outcomes: ok 25
-- last /usage reading: 2026-12-05T17:32:30.263000+00:00  session 5% (resets Dec 5, 11:20pm (Europe/Paris))  week 88% (resets Dec 6, 12am (Europe/Paris))
+- `dev_agent` at `b658e258a`; 487 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
+- today: runs 26/60, specialist_runs 11/30, prs_opened 10/20, reviews 11/30; outcomes: ok 26
+- last /usage reading: 2026-12-05T17:33:29.511000+00:00  session 5% (resets Dec 5, 11:20pm (Europe/Paris))  week 88% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `run T-pymodaq_utils-019 .agents/plans/2026-12-05-pymodaq_utils.md`
 
 ## Needs you
@@ -51,11 +51,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_data] Test suites of pymodaq_data/gui/pymodaq still use the real ~/.pymodaq (pymodaq_utils fixed by T-018)
 - [pymodaq_utils] PermissionError fallback (config.py:114-121) has no deterministic test now that the suite no longer hits /etc
 - [pymodaq_utils] pymodaq_data/gui/pymodaq suites still write to the real ~/.pymodaq (unverified, from specialist report)
+- [agents] task.py start accepts an approved task whose 'depends on' PR is not merged (T-pymodaq_utils-019 vs open PR #44); only the coordinator's reading enforc
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-merge-T-pymodaq-011-r2 | optimize-merge | ok | 11.2 | 4745 | T-pymodaq-011: done — PR #41 open, awaiting the human: touches a UI sc |
 | 2026-12-05-plan-pymodaq_utils | optimize-plan | ok | 4.5 | 83629 |  |
 | 2026-12-05-run-T-pymodaq_utils-017 | optimize-run | ok | 1.3 | 3336 | ConfigError docstring covers wrong-type values; checks green |
 | 2026-12-05-merge-T-pymodaq_utils-017-r1 | optimize-merge | ok | 4.3 | 4343 | T-pymodaq_utils-017: done — PR #42 merged (auto: low risk, approved by |
@@ -65,6 +65,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-research-upstream-strategy | optimize-research | ok |  |  | R4 upstream-strategy: rd-researcher launched from the owner's session  |
 | 2026-12-05-run-T-pymodaq_utils-018 | optimize-run | ok | 6.9 | 27560 | conftest sets temp PYMODAQ_CONFIG_DIR at import; isolated_home for uns |
 | 2026-12-05-merge-T-pymodaq_utils-018-r1 | optimize-merge | ok | 6.8 | 8802 | T-pymodaq_utils-018: done — PR #44 open, awaiting the human: registry  |
+| 2026-12-05-run-T-pymodaq_utils-019 | optimize-run | ok | 0.5 | 3630 | not started: depends on T-018 merged (arbiter, binding), PR #44 still  |
 
 ## Done so far
 - tasks done: 46; PRs merged into dev_agent: 40
