@@ -1,23 +1,27 @@
-# Consortium status — generated 2026-12-05 23:41 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 23:46 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `c151b4e43`; 567 commits ahead of upstream/dev (99 files changed, 1401 insertions(+), 344 deletions(-))
-- today: runs 46/60, specialist_runs 19/30, prs_opened 18/20, reviews 21/30; outcomes: ok 45, failed 1
-- last /usage reading: 2026-12-05T22:40:57.013000+00:00  session 14% (resets Dec 6, 4:20am (Europe/Paris))  week 97% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `plan pymodaq_gui`
+- `dev_agent` at `f75744eca`; 569 commits ahead of upstream/dev (99 files changed, 1401 insertions(+), 344 deletions(-))
+- today: runs 47/60, specialist_runs 19/30, prs_opened 18/20, reviews 21/30; outcomes: ok 46, failed 1
+- last /usage reading: 2026-12-05T22:46:54.490000+00:00  session 30% (resets Dec 6, 4:20am (Europe/Paris))  week 98% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_gui-007 .agents/plans/2026-12-05-pymodaq_gui.md`
 
 ## Needs you
+- approve or drop **T-pymodaq_gui-006** Remove the return-in-finally in ViewerND and the bare except in add_widget — proposed (`.agents/plans/2026-12-05-pymodaq_gui.md`)
+- approve or drop **T-pymodaq_gui-009** MultistateLED default colours through StatusPalette — proposed (`.agents/plans/2026-12-05-pymodaq_gui.md`)
 - approve or drop **T-pymodaq_scripting-005** Fix lost-update race on `_move_done_future` / `_send_position_future` — proposed (`.agents/plans/2026-12-05-pymodaq_scripting.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
+- grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
 - **T-pymodaq_utils-020** — done — PR #52 open, awaiting the human: registry risk is high; plan risk is high; touches tests: packages/pymodaq_utils/tests/config_schema_test.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
+- blocked: **T-pymodaq_gui-008** — blocked — both decisioners veto the skip as written; owner to accept the reworded task above
 
 ## In flight
-- nothing queued
+- T-pymodaq_gui-007 Remaining unused imports and the invalid escape in the EllipseROI docstring — approved
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -25,9 +29,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [agents] No notion of known-flaky tests: a flaky pyqt6 test (state_manager_test, 3 of 5 plain dev_agent runs) and the random pyside6 abort block merges as CI r
 - [agents] findings.py add only accepts ci-upstream/review/run/plugin, and /optimize-research does not file its proposed tasks as findings, so research notes nev
 - [pymodaq_utils] task.py start (port-on-conflict path) writes registry.py on dev_agent then switches to the new branch with registry.jsonl uncommitted; checks refuses 
-- [pymodaq_gui] tests/managers/action_manager_test.py::test_icon_qt fails on base (PyQt6 and PySide6, offscreen)
-- [pymodaq_gui] The 6 touched files still have other unused imports (e.g. roi.py LinearRegionItem, Slot; pixmap.py QByteArray, QObject; filter.py QtCore, roi_format),
-- [pymodaq_gui] flake8 on pymodaq_gui prints SyntaxWarning invalid escape '\*' at <unknown>:457 (file not identified)
 - [pymodaq] PySide6 pymodaq suite aborts randomly (rc 134) and task.py keeps only the last 400 chars, so the faulthandler stack is lost
 - [pymodaq] CI tests-pymodaq.yml tests (ubuntu-latest, pyside6): crash (Fatal Python error: Segmentation), also on upstream/dev
 - [pymodaq] PySide6 pymodaq suite aborted (core dump) after ~70 tests, green on rerun
@@ -63,7 +64,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-merge-T-pymodaq_scripting-003-r1 | optimize-merge | ok | 8.3 | 10163 | T-pymodaq_scripting-003: blocked — PR CI red: NEW-FAILURE pymodaq_scri |
 | 2026-12-05-run-T-pymodaq_utils-019 | optimize-run | ok | 26.3 | 33208 | reconcile-on-load part 1, 281 lines, opt-in on core configs; gui pre-e |
 | 2026-12-05-merge-T-pymodaq_utils-019-r1 | optimize-merge | ok | 15.3 | 15866 | T-pymodaq_utils-019: done — PR #50 open, awaiting the human: registry  |
 | 2026-12-05-run-T-pymodaq_scripting-004 | optimize-run | ok | 1.1 | 5100 | _ask_move helper; move_abs/move_rel delegate; example dead var removed |
@@ -73,6 +73,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-run-T-pymodaq_utils-020 | optimize-run | failed | 0.6 | 3902 | task.py start refused: branch name collides with merged T-019 branch;  |
 | 2026-12-05-run-T-pymodaq_utils-020 | optimize-run | ok | 4.4 | 22965 | part 1/3 of T-020: pytest guard (skip) + template snapshot/untouched d |
 | 2026-12-05-merge-T-pymodaq_utils-020-r1 | optimize-merge | ok | 6.3 | 13096 | T-pymodaq_utils-020: done — PR #52 open, awaiting the human: registry  |
+| 2026-12-05-plan-pymodaq_gui | optimize-plan | ok | 5.1 | 92782 | 4 tasks: 1 approved, 2 proposed, 1 blocked; grill monaco-run-concurren |
 
 ## Done so far
 - tasks done: 54; PRs merged into dev_agent: 48
