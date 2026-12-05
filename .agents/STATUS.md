@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-05 18:33 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 18:36 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `b658e258a`; 487 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
+- `dev_agent` at `b5d4dd4d8`; 490 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
 - today: runs 26/60, specialist_runs 11/30, prs_opened 10/20, reviews 11/30; outcomes: ok 26
 - last /usage reading: 2026-12-05T17:33:29.511000+00:00  session 5% (resets Dec 5, 11:20pm (Europe/Paris))  week 88% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_utils-019 .agents/plans/2026-12-05-pymodaq_utils.md`
+- next cycle step: `run T-pymodaq_utils-021 .agents/plans/2026-12-05-pymodaq_utils.md`
 
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
@@ -28,7 +28,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [agents] task.py checks waited ~20 min per attempt on a hung pytest (2% CPU) and the agent retried 3 times (~60 min) without a stack dump; add per-test timeout
 - [agents] No notion of known-flaky tests: a flaky pyqt6 test (state_manager_test, 3 of 5 plain dev_agent runs) and the random pyside6 abort block merges as CI r
 - [agents] findings.py add only accepts ci-upstream/review/run/plugin, and /optimize-research does not file its proposed tasks as findings, so research notes nev
-- [agents] status.py next ranks a rework after fresh tasks, but a fresh task that depends on the blocked one (T-013 on T-012) is picked and refused: the wheel st
 - [pymodaq_utils] task.py start (port-on-conflict path) writes registry.py on dev_agent then switches to the new branch with registry.jsonl uncommitted; checks refuses 
 - [pymodaq_scripting] No autodoc page for pymodaq_scripting: :class:/:mod: targets in scripting docs do not resolve
 - [pymodaq_gui] tests/managers/action_manager_test.py::test_icon_qt fails on base (PyQt6 and PySide6, offscreen)
