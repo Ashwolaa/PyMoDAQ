@@ -72,14 +72,19 @@ def task_block(plan, task_id: str) -> str:
 
 
 def approving_deciders(verdicts: str) -> tuple[set, bool]:
-    """Deciders that approve, and whether any segment vetoes or blocks."""
+    """Deciders that approve, and whether any segment vetoes or blocks. A segment reads
+    `decider-<name> [(...)]: <verdict> [(...)] [— reasons]`. Only the verdict counts: the reasons after the dash and
+    the remarks in parentheses are dropped (2026-12-05: "approve (round 2) — round-1 veto ... answered" was read as a
+    veto and held PR #49). A veto left in the verdict itself ("approve in round 1, VETO in round 2") still wins."""
     approve, veto = set(), False
     for seg in re.split(r";", verdicts):
         names = {f"decider-{n}" for n in re.findall(r"(?:decider-)?\b(compat-risk|triage|test-change|arbiter)\b", seg)}
-        low = seg.lower()
-        if re.search(r"\bveto|\bblocked\b", low):
+        verdict = seg.split("—")[0]
+        verdict = verdict.split(":", 1)[1] if ":" in verdict else verdict
+        verdict = re.sub(r"\([^)]*\)", "", verdict).lower()
+        if re.search(r"\bveto|\bblocked\b|\breject|\bnot approved\b", verdict):
             veto = True
-        elif "approve" in low:
+        elif "approve" in verdict:
             approve |= names
     return approve, veto
 

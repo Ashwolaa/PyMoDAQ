@@ -432,3 +432,18 @@ def test_push_dev_agent_rebases_state_commits_on_the_owners_merges(tmp_path):
     gitx.push_dev_agent(cwd=agent)
     log = g(remote, "log", "--format=%s", "dev_agent")
     assert log.splitlines()[:2] == ["Log /optimize-merge", "Merge pull request #44"]
+
+
+# ---- merge_gate: only the verdict counts, not the reasons or remarks (2026-12-05: PR #49 held by a "round-1 veto")
+@pytest.mark.parametrize("verdicts, approvers, veto", [
+    ("decider-compat-risk: approve (round 2) — ok; decider-triage: approve (round 2) — round-1 veto answered",
+     {"decider-compat-risk", "decider-triage"}, False),
+    ("decider-compat-risk: approve; decider-test-change: approve (round 2, after procedural veto) — coverage diff",
+     {"decider-compat-risk", "decider-test-change"}, False),
+    ("decider-compat-risk: approve in round 1, VETO in round 2 — duplicates PR #3", set(), True),
+    ("decider-compat-risk: not approved — owner decision; decider-test-change: veto — untested", set(), True),
+    ("decider-compat-risk: approve — fine; decider-triage (2nd): veto — same evidence", {"decider-compat-risk"}, True),
+])
+def test_gate_reads_only_the_verdict_of_each_decider(verdicts, approvers, veto):
+    import merge_gate
+    assert merge_gate.approving_deciders(verdicts) == (approvers, veto)
