@@ -171,3 +171,100 @@ def test_scalar_debug_level_back_to_template_through_global_config(isolated_conf
         assert GlobalConfig()(name, 'general', 'debug_level') == expected
     finally:
         GlobalConfig()._configs.pop(name)
+
+
+# Reconcile on load (part 2): pytest guard, template snapshot, untouched keys follow a new default
+
+OLD_TEMPLATE = dict(general=dict(TEMPLATE['general'], name='old', ratio=0.25), section=dict(entry=2))
+
+
+def snapshot_of(system):
+    return system.parent.joinpath('.template_snapshots', system.name)
+
+
+@pytest.mark.parametrize('config_dir', ['elsewhere', None])
+def test_no_reconcile_write_outside_pymodaq_config_dir_under_pytest(files, tmp_path, monkeypatch, caplog,
+                                                                    config_dir):
+    """Under pytest a file outside PYMODAQ_CONFIG_DIR (or with it unset) is neither backed up nor rewritten"""
+    template, system, user = files
+    folders = {False: system.parent.parent, True: user.parent.parent}
+    monkeypatch.setattr(pymodaq_utils.config, 'get_set_local_dir', lambda user=False: folders[bool(user)])
+    if config_dir is None:
+        monkeypatch.delenv('PYMODAQ_CONFIG_DIR')
+    else:
+        monkeypatch.setenv('PYMODAQ_CONFIG_DIR', str(tmp_path.joinpath(config_dir)))
+    write(system, dict(TEMPLATE, general=dict(TEMPLATE['general'], level='high')))
+    write(user, dict(general=dict(choices='a')))
+    contents = {path: path.read_bytes() for path in (system, user)}
+    with caplog.at_level(logging.WARNING):
+        config = make_config(template)
+    assert {path: path.read_bytes() for path in (system, user)} == contents
+    assert backups(system) == [] and backups(user) == [] and not snapshot_of(system).parent.exists()
+    assert config('general', 'level') == 'high'  # skipped, not reconciled in memory
+    assert 'Not reconciling config schema' in caplog.text
+
+
+def test_first_snapshot_written_without_changing_defaults(files):
+    template, system, user = files
+    write(system, OLD_TEMPLATE)
+    config = make_config(template)
+    assert config('general', 'name') == 'old' and backups(system) == []
+    assert toml.load(snapshot_of(system)) == dict(template=TEMPLATE)
+
+
+def test_snapshot_written_when_system_file_created(files):
+    template, system, user = files
+    make_config(template)
+    assert toml.load(snapshot_of(system)) == dict(template=TEMPLATE)
+
+
+def test_untouched_keys_take_new_default_changed_ones_kept(files, caplog):
+    template, system, user = files
+    snapshot_of(system).parent.mkdir()
+    write(snapshot_of(system), dict(template=OLD_TEMPLATE))
+    old = dict(OLD_TEMPLATE, general=dict(OLD_TEMPLATE['general'], ratio=0.75))
+    write(system, old)
+    write(user, dict(general=dict(choices=['a'])))
+    with caplog.at_level(logging.WARNING):
+        config = make_config(template)
+    assert toml.load(system)['general']['name'] == 'new'  # untouched: follows the new default
+    assert config('general', 'ratio') == 0.75  # changed by the user: kept
+    assert toml.load(user) == dict(general=dict(choices=['a']))  # user overrides are never "untouched"
+    [backup] = backups(system)
+    assert toml.load(backup) == old
+    assert 'general/name' in caplog.text and 'general/ratio' not in caplog.text
+    assert toml.load(snapshot_of(system)) == dict(template=TEMPLATE)
+
+
+def test_snapshot_rewritten_only_when_template_changed(files):
+    template, system, user = files
+    make_config(template)
+    mtime = snapshot_of(system).stat().st_mtime_ns
+    make_config(template)
+    assert snapshot_of(system).stat().st_mtime_ns == mtime
+
+
+def test_snapshot_kept_when_system_file_cannot_be_updated(files, monkeypatch):
+    template, system, user = files
+    snapshot_of(system).parent.mkdir()
+    write(snapshot_of(system), dict(template=OLD_TEMPLATE))
+    write(system, OLD_TEMPLATE)
+
+    def refuse(path):
+        raise PermissionError('read-only')
+    monkeypatch.setattr(pymodaq_utils.config, '_backup_config_file', refuse)
+    config = make_config(template)
+    assert config('general', 'name') == 'old'
+    assert toml.load(snapshot_of(system)) == dict(template=OLD_TEMPLATE)  # retried at the next start
+
+
+def test_plugin_style_subclass_without_reconcile_byte_identical(files):
+    """A plugin config (no reconcile) keeps its frozen values: same bytes, no snapshot"""
+    template, system, user = files
+    write(system, OLD_TEMPLATE)
+    write(user, dict(general=dict(name='me')))
+    contents = {path: path.read_bytes() for path in (system, user)}
+    config = make_config(template, reconcile=False)
+    assert {path: path.read_bytes() for path in (system, user)} == contents
+    assert not snapshot_of(system).parent.exists() and backups(system) == []
+    assert config('general', 'ratio') == 0.25
