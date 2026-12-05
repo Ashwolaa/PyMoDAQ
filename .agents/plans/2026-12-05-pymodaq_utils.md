@@ -51,7 +51,7 @@ Dropped advisor items: B006 defaults, F401 re-exports (abstractmethod used by py
 - depends on: T-pymodaq_utils-019 PR merged; fresh branch off dev_agent
 - conditions: snapshot rewritten only when the template changed; "untouched" = user value equals old snapshot value; no snapshot → no default changes, only write it; subclass without config_schema_version byte-identical (test with a plugin-style subclass); backup + one warning + atomic write before any migration; no versioned snapshot, no warn-only; do not weaken T-019 tests; split into PRs (snapshot+defaults / migrations+opt-in / docs) if >300 lines; no legacy_to_current/README edits by hand; fork only; both Qt bindings
 - verdicts: decider-compat-risk: approve — matches Direction, high, conditions; decider-test-change: approve — new tests only, conditions
-- status: approved — owner, 2026-12-05
+- status: done — branch agent/pymodaq_utils/refactor/2026-12-05-reconcile-on-load-2, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_utils-021 Plugin scaffold emits ThreadStatus.UPDATE_STATUS
 - scope: pymodaq_utils/plugin_tools   specialty: refactor
