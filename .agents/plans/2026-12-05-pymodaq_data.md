@@ -40,4 +40,4 @@ Dropped: F811 append (@dispatch overloads, data.py:4255-4277); B007 (cosmetic, h
 - finding: pymodaq_data:removed-reexports-pr16
 - conditions: plain imports with `# noqa: F401`, no `__getattr__` shim, no deprecation (owner's call); data_saving.py part dropped (still bound at data_saving.py:19); leave ABCMeta/Type out; test asserts `is` identity with `pymodaq_data.ureg` and `pymodaq_data.h5modules.backends.H5Backend`, no pytest.warns; no reformat; layering_test + suite under pyqt6 and pyside6
 - verdicts: decider-compat-risk: approve — plain imports undo the API change exactly, low; decider-test-change: approve (round 2, after round 1 approved the shim version) — test addition only; arbiter: after T-003
-- status: done — branch agent/pymodaq_data/hygiene/2026-12-05-restore-module-names, local checks green, CI on the PR, awaiting review
+- status: done — PR #48 open, awaiting the human: reviewer: public_api yes; touches tests: packages/pymodaq_data/tests/reexports_test.py
