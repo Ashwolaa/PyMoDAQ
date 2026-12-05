@@ -1,14 +1,17 @@
-# Consortium status — generated 2026-12-05 17:02 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 17:09 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `6453c5586`; 463 commits ahead of upstream/dev (82 files changed, 973 insertions(+), 297 deletions(-))
-- today: runs 19/60, specialist_runs 9/30, prs_opened 8/20, reviews 9/30; outcomes: ok 19
-- last /usage reading: 2026-12-05T16:02:22.509000+00:00  session 55% (resets Dec 5, 6:20pm (Europe/Paris))  week 85% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `plan pymodaq_data`
+- `dev_agent` at `21f71e771`; 465 commits ahead of upstream/dev (82 files changed, 973 insertions(+), 297 deletions(-))
+- today: runs 20/60, specialist_runs 9/30, prs_opened 8/20, reviews 9/30; outcomes: ok 20
+- last /usage reading: 2026-12-05T16:09:26.097000+00:00  session 70% (resets Dec 5, 6:20pm (Europe/Paris))  week 86% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_data-003 .agents/plans/2026-12-05-pymodaq_data.md`
 
 ## Needs you
+- approve or drop **T-pymodaq_data-002** Unhandled ufunc operand gives NotImplemented instead of a confusing TypeError — proposed (`.agents/plans/2026-12-05-pymodaq_data.md`)
+- approve or drop **T-pymodaq_data-004** file_copy timer race: a fired timer pops a newer one — proposed (`.agents/plans/2026-12-05-pymodaq_data.md`)
+- approve or drop **T-pymodaq_data-005** Restore module names PR #16 removed (ureg, H5Backend) — proposed (`.agents/plans/2026-12-05-pymodaq_data.md`)
 - approve or drop **T-pymodaq_utils-018** Session-wide config isolation for the pymodaq_utils tests — proposed (`.agents/plans/2026-12-05-pymodaq_utils.md`)
 - approve or drop **T-pymodaq_utils-019** Reconcile on load, part 1: retyped keys, list->scalar, backups — proposed (`.agents/plans/2026-12-05-pymodaq_utils.md`)
 - approve or drop **T-pymodaq_utils-020** Reconcile on load, part 2: snapshot, new defaults, migrations — proposed (`.agents/plans/2026-12-05-pymodaq_utils.md`)
@@ -21,14 +24,9 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
-- nothing queued
+- T-pymodaq_data-003 Remove dead statements and add stacklevel to warnings — approved
 
 ## Open findings (go to the next /optimize-plan of their scope)
-- [pymodaq_data] numpy_func.py:47 returns NotImplementedError instead of raising/returning NotImplemented
-- [pymodaq_data] Unverified ruff bug-risk items: B007 loop vars, B018 data.py:1718, F811 append data.py:4226/4241, backends.py:345 unreachable, hyperspy.py:57 data_arr
-- [pymodaq_data] numpy_func.py:47 returns NotImplementedError instead of raising it
-- [pymodaq_data] data.py:4225 and :4240 redefine append (F811)
-- [pymodaq_data] exporters/hyperspy.py:57 assigns data_array, never used (F841)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
 - [agents] task.py checks waited ~20 min per attempt on a hung pytest (2% CPU) and the agent retried 3 times (~60 min) without a stack dump; add per-test timeout
 - [agents] No notion of known-flaky tests: a flaky pyqt6 test (state_manager_test, 3 of 5 plain dev_agent runs) and the random pyside6 abort block merges as CI r
@@ -49,11 +47,12 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq] PIDRunner raises IndexError with default (empty) setpoints when Nsetpoints >= 1; :832 uses setpoints[0] for every PID
 - [pymodaq] test_average_cannot_be_set_for_a_spread_scan failed then passed on rerun under PySide6
 - [pymodaq] merge.py sync updates registry.jsonl without committing it, so merge.py start refuses the dirty worktree
+- [pymodaq_data] hyperspy exporter crashes: data.data is a list, .reshape at hyperspy.py:57 and axes.items() at :64 raise
+- [pymodaq_utils] entry-point groups pymodaq.h5_representations / h5_semantics (pymodaq_data representations.py:180) missing from plugin_tools checks.py:46-48, rules.py
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-run-T-pymodaq-007 | optimize-run | ok | 37.4 | 10160 | pyside6 suite aborted 3x in conftest gc.collect teardown (also on base |
 | 2026-12-05-merge-T-pymodaq-007-r1 | optimize-merge | ok | 12.1 | 5778 | T-pymodaq-007: done — PR #39 open, awaiting the human: touches a UI sc |
 | 2026-12-05-run-T-pymodaq-010 | optimize-run | ok | 20.1 | 5203 | 5 raw status strings -> ThreadStatus enum members; pyqt6+pyside6 942 p |
 | 2026-12-05-merge-T-pymodaq-010-r1 | optimize-merge | ok | 12.7 | 6430 | T-pymodaq-010: done — PR #40 open, awaiting the human: touches a UI sc |
@@ -63,6 +62,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-plan-pymodaq_utils | optimize-plan | ok | 4.5 | 83629 |  |
 | 2026-12-05-run-T-pymodaq_utils-017 | optimize-run | ok | 1.3 | 3336 | ConfigError docstring covers wrong-type values; checks green |
 | 2026-12-05-merge-T-pymodaq_utils-017-r1 | optimize-merge | ok | 4.3 | 4343 | T-pymodaq_utils-017: done — PR #42 merged (auto: low risk, approved by |
+| 2026-12-05-plan-pymodaq_data | optimize-plan | ok | 6.3 | 87413 |  |
 
 ## Done so far
 - tasks done: 44; PRs merged into dev_agent: 37
