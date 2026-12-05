@@ -1,23 +1,23 @@
-# Consortium status — generated 2026-12-05 16:18 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 16:48 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `c7668693a`; 447 commits ahead of upstream/dev (81 files changed, 967 insertions(+), 296 deletions(-))
-- today: runs 15/20, specialist_runs 8/10, prs_opened 6/6, reviews 7/10; outcomes: ok 15
-- last /usage reading: 2026-12-05T15:18:28.008000+00:00  session 24% (resets Dec 5, 6:20pm (Europe/Paris))  week 82% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `ce25a3b18`; 452 commits ahead of upstream/dev (82 files changed, 969 insertions(+), 297 deletions(-))
+- today: runs 16/60, specialist_runs 8/30, prs_opened 7/20, reviews 8/30; outcomes: ok 16
+- last /usage reading: 2026-12-05T15:36:25.840000+00:00  session 25% (resets Dec 5, 6:20pm (Europe/Paris))  week 82% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `plan pymodaq_utils`
 
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
-- **T-pymodaq-007** — done — PR #39 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/utils/shared_ui.py
 - **T-pymodaq-010** — done — PR #40 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/control_modules/daq_viewer.py, packages/pymodaq/src/pymodaq/control_modules/move_utility_classes.py
+- **T-pymodaq-011** — done — PR #41 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/extensions/pid/pid_controller.py, packages/pymodaq/src/pymodaq/utils/managers/batchscan_manager.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
-- `agent/pymodaq/refactor/2026-12-05-none-sentinel-for` (T-pymodaq-011, risk low): pushed, waiting for /optimize-merge
+- nothing queued
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [pymodaq_data] numpy_func.py:47 returns NotImplementedError instead of raising/returning NotImplemented
@@ -57,7 +57,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-run-T-pymodaq-004 | optimize-run | ok | 19.9 | 4783 | 3 bare excepts -> Exception + logger.debug; checks green bar pre-exist |
 | 2026-12-05-merge-T-pymodaq-004-r1 | optimize-merge | ok | 31.3 | 6888 | T-pymodaq-004: blocked — PR CI red: NEW-FAILURE repo / compile-doc / e |
 | 2026-12-05-run-T-pymodaq-005 | optimize-run | ok | 20.0 | 7115 | 9 lines, 3 files; pyqt6 942 passed, pyside6 942 passed (12.6 min vs 4. |
 | 2026-12-05-merge-T-pymodaq-005-r1 | optimize-merge | ok | 40.6 | 7327 | T-pymodaq-005: blocked — PR CI red: NEW-FAILURE repo / compile-doc / e |
@@ -67,6 +66,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-merge-T-pymodaq-010-r1 | optimize-merge | ok | 12.7 | 6430 | T-pymodaq-010: done — PR #40 open, awaiting the human: touches a UI sc |
 | 2026-12-05-run-T-pymodaq-011 | optimize-run | ok | 16.3 | 6790 | 4 mutable defaults -> None sentinel; pyqt6 942 passed, pyside6 green ( |
 | 2026-12-05-merge-T-pymodaq-011-r1 | optimize-merge | ok | 1.3 | 6400 | T-pymodaq-011: done — branch agent/pymodaq/refactor/2026-12-05-none-se |
+| 2026-12-05-merge-T-pymodaq-011-r2 | optimize-merge | ok | 11.2 | 4745 | T-pymodaq-011: done — PR #41 open, awaiting the human: touches a UI sc |
 
 ## Done so far
-- tasks done: 43; PRs merged into dev_agent: 35
+- tasks done: 43; PRs merged into dev_agent: 36
