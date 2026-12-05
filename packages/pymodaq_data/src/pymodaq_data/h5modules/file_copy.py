@@ -319,7 +319,9 @@ class FileCopier:
         """Make the copy of a file and tell the listeners: what a timer does when it ends"""
         with self._lock:
             if from_timer:
-                self._timers.pop(path, None)
+                if self._timers.get(path) is not threading.current_thread():
+                    return  # cancelled or replaced by a newer timer after this one fired
+                self._timers.pop(path)
             if path in self._open:
                 return  # opened again since the copy was planned
 

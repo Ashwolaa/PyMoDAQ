@@ -175,3 +175,20 @@ class TestFailures:
     def test_unknown_parameter_is_refused(self, copier):
         with pytest.raises(TypeError):
             copier.configure(colour='red')
+
+
+class TestTimerRace:
+    def test_a_fired_timer_does_not_take_the_place_of_a_newer_one(self, copier, source):
+        """An old timer that fired while the file was closed again must not copy nor drop the new timer"""
+        copier.configure(delay=60)
+        copier.on_closed(source)
+        newer = copier._timers[source]
+        try:
+            old = threading.Thread(target=copier._run, args=(source,))  # the old timer, run after its replacement
+            old.start()
+            old.join()
+            assert not copier.destination_for(source).exists()
+            assert copier._timers.get(source) is newer
+        finally:
+            for timer in list(copier._timers.values()):
+                timer.cancel()
