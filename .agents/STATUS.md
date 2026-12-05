@@ -3,9 +3,9 @@
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `1c12b709f`; 520 commits ahead of upstream/dev (85 files changed, 1035 insertions(+), 318 deletions(-))
+- `dev_agent` at `c3dd7e010`; 521 commits ahead of upstream/dev (85 files changed, 1035 insertions(+), 318 deletions(-))
 - today: runs 38/60, specialist_runs 17/30, prs_opened 15/20, reviews 16/30; outcomes: ok 38
-- last /usage reading: 2026-12-05T18:50:17.986000+00:00  session 60% (resets Dec 5, 11:20pm (Europe/Paris))  week 93% (resets Dec 6, 12am (Europe/Paris))
+- last /usage reading: 2026-12-05T19:17:32.546000+00:00  session 68% (resets Dec 5, 11:20pm (Europe/Paris))  week 93% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `merge`
 
 ## Needs you
