@@ -2,7 +2,7 @@ import time
 from pymodaq.control_modules.move_utility_classes import HW_SETTINGS_KEY as ACTUATOR_SETTINGS_KEY
 from functools import partial  # needed for the button to sync setpoint with currpoint
 from pymodaq.control_modules.utils import ControllerAndThread, QThreadProxy
-from typing import Dict, List, TYPE_CHECKING
+from typing import Dict, List, Optional, TYPE_CHECKING
 from collections import deque
 import numpy as np
 
@@ -781,8 +781,8 @@ class PIDRunner(QObject):
         self,
         model_class: PIDModelGeneric,
         modules_manager: ModulesManager,
-        setpoints=[],
-        params=dict([]),
+        setpoints: Optional[list] = None,
+        params: Optional[dict] = None,
     ):
         """
         Init the PID instance with params as initial conditions
@@ -794,6 +794,8 @@ class PIDRunner(QObject):
                  proportional_on_measurement=False)
         """
         super().__init__()
+        setpoints = [] if setpoints is None else setpoints
+        params = {} if params is None else params
         self.model_class = model_class
         self.modules_manager = modules_manager
         Nsetpoints = model_class.Nsetpoints
