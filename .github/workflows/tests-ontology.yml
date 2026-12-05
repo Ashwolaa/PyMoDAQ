@@ -56,6 +56,7 @@ jobs:
 
       - name: Install the libraries Qt needs
         run: |
+          sudo apt update  # stale index: install 404s without the update (2026-12-05)
           sudo apt install -y xvfb yaru-theme-icon libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-cursor0 libxcb-randr0 libxcb-render-util0 libxcb-xinerama0 libxcb-xfixes0 x11-utils libgl1 libegl1
           sudo mkdir -p /etc/.pymodaq
           sudo chmod uo+rw /etc/.pymodaq
