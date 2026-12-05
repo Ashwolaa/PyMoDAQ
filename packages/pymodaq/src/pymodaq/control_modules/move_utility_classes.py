@@ -529,45 +529,6 @@ class DAQ_Move_base(PluginBase):
         """To be subclassed, in order to init specific attributes needed by the real implementation."""
         pass
 
-    def ini_stage_init(
-        self,
-        old_controller: Optional[HardwareController] = None,
-        new_controller: Optional[HardwareController] = None,
-        slave_controller: Optional[HardwareController] = None,
-    ) -> Optional[HardwareController]:
-        """Manage the Master/Slave controller issue
-
-        First initialize the status dictionary
-        Then check whether this stage is controlled by a multiaxe controller (to be defined for each plugin)
-            if it is a multiaxes controller then:
-            * if it is Master: init the controller here
-            * if it is Slave: use an already initialized controller (defined in the experiment of the dashboard)
-
-        Parameters
-        ----------
-        old_controller: object
-            The particular object that allow the communication with the hardware, in general a python wrapper around the
-            hardware library. In case of Slave this one comes from a previously initialized plugin
-        new_controller: object
-            The particular object that allow the communication with the hardware, in general a python wrapper around the
-            hardware library. In case of Master it is the new instance of your plugin controller
-        """
-        if old_controller is None and slave_controller is not None:
-            old_controller = slave_controller
-
-        self.status.update(edict(info="", controller=None, initialized=False))
-        controller: Optional[HardwareController]
-        if not self.is_master:
-            if old_controller is None:
-                raise Exception('no controller has been defined externally while this axe '
-                                'is a slave one')
-            else:
-                controller = old_controller
-        else:  # Master stage
-            controller = new_controller
-        self.controller = controller
-        return controller
-
     @property
     def current_value(self) -> DataActuator:
         """ Get/Set the last known value of the actuator
@@ -959,7 +920,7 @@ class DAQ_Move_base(PluginBase):
             elif param.name() == 'epsilon':
                 self.epsilon = param.value()
 
-    def ini_stage_init(self, old_controller=None, new_controller=None, slave_controller=None):  # type: ignore[no-redef]
+    def ini_stage_init(self, old_controller=None, new_controller=None, slave_controller=None):
         """Deprecated — use ini_controller_init instead."""
         import warnings
         warnings.warn("'ini_stage_init' is deprecated, use 'ini_controller_init' instead.",
