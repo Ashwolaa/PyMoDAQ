@@ -23,7 +23,7 @@ Dropped advisor items: B006 defaults, F401 re-exports (abstractmethod used by py
 - depends on: PR #23 (T-pymodaq_utils-013) merged
 - conditions: every existing assertion kept (hard rule 2), only the write location changes; test-agent justification + coverage diff of config.py (not lower) in the branch report; the three tests that unset the var (`config_test.py:345,376,397`) must also leave the real folder untouched (e.g. temp HOME); keep override tests 345-418; show ~/.pymodaq unchanged after a full run under pyqt6 and pyside6; any save() guard edit keeps its no-op behaviour for plugin suites; fork only, no h5manager
 - verdicts: decider-compat-risk: approve — tests only, medium; decider-test-change: approve — moves writes, removes nothing, with conditions
-- status: proposed
+- status: approved — owner, 2026-12-05
 
 ## T-pymodaq_utils-019 Reconcile on load, part 1: retyped keys, list->scalar, backups
 - scope: pymodaq_utils/config.py   specialty: refactor
@@ -33,7 +33,7 @@ Dropped advisor items: B006 defaults, F401 re-exports (abstractmethod used by py
 - depends on: T-pymodaq_utils-018 merged
 - conditions: per grill config-reconcile: retyped key and list->scalar reset to template default, missing keys added, `<file>.<stamp>.bak` last 3 kept, one warning, atomic write, no lock; off in BaseConfig, switched on only by the core Config classes (utils, data, gui, pymodaq), CacheConfig off, plugin configs untouched (veto otherwise); load/__call__/__getitem__/save signatures unchanged, helpers private; reconcile before the user file is read in (before config.py:466-467) so atexit save does not write stale values back; keep the save() pytest guard as is; tests only in temp PYMODAQ_CONFIG_DIR, assert every Direction point + scalar debug_level comes back as template value; no existing test weakened, config.py coverage not lower; ≤300 lines else split; layering + both Qt bindings; fork only; update T-017 docstring if raise conditions change
 - verdicts: decider-compat-risk: approve — matches Direction, high, conditions; decider-test-change: approve — new test file only, conditions; arbiter: after T-018
-- status: proposed
+- status: approved — owner, 2026-12-05
 
 ## T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations
 - scope: pymodaq_utils/config.py   specialty: refactor
@@ -43,7 +43,7 @@ Dropped advisor items: B006 defaults, F401 re-exports (abstractmethod used by py
 - depends on: T-pymodaq_utils-019 PR merged; fresh branch off dev_agent
 - conditions: snapshot rewritten only when the template changed; "untouched" = user value equals old snapshot value; no snapshot → no default changes, only write it; subclass without config_schema_version byte-identical (test with a plugin-style subclass); backup + one warning + atomic write before any migration; no versioned snapshot, no warn-only; do not weaken T-019 tests; split into PRs (snapshot+defaults / migrations+opt-in / docs) if >300 lines; no legacy_to_current/README edits by hand; fork only; both Qt bindings
 - verdicts: decider-compat-risk: approve — matches Direction, high, conditions; decider-test-change: approve — new tests only, conditions
-- status: proposed
+- status: approved — owner, 2026-12-05
 
 ## T-pymodaq_utils-021 Plugin scaffold emits ThreadStatus.UPDATE_STATUS
 - scope: pymodaq_utils/plugin_tools   specialty: refactor
@@ -52,4 +52,4 @@ Dropped advisor items: B006 defaults, F401 re-exports (abstractmethod used by py
 - conditions: emit `ThreadCommand(ThreadStatus.UPDATE_STATUS, '<msg>')` with a plain string, not a list; add `from pymodaq.control_modules.thread_commands import ThreadStatus` to both MOVE and VIEWER templates (text only, never imported by pymodaq_utils; layering_test parses real imports only); confirm the oldest pymodaq the scaffold targets (rules.py:351 suggests >=5.2.0) has the enum (`git log -S "UPDATE_STATUS = 'update_status'"` vs upstream tags), veto if not; test that generated text has no 'Update_Status' and has the import; no reformat (hard rule 5)
 - verdicts: decider-compat-risk: approve — low, conditions; decider-triage (2nd): approve — low, enum present in tree, first release unverified
 - notes: stays proposed because it adds a test (rule: tests stay proposed)
-- status: proposed
+- status: approved — owner, 2026-12-05

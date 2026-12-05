@@ -1,21 +1,14 @@
-# Consortium status — generated 2026-12-05 17:20 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 17:28 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `46bea5e2e`; 473 commits ahead of upstream/dev (82 files changed, 981 insertions(+), 307 deletions(-))
+- `dev_agent` at `ebb8721ea`; 474 commits ahead of upstream/dev (82 files changed, 981 insertions(+), 307 deletions(-))
 - today: runs 23/60, specialist_runs 10/30, prs_opened 9/20, reviews 10/30; outcomes: ok 23
 - last /usage reading: 2026-12-05T16:19:59.497000+00:00  session 76% (resets Dec 5, 6:20pm (Europe/Paris))  week 87% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `plan pymodaq_scripting`
+- next cycle step: `run T-pymodaq_utils-018 .agents/plans/2026-12-05-pymodaq_utils.md`
 
 ## Needs you
-- approve or drop **T-pymodaq_data-002** Unhandled ufunc operand gives NotImplemented instead of a confusing TypeError — proposed (`.agents/plans/2026-12-05-pymodaq_data.md`)
-- approve or drop **T-pymodaq_data-004** file_copy timer race: a fired timer pops a newer one — proposed (`.agents/plans/2026-12-05-pymodaq_data.md`)
-- approve or drop **T-pymodaq_data-005** Restore module names PR #16 removed (ureg, H5Backend) — proposed (`.agents/plans/2026-12-05-pymodaq_data.md`)
-- approve or drop **T-pymodaq_utils-018** Session-wide config isolation for the pymodaq_utils tests — proposed (`.agents/plans/2026-12-05-pymodaq_utils.md`)
-- approve or drop **T-pymodaq_utils-019** Reconcile on load, part 1: retyped keys, list->scalar, backups — proposed (`.agents/plans/2026-12-05-pymodaq_utils.md`)
-- approve or drop **T-pymodaq_utils-020** Reconcile on load, part 2: snapshot, new defaults, migrations — proposed (`.agents/plans/2026-12-05-pymodaq_utils.md`)
-- approve or drop **T-pymodaq_utils-021** Plugin scaffold emits ThreadStatus.UPDATE_STATUS — proposed (`.agents/plans/2026-12-05-pymodaq_utils.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - **T-pymodaq-010** — done — PR #40 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/control_modules/daq_viewer.py, packages/pymodaq/src/pymodaq/control_modules/move_utility_classes.py
 - **T-pymodaq-011** — done — PR #41 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/extensions/pid/pid_controller.py, packages/pymodaq/src/pymodaq/utils/managers/batchscan_manager.py
@@ -24,7 +17,13 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
-- nothing queued
+- T-pymodaq_utils-018 Session-wide config isolation for the pymodaq_utils tests — approved — owner, 2026-12-05
+- T-pymodaq_utils-019 Reconcile on load, part 1: retyped keys, list->scalar, backups — approved — owner, 2026-12-05
+- T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations — approved — owner, 2026-12-05
+- T-pymodaq_utils-021 Plugin scaffold emits ThreadStatus.UPDATE_STATUS — approved — owner, 2026-12-05
+- T-pymodaq_data-002 Unhandled ufunc operand gives NotImplemented instead of a confusing TypeError — approved — owner, 2026-12-05
+- T-pymodaq_data-004 file_copy timer race: a fired timer pops a newer one — approved — owner, 2026-12-05
+- T-pymodaq_data-005 Restore module names PR #16 removed (ureg, H5Backend) — approved — owner, 2026-12-05
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on

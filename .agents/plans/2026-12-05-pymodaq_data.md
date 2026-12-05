@@ -13,7 +13,7 @@ Dropped: F811 append (@dispatch overloads, data.py:4255-4277); B007 (cosmetic, h
 - finding: pymodaq_data:numpy_func-returns-notimplemented; numpy_func-47
 - conditions: `numpy_func.py:47` `raise NotImplementedError(...) from err`; `data.py:1217` catches only NotImplementedError and returns NotImplemented (user error stays TypeError); leave `data.py:1213` untouched; test must fail on current code (assert helper raises / `__array_ufunc__` returns NotImplemented, plus TypeError on `np.add(dwa, object())`); only additions to tests; pyqt6 + pyside6
 - verdicts: decider-compat-risk: approve — no name change, error stays TypeError, low; decider-test-change: approve — test addition only, low; arbiter: first
-- status: proposed
+- status: approved — owner, 2026-12-05
 
 ## T-pymodaq_data-003 Remove dead statements and add stacklevel to warnings
 - scope: pymodaq_data   specialty: hygiene
@@ -31,7 +31,7 @@ Dropped: F811 append (@dispatch overloads, data.py:4255-4277); B007 (cosmetic, h
 - finding: pymodaq_data:file-copy-timer-race
 - conditions: identity check only (`self._timers.get(path) is threading.current_thread()`; if a newer timer replaced it, return without copying); no per-path lock; `_run`/`from_timer` signatures and flush() behaviour unchanged; deterministic test (stub thread / patched Timer / Event, no sleep), fails before fix, passes 20x in a row, cancels timers at teardown; rest of file_copy_test unchanged, coverage not lower; pyqt6 + pyside6
 - verdicts: decider-compat-risk: approve — private names only, medium; decider-test-change: approve — adds test only, medium
-- status: proposed
+- status: approved — owner, 2026-12-05
 
 ## T-pymodaq_data-005 Restore module names PR #16 removed (ureg, H5Backend)
 - scope: pymodaq_data   specialty: hygiene
@@ -40,4 +40,4 @@ Dropped: F811 append (@dispatch overloads, data.py:4255-4277); B007 (cosmetic, h
 - finding: pymodaq_data:removed-reexports-pr16
 - conditions: plain imports with `# noqa: F401`, no `__getattr__` shim, no deprecation (owner's call); data_saving.py part dropped (still bound at data_saving.py:19); leave ABCMeta/Type out; test asserts `is` identity with `pymodaq_data.ureg` and `pymodaq_data.h5modules.backends.H5Backend`, no pytest.warns; no reformat; layering_test + suite under pyqt6 and pyside6
 - verdicts: decider-compat-risk: approve — plain imports undo the API change exactly, low; decider-test-change: approve (round 2, after round 1 approved the shim version) — test addition only; arbiter: after T-003
-- status: proposed
+- status: approved — owner, 2026-12-05
