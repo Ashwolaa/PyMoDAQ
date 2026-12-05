@@ -15,7 +15,7 @@ order (decider-arbiter, binding): T-004 before T-005 (both edit utils.py); T-005
   Edit only the named lines (hard rule 5). Docs build must add no warning; on duplicate-object warnings add an EXCLUDED entry as for pymodaq_gui (automodule.py:7-9).
 - finding: no-autodoc-pymodaq-scripting
 - verdicts: decider-compat-risk: approve (round 2, revised task) — no public name touched, files not generated, CI installs the package; decider-triage: approve (round 2) — round-1 veto of a utility_api page answered by the apidoc wiring
-- status: blocked — PR CI red: NEW-FAILURE pymodaq_scripting | tests (ubuntu-latest, 3.11) | exit 100 | gh run view 47555277263 --log-failed -R Ashwolaa/PyMoDAQ
+- status: blocked — PR CI unavailable: apt 404 in tests-scripting.yml, fixed on dev_agent 2026-12-05; retry the merge (owner's session)
 
 ## T-pymodaq_scripting-004 Deduplicate LECOActuatorWrapper.move_abs/move_rel; drop dead example variable
 - scope: pymodaq_scripting   specialty: refactor
@@ -23,7 +23,7 @@ order (decider-arbiter, binding): T-004 before T-005 (both edit utils.py); T-005
 - files: `packages/pymodaq_scripting/src/pymodaq_scripting/utils.py:203-225`, `packages/pymodaq_scripting/src/pymodaq_scripting/examples/simple_script.py:13`
 - do: private `_ask_move(rpc_name, value)` keeping order value_to_data_actuator -> set_remote_name() -> ask_rpc(rpc_name, position=None, additional_payload=[...]) and returning the same future stored in `_move_done_future`; public signatures unchanged; move_home/stop_move left out; no locking here. Delete unused `acquisitions = []`.
 - verdicts: decider-compat-risk: approve — private helper, callers devices.py:71/85 pass through, no test or docs reference; decider-triage: approve — clone is line-for-line, tiny diff
-- status: blocked — PR CI red: NEW-FAILURE pymodaq_scripting | tests (ubuntu-latest, 3.14) | exit 100 | gh run view 47560776742 --log-failed -R Ashwolaa/PyMoDAQ
+- status: blocked — PR CI unavailable: apt 404 in tests-scripting.yml, fixed on dev_agent 2026-12-05; retry the merge (owner's session)
 
 ## T-pymodaq_scripting-005 Fix lost-update race on `_move_done_future` / `_send_position_future`
 - scope: pymodaq_scripting   specialty: test-quality

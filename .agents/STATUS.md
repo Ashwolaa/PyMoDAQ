@@ -3,7 +3,7 @@
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `c7d3322b7`; 534 commits ahead of upstream/dev (85 files changed, 1035 insertions(+), 318 deletions(-))
+- `dev_agent` at `2b6b3bc99`; 535 commits ahead of upstream/dev (85 files changed, 1035 insertions(+), 318 deletions(-))
 - today: runs 41/60, specialist_runs 18/30, prs_opened 17/20, reviews 18/30; outcomes: ok 41
 - last /usage reading: 2026-12-05T19:46:10.598000+00:00  session 80% (resets Dec 5, 11:20pm (Europe/Paris))  week 94% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `plan pymodaq_gui`
@@ -19,8 +19,8 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
-- blocked: **T-pymodaq_scripting-003** — blocked — PR CI red: NEW-FAILURE pymodaq_scripting | tests (ubuntu-latest, 3.11) | exit 100 | gh run view 47555277263 --log-failed -R Ashwolaa/PyMoDAQ
-- blocked: **T-pymodaq_scripting-004** — blocked — PR CI red: NEW-FAILURE pymodaq_scripting | tests (ubuntu-latest, 3.14) | exit 100 | gh run view 47560776742 --log-failed -R Ashwolaa/PyMoDAQ
+- blocked: **T-pymodaq_scripting-003** — blocked — PR CI unavailable: apt 404 in tests-scripting.yml, fixed on dev_agent 2026-12-05; retry the merge (owner's session)
+- blocked: **T-pymodaq_scripting-004** — blocked — PR CI unavailable: apt 404 in tests-scripting.yml, fixed on dev_agent 2026-12-05; retry the merge (owner's session)
 
 ## In flight
 - T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations — approved — owner, 2026-12-05
