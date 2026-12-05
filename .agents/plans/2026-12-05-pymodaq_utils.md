@@ -1,4 +1,12 @@
 # Plan: pymodaq_utils — 2026-12-05
+
+> **Correction note (owner, 2026-12-05, after merging PR #50 / T-019):** T-020 also makes the reconcile path of
+> `BaseConfig.load` honour the pytest guard that `save()` uses (`_under_pytest()` + `PYMODAQ_CONFIG_DIR`): under
+> pytest, `_reconcile_files` must not back up or rewrite a file outside the folder given by `PYMODAQ_CONFIG_DIR`
+> (reconcile in memory only, or skip, and say which in the PR). Why: since #50 the pymodaq/gui/data test suites
+> run on a developer machine can reset values in the real `~/.pymodaq` (with a .bak). Add a test for it. This
+> stays inside T-020's files (`config.py`, its tests); if it pushes T-020 over the 300-line cap, split it out as
+> its own task and say so.
 base commit: 92e299c4f   mode: run
 scan: .agents/scans/pymodaq_utils-1f385d8133a1.md (sha256 f9247741f60abd64921097bef6acffd69c9fededb587d2271481d7ec1c78d71d)
 Constraints: grill config-isolation and config-reconcile (both answered, `## Direction`). Advisor opinions, open findings (verbatim) and triage: .agents/reports/pymodaq_utils/2026-12-05-plan-advisors.md
