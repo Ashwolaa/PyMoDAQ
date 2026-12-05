@@ -10,7 +10,7 @@ that lets you move actuators, acquire data, and manage experiments and states pr
 Communication between the script and the running PyMoDAQ application uses
 `LECO`_.  Before running any script you must therefore have:
 
-1. A LECO **Coordinator** running (``coordinator`` in a terminal, or the PyMoDAQ setting
+1. A LECO **Coordinator** running (the ``coordinator`` command installed by ``pyleco``, run in a terminal, or the PyMoDAQ setting
    ``run_coordinator_at_startup`` enabled).
 2. The PyMoDAQ components you want to control already **connected to LECO**
    (see :ref:`leco_communication`).
@@ -41,9 +41,13 @@ Three classes are available directly from :mod:`pymodaq_scripting`:
 Most methods that communicate over the network return a
 :class:`~concurrent.futures.Future`.  Calling ``.result()`` on it **blocks**
 until the remote component replies and the result is set in the corresponding `Future`.
-The exceptions are ``grab``, ``stop_grab``, ``set_settings`` and ``sign_out``,
-``Dashboard.get_scripting_devices``, which waits and returns a dict directly, and
+The exceptions are ``grab``, ``stop_grab``, ``set_settings`` and ``sign_out``, which return no future;
+``Dashboard.get_scripting_devices``, which waits and returns a dict directly; and
 ``snap``, which returns ``None`` while a continuous grab is running.
+
+On an :class:`~pymodaq_scripting.devices.Actuator`, ``move_home``, ``move_abs``, ``move_rel`` and
+``stop_move`` share one future: a new call replaces the pending one, whose future then never
+completes. Call ``.result()`` on a move before sending the next one, or wait only on the last future.
 
 .. code-block:: python
 
