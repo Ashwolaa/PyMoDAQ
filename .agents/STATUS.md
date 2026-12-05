@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-05 20:36 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 20:45 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `251da569d`; 526 commits ahead of upstream/dev (85 files changed, 1035 insertions(+), 318 deletions(-))
-- today: runs 40/60, specialist_runs 18/30, prs_opened 16/20, reviews 17/30; outcomes: ok 40
-- last /usage reading: 2026-12-05T19:36:34.519000+00:00  session 76% (resets Dec 5, 11:20pm (Europe/Paris))  week 94% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `8261df690`; 527 commits ahead of upstream/dev (85 files changed, 1035 insertions(+), 318 deletions(-))
+- today: runs 41/60, specialist_runs 18/30, prs_opened 17/20, reviews 18/30; outcomes: ok 41
+- last /usage reading: 2026-12-05T19:36:48.723000+00:00  session 76% (resets Dec 5, 11:20pm (Europe/Paris))  week 94% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `plan pymodaq_gui`
 
 ## Needs you
 - approve or drop **T-pymodaq_scripting-005** Fix lost-update race on `_move_done_future` / `_send_position_future` — proposed (`.agents/plans/2026-12-05-pymodaq_scripting.md`)
@@ -20,9 +20,9 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq_scripting-003** — blocked — PR CI red: NEW-FAILURE pymodaq_scripting | tests (ubuntu-latest, 3.11) | exit 100 | gh run view 47555277263 --log-failed -R Ashwolaa/PyMoDAQ
+- blocked: **T-pymodaq_scripting-004** — blocked — PR CI red: NEW-FAILURE pymodaq_scripting | tests (ubuntu-latest, 3.14) | exit 100 | gh run view 47560776742 --log-failed -R Ashwolaa/PyMoDAQ
 
 ## In flight
-- `agent/pymodaq_scripting/refactor/2026-12-05` (T-pymodaq_scripting-004, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations — approved — owner, 2026-12-05
 
 ## Open findings (go to the next /optimize-plan of their scope)
@@ -66,7 +66,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-run-T-pymodaq_data-004 | optimize-run | ok | 3.8 | 7744 | identity check in _run; also stops a fired timer taken by flush() from |
 | 2026-12-05-merge-T-pymodaq_data-004-r1 | optimize-merge | ok | 5.8 | 7450 | T-pymodaq_data-004: done — PR #47 open, awaiting the human: registry r |
 | 2026-12-05-run-T-pymodaq_data-005 | optimize-run | ok | 2.3 | 6536 | ureg + H5Backend restored as plain imports; identity test; 705 passed  |
 | 2026-12-05-merge-T-pymodaq_data-005-r1 | optimize-merge | ok | 4.9 | 5924 | T-pymodaq_data-005: done — PR #48 open, awaiting the human: reviewer:  |
@@ -76,6 +75,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-run-T-pymodaq_utils-019 | optimize-run | ok | 26.3 | 33208 | reconcile-on-load part 1, 281 lines, opt-in on core configs; gui pre-e |
 | 2026-12-05-merge-T-pymodaq_utils-019-r1 | optimize-merge | ok | 15.3 | 15866 | T-pymodaq_utils-019: done — PR #50 open, awaiting the human: registry  |
 | 2026-12-05-run-T-pymodaq_scripting-004 | optimize-run | ok | 1.1 | 5100 | _ask_move helper; move_abs/move_rel delegate; example dead var removed |
+| 2026-12-05-merge-T-pymodaq_scripting-004-r1 | optimize-merge | ok | 7.6 | 6096 | T-pymodaq_scripting-004: blocked — PR CI red: NEW-FAILURE pymodaq_scri |
 
 ## Done so far
-- tasks done: 52; PRs merged into dev_agent: 41
+- tasks done: 51; PRs merged into dev_agent: 41
