@@ -29,6 +29,35 @@ def tasks():
     return [(t.id, t.title, t.status or "?", t.plan_rel, plans.package_of(t)) for t in plans.all_tasks()]
 
 
+def unmet_deps(depends_on: str, registry: list) -> list:
+    """What a task's `depends on:` line names that is not merged yet: task ids (`T-...`, merged when a registry row of
+    that task is `merged`) and PRs (`PR #N`, merged when its registry row is). Text without either is ignored.
+    2026-12-05: `next` picked T-pymodaq_utils-019, which waits for T-018's PR; the run refused it, `next` picked it
+    again and the wheel stopped, though four other approved tasks were ready."""
+    merged_tasks = {r.get("task_id") for r in registry if r.get("status") == "merged"}
+    merged_prs = {str(r.get("pr")) for r in registry if r.get("status") == "merged"}
+    unmet = []
+    for pr in re.findall(r"PR #(\d+)", depends_on):
+        if pr not in merged_prs:
+            unmet.append(f"PR #{pr}")
+    for tid in re.findall(r"\b(T-[\w-]+?\d+)\b", depends_on):
+        if tid not in merged_tasks:
+            unmet.append(tid)
+    return unmet
+
+
+def blocked_by_deps() -> dict:
+    """{task id: [unmet dependencies]} for every task whose `depends on:` is not satisfied."""
+    registry = read_jsonl("registry.jsonl")
+    out = {}
+    for t in plans.all_tasks():
+        m = re.search(r"^- depends on:\s*(.*)$", t.block, re.M)
+        unmet = unmet_deps(m.group(1) if m else "", registry)
+        if unmet:
+            out[t.id] = unmet
+    return out
+
+
 def scope_rank(scope):
     order = load_toml("profile.toml")["scopes"]["order"]
     return order.index(scope) if scope in order else len(order)
@@ -55,8 +84,10 @@ def last_command(cmd):
 def next_step():
     if pending():
         return "merge"
-    q = [t for t in queue() if not t[2].startswith("blocked — review")]  # reworks come after fresh tasks
-    q = q or queue()
+    waiting = blocked_by_deps()
+    ready = [t for t in queue() if t[0] not in waiting]  # a task whose dependency is not merged waits
+    q = [t for t in ready if not t[2].startswith("blocked — review")]  # reworks come after fresh tasks
+    q = q or ready
     if q:
         return f"run {q[0][0]} {q[0][3]}"
     cutoff = (date.today() - timedelta(days=7)).isoformat()
