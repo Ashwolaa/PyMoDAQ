@@ -1214,7 +1214,10 @@ class DataBase(ExtraAttributesMixin, DataLowLevel, NDArrayOperatorsMixin):
         else:
             ufunc = HANDLED_UFUNCS[ufunc_name]
         if method == '__call__':
-            elts = process_arguments_for_ufuncs(self, inputs)
+            try:
+                elts = process_arguments_for_ufuncs(self, inputs)
+            except NotImplementedError:
+                return NotImplemented
             dwa = self.deepcopy()
             dwa.name = f'{self.name}_{ufunc_name}'
             units = dwa.units

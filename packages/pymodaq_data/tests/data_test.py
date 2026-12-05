@@ -1990,6 +1990,19 @@ class TestNumpyUfunc:
         assert isinstance(dwa_ufunc, type(dwa_s))
         assert np.allclose(dwa_ufunc[0], q.magnitude * DATA1D)
 
+    def test_unhandled_operand(self):
+        from pymodaq_data.numpy_func import process_arguments_for_ufuncs
+        dwa = data_mod.DataRaw('raw', units='s', data=[DATA1D, DATA1D])
+        operand = object()
+
+        with pytest.raises(NotImplementedError):
+            process_arguments_for_ufuncs(dwa, [dwa, operand])
+
+        assert dwa.__array_ufunc__(np.add, '__call__', dwa, operand) is NotImplemented
+
+        with pytest.raises(TypeError):
+            np.add(dwa, operand)
+
 
 class TestFuncNumpy:
 
