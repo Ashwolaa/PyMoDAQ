@@ -16,8 +16,9 @@ the foreground (rules.md 17).
 3. For each candidate, oldest first:
    a. `merge.py start --branch <branch>`: budget check, rebase on `dev_agent` (a conflict blocks the task: go to f),
       push if the head changed. It prints the run id and the review report path.
-   b. Only if start says the head changed: `git switch <branch>`, `task.py checks <run-id>` and
-      `task.py checks <run-id> --backend <b>` for each `[checks].qt_backends` (exit 2 = still running: call it again, rules.md 17), `git switch dev_agent`. A new failure:
+   b. Only if start says the head changed: `git switch <branch>`, `task.py checks <run-id>`, and only if start says
+      "each backend" also `task.py checks <run-id> --backend <b>` for each `[checks].qt_backends` (exit 2 = still running: call it again, rules.md 17), `git switch dev_agent`.
+      "static only" means the rebase touched none of the branch's files: the PR's CI is the test run, never add the backend runs. A new failure:
       stop this candidate (the task needs `/optimize-run` again) and go to f.
    c. No CI before the review: the PR's checks are the one CI run (step e, `merge.py gate`), rules.md 20.
    d. Launch the agent of type `pr-reviewer` (`subagent_type: "pr-reviewer"`, Opus; never `general-purpose` briefed to review: `merge.py decide` checks the agent type and refuses otherwise) with the task id, its plan, the branch and the report path from start (and the previous

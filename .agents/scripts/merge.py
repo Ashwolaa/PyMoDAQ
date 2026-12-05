@@ -8,7 +8,9 @@ review really happened (rules.md 16). Usage, in this order:
   merge.py start --branch B              on dev_agent: record the run, rebase B on dev_agent (conflict -> task
                                          blocked), push it if the head changed; prints the run id and the review
                                          report path to give pr-reviewer
-  task.py checks RUN [--backend B]       only when start says the rebase changed the head (same run record)
+  task.py checks RUN [--backend B]       only when start says the rebase changed the head (same run record): the
+                                         static checks always; the Qt backends only when start says so (the rebase
+                                         brought in changes to files the branch touches), else the PR's CI is the check
   merge.py ci RUN                        optional: CI on the branch before the review (the normal CI run is the PR's
                                          checks, waited for by gate); exit 2 = again
   (launch pr-reviewer with the task id, plan, branch and the report path; for round > 1 also the previous report)
@@ -124,6 +126,7 @@ def cmd_start(a):
     run_id = f"{today()}-merge-{task_id}-r{rounds + 1}"
     base = T.git("rev-parse", "HEAD")
     before = T.git("rev-parse", branch)
+    old_base = T.git("merge-base", before, base)
     T.git("switch", "-q", branch)
     r = T.sh(["git", "rebase", "-q", base], check=False)
     if r.returncode:
@@ -136,18 +139,27 @@ def cmd_start(a):
         fail(f"rebase of {branch} conflicts: task blocked; next: merge.py close {run_id}", 1)
     head = T.git("rev-parse", "HEAD")
     changed = head != before
+    overlap = rebase_overlap(T.git("diff", "--name-only", old_base, base).splitlines(),
+                             T.git("diff", "--name-only", base, head).splitlines()) if changed else []
     if changed:
         T.git("push", "-q", "--force-with-lease", "origin", branch)
     T.git("switch", "-q", "dev_agent")
     report = AGENTS_DIR / "reports" / scope / f"{today()}-pr-review-{task_id}-r{rounds + 1}.md"
     rec = {"run_id": run_id, "kind": "merge", "task_id": task_id, "plan": plan, "scope": scope, "branch": branch,
            "pr": pr, "risk": reg["risk"], "session": session, "started": T.now(), "base": base, "head": head,
-           "rebased": changed, "round": rounds + 1, "report": str(report.relative_to(REPO)),
+           "rebased": changed, "recheck_backends": bool(overlap), "rebase_overlap": overlap, "round": rounds + 1, "report": str(report.relative_to(REPO)),
            "previous_report": str(T.review_reports(scope, task_id)[-1].relative_to(REPO)) if rounds else None,
            "checks": {}, "ci": None, "prs_created": 0}
     T.save(rec)
-    print(f"run {run_id}: {branch} ({task_id}) " + ("rebased and pushed: run `task.py checks` (static and each backend)"
-                                                    if changed else "already on dev_agent, head unchanged"))
+    if not changed:
+        what = "already on dev_agent, head unchanged"
+    elif overlap:
+        what = ("rebased and pushed: run `task.py checks` (static and each backend): the rebase brought in changes to "
+                f"files the branch touches ({', '.join(overlap[:5])}{' ...' if len(overlap) > 5 else ''})")
+    else:
+        what = ("rebased and pushed: run `task.py checks` (static only): the rebase touched none of the branch's "
+                "files, so the PR's CI is the test run")
+    print(f"run {run_id}: {branch} ({task_id}) {what}")
     print(f"review report path for pr-reviewer: {rec['report']}" +
           (f" (previous: {rec['previous_report']})" if rounds else ""))
     print(f"next: merge.py ci {run_id}")
@@ -179,6 +191,13 @@ def cmd_ci(a):
 
 
 # ------------------------------------------------------------------ decide / gate
+def rebase_overlap(incoming, own) -> list:
+    """Files the branch changes that the rebase also brought changes to. Only then can the branch's tested code have
+    moved under it, so only then are its local Qt suites rerun; otherwise the PR's CI (which gate waits for before any
+    merge) is the test run. 2026-12-05: the local rerun cost ~17 min per merge, the same suites as the PR's CI."""
+    return sorted(set(incoming) & set(own))
+
+
 def review_problems(rec):
     problems = []
     since = usage.parse_ts(rec["started"])
@@ -196,7 +215,9 @@ def review_problems(rec):
     if ci and ci["head"] == rec["head"] and ci["rc"] not in (0, 4):
         problems.append("branch CI is red for this head")
     if rec["rebased"]:
-        for k in ["static", *T.profile()["checks"]["qt_backends"]]:
+        # records before 2026-12-05 have no recheck_backends: they keep the old rule (every backend)
+        backends = T.profile()["checks"]["qt_backends"] if rec.get("recheck_backends", True) else []
+        for k in ["static", *backends]:
             c = rec["checks"].get(k)
             if not c or c["head"] != rec["head"]:
                 problems.append(f"the rebase changed the head: task.py checks RUN {'--backend ' + k if k != 'static' else ''}")
@@ -221,7 +242,9 @@ def pr_body(rec, text):
         f"Plan: `{rec['plan']}`. Review r{rec['round']} by pr-reviewer: **approve**. {fields(rec['report'])[0]['summary_text']}", "",
         *(["Review notes:", *findings, ""] if findings else []),
         "Local checks: flake8 blocking set, layering test, merge_gate lint and the scope's tests under each Qt binding "
-        "(task.py/merge.py records). CI: the checks of this PR." + (f" Known upstream/dev failures: {'; '.join(known)}." if known else ""),
+        "(task.py/merge.py records)" + ("; the Qt tests ran before the rebase onto dev_agent, which touched none of "
+                                        "this branch's files" if rec.get("rebased") and not rec.get("recheck_backends", True)
+                                        else "") + ". CI: the checks of this PR." + (f" Known upstream/dev failures: {'; '.join(known)}." if known else ""),
         "", f"Agent-Run: {rec['run_id']}", "", "🤖 Generated with [Claude Code](https://claude.com/claude-code)"])
 
 
