@@ -1,31 +1,30 @@
-# Handoff: pymodaq_scripting — 2026-12-05 /optimize-merge (max 40 lines, overwrite each run)
+# Handoff: pymodaq_scripting — 2026-12-05 /optimize-run T-004 (max 40 lines, overwrite each run)
 
 ## Done
-- No PR merged this run. Earlier: T-001 PR #27, T-002 PR #28 merged.
-- Side note: PR #44 (pymodaq_utils test-quality) was merged by the human during this run; registry synced.
-
-## Blocked
-- T-pymodaq_scripting-003 (docs), PR #49 (open, ready, https://github.com/Ashwolaa/PyMoDAQ/pull/49):
-  pr-reviewer APPROVED (report .agents/reports/pymodaq_scripting/2026-12-05-pr-review-T-pymodaq_scripting-003-r1.md).
-  The PR CI failed on infrastructure, not code: tests-scripting.yml step "Install the libraries Qt needs" got
-  apt 404 on libegl-mesa0 (stale index) in all 4 Python jobs, also after the gate's one rerun (run 47555277263).
-  compile-doc.yml and typing.yml passed. Filed as finding ci-apt-mesa-404-qt-libs.
-  Plan status became "blocked — PR CI red" through merge.py.
+- T-pymodaq_scripting-004 (refactor): branch agent/pymodaq_scripting/refactor/2026-12-05 pushed, commit c9c069829
+  (+7/-14). New private `LECOActuatorWrapper._ask_move(rpc_name, value)` with the statement order kept exactly
+  (Future stored first); move_abs/move_rel delegate to it, signatures unchanged; move_home/stop_move untouched.
+  Unused `acquisitions = []` removed from examples/simple_script.py. No PR yet (opened by /optimize-merge).
+- Earlier: T-001 PR #27, T-002 PR #28 merged.
 
 ## Open findings (ranked)
-1. ci-apt-mesa-404-qt-libs: the workflow's apt install needs `apt-get update` (or --fix-missing) first [risk: low, blocks all scripting PRs]
-2. scripting-dataactuator-decode-without-pymodaq: without pymodaq a DataActuator position fails to decode
-   (ValueError); move future may never complete [risk: medium]
+1. ci-apt-mesa-404-qt-libs: tests-scripting.yml apt install needs `apt-get update` first [risk: low, blocks all scripting PR CI]
+2. scripting-dataactuator-decode-without-pymodaq: without pymodaq a DataActuator position fails to decode;
+   move future may never complete [risk: medium]
 3. scripting-examples-connect-on-import (examples/*.py connect to LECO at import) [risk: low]
-4. docs-automodule-not-idempotent (automodule.py:25-26 duplicates :exclude-members: on a second run) [risk: low]
-5. docs/src/user_folder/scripting.rst "A Complete Scan Script": never imports pymodaq, may hang (pr-reviewer, unverified)
+4. docs-automodule-not-idempotent (automodule.py:25-26) [risk: low]
+5. scripting.rst "A Complete Scan Script": never imports pymodaq, may hang (unverified) [risk: low]
+
+## Blocked
+- T-pymodaq_scripting-003, PR #49: pr-reviewer approved; PR CI red on infrastructure (apt 404, finding 1).
+  Human: rerun CI once the mirror recovers or fix the workflow first, then `/optimize-merge T-pymodaq_scripting-003`.
+- T-005 (lost-update race on futures) is `proposed`: needs the human; must start from dev_agent after T-004 merged
+  (arbiter ruling: both edit utils.py) and re-read line numbers.
 
 ## Next step
-- Human: PR #49 is approved and waiting. Either rerun its CI once the Ubuntu mirror recovers and merge, or fix the
-  workflow first (finding 1, via /optimize-plan) and run `/optimize-merge T-pymodaq_scripting-003` again.
-- Then `/optimize-run T-pymodaq_scripting-004` (approved); T-005 proposed (needs the human).
+`/optimize-merge T-pymodaq_scripting-004`. Its PR CI will likely hit the same apt 404 as PR #49 (finding 1).
 
-## Notes
-- merge.py close committed its ledger line but its push was rejected (remote moved by the PR #44 merge); the state
-  commit was rebased and pushed by hand, close was not rerun (that would duplicate the ledger line), so the run
-  record has no "closed" stamp.
+## Evidence
+- tests: task.py checks -> flake8 blocking 0, layering 3 passed, merge_gate lint OK (21 lines);
+  pyqt6 1 passed, pyside6 1 passed. The package has a single test: move_abs/move_rel have no direct coverage.
+- coverage diff: not measured (pure refactor, no test change)

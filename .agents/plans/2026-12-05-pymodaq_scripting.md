@@ -23,7 +23,7 @@ order (decider-arbiter, binding): T-004 before T-005 (both edit utils.py); T-005
 - files: `packages/pymodaq_scripting/src/pymodaq_scripting/utils.py:203-225`, `packages/pymodaq_scripting/src/pymodaq_scripting/examples/simple_script.py:13`
 - do: private `_ask_move(rpc_name, value)` keeping order value_to_data_actuator -> set_remote_name() -> ask_rpc(rpc_name, position=None, additional_payload=[...]) and returning the same future stored in `_move_done_future`; public signatures unchanged; move_home/stop_move left out; no locking here. Delete unused `acquisitions = []`.
 - verdicts: decider-compat-risk: approve — private helper, callers devices.py:71/85 pass through, no test or docs reference; decider-triage: approve — clone is line-for-line, tiny diff
-- status: approved
+- status: done — branch agent/pymodaq_scripting/refactor/2026-12-05, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_scripting-005 Fix lost-update race on `_move_done_future` / `_send_position_future`
 - scope: pymodaq_scripting   specialty: test-quality
