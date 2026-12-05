@@ -37,6 +37,8 @@ qt_headless = "QT_QPA_PLATFORM=offscreen"
 # a check never hangs an agent: stacks of a test stuck this long (s) are dumped; the whole scope run is killed after test_timeout_s
 test_faulthandler_s = 120
 test_timeout_s = 1500
+# a test that crashes the interpreter (PySide6 teardown segfault, upstream too) fails alone instead of ending the run
+test_crash_isolation = "-p xdist -n 1 --max-worker-restart=10"
 
 # not a blocking check: the existing files are not ruff-formatted, so this fails on almost any touched file.
 # Hard rule 5 forbids reformatting untouched code. Agents report it, never fix it, never block on it.

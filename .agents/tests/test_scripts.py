@@ -359,3 +359,28 @@ def test_review_problems_ask_for_backend_checks_only_when_the_rebase_overlaps(tm
         rec["recheck_backends"] = recheck
     problems = [p for p in merge.review_problems(rec) if "--backend" in p]
     assert len(problems) == missing
+
+
+# ---- task.py run_tests with crash isolation: a segfault is one failed id, the rest still runs (2026-12-05)
+ISOLATE = "-p xdist -n 1 --max-worker-restart=10"
+
+
+def test_run_tests_turns_a_crash_into_a_failed_test_id(tmp_path, monkeypatch):
+    import task
+    (tmp_path / "test_c.py").write_text(
+        "import ctypes\n\ndef test_a():\n    pass\n\ndef test_crash():\n    ctypes.string_at(0)\n\ndef test_after():\n    pass\n")
+    monkeypatch.setattr(task, "profile", lambda: _fake_profile(tmp_path, test_crash_isolation=ISOLATE))
+    r, timed_out = task.run_tests("pyqt6", "x")
+    assert not timed_out
+    assert task.pytest_failures(r.stdout) == ["test_c.py::test_crash"]
+    assert "2 passed" in r.stdout
+
+
+def test_run_tests_with_crash_isolation_still_dumps_a_hung_test(tmp_path, monkeypatch):
+    import task
+    (tmp_path / "test_hang.py").write_text("import time\n\ndef test_hang():\n    time.sleep(60)\n")
+    monkeypatch.setattr(task, "profile", lambda: _fake_profile(tmp_path, test_timeout_s=8, test_faulthandler_s=1,
+                                                               test_crash_isolation=ISOLATE))
+    r, timed_out = task.run_tests("pyqt6", "x")
+    assert timed_out
+    assert "test_hang" in task.dump_of(r.stdout + r.stderr)
