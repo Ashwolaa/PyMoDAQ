@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-05 19:39 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 19:48 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `4912c67ad`; 514 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
-- today: runs 36/60, specialist_runs 16/30, prs_opened 14/20, reviews 15/30; outcomes: ok 36
-- last /usage reading: 2026-12-05T18:39:37.076000+00:00  session 52% (resets Dec 5, 11:20pm (Europe/Paris))  week 92% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `2bfebacfb`; 515 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
+- today: runs 37/60, specialist_runs 16/30, prs_opened 15/20, reviews 16/30; outcomes: ok 37
+- last /usage reading: 2026-12-05T18:39:50.800000+00:00  session 52% (resets Dec 5, 11:20pm (Europe/Paris))  week 92% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_scripting-004 .agents/plans/2026-12-05-pymodaq_scripting.md`
 
 ## Needs you
 - approve or drop **T-pymodaq_scripting-005** Fix lost-update race on `_move_done_future` / `_send_position_future` — proposed (`.agents/plans/2026-12-05-pymodaq_scripting.md`)
@@ -19,9 +19,9 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
+- blocked: **T-pymodaq_scripting-003** — blocked — PR CI red: NEW-FAILURE pymodaq_scripting | tests (ubuntu-latest, 3.11) | exit 100 | gh run view 47555277263 --log-failed -R Ashwolaa/PyMoDAQ
 
 ## In flight
-- `agent/pymodaq_scripting/docs/2026-12-05` (T-pymodaq_scripting-003, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq_utils-019 Reconcile on load, part 1: retyped keys, list->scalar, backups — approved — owner, 2026-12-05
 - T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations — approved — owner, 2026-12-05
 - T-pymodaq_scripting-004 Deduplicate LECOActuatorWrapper.move_abs/move_rel; drop dead example variable — approved
@@ -57,11 +57,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_scripting] Without pymodaq imported, decoding a DataActuator position raises ValueError (Unknown type) instead of giving DataRaw; move future may never complete
 - [pymodaq_scripting] docs/automodule.py run twice appends a second :exclude-members: H5Exporter line, breaking the build
 - [pymodaq_scripting] pymodaq_scripting/examples/*.py connect to LECO at import; autodoc or test collection importing them hangs
+- [pymodaq_scripting] scan example never imports pymodaq, so per findings.jsonl:78 the DataActuator reply may fail to decode and `move_abs(...).result()` hang (unverified e
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-run-T-pymodaq_utils-021 | optimize-run | ok | 2.2 | 8987 | scaffold emits ThreadStatus.UPDATE_STATUS; enum since 5.1.0 |
 | 2026-12-05-merge-T-pymodaq_utils-021-r1 | optimize-merge | ok | 4.5 | 6755 | T-pymodaq_utils-021: done — PR #45 open, awaiting the human: touches t |
 | 2026-12-05-run-T-pymodaq_data-002 | optimize-run | ok | 2.5 | 6983 | fix + 1 test, 22 lines; pyqt6/pyside6 704 passed |
 | 2026-12-05-merge-T-pymodaq_data-002-r1 | optimize-merge | ok | 5.6 | 7212 | T-pymodaq_data-002: done — PR #46 open, awaiting the human: reviewer:  |
@@ -71,6 +71,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-merge-T-pymodaq_data-005-r1 | optimize-merge | ok | 4.9 | 5924 | T-pymodaq_data-005: done — PR #48 open, awaiting the human: reviewer:  |
 | 2026-12-05-plan-pymodaq_scripting | optimize-plan | ok | 4.0 | 70616 |  |
 | 2026-12-05-run-T-pymodaq_scripting-003 | optimize-run | ok | 16.2 | 16824 | docs wiring + guide fixes; DataRaw note omitted (specialist found deco |
+| 2026-12-05-merge-T-pymodaq_scripting-003-r1 | optimize-merge | ok | 8.3 | 10163 | T-pymodaq_scripting-003: blocked — PR CI red: NEW-FAILURE pymodaq_scri |
 
 ## Done so far
-- tasks done: 51; PRs merged into dev_agent: 40
+- tasks done: 50; PRs merged into dev_agent: 40

@@ -15,7 +15,7 @@ order (decider-arbiter, binding): T-004 before T-005 (both edit utils.py); T-005
   Edit only the named lines (hard rule 5). Docs build must add no warning; on duplicate-object warnings add an EXCLUDED entry as for pymodaq_gui (automodule.py:7-9).
 - finding: no-autodoc-pymodaq-scripting
 - verdicts: decider-compat-risk: approve (round 2, revised task) — no public name touched, files not generated, CI installs the package; decider-triage: approve (round 2) — round-1 veto of a utility_api page answered by the apidoc wiring
-- status: done — branch agent/pymodaq_scripting/docs/2026-12-05, local checks green, CI on the PR, awaiting review
+- status: blocked — PR CI red: NEW-FAILURE pymodaq_scripting | tests (ubuntu-latest, 3.11) | exit 100 | gh run view 47555277263 --log-failed -R Ashwolaa/PyMoDAQ
 
 ## T-pymodaq_scripting-004 Deduplicate LECOActuatorWrapper.move_abs/move_rel; drop dead example variable
 - scope: pymodaq_scripting   specialty: refactor
