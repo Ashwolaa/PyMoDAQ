@@ -1,9 +1,9 @@
-# Consortium status — generated 2026-12-05 12:35 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 13:29 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `a608bafdf`; 428 commits ahead of upstream/dev (81 files changed, 967 insertions(+), 296 deletions(-))
+- `dev_agent` at `77d565120`; 429 commits ahead of upstream/dev (81 files changed, 967 insertions(+), 296 deletions(-))
 - today: runs 9/20, specialist_runs 5/10, prs_opened 4/6, reviews 4/10; outcomes: ok 9
 - last /usage reading: 2026-12-05T11:27:59.454000+00:00  session 30% (resets Dec 5, 1pm (Europe/Paris))  week 80% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `run T-pymodaq-007 .agents/plans/2026-11-28-pymodaq.md`
@@ -11,9 +11,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
-- blocked: **T-pymodaq-003** — blocked — PR CI red: NEW-FAILURE pymodaq | tests (ubuntu-latest, 3.12, pyside6) | failed tests/utils/legacy_to_current_test.py::test_page_is_up_to_date | gh run view 47501
-- blocked: **T-pymodaq-004** — blocked — PR CI red: NEW-FAILURE repo | compile-doc | exit 100 | gh run view 47508085228 --log-failed -R Ashwolaa/PyMoDAQ
-- blocked: **T-pymodaq-005** — blocked — PR CI red: NEW-FAILURE repo | compile-doc | exit 100 | gh run view 47512669795 --log-failed -R Ashwolaa/PyMoDAQ
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
@@ -69,4 +66,4 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-merge-T-pymodaq-005-r1 | optimize-merge | ok | 40.6 | 7327 | T-pymodaq-005: blocked — PR CI red: NEW-FAILURE repo / compile-doc / e |
 
 ## Done so far
-- tasks done: 37; PRs merged into dev_agent: 31
+- tasks done: 40; PRs merged into dev_agent: 35
