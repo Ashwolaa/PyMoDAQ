@@ -13,7 +13,7 @@ Dropped: F811 append (@dispatch overloads, data.py:4255-4277); B007 (cosmetic, h
 - finding: pymodaq_data:numpy_func-returns-notimplemented; numpy_func-47
 - conditions: `numpy_func.py:47` `raise NotImplementedError(...) from err`; `data.py:1217` catches only NotImplementedError and returns NotImplemented (user error stays TypeError); leave `data.py:1213` untouched; test must fail on current code (assert helper raises / `__array_ufunc__` returns NotImplemented, plus TypeError on `np.add(dwa, object())`); only additions to tests; pyqt6 + pyside6
 - verdicts: decider-compat-risk: approve — no name change, error stays TypeError, low; decider-test-change: approve — test addition only, low; arbiter: first
-- status: approved — owner, 2026-12-05
+- status: done — branch agent/pymodaq_data/hygiene/2026-12-05-unhandled-ufunc-operand, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_data-003 Remove dead statements and add stacklevel to warnings
 - scope: pymodaq_data   specialty: hygiene

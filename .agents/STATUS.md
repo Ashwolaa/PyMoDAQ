@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-05 18:45 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 18:48 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `2795434e1`; 495 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
-- today: runs 28/60, specialist_runs 12/30, prs_opened 11/20, reviews 12/30; outcomes: ok 28
-- last /usage reading: 2026-12-05T17:45:30.469000+00:00  session 14% (resets Dec 5, 11:20pm (Europe/Paris))  week 89% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_data-002 .agents/plans/2026-12-05-pymodaq_data.md`
+- `dev_agent` at `c0c0f547e`; 496 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
+- today: runs 29/60, specialist_runs 13/30, prs_opened 11/20, reviews 12/30; outcomes: ok 29
+- last /usage reading: 2026-12-05T17:45:43.070000+00:00  session 14% (resets Dec 5, 11:20pm (Europe/Paris))  week 89% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
@@ -17,9 +17,9 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
+- `agent/pymodaq_data/hygiene/2026-12-05-unhandled-ufunc-operand` (T-pymodaq_data-002, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq_utils-019 Reconcile on load, part 1: retyped keys, list->scalar, backups — approved — owner, 2026-12-05
 - T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations — approved — owner, 2026-12-05
-- T-pymodaq_data-002 Unhandled ufunc operand gives NotImplemented instead of a confusing TypeError — approved — owner, 2026-12-05
 - T-pymodaq_data-004 file_copy timer race: a fired timer pops a newer one — approved — owner, 2026-12-05
 - T-pymodaq_data-005 Restore module names PR #16 removed (ureg, H5Backend) — approved — owner, 2026-12-05
 
@@ -55,7 +55,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-merge-T-pymodaq_utils-017-r1 | optimize-merge | ok | 4.3 | 4343 | T-pymodaq_utils-017: done — PR #42 merged (auto: low risk, approved by |
 | 2026-12-05-plan-pymodaq_data | optimize-plan | ok | 6.3 | 87413 |  |
 | 2026-12-05-run-T-pymodaq_data-003 | optimize-run | ok | 1.9 | 5885 | branched before T-002 merged (owner invoked T-003 directly; T-002 stil |
 | 2026-12-05-merge-T-pymodaq_data-003-r1 | optimize-merge | ok | 5.7 | 5919 | T-pymodaq_data-003: done — PR #43 merged (auto: low risk, approved by  |
@@ -65,6 +64,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-run-T-pymodaq_utils-019 | optimize-run | ok | 0.5 | 3630 | not started: depends on T-018 merged (arbiter, binding), PR #44 still  |
 | 2026-12-05-run-T-pymodaq_utils-021 | optimize-run | ok | 2.2 | 8987 | scaffold emits ThreadStatus.UPDATE_STATUS; enum since 5.1.0 |
 | 2026-12-05-merge-T-pymodaq_utils-021-r1 | optimize-merge | ok | 4.5 | 6755 | T-pymodaq_utils-021: done — PR #45 open, awaiting the human: touches t |
+| 2026-12-05-run-T-pymodaq_data-002 | optimize-run | ok | 2.5 | 6983 | fix + 1 test, 22 lines; pyqt6/pyside6 704 passed |
 
 ## Done so far
-- tasks done: 47; PRs merged into dev_agent: 40
+- tasks done: 48; PRs merged into dev_agent: 40
