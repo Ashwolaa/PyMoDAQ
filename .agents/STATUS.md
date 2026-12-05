@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-05 17:28 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 17:36 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `ebb8721ea`; 474 commits ahead of upstream/dev (82 files changed, 981 insertions(+), 307 deletions(-))
-- today: runs 23/60, specialist_runs 10/30, prs_opened 9/20, reviews 10/30; outcomes: ok 23
-- last /usage reading: 2026-12-05T16:19:59.497000+00:00  session 76% (resets Dec 5, 6:20pm (Europe/Paris))  week 87% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_utils-018 .agents/plans/2026-12-05-pymodaq_utils.md`
+- `dev_agent` at `22d60c7f6`; 475 commits ahead of upstream/dev (82 files changed, 981 insertions(+), 307 deletions(-))
+- today: runs 24/60, specialist_runs 11/30, prs_opened 9/20, reviews 10/30; outcomes: ok 24
+- last /usage reading: 2026-12-05T16:28:44.099000+00:00  session 77% (resets Dec 5, 6:20pm (Europe/Paris))  week 87% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
@@ -17,7 +17,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
-- T-pymodaq_utils-018 Session-wide config isolation for the pymodaq_utils tests — approved — owner, 2026-12-05
+- `agent/pymodaq_utils/test-quality/2026-12-05` (T-pymodaq_utils-018, risk medium): pushed, waiting for /optimize-merge
 - T-pymodaq_utils-019 Reconcile on load, part 1: retyped keys, list->scalar, backups — approved — owner, 2026-12-05
 - T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations — approved — owner, 2026-12-05
 - T-pymodaq_utils-021 Plugin scaffold emits ThreadStatus.UPDATE_STATUS — approved — owner, 2026-12-05
@@ -48,11 +48,13 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq] merge.py sync updates registry.jsonl without committing it, so merge.py start refuses the dirty worktree
 - [pymodaq_data] hyperspy exporter crashes: data.data is a list, .reshape at hyperspy.py:57 and axes.items() at :64 raise
 - [pymodaq_utils] entry-point groups pymodaq.h5_representations / h5_semantics (pymodaq_data representations.py:180) missing from plugin_tools checks.py:46-48, rules.py
+- [pymodaq_utils] pytest --cov=pymodaq_utils.config fails at collection (numpy 'cannot load module more than once'), base commit too
+- [pymodaq_utils] System-config-dir fallback (config.py:114-121) now uncovered; was only hit because /etc is unwritable and it wrote into real HOME; needs a machine-ind
+- [pymodaq_data] Test suites of pymodaq_data/gui/pymodaq still use the real ~/.pymodaq (pymodaq_utils fixed by T-018)
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-run-T-pymodaq-011 | optimize-run | ok | 16.3 | 6790 | 4 mutable defaults -> None sentinel; pyqt6 942 passed, pyside6 green ( |
 | 2026-12-05-merge-T-pymodaq-011-r1 | optimize-merge | ok | 1.3 | 6400 | T-pymodaq-011: done — branch agent/pymodaq/refactor/2026-12-05-none-se |
 | 2026-12-05-merge-T-pymodaq-011-r2 | optimize-merge | ok | 11.2 | 4745 | T-pymodaq-011: done — PR #41 open, awaiting the human: touches a UI sc |
 | 2026-12-05-plan-pymodaq_utils | optimize-plan | ok | 4.5 | 83629 |  |
@@ -62,6 +64,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-run-T-pymodaq_data-003 | optimize-run | ok | 1.9 | 5885 | branched before T-002 merged (owner invoked T-003 directly; T-002 stil |
 | 2026-12-05-merge-T-pymodaq_data-003-r1 | optimize-merge | ok | 5.7 | 5919 | T-pymodaq_data-003: done — PR #43 merged (auto: low risk, approved by  |
 | 2026-12-05-research-upstream-strategy | optimize-research | ok |  |  | R4 upstream-strategy: rd-researcher launched from the owner's session  |
+| 2026-12-05-run-T-pymodaq_utils-018 | optimize-run | ok | 6.9 | 27560 | conftest sets temp PYMODAQ_CONFIG_DIR at import; isolated_home for uns |
 
 ## Done so far
-- tasks done: 45; PRs merged into dev_agent: 38
+- tasks done: 46; PRs merged into dev_agent: 38

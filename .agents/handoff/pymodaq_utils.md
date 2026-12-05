@@ -1,23 +1,32 @@
-# Handoff: pymodaq_utils — 2026-12-05 (after /optimize-merge, run 2026-12-05-merge-T-pymodaq_utils-017-r1)
+# Handoff: pymodaq_utils — 2026-12-05 (after /optimize-run, run 2026-12-05-run-T-pymodaq_utils-018)
 
 ## Done
-- T-pymodaq_utils-017: PR #42 merged into dev_agent (auto: low risk, pr-reviewer approve, 6 lines, docstring only).
-  ConfigError docstring now covers both raise cases (missing key path in BaseConfig.__call__, wrongly typed
-  value such as debug_level in set_logger).
+- T-pymodaq_utils-017: PR #42 merged (docstring only).
+- T-pymodaq_utils-018: branch agent/pymodaq_utils/test-quality/2026-12-05 pushed (0eb8914a2, 46 lines,
+  tests only), awaiting pr-reviewer via /optimize-merge. conftest.py sets a temp PYMODAQ_CONFIG_DIR before any
+  pymodaq_utils import (removed after the atexit saves); new `isolated_home` fixture for the three unset-var tests;
+  test_get_set_config_dir and TestCopy use isolated_config_dir. No assertion changed. config.py untouched: the
+  exit-time "Logging error" was the save guard warning into a closed stream; with saves allowed into the temp dir
+  it no longer fires (guard still a no-op for plugin suites).
 
 ## Open findings (ranked)
-1. (closed) compile-doc.yml apt 404: fixed on dev_agent 2026-12-05 (apt-get update before install), not intermittent.
-2. task.py backend_checks keeps only the last 400 chars of a crash (finding pyside6-suite-abort-no-dump). [risk: low]
+1. `config.py:114-121` — system-dir fallback no longer covered (was only hit by writing into real HOME); needs a
+   machine-independent test. [risk: low]
+2. `--cov=pymodaq_utils.config` fails at collection (numpy reload), base too; use `--cov=pymodaq_utils`. [risk: low]
+3. pymodaq_data/gui/pymodaq test suites still use real ~/.pymodaq (filed under pymodaq_data). [risk: medium]
+4. task.py backend_checks keeps only the last 400 chars of a crash (pyside6-suite-abort-no-dump). [risk: low]
 
 ## Blocked
 - T-016 blocked.
-- T-018, T-019, T-020 run in that order (arbiter); PR #23 (T-013) is merged, so T-018 is unblocked once approved.
+- T-019 waits for T-018 merged; T-020 waits for T-019's PR merged (arbiter, binding).
 
 ## Next step
-- Owner: approve or drop the proposed T-018..T-021 (plan 2026-12-05-pymodaq_utils.md). No PR of this scope is open:
-  #20, #23-#26 and #34 are all merged (corrected by the owner's session, 2026-12-05).
+- Human: `/optimize-merge T-pymodaq_utils-018`. Then T-019 (refactor, high risk) on a branch after the merge.
+  T-021 is independent and can run any time.
 
 ## Evidence
-- task.py checks static (after rebase): flake8 0, layering 3 passed, merge_gate lint OK (6 changed lines)
-- PR #42 CI: compile-doc, tests-utils, typing all green
-- review: .agents/reports/pymodaq_utils/2026-12-05-pr-review-T-pymodaq_utils-017-r1.md
+- task.py checks: flake8 0, layering 3 passed, merge_gate lint OK (46 lines, product only)
+- pyqt6: 354 passed, 1 skipped; pyside6: 354 passed, 1 skipped
+- coverage config.py: 81% -> 81% (337 stmts, 63 missed both)
+- ~/.pymodaq: identical content + mtime checksums before/after runs under both bindings
+- report: .agents/reports/pymodaq_utils/2026-12-05-T-pymodaq_utils-018-test-agent.md
