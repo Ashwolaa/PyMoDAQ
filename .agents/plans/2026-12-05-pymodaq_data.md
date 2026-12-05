@@ -22,7 +22,7 @@ Dropped: F811 append (@dispatch overloads, data.py:4255-4277); B007 (cosmetic, h
 - finding: pymodaq_data:bugrisk-unverified-batch
 - conditions: `hyperspy.py:57` NOT in this task (not dead: exporter is broken, filed as pymodaq_data:hyperspy-exporter-broken); PR text must not claim stacklevel points at user code for 1502,1505,1566,1881 (private helpers); no test asserts warning location; confirm `shape` property has no side effect before deleting 1755; no reformat
 - verdicts: decider-compat-risk: approve — no public name touched, low; decider-triage (2nd): approve — verified, low, hyperspy line excluded; arbiter: after T-002
-- status: approved
+- status: done — branch agent/pymodaq_data/hygiene/2026-12-05, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_data-004 file_copy timer race: a fired timer pops a newer one
 - scope: pymodaq_data/h5modules   specialty: refactor
