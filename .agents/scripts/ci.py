@@ -7,7 +7,7 @@
   ci.py pr --pr N [--timeout 1500] [--no-rerun]
       wait for the checks of PR N on the fork
 
-Failed jobs are rerun once (--no-rerun to skip). A job still failing is compared with the same job on upstream/dev
+Failed jobs are rerun once per run, ever: a run already past attempt 1 is judged as is (--no-rerun to skip). A job still failing is compared with the same job on upstream/dev
 (the last runs of the same workflow on branch `dev` of `[project].upstream`): a hard crash (Fatal Python error:
 segfault/abort/bus error) matches a crash there, failed tests match when every failing test id also failed there.
   exit 0 = green, 1 = red (a failure upstream/dev does not have), 2 = pending at timeout, 3 = error,
@@ -200,18 +200,30 @@ def wait_runs(run_ids, deadline: float):
         time.sleep(30)
 
 
+def attempt(run_id) -> int:
+    return int(json.loads(sh("gh", "run", "view", str(run_id), "-R", project()["fork"], "--json", "attempt"))["attempt"])
+
+
 def verdict(run_ids: dict, deadline: float, rerun: bool):
     fork = project()["fork"]
     bad = failed_jobs(run_ids)
-    if bad and rerun:
-        print("failed jobs, rerunning them once: " + "; ".join(f"{wf}: {job}" for wf, job, _, _ in bad))
-        rerun_ids = sorted({rid for _, _, rid, _ in bad})
+    # Once per run, ever: a call that timed out while waiting for the rerun is resumed by the next call, which sees
+    # attempt > 1 and judges that attempt instead of rerunning again (2026-12-05: PR #35 reached attempt 4, because
+    # each ~9 min gate call reran the jobs and one attempt takes ~12 min).
+    rerun_ids = sorted({rid for _, _, rid, _ in bad if attempt(rid) == 1}) if bad and rerun else []
+    if bad and rerun and len(rerun_ids) < len({rid for _, _, rid, _ in bad}):
+        print("already rerun once (attempt > 1), judged as is: "
+              + "; ".join(f"{wf}: {job}" for wf, job, rid, _ in bad if rid not in rerun_ids))
+    if rerun_ids:
+        print("failed jobs, rerunning them once: "
+              + "; ".join(f"{wf}: {job}" for wf, job, rid, _ in bad if rid in rerun_ids))
         for rid in rerun_ids:
             sh("gh", "run", "rerun", str(rid), "--failed", "-R", fork)
         time.sleep(20)
         wait_runs(rerun_ids, deadline)
-        first = {(wf, job) for wf, job, _, _ in bad}
-        bad = failed_jobs({wf: rid for wf, rid in run_ids.items() if rid in rerun_ids})
+        first = {(wf, job) for wf, job, rid, _ in bad if rid in rerun_ids}
+        bad = [b for b in bad if b[2] not in rerun_ids] + \
+            failed_jobs({wf: rid for wf, rid in run_ids.items() if rid in rerun_ids})
         flaky = first - {(wf, job) for wf, job, _, _ in bad}
         if flaky:
             print("flaky (failed, then passed on rerun): " + "; ".join(f"{wf}: {job}" for wf, job in sorted(flaky)))

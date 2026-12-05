@@ -316,3 +316,22 @@ def test_checks_worker_records_the_result_then_its_status(tmp_path, monkeypatch,
             task.cmd_checks_worker(args)
     assert task.job_read("R", "pyqt6")["status"] == ("done" if ok else "crashed")
     assert ("pyqt6" in store["R"]["checks"]) is ok
+
+
+# ---- ci.py verdict: failed jobs are rerun once per run, ever (2026-12-05: PR #35 reached attempt 4)
+@pytest.mark.parametrize("attempt, reruns", [(1, 1), (2, 0)])
+def test_ci_verdict_reruns_a_run_only_on_its_first_attempt(monkeypatch, attempt, reruns):
+    import ci
+    calls = []
+    monkeypatch.setattr(ci, "project", lambda: {"fork": "f/r", "upstream": "u/r"})
+    monkeypatch.setattr(ci, "failed_jobs", lambda run_ids: [("tests-x.yml", "tests (pyqt6)", 7, 70)])
+    monkeypatch.setattr(ci, "attempt", lambda rid: attempt)
+    monkeypatch.setattr(ci, "wait_runs", lambda ids, deadline: None)
+    monkeypatch.setattr(ci.time, "sleep", lambda s: None)
+    monkeypatch.setattr(ci, "sh", lambda *cmd, check=True: calls.append(cmd) or "")
+    monkeypatch.setattr(ci, "signature", lambda repo, rid, jid: {"kind": "tests", "detail": "1 failed", "tests": ["t"]})
+    monkeypatch.setattr(ci, "upstream_match", lambda wf, job, sig: None)
+    with pytest.raises(SystemExit) as e:
+        ci.verdict({"tests-x.yml": 7}, deadline=0, rerun=True)
+    assert e.value.code == 1  # still red either way
+    assert sum(1 for c in calls if c[:3] == ("gh", "run", "rerun")) == reruns
