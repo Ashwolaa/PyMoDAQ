@@ -185,8 +185,8 @@ class DataMixer(CustomExt):
     def update_connect_detectors(self):
         try:
             self.connect_detectors(False)
-        except :
-            pass
+        except Exception as e:
+            logger.debug(f'Detectors were not connected: {e}')
         self.connect_detectors()
 
     def connect_detectors(self, connect=True):
