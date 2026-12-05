@@ -77,7 +77,7 @@ class ScalableGroupRemote(GroupParameter):
         #         param['show_pb'] = True
 
         child = {'title': f'Action {newindex:02d}', 'name': f'{name_prefix}{newindex:02d}', 'type': 'group',
-                 'removable': True, 'children': params, 'removable': True, 'renamable': False}
+                 'removable': True, 'children': params, 'renamable': False}
 
         self.addChild(child)
 
@@ -126,10 +126,10 @@ class ScalableGroupModules(GroupParameter):
         if self.opts['modtype'] == 'Actuator':
             child = {'title': f'Actuator {typ}', 'name': f'{name_prefix}{newindex:03d}',
                      'type': 'group',
-                     'removable': True, 'children': params, 'removable': True, 'renamable': False}
+                     'removable': True, 'children': params, 'renamable': False}
         else:
             child = {'title': f'Detector {typ}', 'name': f'det_{newindex:03d}', 'type': 'group',
-                     'removable': True, 'children': params, 'removable': True, 'renamable': False}
+                     'removable': True, 'children': params, 'renamable': False}
 
         if child['name'] not in [child.name() for child in self.children()]:
             self.addChild(child)

@@ -49,8 +49,6 @@ try:
         copy_experiment()
 
 
-        from pymodaq.utils.scanner.utils import register_scanners
-
         from pymodaq_utils.environment import EnvironmentBackupManager
 
         if config('utils', 'backup', 'keep_backup'):
