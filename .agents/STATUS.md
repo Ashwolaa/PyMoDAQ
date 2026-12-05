@@ -1,23 +1,21 @@
-# Consortium status — generated 2026-12-05 17:36 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 18:31 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `2a80f2b2f`; 476 commits ahead of upstream/dev (82 files changed, 981 insertions(+), 307 deletions(-))
-- today: runs 24/60, specialist_runs 11/30, prs_opened 9/20, reviews 10/30; outcomes: ok 24
-- last /usage reading: 2026-12-05T16:36:53.596000+00:00  session 83% (resets Dec 5, 6:20pm (Europe/Paris))  week 87% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `6cc887703`; 483 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
+- today: runs 25/60, specialist_runs 11/30, prs_opened 10/20, reviews 11/30; outcomes: ok 25
+- last /usage reading: 2026-12-05T17:23:58.764000+00:00  session 1% (resets Dec 5, 11:20pm (Europe/Paris))  week 88% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_utils-019 .agents/plans/2026-12-05-pymodaq_utils.md`
 
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
-- **T-pymodaq-010** — done — PR #40 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/control_modules/daq_viewer.py, packages/pymodaq/src/pymodaq/control_modules/move_utility_classes.py
-- **T-pymodaq-011** — done — PR #41 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/extensions/pid/pid_controller.py, packages/pymodaq/src/pymodaq/utils/managers/batchscan_manager.py
+- **T-pymodaq_utils-018** — done — PR #44 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_utils/tests/config_test.py, packages/pymodaq_utils/tests/conftest.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
-- `agent/pymodaq_utils/test-quality/2026-12-05` (T-pymodaq_utils-018, risk medium): pushed, waiting for /optimize-merge
 - T-pymodaq_utils-019 Reconcile on load, part 1: retyped keys, list->scalar, backups — approved — owner, 2026-12-05
 - T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations — approved — owner, 2026-12-05
 - T-pymodaq_utils-021 Plugin scaffold emits ThreadStatus.UPDATE_STATUS — approved — owner, 2026-12-05
@@ -51,11 +49,12 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_utils] pytest --cov=pymodaq_utils.config fails at collection (numpy 'cannot load module more than once'), base commit too
 - [pymodaq_utils] System-config-dir fallback (config.py:114-121) now uncovered; was only hit because /etc is unwritable and it wrote into real HOME; needs a machine-ind
 - [pymodaq_data] Test suites of pymodaq_data/gui/pymodaq still use the real ~/.pymodaq (pymodaq_utils fixed by T-018)
+- [pymodaq_utils] PermissionError fallback (config.py:114-121) has no deterministic test now that the suite no longer hits /etc
+- [pymodaq_utils] pymodaq_data/gui/pymodaq suites still write to the real ~/.pymodaq (unverified, from specialist report)
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-merge-T-pymodaq-011-r1 | optimize-merge | ok | 1.3 | 6400 | T-pymodaq-011: done — branch agent/pymodaq/refactor/2026-12-05-none-se |
 | 2026-12-05-merge-T-pymodaq-011-r2 | optimize-merge | ok | 11.2 | 4745 | T-pymodaq-011: done — PR #41 open, awaiting the human: touches a UI sc |
 | 2026-12-05-plan-pymodaq_utils | optimize-plan | ok | 4.5 | 83629 |  |
 | 2026-12-05-run-T-pymodaq_utils-017 | optimize-run | ok | 1.3 | 3336 | ConfigError docstring covers wrong-type values; checks green |
@@ -65,6 +64,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-merge-T-pymodaq_data-003-r1 | optimize-merge | ok | 5.7 | 5919 | T-pymodaq_data-003: done — PR #43 merged (auto: low risk, approved by  |
 | 2026-12-05-research-upstream-strategy | optimize-research | ok |  |  | R4 upstream-strategy: rd-researcher launched from the owner's session  |
 | 2026-12-05-run-T-pymodaq_utils-018 | optimize-run | ok | 6.9 | 27560 | conftest sets temp PYMODAQ_CONFIG_DIR at import; isolated_home for uns |
+| 2026-12-05-merge-T-pymodaq_utils-018-r1 | optimize-merge | ok | 6.8 | 8802 | T-pymodaq_utils-018: done — PR #44 open, awaiting the human: registry  |
 
 ## Done so far
-- tasks done: 46; PRs merged into dev_agent: 38
+- tasks done: 46; PRs merged into dev_agent: 40

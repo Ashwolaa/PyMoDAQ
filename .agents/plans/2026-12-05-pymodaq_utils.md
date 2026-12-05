@@ -23,7 +23,7 @@ Dropped advisor items: B006 defaults, F401 re-exports (abstractmethod used by py
 - depends on: PR #23 (T-pymodaq_utils-013) merged
 - conditions: every existing assertion kept (hard rule 2), only the write location changes; test-agent justification + coverage diff of config.py (not lower) in the branch report; the three tests that unset the var (`config_test.py:345,376,397`) must also leave the real folder untouched (e.g. temp HOME); keep override tests 345-418; show ~/.pymodaq unchanged after a full run under pyqt6 and pyside6; any save() guard edit keeps its no-op behaviour for plugin suites; fork only, no h5manager
 - verdicts: decider-compat-risk: approve — tests only, medium; decider-test-change: approve — moves writes, removes nothing, with conditions
-- status: done — branch agent/pymodaq_utils/test-quality/2026-12-05, local checks green, CI on the PR, awaiting review
+- status: done — PR #44 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_utils/tests/config_test.py, packages/pymodaq_utils/tests/conftest.py
 
 ## T-pymodaq_utils-019 Reconcile on load, part 1: retyped keys, list->scalar, backups
 - scope: pymodaq_utils/config.py   specialty: refactor
