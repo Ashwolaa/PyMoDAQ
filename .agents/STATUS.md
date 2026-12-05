@@ -1,11 +1,11 @@
-# Consortium status — generated 2026-12-05 16:48 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 16:49 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `ce25a3b18`; 452 commits ahead of upstream/dev (82 files changed, 969 insertions(+), 297 deletions(-))
+- `dev_agent` at `b3a8f9be0`; 454 commits ahead of upstream/dev (82 files changed, 969 insertions(+), 297 deletions(-))
 - today: runs 16/60, specialist_runs 8/30, prs_opened 7/20, reviews 8/30; outcomes: ok 16
-- last /usage reading: 2026-12-05T15:36:25.840000+00:00  session 25% (resets Dec 5, 6:20pm (Europe/Paris))  week 82% (resets Dec 6, 12am (Europe/Paris))
+- last /usage reading: 2026-12-05T15:49:09.578000+00:00  session 33% (resets Dec 5, 6:20pm (Europe/Paris))  week 83% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `plan pymodaq_utils`
 
 ## Needs you
@@ -53,6 +53,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq] Scripting/LECO actions: silent no-op and stale wording
 - [pymodaq] PIDRunner raises IndexError with default (empty) setpoints when Nsetpoints >= 1; :832 uses setpoints[0] for every PID
 - [pymodaq] test_average_cannot_be_set_for_a_spread_scan failed then passed on rerun under PySide6
+- [pymodaq] merge.py sync updates registry.jsonl without committing it, so merge.py start refuses the dirty worktree
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
