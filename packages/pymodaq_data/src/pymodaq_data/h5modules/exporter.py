@@ -12,6 +12,7 @@ from typing import Callable
 
 # project imports
 from pymodaq_data.h5modules.backends import Node
+from pymodaq_data.h5modules.backends import H5Backend  # noqa: F401
 from pymodaq_utils.logger import set_logger, get_module_name
 
 logger = set_logger(get_module_name(__file__))
