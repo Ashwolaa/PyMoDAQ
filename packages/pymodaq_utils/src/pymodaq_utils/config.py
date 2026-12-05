@@ -296,7 +296,11 @@ def load_system_config_and_update_from_user(config_file_name: str):
 
 
 class ConfigError(Exception):
-    """Raised when a path of keys does not exist in a configuration (see ``BaseConfig.__call__``)"""
+    """Raised when a configuration cannot be used as expected.
+
+    For instance when a path of keys does not exist (see ``BaseConfig.__call__``) or when a config
+    value has the wrong type (e.g. ``debug_level`` in ``pymodaq_utils.logger.set_logger``).
+    """
 
 
 class ConfigSingleton(Singleton):
