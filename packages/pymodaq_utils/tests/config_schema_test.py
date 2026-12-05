@@ -1,0 +1,173 @@
+"""Reconcile on load (part 1): retyped keys and lists that became scalars reset to the template default, missing
+keys added, backups, one warning, atomic write. Every test runs in a temporary PYMODAQ_CONFIG_DIR."""
+import atexit
+import logging
+import sys
+
+import pytest
+import toml
+
+import pymodaq_utils.config
+from pymodaq_utils.config import BaseConfig, CacheConfig, Config, GlobalConfig, get_config_file
+
+TEMPLATE = dict(general=dict(level=1, name='new', choices=['a', 'b'], mode='fast', ratio=0.5, flag=True),
+                section=dict(entry=2))
+
+
+def make_config(template, name='schema', reconcile=True):
+    """A fresh test-only config (new class, so a new singleton) reading ``template``"""
+    class SchemaConfig(BaseConfig):
+        _allow_direct_call = True
+        _reconcile_on_load = reconcile
+        config_template_path = template
+        config_name = name
+    config = SchemaConfig()
+    atexit.unregister(config.save)
+    return config
+
+
+@pytest.fixture
+def files(isolated_config_dir, tmp_path):
+    """template path, system file, user file (the files themselves are written by each test)"""
+    template = tmp_path.joinpath('template.toml')
+    template.write_text(toml.dumps(TEMPLATE))
+    return template, get_config_file('schema', user=False), get_config_file('schema', user=True)
+
+
+def backups(path):
+    return sorted(path.parent.glob(f'{path.name}.*.bak'))
+
+
+def write(path, content: dict):
+    path.write_text(toml.dumps(content))
+
+
+def test_switch_only_on_core_configs():
+    assert BaseConfig._reconcile_on_load is False
+    assert CacheConfig._reconcile_on_load is False
+    assert Config._reconcile_on_load is True
+
+
+def test_retyped_and_list_to_scalar_reset_others_kept(files, caplog):
+    template, system, user = files
+    old = dict(general=dict(level='high', name='mine', choices='a', mode=['slow', 'fast'], ratio=2, flag=True),
+               section=3, unknown=dict(kept=1))
+    write(system, old)
+    with caplog.at_level(logging.WARNING):
+        config = make_config(template)
+    general = config('general')
+    assert general['level'] == 1  # str -> template int
+    assert general['choices'] == ['a', 'b']  # scalar where the template has a list
+    assert general['mode'] == 'fast'  # list where the template has a scalar: default, not the first element
+    assert config('section') == dict(entry=2)  # value where the template has a section
+    assert general['name'] == 'mine' and general['ratio'] == 2 and config('unknown', 'kept') == 1
+    assert toml.load(system)['general']['mode'] == 'fast'
+    [backup] = backups(system)
+    assert toml.load(backup) == old
+    messages = [r.getMessage() for r in caplog.records if 'did not match its template' in r.getMessage()]
+    assert len(messages) == 1
+    for key in ('general/level', 'general/choices', 'general/mode', 'section'):
+        assert key in messages[0]
+    assert 'general/ratio' not in messages[0]  # an int where the template has a float is no retype
+
+
+def test_missing_keys_added_to_system_file_only(files):
+    template, system, user = files
+    write(system, dict(general=dict(level=3)))
+    write(user, dict(general=dict(name='me')))
+    config = make_config(template)
+    assert toml.load(system)['general']['flag'] is True
+    assert toml.load(system)['section'] == dict(entry=2)
+    assert toml.load(user) == dict(general=dict(name='me'))
+    assert config('general', 'level') == 3 and config('general', 'name') == 'me'
+    assert backups(system) == [] and backups(user) == []  # nothing was reset
+
+
+def test_file_without_drift_neither_rewritten_nor_backed_up(files):
+    template, system, user = files
+    write(system, TEMPLATE)
+    write(user, dict(general=dict(name='me')))
+    stamps = {path: path.stat().st_mtime_ns for path in (system, user)}
+    make_config(template)
+    assert {path: path.stat().st_mtime_ns for path in (system, user)} == stamps
+    assert backups(system) == [] and backups(user) == []
+
+
+def test_user_file_reconciled_and_backed_up(files):
+    template, system, user = files
+    write(system, TEMPLATE)
+    write(user, dict(general=dict(level='high', choices='a', name='me')))
+    system_mtime = system.stat().st_mtime_ns
+    config = make_config(template)
+    assert toml.load(user) == dict(general=dict(level=1, choices=['a', 'b'], name='me'))
+    assert config('general', 'level') == 1 and config('general', 'name') == 'me'
+    assert len(backups(user)) == 1 and backups(system) == []
+    assert system.stat().st_mtime_ns == system_mtime
+    config.save()  # what the exit-time save writes: the reconciled values, not the stale ones
+    assert toml.load(user)['general']['level'] == 1
+
+
+def test_only_last_three_backups_kept(files):
+    template, system, user = files
+    for level in range(5):
+        write(system, dict(general=dict(level=f'retyped {level}')))
+        make_config(template)
+    kept = backups(system)
+    assert len(kept) == 3
+    assert [toml.load(path)['general']['level'] for path in kept] == ['retyped 2', 'retyped 3', 'retyped 4']
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='POSIX permissions')
+def test_atomic_write_keeps_permissions_and_leaves_no_temp_file(files):
+    template, system, user = files
+    write(system, dict(general=dict(level='high')))
+    system.chmod(0o644)
+    make_config(template)
+    assert system.stat().st_mode & 0o777 == 0o644
+    assert sorted(path.name for path in system.parent.iterdir() if path.name.endswith('.tmp')) == []
+
+
+def test_off_by_default_keeps_retyped_value(files):
+    template, system, user = files
+    write(system, dict(general=dict(level='high')))
+    config = make_config(template, reconcile=False)
+    assert config('general', 'level') == 'high'
+    assert config('section', 'entry') == 2  # missing keys are still added, as before
+    assert backups(system) == []
+
+
+def test_single_file_when_system_and_user_folders_coincide(files, monkeypatch):
+    template, system, user = files
+    monkeypatch.setattr(pymodaq_utils.config, 'get_set_local_dir', lambda user=False: system.parent.parent)
+    write(system, dict(general=dict(level='high')))
+    config = make_config(template)
+    assert config('general', 'level') == 1 and config('section', 'entry') == 2
+    assert len(backups(system)) == 1
+
+
+def test_unwritable_file_warns_and_loads(files, monkeypatch, caplog):
+    template, system, user = files
+    write(system, dict(general=dict(level='high')))
+
+    def refuse(path):
+        raise PermissionError('read-only')
+    monkeypatch.setattr(pymodaq_utils.config, '_backup_config_file', refuse)
+    with caplog.at_level(logging.WARNING):
+        config = make_config(template)
+    assert config('general', 'level') == 'high'
+    assert 'could not be updated' in caplog.text and 'general/level' in caplog.text
+
+
+def test_scalar_debug_level_back_to_template_through_global_config(isolated_config_dir):
+    """Acceptance: a reconciled retyped key read through GlobalConfig.__getitem__ is the template value"""
+    template = Config.config_template_path
+    name = 'schema_utils'
+    write(get_config_file(name, user=False), dict(general=dict(debug_level='DEBUG')))
+    config = make_config(template, name=name)
+    expected = toml.load(template)['general']['debug_level']
+    GlobalConfig().add_config(name, config)
+    try:
+        assert GlobalConfig()[name, 'general', 'debug_level'] == expected
+        assert GlobalConfig()(name, 'general', 'debug_level') == expected
+    finally:
+        GlobalConfig()._configs.pop(name)

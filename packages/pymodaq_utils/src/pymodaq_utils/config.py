@@ -1,4 +1,8 @@
 import atexit
+import datetime
+import os
+import shutil
+import tempfile
 import threading
 from collections.abc import Iterable
 
@@ -235,6 +239,62 @@ def check_config(config_base: dict, config_local: dict):
         return status
 
 
+_BACKUPS_KEPT = 3
+
+
+def _same_kind(template_value, value) -> bool:
+    """True if ``value`` has the type of ``template_value``: ints and floats mix, booleans do not"""
+    if isinstance(template_value, bool) or isinstance(value, bool):
+        return isinstance(template_value, bool) and isinstance(value, bool)
+    if isinstance(template_value, (int, float)) and isinstance(value, (int, float)):
+        return True
+    return isinstance(value, type(template_value))
+
+
+def _reconcile_with_template(template: dict, config: dict, add_missing: bool, _path: tuple = ()) -> list:
+    """Bring ``config`` (modified in place) in line with ``template`` and return the key paths that were reset
+
+    A value whose type differs from the template one (a list that became a scalar or the reverse, a section
+    that became a value or the reverse included) is reset to the template value. Missing keys are added only
+    if ``add_missing``. Keys unknown to the template are kept.
+    """
+    reset = []
+    for key, template_value in template.items():
+        path = _path + (key,)
+        if key not in config:
+            if add_missing:
+                config[key] = copy.deepcopy(template_value)
+        elif isinstance(template_value, dict) and isinstance(config[key], dict):
+            reset += _reconcile_with_template(template_value, config[key], add_missing, path)
+        elif not _same_kind(template_value, config[key]):
+            config[key] = copy.deepcopy(template_value)
+            reset.append('/'.join(path))
+    return reset
+
+
+def _backup_config_file(path: Path) -> Path:
+    """Copy ``path`` to ``<name>.<stamp>.bak`` next to it, keep only the last ``_BACKUPS_KEPT`` copies"""
+    stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    backup = path.with_name(f'{path.name}.{stamp}.bak')
+    shutil.copy2(path, backup)
+    for old_backup in sorted(path.parent.glob(f'{path.name}.*.bak'))[:-_BACKUPS_KEPT]:
+        old_backup.unlink(missing_ok=True)
+    return backup
+
+
+def _write_toml_atomically(config: dict, path: Path):
+    """Write ``config`` to a temporary file next to ``path`` (same permissions) then replace ``path`` by it"""
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f'.{path.name}.', suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w') as tmp_file:
+            tmp_file.write(toml.dumps(config))
+        shutil.copymode(path, tmp_name)
+        os.replace(tmp_name, path)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
+
+
 def copy_template_config(config_file_name: str = 'config', source_path: Optional[Union[Path, str]] = None,
                          dest_path: Optional[Union[Path, str]] = None):
     """Get a toml file path and copy it
@@ -347,7 +407,7 @@ class BaseConfig(metaclass=ConfigSingleton):
     """
     config_template_path: Path = NotImplemented
     config_name: str = NotImplemented
-
+    _reconcile_on_load: bool = False  # True only on the core configs (utils, data, gui, pymodaq), see load
 
     def __init__(self):
         self._lock = ReaderWriterLock()
@@ -441,14 +501,54 @@ class BaseConfig(metaclass=ConfigSingleton):
         """Get the system_wide config path"""
         return get_config_file(self.config_name, user=False)
 
+    def _reconcile_file(self, path: Path, template: dict, add_missing: bool) -> Optional[str]:
+        """Reconcile one existing config file with the template, rewriting it only if it changed
+
+        The file is backed up first if a value is reset. Returns the text for the load warning, or None if no
+        value was reset."""
+        config = toml.load(path)
+        original = copy.deepcopy(config)
+        reset = _reconcile_with_template(template, config, add_missing)
+        if config == original:
+            return None
+        try:
+            backup = _backup_config_file(path) if reset else None
+            _write_toml_atomically(config, path)
+        except OSError as e:  # e.g. read-only system file: keep loading, as without reconcile
+            return f'{path} could not be updated ({e}), reset by hand: {", ".join(reset)}' if reset else None
+        return f'{path} (copy kept in {backup}): {", ".join(reset)}' if reset else None
+
+    def _reconcile_files(self, system_path: Path, user_path: Path):
+        """Reconcile the existing system and user files with the template before they are read
+
+        Missing keys are added to the system file only (the user file holds overrides). A single warning lists
+        the reset keys of both files."""
+        template = toml.load(self.config_template_path) if self.config_template_path is not None else {}
+        files = {system_path: True}
+        if user_path.resolve() != system_path.resolve():  # one file when the system folder fell back to home
+            files[user_path] = False
+        messages = [message for path, add_missing in files.items()
+                    if path.is_file() and (message := self._reconcile_file(path, template, add_missing))]
+        if messages:
+            logging.getLogger(__name__).warning(
+                f'The {self.config_name} config did not match its template, values reset to the template '
+                f'default: ' + '; '.join(messages))
+
     def load(self):
         """Load a configuration file from both system-wide and user file
-        check also if missing entries in the configuration file compared to the template"""
+        check also if missing entries in the configuration file compared to the template
+
+        If ``_reconcile_on_load`` is True (core configs only), both files are first reconciled with the template:
+        a value whose type differs from the template one (a list that became a scalar included) is reset to the
+        template default after a ``<file>.<stamp>.bak`` copy (last 3 kept), missing keys are added to the system
+        file, each changed file is replaced atomically and one warning lists the reset keys."""
 
         # write lock because it MODIFIES config
         with self._lock.write_lock():
             toml_system_path = get_config_file(self.config_name, user=False)
             toml_user_path = get_config_file(self.config_name, user=True)
+            if self._reconcile_on_load:
+                self._reconcile_files(toml_system_path, toml_user_path)
             if toml_system_path.is_file():
                 config = toml.load(toml_system_path)
                 if self.config_template_path is not None:
@@ -610,6 +710,7 @@ class Config(BaseConfig):
     """Main class to deal with configuration values for PyMoDAQ"""
     config_template_path = Path(__file__).parent.joinpath('resources/config_template.toml')
     config_name = 'utils'
+    _reconcile_on_load = True
 
 
     def dict_to_add_to_user(self):
