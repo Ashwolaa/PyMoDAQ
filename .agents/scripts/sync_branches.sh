@@ -36,6 +36,10 @@ if ! git show-ref --verify --quiet refs/heads/dev_agent; then
 else
   run git checkout dev_agent
 fi
+# PRs the owner merges on GitHub move origin/dev_agent: take them first, or the push below is refused
+# (2026-12-05: the owner merged #40/#41, the next cycle stopped at sync). Fast-forward only: a diverged
+# local dev_agent still stops here, for a human.
+run git merge --ff-only origin/dev_agent
 # [skip ci]: upstream's own CI already ran on these commits
 run git merge --no-edit -m "Merge branch 'dev' into dev_agent [skip ci]" dev
 run git push -u origin dev_agent
