@@ -131,11 +131,16 @@ def run_tests(backend, scope, ids=()):
     - a wall-clock limit on the whole run (coreutils timeout, exit 124), killed with its children;
     - --continue-on-collection-errors: a file that fails to import (a missing optional dependency) is reported
       as an ERROR id and the rest of the suite still runs (2026-11-26: 0 tests run, check passed vacuously).
+    - [checks].test_crash_isolation (pytest-xdist `-n 1`): the suite runs in one worker, in the same order; a test that
+      crashes the interpreter is reported as a FAILED id and a new worker runs the rest, so the flaky rerun and the
+      base comparison below apply to crashes too (2026-12-05: the PySide6 teardown segfault, also on upstream CI,
+      ended the run with no test id and blocked finish).
     Returns (CompletedProcess, timed_out)."""
     import tempfile
     ck = profile()["checks"]
     limit = int(ck.get("test_timeout_s", 1500))
     fh = int(ck.get("test_faulthandler_s", 120))
+    isolate = ck.get("test_crash_isolation", "")  # e.g. "-n 1": a crashing test fails alone, the rest still runs
     with tempfile.TemporaryDirectory(prefix="agents-home-") as home:
         pre = f"{env_prefix(backend)}; export HOME={shlex.quote(home)} USERPROFILE={shlex.quote(home)}"
         cmd = ck["test"].format(scope=scope)
@@ -144,7 +149,7 @@ def run_tests(backend, scope, ids=()):
         tool = tool.strip()
         extra = " ".join(shlex.quote(i) for i in ids)
         full = (f"{pre}; {head + '&& ' if head else ''}timeout -k 10 {limit} {tool} -q -rfE -p no:cacheprovider --continue-on-collection-errors "
-                f"-o faulthandler_timeout={fh} {extra}")
+                f"-o faulthandler_timeout={fh} {isolate} {extra}")
         r = sh(full, check=False, shell=True)
     return r, r.returncode == 124
 
