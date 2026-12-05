@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-05 19:48 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 19:50 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `2bfebacfb`; 515 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
+- `dev_agent` at `5b1245277`; 519 commits ahead of upstream/dev (85 files changed, 1035 insertions(+), 318 deletions(-))
 - today: runs 37/60, specialist_runs 16/30, prs_opened 15/20, reviews 16/30; outcomes: ok 37
-- last /usage reading: 2026-12-05T18:39:50.800000+00:00  session 52% (resets Dec 5, 11:20pm (Europe/Paris))  week 92% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_scripting-004 .agents/plans/2026-12-05-pymodaq_scripting.md`
+- last /usage reading: 2026-12-05T18:50:05.297000+00:00  session 60% (resets Dec 5, 11:20pm (Europe/Paris))  week 93% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_utils-019 .agents/plans/2026-12-05-pymodaq_utils.md`
 
 ## Needs you
 - approve or drop **T-pymodaq_scripting-005** Fix lost-update race on `_move_done_future` / `_send_position_future` — proposed (`.agents/plans/2026-12-05-pymodaq_scripting.md`)
@@ -14,7 +14,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - **T-pymodaq_data-002** — done — PR #46 open, awaiting the human: reviewer: public_api yes; touches tests: packages/pymodaq_data/tests/data_test.py
 - **T-pymodaq_data-004** — done — PR #47 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_data/tests/h5module_test/file_copy_test.py
 - **T-pymodaq_data-005** — done — PR #48 open, awaiting the human: reviewer: public_api yes; touches tests: packages/pymodaq_data/tests/reexports_test.py
-- **T-pymodaq_utils-018** — done — PR #44 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_utils/tests/config_test.py, packages/pymodaq_utils/tests/conftest.py
 - **T-pymodaq_utils-021** — done — PR #45 open, awaiting the human: touches tests: packages/pymodaq_utils/tests/plugin_scaffold_test.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
@@ -58,6 +57,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_scripting] docs/automodule.py run twice appends a second :exclude-members: H5Exporter line, breaking the build
 - [pymodaq_scripting] pymodaq_scripting/examples/*.py connect to LECO at import; autodoc or test collection importing them hangs
 - [pymodaq_scripting] scan example never imports pymodaq, so per findings.jsonl:78 the DataActuator reply may fail to decode and `move_abs(...).result()` hang (unverified e
+- [pymodaq_scripting] tests-scripting.yml 'Install the libraries Qt needs' fails: apt 404 on libegl-mesa0 (stale package index, no apt-get update / --fix-missing)
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
@@ -74,4 +74,4 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-merge-T-pymodaq_scripting-003-r1 | optimize-merge | ok | 8.3 | 10163 | T-pymodaq_scripting-003: blocked — PR CI red: NEW-FAILURE pymodaq_scri |
 
 ## Done so far
-- tasks done: 50; PRs merged into dev_agent: 40
+- tasks done: 50; PRs merged into dev_agent: 41
