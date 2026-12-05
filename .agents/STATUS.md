@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-05 09:09 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 09:32 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `30ce95a3f`; 396 commits ahead of upstream/dev (65 files changed, 882 insertions(+), 231 deletions(-))
-- today: runs 3/20, specialist_runs 2/10, prs_opened 1/6, reviews 1/10; outcomes: ok 3
-- last /usage reading: 2026-12-05T07:58:53.980000+00:00  session 7% (resets Dec 5, 1pm (Europe/Paris))  week 78% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq-003 .agents/plans/2026-11-28-pymodaq.md`
+- `dev_agent` at `5502a80d1`; 397 commits ahead of upstream/dev (65 files changed, 882 insertions(+), 231 deletions(-))
+- today: runs 4/20, specialist_runs 3/10, prs_opened 1/6, reviews 1/10; outcomes: ok 4
+- last /usage reading: 2026-12-05T08:10:37.109000+00:00  session 8% (resets Dec 5, 1pm (Europe/Paris))  week 78% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
@@ -16,7 +16,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
-- T-pymodaq-003 Move return out of finally (B012) in four plugin-discovery helpers — approved — owner, 2026-12-04
+- `agent/pymodaq/hygiene/2026-12-05-move-return-out` (T-pymodaq-003, risk medium): pushed, waiting for /optimize-merge
 - T-pymodaq-004 Replace three bare excepts around disconnect calls — approved
 - T-pymodaq-005 Remove three duplicate definitions (dict key, imports) — approved
 - T-pymodaq-007 Fix the "Enable scripting" tooltip — approved — owner, 2026-12-04
@@ -58,7 +58,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-11-27-run-T-pymodaq_gui-002 | optimize-run | ok | 8.0 | 5843 | qtpy QListView in update_completer_config; word_wrap test fails on PyS |
 | 2026-11-27-merge-T-pymodaq_gui-002-r1 | optimize-merge | ok | 9.0 | 6690 | T-pymodaq_gui-002: done — PR #31 open, awaiting the human: touches tes |
 | 2026-11-27-run-T-pymodaq_gui-003 | optimize-run | ok | 4.9 | 11641 | .colors element type GlobalColor->QColor (note in PR); screenshots lig |
 | 2026-11-27-merge-T-pymodaq_gui-003-r1 | optimize-merge | ok | 7.9 | 8309 | T-pymodaq_gui-003: done — PR #32 open, awaiting the human: registry ri |
@@ -68,6 +67,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-04-run-T-pymodaq_utils-M06 | optimize-run | ok | 46.2 | 13024 | pyside6 pymodaq suite aborted once (rc 134, no test id), green on reru |
 | 2026-12-05-merge-T-pymodaq_utils-M06-r1 | optimize-merge | ok | 38.1 | 11935 | T-pymodaq_utils-M06: blocked — PR CI red: NEW-FAILURE repo / compile-d |
 | 2026-12-05-run-T-pymodaq-001 | optimize-run | ok | 18.7 | 4955 | dead ini_stage_init body removed (-40 lines); pyqt6/pyside6 green exce |
+| 2026-12-05-run-T-pymodaq-003 | optimize-run | ok | 20.5 | 8360 | B012 fixed in 4 helpers; outer except widened to Exception+warning in  |
 
 ## Done so far
-- tasks done: 36; PRs merged into dev_agent: 30
+- tasks done: 37; PRs merged into dev_agent: 30
