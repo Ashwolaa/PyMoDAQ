@@ -43,6 +43,7 @@ $class_name
 """
 from pymodaq.control_modules.move_utility_classes import (DAQ_Move_base, comon_parameters_fun, main,
                                                           DataActuatorType, DataActuator)
+from pymodaq.control_modules.thread_commands import ThreadStatus
 from pymodaq_utils.utils import ThreadCommand  # object used to send info back to the main thread
 from pymodaq_gui.parameter import Parameter
 
@@ -143,7 +144,7 @@ class $class_name(DAQ_Move_base):
         value = self.set_position_with_scaling(value)  # apply the scaling if the user specified one
         raise NotImplementedError  # TODO remove this line and move the actuator below
         self.controller.move_abs(value.value(self.axis_unit))
-        self.emit_status(ThreadCommand('Update_Status', ['Some info you want to log']))
+        self.emit_status(ThreadCommand(ThreadStatus.UPDATE_STATUS, 'Some info you want to log'))
 
     def move_rel(self, value: DataActuator):
         """Move the actuator to the relative target defined by value
@@ -156,7 +157,7 @@ class $class_name(DAQ_Move_base):
         value = self.set_position_relative_with_scaling(value)
         raise NotImplementedError  # TODO remove this line and move the actuator below
         self.controller.move_rel(value.value(self.axis_unit))
-        self.emit_status(ThreadCommand('Update_Status', ['Some info you want to log']))
+        self.emit_status(ThreadCommand(ThreadStatus.UPDATE_STATUS, 'Some info you want to log'))
 
     def move_home(self):
         """Call the reference method of the controller, so that the reference position becomes the home (zero)
@@ -167,14 +168,14 @@ class $class_name(DAQ_Move_base):
         """
         raise NotImplementedError  # TODO remove this line and call the homing of the controller below
         self.controller.home()  # blocking version. For an asynchronous one, give a callback calling self.move_done()
-        self.emit_status(ThreadCommand('Update_Status', ['Some info you want to log']))
+        self.emit_status(ThreadCommand(ThreadStatus.UPDATE_STATUS, 'Some info you want to log'))
         self.move_done()  # reads get_actuator_value() and signals the end of the move
 
     def stop_motion(self):
         """Stop the actuator and emit the move_done signal"""
         raise NotImplementedError  # TODO remove this line and stop the controller below
         self.controller.stop()
-        self.emit_status(ThreadCommand('Update_Status', ['Some info you want to log']))
+        self.emit_status(ThreadCommand(ThreadStatus.UPDATE_STATUS, 'Some info you want to log'))
 
 
 if __name__ == '__main__':
@@ -191,6 +192,7 @@ from pymodaq_data.data import DataToExport
 from pymodaq_gui.parameter import Parameter
 
 from pymodaq.control_modules.viewer_utility_classes import DAQ_Viewer_base, comon_parameters, main
+from pymodaq.control_modules.thread_commands import ThreadStatus
 from pymodaq.utils.data import DataFromPlugins
 
 # TODO: import the python wrapper of your instrument, here we suppose it is in the hardware folder of the package
@@ -293,7 +295,7 @@ class $class_name(DAQ_Viewer_base):
         """Stop the current grab hardware wise if necessary"""
         raise NotImplementedError  # TODO remove this line and stop the acquisition of the controller below
         self.controller.stop()
-        self.emit_status(ThreadCommand('Update_Status', ['Some info you want to log']))
+        self.emit_status(ThreadCommand(ThreadStatus.UPDATE_STATUS, 'Some info you want to log'))
         return ''
 
 
