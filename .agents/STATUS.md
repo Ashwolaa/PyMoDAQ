@@ -1,9 +1,9 @@
-# Consortium status — generated 2026-12-05 23:23 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 23:27 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `f3dfb9714`; 559 commits ahead of upstream/dev (99 files changed, 1401 insertions(+), 344 deletions(-))
+- `dev_agent` at `baea86846`; 562 commits ahead of upstream/dev (99 files changed, 1401 insertions(+), 344 deletions(-))
 - today: runs 44/60, specialist_runs 18/30, prs_opened 17/20, reviews 20/30; outcomes: ok 43, failed 1
 - last /usage reading: 2026-12-05T22:23:38.952000+00:00  session 2% (resets Dec 6, 4:20am (Europe/Paris))  week 95% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `run T-pymodaq_utils-020 .agents/plans/2026-12-05-pymodaq_utils.md`
@@ -54,7 +54,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_utils] External plugins subclassing pymodaq_utils Config (not BaseConfig) inherit _reconcile_on_load=True; none in repo, external plugins unverified
 - [pymodaq] test_load[Sequencer] failed once under pyside6, passed on rerun (flaky)
 - [pymodaq_utils] external plugins subclassing pymodaq_utils Config would be reconciled on load, unverified whether any exist
-- [pymodaq_utils] task.py start refuses T-pymodaq_utils-020: agent/pymodaq_utils/refactor/2026-12-05 and its title-suffixed fallback -reconcile-on-load both exist (T-01
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
