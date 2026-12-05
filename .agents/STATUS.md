@@ -1,11 +1,11 @@
-# Consortium status — generated 2026-12-05 17:19 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 17:20 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `9821b7c4b`; 472 commits ahead of upstream/dev (82 files changed, 981 insertions(+), 307 deletions(-))
-- today: runs 22/60, specialist_runs 10/30, prs_opened 9/20, reviews 10/30; outcomes: ok 22
-- last /usage reading: 2026-12-05T16:19:44.878000+00:00  session 76% (resets Dec 5, 6:20pm (Europe/Paris))  week 87% (resets Dec 6, 12am (Europe/Paris))
+- `dev_agent` at `46bea5e2e`; 473 commits ahead of upstream/dev (82 files changed, 981 insertions(+), 307 deletions(-))
+- today: runs 23/60, specialist_runs 10/30, prs_opened 9/20, reviews 10/30; outcomes: ok 23
+- last /usage reading: 2026-12-05T16:19:59.497000+00:00  session 76% (resets Dec 5, 6:20pm (Europe/Paris))  week 87% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `plan pymodaq_scripting`
 
 ## Needs you
@@ -53,7 +53,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-merge-T-pymodaq-010-r1 | optimize-merge | ok | 12.7 | 6430 | T-pymodaq-010: done — PR #40 open, awaiting the human: touches a UI sc |
 | 2026-12-05-run-T-pymodaq-011 | optimize-run | ok | 16.3 | 6790 | 4 mutable defaults -> None sentinel; pyqt6 942 passed, pyside6 green ( |
 | 2026-12-05-merge-T-pymodaq-011-r1 | optimize-merge | ok | 1.3 | 6400 | T-pymodaq-011: done — branch agent/pymodaq/refactor/2026-12-05-none-se |
 | 2026-12-05-merge-T-pymodaq-011-r2 | optimize-merge | ok | 11.2 | 4745 | T-pymodaq-011: done — PR #41 open, awaiting the human: touches a UI sc |
@@ -63,6 +62,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-plan-pymodaq_data | optimize-plan | ok | 6.3 | 87413 |  |
 | 2026-12-05-run-T-pymodaq_data-003 | optimize-run | ok | 1.9 | 5885 | branched before T-002 merged (owner invoked T-003 directly; T-002 stil |
 | 2026-12-05-merge-T-pymodaq_data-003-r1 | optimize-merge | ok | 5.7 | 5919 | T-pymodaq_data-003: done — PR #43 merged (auto: low risk, approved by  |
+| 2026-12-05-research-upstream-strategy | optimize-research | ok |  |  | R4 upstream-strategy: rd-researcher launched from the owner's session  |
 
 ## Done so far
 - tasks done: 45; PRs merged into dev_agent: 38
