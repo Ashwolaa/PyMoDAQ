@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-05 17:12 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 17:19 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `7a8c21451`; 467 commits ahead of upstream/dev (82 files changed, 973 insertions(+), 297 deletions(-))
-- today: runs 21/60, specialist_runs 10/30, prs_opened 8/20, reviews 9/30; outcomes: ok 21
-- last /usage reading: 2026-12-05T16:12:40.441000+00:00  session 73% (resets Dec 5, 6:20pm (Europe/Paris))  week 87% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `7d66c3ad9`; 470 commits ahead of upstream/dev (82 files changed, 981 insertions(+), 307 deletions(-))
+- today: runs 22/60, specialist_runs 10/30, prs_opened 9/20, reviews 10/30; outcomes: ok 22
+- last /usage reading: 2026-12-05T16:12:53.902000+00:00  session 73% (resets Dec 5, 6:20pm (Europe/Paris))  week 87% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `plan pymodaq_scripting`
 
 ## Needs you
 - approve or drop **T-pymodaq_data-002** Unhandled ufunc operand gives NotImplemented instead of a confusing TypeError — proposed (`.agents/plans/2026-12-05-pymodaq_data.md`)
@@ -24,7 +24,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
-- `agent/pymodaq_data/hygiene/2026-12-05` (T-pymodaq_data-003, risk low): pushed, waiting for /optimize-merge
+- nothing queued
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -53,7 +53,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-run-T-pymodaq-010 | optimize-run | ok | 20.1 | 5203 | 5 raw status strings -> ThreadStatus enum members; pyqt6+pyside6 942 p |
 | 2026-12-05-merge-T-pymodaq-010-r1 | optimize-merge | ok | 12.7 | 6430 | T-pymodaq-010: done — PR #40 open, awaiting the human: touches a UI sc |
 | 2026-12-05-run-T-pymodaq-011 | optimize-run | ok | 16.3 | 6790 | 4 mutable defaults -> None sentinel; pyqt6 942 passed, pyside6 green ( |
 | 2026-12-05-merge-T-pymodaq-011-r1 | optimize-merge | ok | 1.3 | 6400 | T-pymodaq-011: done — branch agent/pymodaq/refactor/2026-12-05-none-se |
@@ -63,6 +62,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-merge-T-pymodaq_utils-017-r1 | optimize-merge | ok | 4.3 | 4343 | T-pymodaq_utils-017: done — PR #42 merged (auto: low risk, approved by |
 | 2026-12-05-plan-pymodaq_data | optimize-plan | ok | 6.3 | 87413 |  |
 | 2026-12-05-run-T-pymodaq_data-003 | optimize-run | ok | 1.9 | 5885 | branched before T-002 merged (owner invoked T-003 directly; T-002 stil |
+| 2026-12-05-merge-T-pymodaq_data-003-r1 | optimize-merge | ok | 5.7 | 5919 | T-pymodaq_data-003: done — PR #43 merged (auto: low risk, approved by  |
 
 ## Done so far
-- tasks done: 45; PRs merged into dev_agent: 37
+- tasks done: 45; PRs merged into dev_agent: 38
