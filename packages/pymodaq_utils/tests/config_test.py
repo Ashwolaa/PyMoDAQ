@@ -72,6 +72,7 @@ def test_import():
     from pymodaq_utils.config import (BaseConfig, Config, ConfigError, get_set_config_dir, USER,
                                       CONFIG_BASE_PATH, get_set_local_dir)
 
+@pytest.mark.usefixtures('isolated_config_dir')
 @pytest.mark.parametrize('user', [False, True])
 def test_get_set_config_dir(user):
     local_path = get_set_config_dir(user=user)
@@ -88,6 +89,7 @@ class TestGetSet:
 
 
 
+@pytest.mark.usefixtures('isolated_config_dir')
 class TestCopy:
     def test_copy_default(self):
 
@@ -341,7 +343,7 @@ def test_required_config_entries():
 
 
 class TestConfigDirOverride:
-    def test_unset_keeps_default_paths(self, monkeypatch):
+    def test_unset_keeps_default_paths(self, monkeypatch, isolated_home):
         monkeypatch.delenv('PYMODAQ_CONFIG_DIR', raising=False)
         assert get_set_local_dir(user=True) == Path.home().joinpath('.pymodaq')
         # system folder: CONFIG_BASE_PATH, or the home folder when it cannot be created (see get_set_path)
@@ -372,7 +374,7 @@ class TestConfigDirOverride:
 
 
 class TestConfigSaveGuard:
-    def test_save_skipped_under_pytest(self, tmp_path, monkeypatch, caplog):
+    def test_save_skipped_under_pytest(self, tmp_path, monkeypatch, caplog, isolated_home):
         monkeypatch.delenv('PYMODAQ_CONFIG_DIR', raising=False)
         config = CustomConfig0()
         before = config.config_path.read_text() if config.config_path.is_file() else None
@@ -392,7 +394,7 @@ class TestConfigSaveGuard:
         config.save()
         assert toml.load(target) == {'guard_test': 1}
 
-    def test_save_skipped_on_exit_path(self, tmp_path, monkeypatch, caplog):
+    def test_save_skipped_on_exit_path(self, tmp_path, monkeypatch, caplog, isolated_home):
         # at interpreter exit pytest has already removed PYTEST_CURRENT_TEST: the atexit save must still be guarded
         monkeypatch.delenv('PYMODAQ_CONFIG_DIR', raising=False)
         config = CustomConfig0()
