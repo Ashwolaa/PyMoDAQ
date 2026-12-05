@@ -3,7 +3,7 @@
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `232372b0e`; 446 commits ahead of upstream/dev (81 files changed, 967 insertions(+), 296 deletions(-))
+- `dev_agent` at `c7668693a`; 447 commits ahead of upstream/dev (81 files changed, 967 insertions(+), 296 deletions(-))
 - today: runs 15/20, specialist_runs 8/10, prs_opened 6/6, reviews 7/10; outcomes: ok 15
 - last /usage reading: 2026-12-05T15:18:28.008000+00:00  session 24% (resets Dec 5, 6:20pm (Europe/Paris))  week 82% (resets Dec 6, 12am (Europe/Paris))
 - next cycle step: `merge`
@@ -29,7 +29,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
 - [agents] task.py checks waited ~20 min per attempt on a hung pytest (2% CPU) and the agent retried 3 times (~60 min) without a stack dump; add per-test timeout
 - [agents] No notion of known-flaky tests: a flaky pyqt6 test (state_manager_test, 3 of 5 plain dev_agent runs) and the random pyside6 abort block merges as CI r
-- [agents] The merge agent filed a new finding (pyqt6-suite-stalls-2026-11-23, blamed Xvfb) instead of linking the existing M06 hang finding; findings add should
 - [agents] findings.py add only accepts ci-upstream/review/run/plugin, and /optimize-research does not file its proposed tasks as findings, so research notes nev
 - [agents] status.py next ranks a rework after fresh tasks, but a fresh task that depends on the blocked one (T-013 on T-012) is picked and refused: the wheel st
 - [pymodaq_utils] At pytest exit, save() guard logging and CustomConfig atexit lambdas emit 'I/O operation on closed file' / get_set_path traceback
@@ -44,7 +43,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_gui] tests/managers/action_manager_test.py::test_icon_qt fails on base (PyQt6 and PySide6, offscreen)
 - [pymodaq_gui] The 6 touched files still have other unused imports (e.g. roi.py LinearRegionItem, Slot; pixmap.py QByteArray, QObject; filter.py QtCore, roi_format),
 - [pymodaq_gui] flake8 on pymodaq_gui prints SyntaxWarning invalid escape '\*' at <unknown>:457 (file not identified)
-- [pymodaq] PIDRunner with default setpoints=[] raises IndexError at setpoints[ind]
 - [pymodaq] PySide6 pymodaq suite aborts randomly (rc 134) and task.py keeps only the last 400 chars, so the faulthandler stack is lost
 - [pymodaq_utils] legacy_to_current.rst was stale: regenerating added an unrelated pymodaq_utils.packages.get_entrypoints entry
 - [pymodaq] CI tests-pymodaq.yml tests (ubuntu-latest, pyside6): crash (Fatal Python error: Segmentation), also on upstream/dev
@@ -55,7 +53,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq] Scripting/LECO actions: silent no-op and stale wording
 - [pymodaq] PIDRunner raises IndexError with default (empty) setpoints when Nsetpoints >= 1; :832 uses setpoints[0] for every PID
 - [pymodaq] test_average_cannot_be_set_for_a_spread_scan failed then passed on rerun under PySide6
-- [pymodaq] PIDRunner default-setpoints IndexError is filed twice under two different keys (lines 50 and 63)
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
