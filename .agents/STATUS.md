@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-05 19:22 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 19:39 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `39d9b9dda`; 512 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
-- today: runs 35/60, specialist_runs 15/30, prs_opened 14/20, reviews 15/30; outcomes: ok 35
-- last /usage reading: 2026-12-05T18:22:11.736000+00:00  session 46% (resets Dec 5, 11:20pm (Europe/Paris))  week 91% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_scripting-003 .agents/plans/2026-12-05-pymodaq_scripting.md`
+- `dev_agent` at `5d08c3765`; 513 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
+- today: runs 36/60, specialist_runs 16/30, prs_opened 14/20, reviews 15/30; outcomes: ok 36
+- last /usage reading: 2026-12-05T18:22:26.516000+00:00  session 46% (resets Dec 5, 11:20pm (Europe/Paris))  week 91% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-pymodaq_scripting-005** Fix lost-update race on `_move_done_future` / `_send_position_future` — proposed (`.agents/plans/2026-12-05-pymodaq_scripting.md`)
@@ -21,9 +21,9 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
+- `agent/pymodaq_scripting/docs/2026-12-05` (T-pymodaq_scripting-003, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq_utils-019 Reconcile on load, part 1: retyped keys, list->scalar, backups — approved — owner, 2026-12-05
 - T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations — approved — owner, 2026-12-05
-- T-pymodaq_scripting-003 Wire pymodaq_scripting into the API reference and fix the scripting guide — approved
 - T-pymodaq_scripting-004 Deduplicate LECOActuatorWrapper.move_abs/move_rel; drop dead example variable — approved
 
 ## Open findings (go to the next /optimize-plan of their scope)
@@ -54,11 +54,13 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_utils] pymodaq_data/gui/pymodaq suites still write to the real ~/.pymodaq (unverified, from specialist report)
 - [agents] task.py start accepts an approved task whose 'depends on' PR is not merged (T-pymodaq_utils-019 vs open PR #44); only the coordinator's reading enforc
 - [pymodaq_scripting] Same lost-update pattern on _settings_future (utils.py:162-163), _snap_data_future (~267/296-297) and Dashboard futures (365-396); protocol has no req
+- [pymodaq_scripting] Without pymodaq imported, decoding a DataActuator position raises ValueError (Unknown type) instead of giving DataRaw; move future may never complete
+- [pymodaq_scripting] docs/automodule.py run twice appends a second :exclude-members: H5Exporter line, breaking the build
+- [pymodaq_scripting] pymodaq_scripting/examples/*.py connect to LECO at import; autodoc or test collection importing them hangs
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-run-T-pymodaq_utils-019 | optimize-run | ok | 0.5 | 3630 | not started: depends on T-018 merged (arbiter, binding), PR #44 still  |
 | 2026-12-05-run-T-pymodaq_utils-021 | optimize-run | ok | 2.2 | 8987 | scaffold emits ThreadStatus.UPDATE_STATUS; enum since 5.1.0 |
 | 2026-12-05-merge-T-pymodaq_utils-021-r1 | optimize-merge | ok | 4.5 | 6755 | T-pymodaq_utils-021: done — PR #45 open, awaiting the human: touches t |
 | 2026-12-05-run-T-pymodaq_data-002 | optimize-run | ok | 2.5 | 6983 | fix + 1 test, 22 lines; pyqt6/pyside6 704 passed |
@@ -68,6 +70,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-run-T-pymodaq_data-005 | optimize-run | ok | 2.3 | 6536 | ureg + H5Backend restored as plain imports; identity test; 705 passed  |
 | 2026-12-05-merge-T-pymodaq_data-005-r1 | optimize-merge | ok | 4.9 | 5924 | T-pymodaq_data-005: done — PR #48 open, awaiting the human: reviewer:  |
 | 2026-12-05-plan-pymodaq_scripting | optimize-plan | ok | 4.0 | 70616 |  |
+| 2026-12-05-run-T-pymodaq_scripting-003 | optimize-run | ok | 16.2 | 16824 | docs wiring + guide fixes; DataRaw note omitted (specialist found deco |
 
 ## Done so far
-- tasks done: 50; PRs merged into dev_agent: 40
+- tasks done: 51; PRs merged into dev_agent: 40

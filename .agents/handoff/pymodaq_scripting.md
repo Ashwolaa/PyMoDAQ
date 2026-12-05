@@ -1,27 +1,32 @@
-# Handoff: pymodaq_scripting — 2026-11-26 (max 40 lines, overwrite each run)
+# Handoff: pymodaq_scripting — 2026-12-05 (max 40 lines, overwrite each run)
 
 ## Done
-- T-pymodaq_scripting-001 (hygiene): PR #27 merged into dev_agent.
-- T-pymodaq_scripting-002 (docs): PR #28 merged into dev_agent (auto: low risk, reviewer r2 approve, 108 lines,
-  CI compile-doc green). Run 2026-11-26-merge-T-pymodaq_scripting-002-r2. All r1 findings verified fixed.
-  Finding docs-leco-old-import-584 closed.
+- T-pymodaq_scripting-003 (docs): branch agent/pymodaq_scripting/docs/2026-12-05 pushed (commit 12e1864bd, 18 lines),
+  run 2026-12-05-run-T-pymodaq_scripting-003. No PR yet: awaiting /optimize-merge.
+  apidoc wired (automodule.py + api_doc.rst, examples EXCLUDED: they connect to LECO on import), scripting.rst
+  list wording fixed, shared-move-future note added, `coordinator` command run (from pyleco), devices.py:22 names
+  the four calls. Scan example run offline with stubs (LECO round trip not run), left unchanged.
+  Deviation from task: the "without pymodaq a move resolves to DataRaw" note was NOT added; the specialist found
+  decoding raises ValueError instead (see finding 1). pr-reviewer should check this call.
+- Earlier: T-001 PR #27, T-002 PR #28 merged.
 
 ## Open findings (ranked)
-1. No autodoc page for pymodaq_scripting: :class:/:mod: targets do not resolve [risk: low] (no-autodoc-pymodaq-scripting)
-2. `packages/pymodaq/src/pymodaq/utils/shared_ui.py:46`: tooltip claims it also runs a Coordinator (scope pymodaq) [risk: low]
-3. Only API effect of T-001: star-import no longer exports submodule names devices/utils; external use unverified.
-4. Nit (reviewer r2, non-blocking): scripting.rst:43-45 exceptions list has a misplaced "and"
-   ("set_settings and sign_out, Dashboard.get_scripting_devices"). Wording only.
+1. Without pymodaq imported, a DataActuator position fails to decode (serializall factory.py:181, ValueError) —
+   move future may never complete; not tested end to end [risk: medium] (scripting-dataactuator-decode-without-pymodaq)
+2. `packages/pymodaq_scripting/src/pymodaq_scripting/examples/*.py` connect to LECO at import [risk: low]
+   (scripting-examples-connect-on-import)
+3. `docs/automodule.py:25-26` not idempotent: second run duplicates :exclude-members: [risk: low]
+   (docs-automodule-not-idempotent)
+4. `packages/pymodaq/src/pymodaq/utils/shared_ui.py:46` tooltip claims it runs a Coordinator (scope pymodaq) [risk: low]
 
 ## Blocked
-- none.
+- none. T-004 approved (not run this session); T-005 proposed (needs the human), after T-004.
 
 ## Next step
-- No PR waiting for the human. Plan 2026-11-25-pymodaq_scripting has no task left to merge;
-  `/optimize-plan pymodaq_scripting` to turn the open findings (autodoc page first) into tasks.
+- `/optimize-merge T-pymodaq_scripting-003`, then `/optimize-run T-pymodaq_scripting-004`.
 
 ## Evidence
-- task.py checks: layering 3 passed; merge_gate lint OK (108 changed lines, product files only, trailers)
-- pyqt6 / pyside6: no package touched, no scope tests to run
-- PR CI: compile-doc.yml ok https://github.com/Ashwolaa/PyMoDAQ/actions/runs/45771490286
-- review: .agents/reports/pymodaq_scripting/2026-11-26-pr-review-T-pymodaq_scripting-002-r2.md
+- task.py checks: flake8 blocking 0; layering 3 passed; merge_gate lint OK (18 lines, product files only, trailers)
+- pyqt6: pymodaq_scripting 1 passed; pyside6: 1 passed
+- docs build (specialist, /tmp copies): 40 warnings before; pymodaq_scripting adds none (41st was from running
+  automodule.py twice, finding 3)
