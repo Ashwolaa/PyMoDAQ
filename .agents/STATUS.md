@@ -1,21 +1,21 @@
-# Consortium status — generated 2026-12-05 14:18 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 14:31 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `b43330bef`; 431 commits ahead of upstream/dev (81 files changed, 967 insertions(+), 296 deletions(-))
-- today: runs 10/20, specialist_runs 6/10, prs_opened 4/6, reviews 4/10; outcomes: ok 10
-- last /usage reading: 2026-12-05T13:18:29.936000+00:00  session 5% (resets Dec 5, 6:20pm (Europe/Paris))  week 80% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `3040e245f`; 432 commits ahead of upstream/dev (81 files changed, 967 insertions(+), 296 deletions(-))
+- today: runs 11/20, specialist_runs 6/10, prs_opened 5/6, reviews 5/10; outcomes: ok 11
+- last /usage reading: 2026-12-05T13:18:42.831000+00:00  session 5% (resets Dec 5, 6:20pm (Europe/Paris))  week 80% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq-010 .agents/plans/2026-11-28-pymodaq.md`
 
 ## Needs you
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
+- **T-pymodaq-007** — done — PR #39 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/utils/shared_ui.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 
 ## In flight
-- `agent/pymodaq/uiux/2026-12-05` (T-pymodaq-007, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq-010 Use ThreadStatus enum members instead of raw strings — approved
 - T-pymodaq-011 None sentinel for mutable default arguments — approved — owner, 2026-12-04
 
@@ -57,7 +57,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-04-run-T-pymodaq_utils-M06 | optimize-run | ok | 46.2 | 13024 | pyside6 pymodaq suite aborted once (rc 134, no test id), green on reru |
 | 2026-12-05-merge-T-pymodaq_utils-M06-r1 | optimize-merge | ok | 38.1 | 11935 | T-pymodaq_utils-M06: blocked — PR CI red: NEW-FAILURE repo / compile-d |
 | 2026-12-05-run-T-pymodaq-001 | optimize-run | ok | 18.7 | 4955 | dead ini_stage_init body removed (-40 lines); pyqt6/pyside6 green exce |
 | 2026-12-05-run-T-pymodaq-003 | optimize-run | ok | 20.5 | 8360 | B012 fixed in 4 helpers; outer except widened to Exception+warning in  |
@@ -67,6 +66,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-run-T-pymodaq-005 | optimize-run | ok | 20.0 | 7115 | 9 lines, 3 files; pyqt6 942 passed, pyside6 942 passed (12.6 min vs 4. |
 | 2026-12-05-merge-T-pymodaq-005-r1 | optimize-merge | ok | 40.6 | 7327 | T-pymodaq-005: blocked — PR CI red: NEW-FAILURE repo / compile-doc / e |
 | 2026-12-05-run-T-pymodaq-007 | optimize-run | ok | 37.4 | 10160 | pyside6 suite aborted 3x in conftest gc.collect teardown (also on base |
+| 2026-12-05-merge-T-pymodaq-007-r1 | optimize-merge | ok | 12.1 | 5778 | T-pymodaq-007: done — PR #39 open, awaiting the human: touches a UI sc |
 
 ## Done so far
 - tasks done: 41; PRs merged into dev_agent: 35
