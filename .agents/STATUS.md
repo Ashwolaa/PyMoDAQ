@@ -1,14 +1,15 @@
-# Consortium status — generated 2026-12-05 19:17 by `scripts/status.py`
+# Consortium status — generated 2026-12-05 19:22 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `6e40009fe`; 510 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
-- today: runs 34/60, specialist_runs 15/30, prs_opened 14/20, reviews 15/30; outcomes: ok 34
-- last /usage reading: 2026-12-05T18:17:31.552000+00:00  session 32% (resets Dec 5, 11:20pm (Europe/Paris))  week 90% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `plan pymodaq_scripting`
+- `dev_agent` at `39d9b9dda`; 512 commits ahead of upstream/dev (85 files changed, 999 insertions(+), 318 deletions(-))
+- today: runs 35/60, specialist_runs 15/30, prs_opened 14/20, reviews 15/30; outcomes: ok 35
+- last /usage reading: 2026-12-05T18:22:11.736000+00:00  session 46% (resets Dec 5, 11:20pm (Europe/Paris))  week 91% (resets Dec 6, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_scripting-003 .agents/plans/2026-12-05-pymodaq_scripting.md`
 
 ## Needs you
+- approve or drop **T-pymodaq_scripting-005** Fix lost-update race on `_move_done_future` / `_send_position_future` — proposed (`.agents/plans/2026-12-05-pymodaq_scripting.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - **T-pymodaq_data-002** — done — PR #46 open, awaiting the human: reviewer: public_api yes; touches tests: packages/pymodaq_data/tests/data_test.py
 - **T-pymodaq_data-004** — done — PR #47 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_data/tests/h5module_test/file_copy_test.py
@@ -22,6 +23,8 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## In flight
 - T-pymodaq_utils-019 Reconcile on load, part 1: retyped keys, list->scalar, backups — approved — owner, 2026-12-05
 - T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations — approved — owner, 2026-12-05
+- T-pymodaq_scripting-003 Wire pymodaq_scripting into the API reference and fix the scripting guide — approved
+- T-pymodaq_scripting-004 Deduplicate LECOActuatorWrapper.move_abs/move_rel; drop dead example variable — approved
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -29,7 +32,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [agents] No notion of known-flaky tests: a flaky pyqt6 test (state_manager_test, 3 of 5 plain dev_agent runs) and the random pyside6 abort block merges as CI r
 - [agents] findings.py add only accepts ci-upstream/review/run/plugin, and /optimize-research does not file its proposed tasks as findings, so research notes nev
 - [pymodaq_utils] task.py start (port-on-conflict path) writes registry.py on dev_agent then switches to the new branch with registry.jsonl uncommitted; checks refuses 
-- [pymodaq_scripting] No autodoc page for pymodaq_scripting: :class:/:mod: targets in scripting docs do not resolve
 - [pymodaq_gui] tests/managers/action_manager_test.py::test_icon_qt fails on base (PyQt6 and PySide6, offscreen)
 - [pymodaq_gui] The 6 touched files still have other unused imports (e.g. roi.py LinearRegionItem, Slot; pixmap.py QByteArray, QObject; filter.py QtCore, roi_format),
 - [pymodaq_gui] flake8 on pymodaq_gui prints SyntaxWarning invalid escape '\*' at <unknown>:457 (file not identified)
@@ -51,11 +53,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_utils] PermissionError fallback (config.py:114-121) has no deterministic test now that the suite no longer hits /etc
 - [pymodaq_utils] pymodaq_data/gui/pymodaq suites still write to the real ~/.pymodaq (unverified, from specialist report)
 - [agents] task.py start accepts an approved task whose 'depends on' PR is not merged (T-pymodaq_utils-019 vs open PR #44); only the coordinator's reading enforc
+- [pymodaq_scripting] Same lost-update pattern on _settings_future (utils.py:162-163), _snap_data_future (~267/296-297) and Dashboard futures (365-396); protocol has no req
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-merge-T-pymodaq_utils-018-r1 | optimize-merge | ok | 6.8 | 8802 | T-pymodaq_utils-018: done — PR #44 open, awaiting the human: registry  |
 | 2026-12-05-run-T-pymodaq_utils-019 | optimize-run | ok | 0.5 | 3630 | not started: depends on T-018 merged (arbiter, binding), PR #44 still  |
 | 2026-12-05-run-T-pymodaq_utils-021 | optimize-run | ok | 2.2 | 8987 | scaffold emits ThreadStatus.UPDATE_STATUS; enum since 5.1.0 |
 | 2026-12-05-merge-T-pymodaq_utils-021-r1 | optimize-merge | ok | 4.5 | 6755 | T-pymodaq_utils-021: done — PR #45 open, awaiting the human: touches t |
@@ -65,6 +67,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-merge-T-pymodaq_data-004-r1 | optimize-merge | ok | 5.8 | 7450 | T-pymodaq_data-004: done — PR #47 open, awaiting the human: registry r |
 | 2026-12-05-run-T-pymodaq_data-005 | optimize-run | ok | 2.3 | 6536 | ureg + H5Backend restored as plain imports; identity test; 705 passed  |
 | 2026-12-05-merge-T-pymodaq_data-005-r1 | optimize-merge | ok | 4.9 | 5924 | T-pymodaq_data-005: done — PR #48 open, awaiting the human: reviewer:  |
+| 2026-12-05-plan-pymodaq_scripting | optimize-plan | ok | 4.0 | 70616 |  |
 
 ## Done so far
 - tasks done: 50; PRs merged into dev_agent: 40
