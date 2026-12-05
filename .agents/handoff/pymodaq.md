@@ -1,29 +1,36 @@
 # Handoff: pymodaq — 2026-12-05 (max 40 lines, overwrite each run)
 
 ## Done
-- T-pymodaq-003 (run 2026-12-05-run-T-pymodaq-003): B012 return-in-finally removed in register_uis,
-  register_scanner, register_choice_models, register_elements. Outer `except ModuleNotFoundError` widened to
-  `except Exception as e: logger.warning(...)` in ui_utils.py / scanner/utils.py (module logger added in
-  ui_utils.py). Commit 90ce2f1bc, pushed on agent/pymodaq/hygiene/2026-12-05-move-return-out, no PR yet.
-- Behaviour change to check in review: a plugin registering a `pymodaq.scanners` entry point without a
-  `.scanners` subpackage now logs a warning (was silent); BaseException (KeyboardInterrupt) now propagates.
-
-## Open findings (ranked)
-1. ci.py:verdict|rerun-not-resumable: fixed on dev_agent (b7bd156d5, rerun once per run); PR #35 gate can resume.
-2. legacy-to-current-stale: `legacy_to_current_test::test_page_is_up_to_date` fails on both backends
-   (pre-existing, also on this run); reds every pymodaq PR.
-3. pyside6-suite-abort-no-dump: did not occur this run (pyside6 full suite completed, 750 s).
+- No PR merged this run.
+- T-pymodaq-003 (run 2026-12-05-merge-T-pymodaq-003-r1): pr-reviewer approved (no public API change; return
+  values unchanged; errors still swallowed and now logged). PR #36 opened and marked ready. Report:
+  .agents/reports/pymodaq/2026-12-05-pr-review-T-pymodaq-003-r1.md
 
 ## Blocked
-- T-pymodaq-002 vetoed: qtpy has no PyQt6 QtStateMachine; owner to decide on a hard-rule-6 exception.
-- T-pymodaq_utils-M12 still blocked with CI red.
+- T-pymodaq-003 / PR #36: blocked because PR CI is red. The diff did not cause it:
+  - All 4 red test jobs (ubuntu 3.11/3.14 pyqt6, ubuntu 3.12 pyside6, windows 3.12 pyqt6) fail on the same
+    single test: `legacy_to_current_test::test_page_is_up_to_date`. That test also fails on the dev_agent base
+    in local checks, but ci.py reports it as NEW because it compares with upstream/dev.
+  - coverage-update fails as a consequence of those jobs.
+  - compile-doc fails in setup: apt 404 on libegl-mesa0.
+- T-pymodaq-002: vetoed (qtpy has no PyQt6 QtStateMachine). The owner decides on a hard-rule-6 exception.
+- T-pymodaq_utils-M12: still blocked with CI red.
+
+## Open findings (ranked)
+1. dev-agent-legacy-to-current-stale (same issue as legacy-to-current-stale): this one failing test turns every
+   pymodaq PR red. Fix: regenerate docs/legacy_to_current.py output on dev_agent, or make ci.py treat failures
+   already present on the dev_agent base as pre-existing.
+2. compile-doc-apt-404: the workflow needs `apt-get update` before it installs packages.
+3. pyside6-suite-abort-gc: the first local pyside6 run aborted after about 70 tests and dumped core. The rerun
+   was green. This is the known random PySide6 abort during garbage collection.
 
 ## Next step
-`/optimize-merge T-pymodaq-003` (pr-reviewer, then PR). PR #35 (T-001) still waits on its gate/human.
-T-004/005/007 remain approved and can run next; T-010 only after T-001 merges.
+Owner: fix finding 1, then rerun the PR #36 checks and `/optimize-merge T-pymodaq-003`. Merging #36 by hand is an
+alternative: its only test failure is the pre-existing one.
+Other open PRs on dev_agent: #35 (T-001) and #34 (T-pymodaq_utils-M06), both waiting for the gate or the human.
+T-004, T-005 and T-007 are approved and can go to /optimize-run. T-010 waits until T-001 merges.
 
 ## Evidence
-- local: flake8 0, layering 3 passed, merge_gate lint OK (22 lines)
-- pyqt6: 1 failed (pre-existing) / 941 passed / 16 skipped
-- pyside6: 1 failed (pre-existing) / 941 passed / 16 skipped
-- specialist: ruff B012 clean on the 4 files; scanner/sequencer subset 242-245 passed on both bindings
+- local (head fb89e139a): flake8 0, layering 3 passed, merge_gate lint OK (22 lines)
+- pyqt6 and pyside6 (rerun): each 941 passed, 16 skipped, 1 failed (pre-existing)
+- PR CI: runs 47501507033 (tests) and 47501507080 (docs). typing passed.
