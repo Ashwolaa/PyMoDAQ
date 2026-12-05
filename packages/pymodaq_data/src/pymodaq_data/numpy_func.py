@@ -43,8 +43,8 @@ def process_arguments_for_ufuncs(input: 'DataBase',
         else:
             try:
                 elts.append([Q_(array, elt.units) for array in elt.data])
-            except Exception:
-                return NotImplementedError
+            except Exception as err:
+                raise NotImplementedError(f'Unsupported operand type: {type(elt).__name__}') from err
     return elts
 
 
