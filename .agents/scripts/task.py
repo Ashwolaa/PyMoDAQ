@@ -154,6 +154,18 @@ def run_tests(backend, scope, ids=()):
     return r, r.returncode == 124
 
 
+def free_branch_name(branch: str, title: str, exists) -> str:
+    """`branch` if free, else `branch-<first 3 words of the title>`, else that with -2, -3... (2026-12-05: T-019 and
+    T-020, "Reconcile on load, part 1/2", got the same fallback name and start refused T-020)."""
+    if not exists(branch):
+        return branch
+    branch += "-" + "-".join(re.findall(r"[a-z0-9]+", title.lower())[:3])
+    stem, k = branch, 2
+    while exists(branch):
+        branch, k = f"{stem}-{k}", k + 1
+    return branch
+
+
 def touched_scopes(base, head):
     pr = profile()
     root, order = pr["scopes"].get("root", "packages"), pr["scopes"]["order"]
@@ -215,11 +227,8 @@ def cmd_start(a):
         # a tool task changes the agents' own scripts: its branch is agent-tool/<task-id> (rules.md 3)
         branch = f"agent-tool/{a.task_id}" if specialty == "tool" else f"agent/{scope}/{specialty}/{today()}"
         exists = lambda b: git("rev-parse", "-q", "--verify", b, check=False) or git("ls-remote", "origin", f"refs/heads/{b}")
-        if exists(branch):
-            title = re.match(rf"## {re.escape(a.task_id)}\s+(.*)", block).group(1)
-            branch += "-" + "-".join(re.findall(r"[a-z0-9]+", title.lower())[:3])
-        if exists(branch):
-            fail(f"{branch} exists too: pick another name by hand")
+        title = re.match(rf"## {re.escape(a.task_id)}\s+(.*)", block).group(1)
+        branch = free_branch_name(branch, title, exists)
         run_id, rework = f"{today()}-run-{a.task_id}", 0
         git("switch", "-q", "-c", branch, base)
     else:
