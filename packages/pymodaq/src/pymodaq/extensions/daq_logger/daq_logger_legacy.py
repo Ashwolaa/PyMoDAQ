@@ -445,8 +445,8 @@ class DAQ_Logging(QObject):
     def update_connect_actuators(self):
         try:
             self.connect_actuators(False)
-        except:
-            pass
+        except Exception as e:
+            logger.debug(f'Actuators were not connected: {e}')
         self.connect_actuators()
 
     def connect_detectors(self, connect=True):
@@ -462,8 +462,8 @@ class DAQ_Logging(QObject):
     def update_connect_detectors(self):
         try:
             self.connect_detectors(False)
-        except :
-            pass
+        except Exception as e:
+            logger.debug(f'Detectors were not connected: {e}')
         self.connect_detectors()
 
     def stop_logging(self):
