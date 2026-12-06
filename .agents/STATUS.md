@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-06 21:59 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 22:18 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `21ad3736f`; 636 commits ahead of upstream/dev (101 files changed, 1550 insertions(+), 357 deletions(-))
-- today: runs 20/20, specialist_runs 9/10, prs_opened 6/6, reviews 9/10; outcomes: ok 19, failed 1
-- last /usage reading: 2026-12-06T20:59:37.679000+00:00  session 5% (resets Dec 7, 2:50am (Europe/Paris))  week 7% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `8833b946a`; 638 commits ahead of upstream/dev (101 files changed, 1550 insertions(+), 357 deletions(-))
+- today: runs 21/40, specialist_runs 9/20, prs_opened 6/12, reviews 10/20; outcomes: ok 20, failed 1
+- last /usage reading: 2026-12-06T21:14:44.595000+00:00  session 5% (resets Dec 7, 2:50am (Europe/Paris))  week 7% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq-013 .agents/plans/2026-12-06-pymodaq.md`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -25,10 +25,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
+- blocked: **T-pymodaq_gui-009** — blocked — review: MultistateLED and the LED parameters now take their default red/green from StatusPalette (CRITICAL/IDLE) so they follow the theme, keeping DEFAULT_STATES as the
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- `agent/pymodaq_gui/uiux/2026-12-06` (T-pymodaq_gui-009, risk medium): pushed, waiting for /optimize-merge
+- T-pymodaq_gui-009 MultistateLED default colours through StatusPalette — blocked — review: MultistateLED and the LED parameters now take their default red/green from StatusPalette (CRITICAL/IDLE) so they follow the theme, keeping DEFAULT_STATES as the
 - T-pymodaq-013 Fix tooltip typos and language — approved — owner, 2026-12-06
 - T-pymodaq-014 Feedback when the scripting action cannot act — approved — owner, 2026-12-06
 - T-pymodaq-017 Keep the 'Fatal Python error' block of a crashed check — approved — owner, 2026-12-06
@@ -69,7 +70,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-06-run-T-pymodaq-012-r0 | optimize-run | failed | 18.3 | 8611 | branch reworked, pushed (b86f8fb52), locally green, but task.py finish |
 | 2026-12-06-merge-T-pymodaq-012-r2 | optimize-merge | ok | 13.5 | 6113 | T-pymodaq-012: done — PR #54 open, awaiting the human: touches a UI sc |
 | 2026-12-06-merge-T-pymodaq-015-r2 | optimize-merge | ok | 22.8 | 3555 | T-pymodaq-015: done — PR #55 open, awaiting the human: touches a UI sc |
 | 2026-12-06-run-T-pymodaq_scripting-005 | optimize-run | ok | 1.2 | 6706 | race fix + 3 tests; coverage diff not produced |
@@ -79,6 +79,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-06-run-T-pymodaq_gui-008 | optimize-run | ok | 6.5 | 8987 | test_icon_qt: env-only (no icon theme offscreen), runtime xfail; pre-e |
 | 2026-12-06-merge-T-pymodaq_gui-008-r1 | optimize-merge | ok | 7.2 | 5499 | T-pymodaq_gui-008: done — PR #58 open, awaiting the human: registry ri |
 | 2026-12-06-run-T-pymodaq_gui-009 | optimize-run | ok | 6.7 | 8161 | MultistateLED defaults via StatusPalette; default_states() helper adde |
+| 2026-12-06-merge-T-pymodaq_gui-009-r1 | optimize-merge | ok | 2.5 | 9566 | T-pymodaq_gui-009: blocked — review: MultistateLED and the LED paramet |
 
 ## Done so far
-- tasks done: 61; PRs merged into dev_agent: 52
+- tasks done: 60; PRs merged into dev_agent: 52
