@@ -34,7 +34,7 @@ order (decider-arbiter, binding): T-004 before T-005 (both edit utils.py); T-005
   Fix: threading.Lock; take the future under the lock, set_result outside it, clear only `if self._move_done_future is fut`; every swap site under the same lock. No timing-based test. Coverage diff attached; checks under pyqt6 and pyside6.
   Out of scope (filed): same pattern on other futures and no request id (finding scripting-future-race-other-futures).
 - verdicts: decider-compat-risk: approve — private attributes only, Future return types unchanged; decider-test-change: approve (conditional) — pure test addition, deterministic interleaving via done-callback
-- status: done — branch agent/pymodaq_scripting/test-quality/2026-12-06, local checks green, CI on the PR, awaiting review
+- status: done — PR #56 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_scripting/tests/test_devices.py
 
 ## Dropped by triage
 - vulture DataActuator imports devices.py:13, utils.py:18: TYPE_CHECKING-only, whitelisted layering_test.py:31-32.

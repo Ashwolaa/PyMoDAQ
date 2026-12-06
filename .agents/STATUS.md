@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-06 21:02 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 21:09 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `45e36cd38`; 618 commits ahead of upstream/dev (101 files changed, 1550 insertions(+), 357 deletions(-))
-- today: runs 14/20, specialist_runs 6/10, prs_opened 3/6, reviews 6/10; outcomes: ok 13, failed 1
-- last /usage reading: 2026-12-06T20:02:48.787000+00:00  session 53% (resets Dec 6, 9:50pm (Europe/Paris))  week 5% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `4daa8368f`; 620 commits ahead of upstream/dev (101 files changed, 1550 insertions(+), 357 deletions(-))
+- today: runs 15/20, specialist_runs 6/10, prs_opened 4/6, reviews 7/10; outcomes: ok 14, failed 1
+- last /usage reading: 2026-12-06T20:03:11.331000+00:00  session 53% (resets Dec 6, 9:50pm (Europe/Paris))  week 5% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_gui-006 .agents/plans/2026-12-05-pymodaq_gui.md`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -19,15 +19,13 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-tool-C08** Restrict advisor-performance to UI scopes (committee recommendation; human confirms) — proposed (`.agents/plans/2026-12-06-committee.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
-- **T-pymodaq-012** — done — PR #54 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/utils/data.py, packages/pymodaq/src/pymodaq/utils/h5modules/module_saving.py, packages/pymodaq/src/pymodaq/util
-- **T-pymodaq-015** — done — PR #55 open, awaiting the human: touches a UI scope: packages/pymodaq/pyproject.toml
+- **T-pymodaq_scripting-005** — done — PR #56 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_scripting/tests/test_devices.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- `agent/pymodaq_scripting/test-quality/2026-12-06` (T-pymodaq_scripting-005, risk medium): pushed, waiting for /optimize-merge
 - T-pymodaq_gui-006 Remove the return-in-finally in ViewerND and the bare except in add_widget — approved — owner, 2026-12-06 (T-008 as reworded)
 - T-pymodaq_gui-008 Diagnose test_icon_qt failing on base — approved — owner, 2026-12-06 (T-008 as reworded)
 - T-pymodaq_gui-009 MultistateLED default colours through StatusPalette — approved — owner, 2026-12-06 (T-008 as reworded)
@@ -70,7 +68,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-06-plan-pymodaq | optimize-plan | ok | 5.0 | 70744 |  |
 | 2026-12-06-run-T-pymodaq-012 | optimize-run | ok | 23.0 | 6578 | None sentinels, 4 files; pyqt6+pyside6 942 passed |
 | 2026-12-06-merge-T-pymodaq-012-r1 | optimize-merge | ok | 15.1 | 6689 | T-pymodaq-012: blocked — PR CI red: NEW-FAILURE repo / mypy / exit 1 / |
 | 2026-12-06-run-T-pymodaq-015 | optimize-run | ok | 18.1 | 3261 | one-line Changelog URL fix; checks green on pyqt6+pyside6 |
@@ -80,6 +77,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-06-merge-T-pymodaq-012-r2 | optimize-merge | ok | 13.5 | 6113 | T-pymodaq-012: done — PR #54 open, awaiting the human: touches a UI sc |
 | 2026-12-06-merge-T-pymodaq-015-r2 | optimize-merge | ok | 22.8 | 3555 | T-pymodaq-015: done — PR #55 open, awaiting the human: touches a UI sc |
 | 2026-12-06-run-T-pymodaq_scripting-005 | optimize-run | ok | 1.2 | 6706 | race fix + 3 tests; coverage diff not produced |
+| 2026-12-06-merge-T-pymodaq_scripting-005-r1 | optimize-merge | ok | 5.9 | 8066 | T-pymodaq_scripting-005: done — PR #56 open, awaiting the human: regis |
 
 ## Done so far
-- tasks done: 58; PRs merged into dev_agent: 50
+- tasks done: 58; PRs merged into dev_agent: 52
