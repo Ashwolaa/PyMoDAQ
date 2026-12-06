@@ -257,8 +257,12 @@ class JoystickButtonsSelection(QtWidgets.QDialog):
 class RemoteManager(QObject):
     remote_changed = Signal(dict)
 
-    def __init__(self, actuators=[], detectors=[], msgbox=False):
+    def __init__(self, actuators=None, detectors=None, msgbox=False):
         super().__init__()
+        if actuators is None:
+            actuators = []
+        if detectors is None:
+            detectors = []
         self.actuators = actuators
         self.detectors = detectors
         if msgbox:

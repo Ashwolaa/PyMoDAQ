@@ -97,8 +97,10 @@ class ScanInfo:
         list of sorted (and with unique values) 1D arrays of unique positions of each defined axes
     kwargs: dict of other named attributes
     """
-    def __init__(self, Nsteps=0, positions=None, axes_indexes=None, axes_unique=None, selected_actuators=[],
+    def __init__(self, Nsteps=0, positions=None, axes_indexes=None, axes_unique=None, selected_actuators=None,
                  **kwargs):
+        if selected_actuators is None:
+            selected_actuators = []
         self.Nsteps = Nsteps
         self.positions = positions
         self.axes_indexes = axes_indexes
