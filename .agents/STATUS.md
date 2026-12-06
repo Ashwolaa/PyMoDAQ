@@ -1,17 +1,25 @@
-# Consortium status — generated 2026-12-06 19:43 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 19:47 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `bdbb44b62`; 600 commits ahead of upstream/dev (99 files changed, 1534 insertions(+), 351 deletions(-))
-- today: runs 9/20, specialist_runs 4/10, prs_opened 3/6, reviews 4/10; outcomes: ok 9
-- last /usage reading: 2026-12-06T18:43:19.975000+00:00  session 35% (resets Dec 6, 9:50pm (Europe/Paris))  week 4% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `review`
+- `dev_agent` at `57ec96151`; 601 commits ahead of upstream/dev (99 files changed, 1534 insertions(+), 351 deletions(-))
+- today: runs 10/20, specialist_runs 4/10, prs_opened 3/6, reviews 4/10; outcomes: ok 10
+- last /usage reading: 2026-12-06T18:47:01.493000+00:00  session 41% (resets Dec 6, 9:50pm (Europe/Paris))  week 4% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `idle`
 
 ## Needs you
 - approve or drop **T-pymodaq_gui-006** Remove the return-in-finally in ViewerND and the bare except in add_widget — proposed (`.agents/plans/2026-12-05-pymodaq_gui.md`)
 - approve or drop **T-pymodaq_gui-009** MultistateLED default colours through StatusPalette — proposed (`.agents/plans/2026-12-05-pymodaq_gui.md`)
 - approve or drop **T-pymodaq_scripting-005** Fix lost-update race on `_move_done_future` / `_send_position_future` — proposed (`.agents/plans/2026-12-05-pymodaq_scripting.md`)
+- approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
+- approve or drop **T-tool-C02** merge.py: show veto reason and hard-rule at top of wait message — proposed (`.agents/plans/2026-12-06-committee.md`)
+- approve or drop **T-tool-C03** /optimize-plan: give advisors prior triage "Dropped" lists — proposed (`.agents/plans/2026-12-06-committee.md`)
+- approve or drop **T-tool-C04** merge_gate.py: auto-merge test-only PRs approved by decider-test-change — proposed (`.agents/plans/2026-12-06-committee.md`)
+- approve or drop **T-tool-C05** ledger.py reject duplicate run ids; task.py add task id to branch name — proposed (`.agents/plans/2026-12-06-committee.md`)
+- approve or drop **T-tool-C06** triage: route tool tasks to a tool command, not /optimize-run — proposed (`.agents/plans/2026-12-06-committee.md`)
+- approve or drop **T-tool-C07** ledger: add window-share field — proposed (`.agents/plans/2026-12-06-committee.md`)
+- approve or drop **T-tool-C08** Restrict advisor-performance to UI scopes (committee recommendation; human confirms) — proposed (`.agents/plans/2026-12-06-committee.md`)
 - approve or drop **T-pymodaq-013** Fix tooltip typos and language — proposed (UI scope) (`.agents/plans/2026-12-06-pymodaq.md`)
 - approve or drop **T-pymodaq-014** Feedback when the scripting action cannot act — proposed (UI scope) (`.agents/plans/2026-12-06-pymodaq.md`)
 - approve or drop **T-pymodaq-017** Keep the 'Fatal Python error' block of a crashed check — proposed (guard script) (`.agents/plans/2026-12-06-pymodaq.md`)
@@ -62,7 +70,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-plan-pymodaq_gui | optimize-plan | ok | 5.1 | 92782 | 4 tasks: 1 approved, 2 proposed, 1 blocked; grill monaco-run-concurren |
 | 2026-12-06-run-T-pymodaq_gui-007 | optimize-run | ok | 5.9 | 5898 | 3 files, unused imports + W605; flake8/layering/lint ok; pyqt6+pyside6 |
 | 2026-12-06-merge-T-pymodaq_gui-007-r1 | optimize-merge | ok | 2.0 | 8596 | T-pymodaq_gui-007: blocked — review: Removes unused imports from roi.p |
 | 2026-12-06-run-T-pymodaq_gui-007-r1 | optimize-run | ok | 4.5 | 2853 | rework: removed time and OrderedDict unused imports per review r1; pre |
@@ -72,6 +79,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-06-merge-T-pymodaq-012-r1 | optimize-merge | ok | 15.1 | 6689 | T-pymodaq-012: blocked — PR CI red: NEW-FAILURE repo / mypy / exit 1 / |
 | 2026-12-06-run-T-pymodaq-015 | optimize-run | ok | 18.1 | 3261 | one-line Changelog URL fix; checks green on pyqt6+pyside6 |
 | 2026-12-06-merge-T-pymodaq-015-r1 | optimize-merge | ok | 23.4 | 3845 | T-pymodaq-015: blocked — PR CI red: NEW-FAILURE pymodaq / tests (ubunt |
+| 2026-12-06-review | optimize-review | ok | 3.2 | 16923 | committee review |
 
 ## Done so far
 - tasks done: 55; PRs merged into dev_agent: 50
