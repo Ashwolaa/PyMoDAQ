@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-06 17:04 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 17:07 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `a15648576`; 575 commits ahead of upstream/dev (99 files changed, 1531 insertions(+), 344 deletions(-))
-- today: runs 1/20, specialist_runs 1/10, prs_opened 0/6, reviews 0/10; outcomes: ok 1
-- last /usage reading: 2026-12-06T16:04:02.381000+00:00  session 4% (resets Dec 6, 9:50pm (Europe/Paris))  week 0% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `d7089f274`; 577 commits ahead of upstream/dev (99 files changed, 1531 insertions(+), 344 deletions(-))
+- today: runs 2/20, specialist_runs 1/10, prs_opened 0/6, reviews 1/10; outcomes: ok 2
+- last /usage reading: 2026-12-06T16:04:19.384000+00:00  session 4% (resets Dec 6, 9:50pm (Europe/Paris))  week 0% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_gui-007 .agents/plans/2026-12-05-pymodaq_gui.md`
 
 ## Needs you
 - approve or drop **T-pymodaq_gui-006** Remove the return-in-finally in ViewerND and the bare except in add_widget — proposed (`.agents/plans/2026-12-05-pymodaq_gui.md`)
@@ -14,14 +14,14 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-pymodaq_scripting-005** Fix lost-update race on `_move_done_future` / `_send_position_future` — proposed (`.agents/plans/2026-12-05-pymodaq_scripting.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
-- **T-pymodaq_utils-020** — done — PR #52 open, awaiting the human: registry risk is high; plan risk is high; touches tests: packages/pymodaq_utils/tests/config_schema_test.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
+- blocked: **T-pymodaq_gui-007** — blocked — review: Removes unused imports from roi.py, pixmap.py and filter.py and makes the EllipseROI docstring raw to clear the invalid-escape SyntaxWarning, with no behaviour
 - blocked: **T-pymodaq_gui-008** — blocked — both decisioners veto the skip as written; owner to accept the reworded task above
 
 ## In flight
-- `agent/pymodaq_gui/hygiene/2026-12-06` (T-pymodaq_gui-007, risk low): pushed, waiting for /optimize-merge
+- T-pymodaq_gui-007 Remaining unused imports and the invalid escape in the EllipseROI docstring — blocked — review: Removes unused imports from roi.py, pixmap.py and filter.py and makes the EllipseROI docstring raw to clear the invalid-escape SyntaxWarning, with no behaviour
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -60,11 +60,12 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_utils] pymodaq/gui/data conftests may not set PYMODAQ_CONFIG_DIR (unverified): each core-config load would log 'Not reconciling' under pytest after T-020
 - [pymodaq_utils] T-020 split: config_schema_version + migrations + plugin opt-in, and the plugin-template versioning docs page, not on the T-020 branch; need follow-up
 - [pymodaq_utils] specialist prompt asks for merge_gate.py lint before committing, but lint needs --branch and checks committed changes only
+- [pymodaq_gui] roi.py still has unused TYPE_CHECKING, List (:3) and plot_utils (:26) imports (flake8 F401; plot_utils re-import by others unverified)
+- [pymodaq_gui] filter.py:7 imports List, Tuple unused (flake8 F401)
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-merge-T-pymodaq_utils-019-r1 | optimize-merge | ok | 15.3 | 15866 | T-pymodaq_utils-019: done — PR #50 open, awaiting the human: registry  |
 | 2026-12-05-run-T-pymodaq_scripting-004 | optimize-run | ok | 1.1 | 5100 | _ask_move helper; move_abs/move_rel delegate; example dead var removed |
 | 2026-12-05-merge-T-pymodaq_scripting-004-r1 | optimize-merge | ok | 7.6 | 6096 | T-pymodaq_scripting-004: blocked — PR CI red: NEW-FAILURE pymodaq_scri |
 | 2026-12-05-merge-T-pymodaq_scripting-003-r2 | optimize-merge | ok | 3.6 | 5001 | T-pymodaq_scripting-003: done — PR #49 open, awaiting the human: a dec |
@@ -74,6 +75,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-merge-T-pymodaq_utils-020-r1 | optimize-merge | ok | 6.3 | 13096 | T-pymodaq_utils-020: done — PR #52 open, awaiting the human: registry  |
 | 2026-12-05-plan-pymodaq_gui | optimize-plan | ok | 5.1 | 92782 | 4 tasks: 1 approved, 2 proposed, 1 blocked; grill monaco-run-concurren |
 | 2026-12-06-run-T-pymodaq_gui-007 | optimize-run | ok | 5.9 | 5898 | 3 files, unused imports + W605; flake8/layering/lint ok; pyqt6+pyside6 |
+| 2026-12-06-merge-T-pymodaq_gui-007-r1 | optimize-merge | ok | 2.0 | 8596 | T-pymodaq_gui-007: blocked — review: Removes unused imports from roi.p |
 
 ## Done so far
-- tasks done: 55; PRs merged into dev_agent: 48
+- tasks done: 54; PRs merged into dev_agent: 49

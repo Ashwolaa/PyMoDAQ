@@ -24,7 +24,7 @@ Dropped by triage: processEvents sites and settings_manager.py:122 msleep (owner
 - finding: packages/pymodaq_gui/src/pymodaq_gui/plotting/items/roi.py|remaining-unused-imports; flake8-syntaxwarning-escape-457
 - conditions: keep roi.py:18 `LinearRegionItem as pgLinearROI` and roi.py `roi_format`/`mkColor` (re-imported by roi_sync.py:16); keep filter.py:6; leave viewer0D.py out (owner branch); only removed lines + docstring prefix (hard rule 5); `flake8 --select=F401,W605` on touched files, pymodaq_gui tests under pyqt6 and pyside6; if pr-reviewer finds a plugin importing `roi.LinearRegionItem`, keep it
 - verdicts: decider-compat-risk: approve — third-party re-imports, no repo or docs use, public_api no, low; decider-triage (2nd): approve — verified each name unused, low
-- status: done — branch agent/pymodaq_gui/hygiene/2026-12-06, local checks green, CI on the PR, awaiting review
+- status: blocked — review: Removes unused imports from roi.py, pixmap.py and filter.py and makes the EllipseROI docstring raw to clear the invalid-escape SyntaxWarning, with no behaviour 
 
 ## T-pymodaq_gui-008 Diagnose test_icon_qt failing on base
 - scope: pymodaq_gui/tests/managers   specialty: test-quality
