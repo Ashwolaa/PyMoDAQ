@@ -68,6 +68,7 @@ class SharedUI(SharedUI):
         else:
             logger.warning("Scripting is not available: this application does not support LECO control.")
             self.get_action('scripting').setChecked(False)
+            self.get_action('scripting').set_icon()
 
     def start_plugin_manager(self):
         """Open the Plugin Manager window, or bring it to the front if it is already open
