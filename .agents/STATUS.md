@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-06 21:41 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 21:49 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `8f2280f93`; 629 commits ahead of upstream/dev (101 files changed, 1550 insertions(+), 357 deletions(-))
-- today: runs 18/20, specialist_runs 8/10, prs_opened 5/6, reviews 8/10; outcomes: ok 17, failed 1
-- last /usage reading: 2026-12-06T20:41:43.098000+00:00  session 67% (resets Dec 6, 9:50pm (Europe/Paris))  week 6% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `2ece99374`; 630 commits ahead of upstream/dev (101 files changed, 1550 insertions(+), 357 deletions(-))
+- today: runs 19/20, specialist_runs 8/10, prs_opened 6/6, reviews 9/10; outcomes: ok 18, failed 1
+- last /usage reading: 2026-12-06T20:42:03.933000+00:00  session 67% (resets Dec 6, 9:50pm (Europe/Paris))  week 6% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_gui-009 .agents/plans/2026-12-05-pymodaq_gui.md`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -20,6 +20,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
 - **T-pymodaq_gui-006** — done — PR #57 open, awaiting the human: touches tests: packages/pymodaq_gui/tests/plotting_test/data_viewers_test/viewerND_nav_data_test.py; touches a UI scope: packages/pymodaq_gui/src/pymodaq_gui/ma
+- **T-pymodaq_gui-008** — done — PR #58 open, awaiting the human: registry risk is medium; plan risk is medium; plan shows 0 approving decider(s), 2 needed; touches tests: packages/pymodaq_gui/tests/managers/action_manager_tes
 - **T-pymodaq_scripting-005** — done — PR #56 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_scripting/tests/test_devices.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
@@ -27,7 +28,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- `agent/pymodaq_gui/test-quality/2026-12-06` (T-pymodaq_gui-008, risk medium): pushed, waiting for /optimize-merge
 - T-pymodaq_gui-009 MultistateLED default colours through StatusPalette — approved — owner, 2026-12-06 (T-008 as reworded)
 - T-pymodaq-013 Fix tooltip typos and language — approved — owner, 2026-12-06
 - T-pymodaq-014 Feedback when the scripting action cannot act — approved — owner, 2026-12-06
@@ -69,7 +69,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-06-merge-T-pymodaq-015-r1 | optimize-merge | ok | 23.4 | 3845 | T-pymodaq-015: blocked — PR CI red: NEW-FAILURE pymodaq / tests (ubunt |
 | 2026-12-06-review | optimize-review | ok | 3.2 | 16923 | committee review |
 | 2026-12-06-run-T-pymodaq-012-r0 | optimize-run | failed | 18.3 | 8611 | branch reworked, pushed (b86f8fb52), locally green, but task.py finish |
 | 2026-12-06-merge-T-pymodaq-012-r2 | optimize-merge | ok | 13.5 | 6113 | T-pymodaq-012: done — PR #54 open, awaiting the human: touches a UI sc |
@@ -79,6 +78,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-06-run-T-pymodaq_gui-006 | optimize-run | ok | 6.8 | 7319 | return-in-finally removed in ViewerND get_nav_data x2, bare except nar |
 | 2026-12-06-merge-T-pymodaq_gui-006-r1 | optimize-merge | ok | 13.5 | 8138 | T-pymodaq_gui-006: done — PR #57 open, awaiting the human: touches tes |
 | 2026-12-06-run-T-pymodaq_gui-008 | optimize-run | ok | 6.5 | 8987 | test_icon_qt: env-only (no icon theme offscreen), runtime xfail; pre-e |
+| 2026-12-06-merge-T-pymodaq_gui-008-r1 | optimize-merge | ok | 7.2 | 5499 | T-pymodaq_gui-008: done — PR #58 open, awaiting the human: registry ri |
 
 ## Done so far
 - tasks done: 60; PRs merged into dev_agent: 52
