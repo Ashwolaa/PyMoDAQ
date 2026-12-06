@@ -16,14 +16,14 @@ class LedState(StrEnum):
 
 
 # Default two-state set: hex fallbacks, equal to the StatusPalette fallbacks of CRITICAL / IDLE.
-# MultistateLED resolves the theme colours of these two states when ``states`` is None (see default_states).
+# MultistateLED resolves the theme colours of these two states when ``states`` is None (see _default_states).
 DEFAULT_STATES = [
     (LedState.FALSE, '#c80000'),
     (LedState.TRUE,  '#00b400'),
 ]
 
 
-def default_states() -> list[tuple[str, QtGui.QColor]]:
+def _default_states() -> list[tuple[str, QtGui.QColor]]:
     """The default two states, coloured by the active theme (``Status.CRITICAL`` / ``Status.IDLE``)."""
     from pymodaq_gui.utils.status_palette import StatusPalette, Status  # late: avoids an import cycle
     return [(LedState.FALSE, StatusPalette.color(Status.CRITICAL)),
@@ -96,7 +96,7 @@ class MultistateLED(QtWidgets.QWidget):
         self._gradient = gradient
         self._shape = shape
 
-        states = states if states is not None else default_states()
+        states = states if states is not None else _default_states()
         for name, color in states:
             self._states.append(
                 (name, color if isinstance(color, QtGui.QColor) else QtGui.QColor(color))

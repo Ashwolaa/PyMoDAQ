@@ -43,22 +43,32 @@ class TestMultistateLEDDefaultColours:
     def test_default_states_stay_hex_fallbacks(self):
         assert [(str(n), c) for n, c in DEFAULT_STATES] == [('False', '#c80000'), ('True', '#00b400')]
 
-    def test_default_colours_come_from_status_palette(self, qapp):
-        led = MultistateLED()
-        colors = dict(led._states)
-        assert colors[LedState.FALSE] == StatusPalette.color(Status.CRITICAL)
-        assert colors[LedState.TRUE] == StatusPalette.color(Status.IDLE)
+    @pytest.mark.parametrize('theme', ['catppuccin_latte', 'catppuccin_mocha'])
+    def test_default_colours_come_from_status_palette(self, qapp, theme):
+        import qt_themes
+        from qtpy import QtGui
+        previous, palette = qt_themes.get_theme(), QtGui.QPalette(qapp.palette())
+        qt_themes.set_theme(theme, style=None)
+        try:
+            colors = dict(MultistateLED()._states)
+            assert colors[LedState.FALSE] == StatusPalette.color(Status.CRITICAL)
+            assert colors[LedState.TRUE] == StatusPalette.color(Status.IDLE)
+        finally:
+            qt_themes.set_theme(previous, style=None)
+            qapp.setPalette(palette)
 
     def test_default_colours_follow_theme_change(self, qapp):
         import qt_themes
-        previous = qt_themes.get_theme()
+        from qtpy import QtGui
+        previous, palette = qt_themes.get_theme(), QtGui.QPalette(qapp.palette())
         try:
-            qt_themes.set_theme('catppuccin_latte')
+            qt_themes.set_theme('catppuccin_latte', style=None)
             light = dict(MultistateLED()._states)[LedState.TRUE]
-            qt_themes.set_theme('catppuccin_mocha')
+            qt_themes.set_theme('catppuccin_mocha', style=None)
             dark = dict(MultistateLED()._states)[LedState.TRUE]
         finally:
-            qt_themes.set_theme(previous.name if hasattr(previous, 'name') else 'catppuccin_mocha')
+            qt_themes.set_theme(previous, style=None)
+            qapp.setPalette(palette)
         assert light != dark
 
     def test_fallback_when_palette_has_no_theme(self, qapp, monkeypatch):

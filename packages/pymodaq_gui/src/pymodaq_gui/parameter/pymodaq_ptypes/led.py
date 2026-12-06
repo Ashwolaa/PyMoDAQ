@@ -5,7 +5,7 @@ from pyqtgraph.parametertree.parameterTypes.basetypes import WidgetParameterItem
 
 from pymodaq_gui.utils.widgets import MultistateLED, DEFAULT_STATES, LedState
 from pymodaq_gui.utils.status_palette import StatusPalette
-from pymodaq_gui.utils.widgets.multistate_led import default_states
+from pymodaq_gui.utils.widgets.multistate_led import _default_states
 from pymodaq_utils.enums import StrEnum
 
 
@@ -18,7 +18,7 @@ def resolve_limits(limits):
     :class:`~pymodaq_gui.utils.status_palette.StatusPalette`; ``(name, color)`` pairs are used as they are.
     """
     if limits is None:
-        return default_states()
+        return _default_states()
     if isinstance(limits, str):
         if limits != 'status':
             raise ValueError(f"Unknown limits {limits!r}: use 'status', a list of names or (name, color) pairs")
@@ -79,7 +79,7 @@ class _BoolLedWidget(MultistateLED):
     sigChanged = Signal(bool)
 
     def __init__(self, readonly=True):
-        super().__init__(states=default_states(), readonly=readonly)
+        super().__init__(states=_default_states(), readonly=readonly)
         self.state_changed.connect(lambda name: self.sigChanged.emit(name == LedState.TRUE))
 
     def value(self):
