@@ -15,7 +15,7 @@ Dropped by triage: processEvents sites and settings_manager.py:122 msleep (owner
 - files: `packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:374-377`, `viewerND.py:516-519`, `packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:386-387`, new test under `packages/pymodaq_gui/tests/`
 - conditions: drop the `finally: return`, return `navigator_data` (its current value) after `except Exception`, keep `logger.warning`; narrow bare `except:` to `except Exception` (never BaseException); one test per `get_nav_data` (UniformDataDisplayer and SpreadDataDisplayer) patching the processor to raise a non-ValueError, asserting None + warning, failing if the except branch is removed; coverage of both files must not drop; PyQt6 + PySide6 offscreen; only these hunks (hard rule 5)
 - verdicts: decider-compat-risk: approve — behaviour-only, no signature change, public_api no, low; decider-test-change: approve — test added only, same result on Exception, low
-- status: approved — owner, 2026-12-06 (T-008 as reworded)
+- status: done — branch agent/pymodaq_gui/hygiene/2026-12-06-remove-the-return, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_gui-007 Remaining unused imports and the invalid escape in the EllipseROI docstring
 - scope: pymodaq_gui/plotting, parameter   specialty: hygiene
