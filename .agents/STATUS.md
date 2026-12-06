@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-06 16:56 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 17:03 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `af4085914`; 571 commits ahead of upstream/dev (99 files changed, 1401 insertions(+), 344 deletions(-))
-- today: runs 0/20, specialist_runs 0/10, prs_opened 0/6, reviews 0/10; outcomes: none
-- last /usage reading: 2026-12-05T22:47:13.830000+00:00  session 30% (resets Dec 6, 4:20am (Europe/Paris))  week 98% (resets Dec 6, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_gui-007 .agents/plans/2026-12-05-pymodaq_gui.md`
+- `dev_agent` at `b9ce6f921`; 572 commits ahead of upstream/dev (99 files changed, 1401 insertions(+), 344 deletions(-))
+- today: runs 1/20, specialist_runs 1/10, prs_opened 0/6, reviews 0/10; outcomes: ok 1
+- last /usage reading: 2026-12-06T15:56:45.833000+00:00  session 2% (resets Dec 6, 9:50pm (Europe/Paris))  week 0% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-pymodaq_gui-006** Remove the return-in-finally in ViewerND and the bare except in add_widget — proposed (`.agents/plans/2026-12-05-pymodaq_gui.md`)
@@ -21,7 +21,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq_gui-008** — blocked — both decisioners veto the skip as written; owner to accept the reworded task above
 
 ## In flight
-- T-pymodaq_gui-007 Remaining unused imports and the invalid escape in the EllipseROI docstring — approved
+- `agent/pymodaq_gui/hygiene/2026-12-06` (T-pymodaq_gui-007, risk low): pushed, waiting for /optimize-merge
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -64,7 +64,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-run-T-pymodaq_utils-019 | optimize-run | ok | 26.3 | 33208 | reconcile-on-load part 1, 281 lines, opt-in on core configs; gui pre-e |
 | 2026-12-05-merge-T-pymodaq_utils-019-r1 | optimize-merge | ok | 15.3 | 15866 | T-pymodaq_utils-019: done — PR #50 open, awaiting the human: registry  |
 | 2026-12-05-run-T-pymodaq_scripting-004 | optimize-run | ok | 1.1 | 5100 | _ask_move helper; move_abs/move_rel delegate; example dead var removed |
 | 2026-12-05-merge-T-pymodaq_scripting-004-r1 | optimize-merge | ok | 7.6 | 6096 | T-pymodaq_scripting-004: blocked — PR CI red: NEW-FAILURE pymodaq_scri |
@@ -74,6 +73,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-05-run-T-pymodaq_utils-020 | optimize-run | ok | 4.4 | 22965 | part 1/3 of T-020: pytest guard (skip) + template snapshot/untouched d |
 | 2026-12-05-merge-T-pymodaq_utils-020-r1 | optimize-merge | ok | 6.3 | 13096 | T-pymodaq_utils-020: done — PR #52 open, awaiting the human: registry  |
 | 2026-12-05-plan-pymodaq_gui | optimize-plan | ok | 5.1 | 92782 | 4 tasks: 1 approved, 2 proposed, 1 blocked; grill monaco-run-concurren |
+| 2026-12-06-run-T-pymodaq_gui-007 | optimize-run | ok | 5.9 | 5898 | 3 files, unused imports + W605; flake8/layering/lint ok; pyqt6+pyside6 |
 
 ## Done so far
-- tasks done: 54; PRs merged into dev_agent: 48
+- tasks done: 55; PRs merged into dev_agent: 48
