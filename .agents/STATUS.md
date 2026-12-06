@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-06 23:16 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 23:22 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `7a0a24e12`; 659 commits ahead of upstream/dev (106 files changed, 1666 insertions(+), 372 deletions(-))
-- today: runs 26/40, specialist_runs 12/20, prs_opened 7/12, reviews 12/20; outcomes: ok 25, failed 1
-- last /usage reading: 2026-12-06T22:16:13.727000+00:00  session 22% (resets Dec 7, 2:50am (Europe/Paris))  week 8% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `8106a4ed2`; 660 commits ahead of upstream/dev (106 files changed, 1666 insertions(+), 372 deletions(-))
+- today: runs 27/40, specialist_runs 12/20, prs_opened 8/12, reviews 13/20; outcomes: ok 26, failed 1
+- last /usage reading: 2026-12-06T22:16:35.457000+00:00  session 22% (resets Dec 7, 2:50am (Europe/Paris))  week 8% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_gui-009 .agents/plans/2026-12-05-pymodaq_gui.md`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -20,6 +20,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
 - **T-pymodaq-013** — done — PR #59 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/extensions/daq_logger/daq_logger_legacy.py, packages/pymodaq/src/pymodaq/utils/chrono_timer.py
+- **T-pymodaq-017** — done — PR #60 open, awaiting the human: tool branch changes the agents' guards: .agents/scripts/task.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
@@ -28,7 +29,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- `agent-tool/T-pymodaq-017` (T-pymodaq-017, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq_gui-009 MultistateLED default colours through StatusPalette — blocked — review: MultistateLED and the LED parameters now take their default red/green from StatusPalette (CRITICAL/IDLE) so they follow the theme, keeping DEFAULT_STATES as the
 - T-pymodaq-014 Feedback when the scripting action cannot act — blocked — review: Warns and unticks the "Enable scripting" action when the application cannot be controlled through LECO, and rewords the "Run Leco Coordinator" tooltip.
 
@@ -65,11 +65,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq] task.py start gives rework=0 (run id -r0) when a task is blocked-review by a PR CI failure after an approving review; finish then calls registry add a
 - [pymodaq_gui] `vLayout.addwidget(label2D)` should be `addWidget` (AttributeError when a node has pixmap2D; reachability unverified)
 - [pymodaq] commented-out `_running_led.setToolTip('logging status: ...')` copy-pasted from the logger in the sequencer (dead comment, unverified relevance)
+- [pymodaq] with test_crash_isolation (-p xdist -n 1, max-worker-restart) a worker crash is usually reported as a FAILED test id, so this branch may rarely fire a
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-06-merge-T-pymodaq_gui-006-r1 | optimize-merge | ok | 13.5 | 8138 | T-pymodaq_gui-006: done — PR #57 open, awaiting the human: touches tes |
 | 2026-12-06-run-T-pymodaq_gui-008 | optimize-run | ok | 6.5 | 8987 | test_icon_qt: env-only (no icon theme offscreen), runtime xfail; pre-e |
 | 2026-12-06-merge-T-pymodaq_gui-008-r1 | optimize-merge | ok | 7.2 | 5499 | T-pymodaq_gui-008: done — PR #58 open, awaiting the human: registry ri |
 | 2026-12-06-run-T-pymodaq_gui-009 | optimize-run | ok | 6.7 | 8161 | MultistateLED defaults via StatusPalette; default_states() helper adde |
@@ -79,6 +79,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-06-run-T-pymodaq-014 | optimize-run | ok | 19.0 | 4587 | scripting action: warn + untick when app is not LECO; tooltip reworded |
 | 2026-12-06-merge-T-pymodaq-014-r1 | optimize-merge | ok | 1.8 | 7557 | T-pymodaq-014: blocked — review: Warns and unticks the "Enable scripti |
 | 2026-12-06-run-T-pymodaq-017 | optimize-run | ok | 2.0 | 4813 | keeps the Fatal Python error block of a crashed check |
+| 2026-12-06-merge-T-pymodaq-017-r1 | optimize-merge | ok | 5.6 | 4556 | T-pymodaq-017: done — PR #60 open, awaiting the human: tool branch cha |
 
 ## Done so far
 - tasks done: 62; PRs merged into dev_agent: 55
