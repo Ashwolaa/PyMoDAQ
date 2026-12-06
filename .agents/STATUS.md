@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-07 00:03 by `scripts/status.py`
+# Consortium status — generated 2026-12-07 00:23 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `3275d41f2`; 669 commits ahead of upstream/dev (106 files changed, 1666 insertions(+), 372 deletions(-))
-- today: runs 1/40, specialist_runs 1/20, prs_opened 0/12, reviews 0/20; outcomes: ok 1
-- last /usage reading: 2026-12-06T23:03:33.655000+00:00  session 33% (resets Dec 7, 2:50am (Europe/Paris))  week 9% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `94c37d051`; 671 commits ahead of upstream/dev (106 files changed, 1666 insertions(+), 372 deletions(-))
+- today: runs 2/20, specialist_runs 1/10, prs_opened 1/6, reviews 1/10; outcomes: ok 2
+- last /usage reading: 2026-12-06T23:04:16.358000+00:00  session 33% (resets Dec 7, 2:50am (Europe/Paris))  week 9% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `idle`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -20,6 +20,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
 - **T-pymodaq-013** — done — PR #59 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/extensions/daq_logger/daq_logger_legacy.py, packages/pymodaq/src/pymodaq/utils/chrono_timer.py
+- **T-pymodaq-014** — done — PR #62 open, awaiting the human: touches tests: packages/pymodaq/tests/utils/shared_ui_plugin_manager_test.py; touches a UI scope: packages/pymodaq/src/pymodaq/utils/shared_ui.py, packages/pymo
 - **T-pymodaq-017** — done — PR #60 open, awaiting the human: tool branch changes the agents' guards: .agents/scripts/task.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
@@ -28,7 +29,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- `agent/pymodaq/uiux/2026-12-06-feedback-when-the` (T-pymodaq-014, risk low): pushed, waiting for /optimize-merge
+- nothing queued
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -68,7 +69,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-06-merge-T-pymodaq_gui-009-r1 | optimize-merge | ok | 2.5 | 9566 | T-pymodaq_gui-009: blocked — review: MultistateLED and the LED paramet |
 | 2026-12-06-run-T-pymodaq-013 | optimize-run | ok | 15.0 | 3123 | tooltip typos: chrono_timer, daq_logger_legacy; ramping unchanged |
 | 2026-12-06-merge-T-pymodaq-013-r1 | optimize-merge | ok | 12.2 | 4287 | T-pymodaq-013: done — PR #59 open, awaiting the human: touches a UI sc |
 | 2026-12-06-run-T-pymodaq-014 | optimize-run | ok | 19.0 | 4587 | scripting action: warn + untick when app is not LECO; tooltip reworded |
@@ -78,6 +78,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-06-run-T-pymodaq_gui-009-r1 | optimize-run | ok | 5.2 | 4779 | rework r1: private _default_states, theme tests hardened; pre-existing |
 | 2026-12-06-merge-T-pymodaq_gui-009-r2 | optimize-merge | ok | 11.1 | 6809 | T-pymodaq_gui-009: blocked — PR CI unavailable: gh run view 4771079353 |
 | 2026-12-06-run-T-pymodaq-014-r1 | optimize-run | ok | 19.2 | 6028 | rework r1: icon refresh + test |
+| 2026-12-07-merge-T-pymodaq-014-r2 | optimize-merge | ok | 18.3 | 6192 | T-pymodaq-014: done — PR #62 open, awaiting the human: touches tests:  |
 
 ## Done so far
 - tasks done: 63; PRs merged into dev_agent: 55
