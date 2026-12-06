@@ -1,9 +1,9 @@
-# Consortium status — generated 2026-12-06 20:07 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 20:08 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `b6a9828b0`; 606 commits ahead of upstream/dev (99 files changed, 1534 insertions(+), 351 deletions(-))
+- `dev_agent` at `cfdb46ad7`; 607 commits ahead of upstream/dev (99 files changed, 1534 insertions(+), 351 deletions(-))
 - today: runs 11/20, specialist_runs 5/10, prs_opened 3/6, reviews 4/10; outcomes: ok 10, failed 1
 - last /usage reading: 2026-12-06T19:07:55.873000+00:00  session 45% (resets Dec 6, 9:50pm (Europe/Paris))  week 4% (resets Dec 13, 12am (Europe/Paris))
 - next cycle step: `idle`
@@ -29,7 +29,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq_gui-008** — blocked — both decisioners veto the skip as written; owner to accept the reworded task above
-- blocked: **T-pymodaq-012** — blocked — branch reworked, pushed (b86f8fb52), locally green, but task.py finish refuses: rework counted as r0 so registry add collides; tool fault filed
+- blocked: **T-pymodaq-012** — blocked — PR CI unavailable: mypy fix pushed (b86f8fb52, Optional at data.py:125), locally green; retry the merge
 - blocked: **T-pymodaq-015** — blocked — PR CI unavailable: flaky pyside6 extension_loading_test (Logger), attempt 2 of the run passed 2026-12-06; retry the merge
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
