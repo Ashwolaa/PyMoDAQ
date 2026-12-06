@@ -1,22 +1,25 @@
-# Handoff: pymodaq_gui — 2026-12-06 /optimize-run (max 40 lines, overwrite each run)
+# Handoff: pymodaq_gui — 2026-12-06 /optimize-merge (max 40 lines, overwrite each run)
 
 ## Done
-- T-pymodaq_gui-007 (run 2026-12-06-run-T-pymodaq_gui-007): unused imports removed in roi.py, pixmap.py, filter.py; EllipseROI docstring made raw (W605). Commit dd1c34b1b on agent/pymodaq_gui/hygiene/2026-12-06, pushed, no PR yet.
-- Checks: flake8 blocking, layering, merge_gate lint ok; pyqt6 and pyside6 pymodaq_gui: only pre-existing failures (editor_cache_test, editor_test collection, test_icon_qt).
-
-## Awaiting the human
-- `/optimize-merge T-pymodaq_gui-007` (pr-reviewer, then PR).
-- GRILL monaco-run-concurrency (`/optimize-grill monaco-run-concurrency`).
-- T-008 blocked: accept the reworded task in the plan. T-006, T-009 proposed: need the owner's go.
-
-## Open findings
-- Other F401 left in roi.py (TYPE_CHECKING, List, plot_utils), filter.py (List, Tuple), tableview.py (OrderedDict, export unchecked): outside T-007, not filed as tasks.
+- Merged earlier: PR #52 (pymodaq_utils reconcile-on-load-2), synced this run.
+- T-pymodaq_gui-007 ran 2026-12-06 (branch agent/pymodaq_gui/hygiene/2026-12-06): rebased, static checks ok.
 
 ## Blocked
-- T-pymodaq_gui-008.
+- T-pymodaq_gui-007: pr-reviewer verdict `changes` (report .agents/reports/pymodaq_gui/2026-12-06-pr-review-T-pymodaq_gui-007-r1.md).
+  The code is correct but misses two lines the task asked for: remove `import time` at managers/settings/subentries.py:2
+  and `from collections import OrderedDict` at parameter/pymodaq_ptypes/tableview.py:2. Nothing else to change.
+  Needs `/optimize-run T-pymodaq_gui-007` (rework by a specialist), then `/optimize-merge`.
+- T-pymodaq_gui-008 (accept the reworded task in the plan).
+
+## Awaiting the human
+- GRILL monaco-run-concurrency (`/optimize-grill monaco-run-concurrency`).
+- T-006, T-009 proposed: need the owner's go.
+
+## Open findings
+- Filed this run: roi.py remaining F401 (TYPE_CHECKING, List, plot_utils); filter.py unused List, Tuple.
 
 ## Queue
-- Approved: none left. Avoid files with processEvents() (owner branch cleanup/reduce-process-events).
+- Avoid files with processEvents() (owner branch cleanup/reduce-process-events).
 
 ## Next step
-- Human: /optimize-merge T-pymodaq_gui-007.
+- `/optimize-run T-pymodaq_gui-007` to apply the two missing removals, then `/optimize-merge T-pymodaq_gui-007`.
