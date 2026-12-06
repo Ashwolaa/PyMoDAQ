@@ -1,10 +1,10 @@
-# Consortium status — generated 2026-12-06 20:08 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 20:22 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `cfdb46ad7`; 607 commits ahead of upstream/dev (99 files changed, 1534 insertions(+), 351 deletions(-))
-- today: runs 11/20, specialist_runs 5/10, prs_opened 3/6, reviews 4/10; outcomes: ok 10, failed 1
+- `dev_agent` at `cd1e7e264`; 608 commits ahead of upstream/dev (99 files changed, 1534 insertions(+), 351 deletions(-))
+- today: runs 12/20, specialist_runs 5/10, prs_opened 3/6, reviews 5/10; outcomes: ok 11, failed 1
 - last /usage reading: 2026-12-06T19:07:55.873000+00:00  session 45% (resets Dec 6, 9:50pm (Europe/Paris))  week 4% (resets Dec 13, 12am (Europe/Paris))
 - next cycle step: `idle`
 
@@ -25,11 +25,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-pymodaq-017** Keep the 'Fatal Python error' block of a crashed check — proposed (guard script) (`.agents/plans/2026-12-06-pymodaq.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
+- **T-pymodaq-012** — done — PR #54 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/utils/data.py, packages/pymodaq/src/pymodaq/utils/h5modules/module_saving.py, packages/pymodaq/src/pymodaq/util
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq_gui-008** — blocked — both decisioners veto the skip as written; owner to accept the reworded task above
-- blocked: **T-pymodaq-012** — blocked — PR CI unavailable: mypy fix pushed (b86f8fb52, Optional at data.py:125), locally green; retry the merge
 - blocked: **T-pymodaq-015** — blocked — PR CI unavailable: flaky pyside6 extension_loading_test (Logger), attempt 2 of the run passed 2026-12-06; retry the merge
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
@@ -71,7 +71,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-06-merge-T-pymodaq_gui-007-r1 | optimize-merge | ok | 2.0 | 8596 | T-pymodaq_gui-007: blocked — review: Removes unused imports from roi.p |
 | 2026-12-06-run-T-pymodaq_gui-007-r1 | optimize-run | ok | 4.5 | 2853 | rework: removed time and OrderedDict unused imports per review r1; pre |
 | 2026-12-06-merge-T-pymodaq_gui-007-r2 | optimize-merge | ok | 12.9 | 5484 | T-pymodaq_gui-007: done — PR #53 open, awaiting the human: touches a U |
 | 2026-12-06-plan-pymodaq | optimize-plan | ok | 5.0 | 70744 |  |
@@ -81,6 +80,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-06-merge-T-pymodaq-015-r1 | optimize-merge | ok | 23.4 | 3845 | T-pymodaq-015: blocked — PR CI red: NEW-FAILURE pymodaq / tests (ubunt |
 | 2026-12-06-review | optimize-review | ok | 3.2 | 16923 | committee review |
 | 2026-12-06-run-T-pymodaq-012-r0 | optimize-run | failed | 18.3 | 8611 | branch reworked, pushed (b86f8fb52), locally green, but task.py finish |
+| 2026-12-06-merge-T-pymodaq-012-r2 | optimize-merge | ok | 13.5 | 6113 | T-pymodaq-012: done — PR #54 open, awaiting the human: touches a UI sc |
 
 ## Done so far
-- tasks done: 55; PRs merged into dev_agent: 50
+- tasks done: 56; PRs merged into dev_agent: 50
