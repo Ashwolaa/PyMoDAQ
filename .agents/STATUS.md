@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-06 17:33 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 17:57 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `457cb5419`; 586 commits ahead of upstream/dev (99 files changed, 1531 insertions(+), 344 deletions(-))
-- today: runs 5/20, specialist_runs 2/10, prs_opened 1/6, reviews 2/10; outcomes: ok 5
-- last /usage reading: 2026-12-06T16:33:25.989000+00:00  session 23% (resets Dec 6, 9:50pm (Europe/Paris))  week 2% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq-012 .agents/plans/2026-12-06-pymodaq.md`
+- `dev_agent` at `2c20423e4`; 587 commits ahead of upstream/dev (99 files changed, 1531 insertions(+), 344 deletions(-))
+- today: runs 6/20, specialist_runs 3/10, prs_opened 1/6, reviews 2/10; outcomes: ok 6
+- last /usage reading: 2026-12-06T16:33:45.035000+00:00  session 23% (resets Dec 6, 9:50pm (Europe/Paris))  week 2% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-pymodaq_gui-006** Remove the return-in-finally in ViewerND and the bare except in add_widget — proposed (`.agents/plans/2026-12-05-pymodaq_gui.md`)
@@ -25,7 +25,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- T-pymodaq-012 None sentinel for mutable default arguments — approved
+- `agent/pymodaq/hygiene/2026-12-06` (T-pymodaq-012, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq-015 Fix the PyPI Changelog URL — approved
 
 ## Open findings (go to the next /optimize-plan of their scope)
@@ -61,7 +61,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-merge-T-pymodaq_scripting-004-r2 | optimize-merge | ok | 3.8 | 4735 | T-pymodaq_scripting-004: done — PR #51 merged (auto: low risk, approve |
 | 2026-12-05-run-T-pymodaq_utils-020 | optimize-run | failed | 0.6 | 3902 | task.py start refused: branch name collides with merged T-019 branch;  |
 | 2026-12-05-run-T-pymodaq_utils-020 | optimize-run | ok | 4.4 | 22965 | part 1/3 of T-020: pytest guard (skip) + template snapshot/untouched d |
 | 2026-12-05-merge-T-pymodaq_utils-020-r1 | optimize-merge | ok | 6.3 | 13096 | T-pymodaq_utils-020: done — PR #52 open, awaiting the human: registry  |
@@ -71,6 +70,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-06-run-T-pymodaq_gui-007-r1 | optimize-run | ok | 4.5 | 2853 | rework: removed time and OrderedDict unused imports per review r1; pre |
 | 2026-12-06-merge-T-pymodaq_gui-007-r2 | optimize-merge | ok | 12.9 | 5484 | T-pymodaq_gui-007: done — PR #53 open, awaiting the human: touches a U |
 | 2026-12-06-plan-pymodaq | optimize-plan | ok | 5.0 | 70744 |  |
+| 2026-12-06-run-T-pymodaq-012 | optimize-run | ok | 23.0 | 6578 | None sentinels, 4 files; pyqt6+pyside6 942 passed |
 
 ## Done so far
-- tasks done: 55; PRs merged into dev_agent: 49
+- tasks done: 56; PRs merged into dev_agent: 49

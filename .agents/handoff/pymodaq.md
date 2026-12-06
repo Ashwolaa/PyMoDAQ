@@ -1,17 +1,13 @@
-# Handoff: pymodaq — 2026-12-05 /optimize-merge (max 40 lines, overwrite each run)
+# Handoff: pymodaq — 2026-12-06 /optimize-run T-pymodaq-012 (max 40 lines, overwrite each run)
 
 ## Done
-- `merge.py sync`: PR #39 (T-pymodaq-007, tooltip) was merged by the human; registry updated.
-- T-pymodaq-011 (run 2026-12-05-merge-T-pymodaq-011-r2): rebased on dev_agent (no branch file touched),
-  static checks green, pr-reviewer approve (same patch as r1, no public API or behaviour change).
-  PR #41 opened, CI green (tests-pymodaq, typing, compile-doc). Not auto-merged: touches a UI scope.
-- No PR merged by the agents this run.
+- T-pymodaq-012 (run 2026-12-06-run-T-pymodaq-012): None sentinels for mutable defaults in module_saving.py (_add_module),
+  RemoteManager.__init__, scanner/utils.py, DataScan. Commit 6b66f76c7 on agent/pymodaq/hygiene/2026-12-06, pushed, no PR yet.
+- Local checks green: flake8 0, layering 3 passed, merge_gate lint OK (20 lines), pyqt6 942 passed, pyside6 942 passed.
+- Earlier: PR #39 merged by the human; PRs #40, #41 open (UI scope, CI green).
 
 ## Awaiting the human
-- PR #40 (T-pymodaq-010, enum members instead of raw strings, UI scope, CI green).
-- PR #41 (T-pymodaq-011, None sentinel for mutable defaults in BatchManager, BatchScanner, PIDRunner;
-  UI scope, CI green).
-
+- `/optimize-merge T-pymodaq-012` (pr-reviewer, then PR). PRs #40 and #41 still await review.
 ## Open findings (ranked)
 1. pyside6-suite-abort-gc: local PySide6 suite sometimes aborts in tests/conftest.py:28 (gc.collect in
    teardown), on base too. [risk: medium]
@@ -29,8 +25,7 @@
 - T-pymodaq-006: vetoed (not status colours). T-pymodaq-008: vetoed, needs re-scoping as root cause.
 
 ## Next step
-Human: review and merge PR #40, then PR #41.
+Human: `/optimize-merge T-pymodaq-012`; review and merge PR #40, then PR #41.
 
 ## Evidence
-- review: .agents/reports/pymodaq/2026-12-05-pr-review-T-pymodaq-011-r2.md
-- static after rebase: flake8 0, layering 3 passed, merge_gate lint OK (19 changed lines)
+- specialist note: overshoot/utils.py:19 left out as planned; PySide6 specialist run crashed once (known segfault), the scripted check passed.
