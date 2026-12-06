@@ -1,18 +1,17 @@
-# Handoff pymodaq (2026-12-06, /optimize-run T-pymodaq-013)
+# Handoff: pymodaq (2026-12-06, /optimize-merge)
 
 ## Done
-- T-pymodaq-013 (branch agent/pymodaq/uiux/2026-12-06, run 2026-12-06-run-T-pymodaq-013): tooltip strings only.
-  chrono_timer.py:99 (typo + French "début" -> "start"), daq_logger_legacy.py:128 ("Logging status").
-  ramping.py:71 already correct, left unchanged. 4 changed lines.
-- Local checks: flake8 blocking, layering, merge_gate lint ok; pyqt6 942 passed; pyside6 941 passed, 1 flaky
-  (dashboard_test.py::TestExtraManagers::test_extra_manager_is_created_and_enabled_with_the_experiment, green on rerun).
-- Pushed; no PR opened (by /optimize-merge only).
+- T-pymodaq-013 (agent/pymodaq/uiux/2026-12-06): pr-reviewer approved, PR #59 opened, CI green.
+- Synced earlier merges: #56 (pymodaq_scripting test-quality), #57 (pymodaq_gui hygiene), #58 (pymodaq_gui test-quality).
 
 ## Blocked
-- none
+- Nothing.
 
-## Notes
-- Same "shorcut" typo in a comment at remote_manager.py:309: out of scope, not fixed.
+## Awaiting the human
+- PR #59: tooltip strings only (chrono_timer.py start-button typo + French "début"; daq_logger_legacy.py "Logging" capitalised).
+  Not auto-merged because it touches a UI scope (merge_gate rule).
+  Optional reviewer suggestion: use "Home key shortcut" to match chrono_timer.py:109 and :118.
 
 ## Next step
-- Human: `/optimize-merge T-pymodaq-013` (pr-reviewer, then PR). PRs #54 and #55 still await the human.
+- Human: review and merge PR #59 (https://github.com/Ashwolaa/PyMoDAQ/pull/59).
+- Finding filed: stale commented-out tooltip at sequencer.py:53 (becomes a task only via /optimize-plan).
