@@ -14,11 +14,11 @@ from pymodaq_utils.math_utils import rotate2D
 
 from pymodaq_data.plotting.utils import PlotColors
 
-from pyqtgraph import ROI as pgROI, LinearRegionItem, mkColor
+from pyqtgraph import ROI as pgROI, mkColor
 from pyqtgraph import LinearRegionItem as pgLinearROI
 from pyqtgraph import functions as fn
 from qtpy import QtCore, QtGui, QtWidgets
-from qtpy.QtCore import QSignalBlocker, Signal, Slot
+from qtpy.QtCore import QSignalBlocker, Signal
 
 from pymodaq_gui.config import get_set_roi_path
 from pymodaq_gui.parameter import (Parameter, ParameterTree,
@@ -446,7 +446,7 @@ class LinearROI(pgLinearROI, ROIBase):
 
 @ROIFactory.register()
 class EllipseROI(ROI):
-    """
+    r"""
     Elliptical ROI subclass with one scale handle and one rotation handle.
 
 
