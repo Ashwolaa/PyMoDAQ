@@ -15,7 +15,7 @@ Dropped by triage: processEvents sites and settings_manager.py:122 msleep (owner
 - files: `packages/pymodaq_gui/src/pymodaq_gui/plotting/data_viewers/viewerND.py:374-377`, `viewerND.py:516-519`, `packages/pymodaq_gui/src/pymodaq_gui/managers/action_manager.py:386-387`, new test under `packages/pymodaq_gui/tests/`
 - conditions: drop the `finally: return`, return `navigator_data` (its current value) after `except Exception`, keep `logger.warning`; narrow bare `except:` to `except Exception` (never BaseException); one test per `get_nav_data` (UniformDataDisplayer and SpreadDataDisplayer) patching the processor to raise a non-ValueError, asserting None + warning, failing if the except branch is removed; coverage of both files must not drop; PyQt6 + PySide6 offscreen; only these hunks (hard rule 5)
 - verdicts: decider-compat-risk: approve — behaviour-only, no signature change, public_api no, low; decider-test-change: approve — test added only, same result on Exception, low
-- status: proposed
+- status: approved — owner, 2026-12-06 (T-008 as reworded)
 
 ## T-pymodaq_gui-007 Remaining unused imports and the invalid escape in the EllipseROI docstring
 - scope: pymodaq_gui/plotting, parameter   specialty: hygiene
@@ -34,7 +34,7 @@ Dropped by triage: processEvents sites and settings_manager.py:122 msleep (owner
 - verdicts (round 1): decider-compat-risk: approve; decider-test-change: veto — a skip on null theme icon disables the only test of styling.py:366-367 on offscreen CI, failing assert unknown
 - verdicts (round 2): decider-compat-risk: veto — agrees, skip would always fire offscreen; StandardPixmap fall-through would not fix it (SP_ names); decider-test-change: veto stays for the wording as written
 - wording both decisioners would approve (needs a re-plan or the owner): diagnose headless under PyQt6 and PySide6, record which assert fails (69 or 75) and why; (a) product cause: fix `create_icon` keeping signature and lookup order (else public_api yes, back to review), test unchanged; (b) environment only: `xfail(strict=False)` at runtime only when `QIcon.fromTheme(QIcon.ThemeIcon.WindowClose).isNull()`, with reason, no skip, keep IS_WINDOWS_CI skipif and Qt>6.7 guard; (c) coverage diff showing styling.py:366-367 still covered in one CI config, decider-test-change sign-off before merge; (d) no reformatting
-- status: blocked — both decisioners veto the skip as written; owner to accept the reworded task above
+- status: approved — owner, 2026-12-06 (T-008 as reworded)
 
 ## T-pymodaq_gui-009 MultistateLED default colours through StatusPalette
 - scope: pymodaq_gui/utils/widgets, parameter/pymodaq_ptypes   specialty: uiux
@@ -42,4 +42,4 @@ Dropped by triage: processEvents sites and settings_manager.py:122 msleep (owner
 - files: `packages/pymodaq_gui/src/pymodaq_gui/utils/widgets/multistate_led.py:8,18-22,89`, `packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/led.py:20,81`, tests `packages/pymodaq_gui/tests/utils/widgets/test_multistate_led.py` (add only)
 - conditions: keep `DEFAULT_STATES` a module-level list of `(LedState, '#hex')` with same names, order and values (no function, no import-time QColor); resolve `StatusPalette.color(Status.CRITICAL / Status.IDLE)` only when `states is None` in `MultistateLED.__init__` and at led.py:20,81 (fallbacks equal today's hex, status_palette.py:123,127); before/after renders light and dark; update the "visually matches QLED" docstring if no longer true; add tests (themed default, fallback), keep test_multistate_led.py:13; don't touch action_led.py:5 import; PyQt6 + PySide6 offscreen
 - verdicts: decider-compat-risk: approve — fixes hard rule 6, keeps DEFAULT_STATES, public_api yes, medium; decider-test-change: approve — no existing assertion changes, medium
-- status: proposed
+- status: approved — owner, 2026-12-06 (T-008 as reworded)

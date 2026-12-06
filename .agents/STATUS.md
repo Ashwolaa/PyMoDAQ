@@ -1,17 +1,14 @@
-# Consortium status — generated 2026-12-06 20:46 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 21:00 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `381071755`; 609 commits ahead of upstream/dev (99 files changed, 1534 insertions(+), 351 deletions(-))
+- `dev_agent` at `ff8a77f1b`; 616 commits ahead of upstream/dev (101 files changed, 1550 insertions(+), 357 deletions(-))
 - today: runs 13/20, specialist_runs 5/10, prs_opened 3/6, reviews 6/10; outcomes: ok 12, failed 1
 - last /usage reading: 2026-12-06T19:07:55.873000+00:00  session 45% (resets Dec 6, 9:50pm (Europe/Paris))  week 4% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `idle`
+- next cycle step: `run T-pymodaq_scripting-005 .agents/plans/2026-12-05-pymodaq_scripting.md`
 
 ## Needs you
-- approve or drop **T-pymodaq_gui-006** Remove the return-in-finally in ViewerND and the bare except in add_widget — proposed (`.agents/plans/2026-12-05-pymodaq_gui.md`)
-- approve or drop **T-pymodaq_gui-009** MultistateLED default colours through StatusPalette — proposed (`.agents/plans/2026-12-05-pymodaq_gui.md`)
-- approve or drop **T-pymodaq_scripting-005** Fix lost-update race on `_move_done_future` / `_send_position_future` — proposed (`.agents/plans/2026-12-05-pymodaq_scripting.md`)
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
 - approve or drop **T-tool-C02** merge.py: show veto reason and hard-rule at top of wait message — proposed (`.agents/plans/2026-12-06-committee.md`)
 - approve or drop **T-tool-C03** /optimize-plan: give advisors prior triage "Dropped" lists — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -20,9 +17,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-tool-C06** triage: route tool tasks to a tool command, not /optimize-run — proposed (`.agents/plans/2026-12-06-committee.md`)
 - approve or drop **T-tool-C07** ledger: add window-share field — proposed (`.agents/plans/2026-12-06-committee.md`)
 - approve or drop **T-tool-C08** Restrict advisor-performance to UI scopes (committee recommendation; human confirms) — proposed (`.agents/plans/2026-12-06-committee.md`)
-- approve or drop **T-pymodaq-013** Fix tooltip typos and language — proposed (UI scope) (`.agents/plans/2026-12-06-pymodaq.md`)
-- approve or drop **T-pymodaq-014** Feedback when the scripting action cannot act — proposed (UI scope) (`.agents/plans/2026-12-06-pymodaq.md`)
-- approve or drop **T-pymodaq-017** Keep the 'Fatal Python error' block of a crashed check — proposed (guard script) (`.agents/plans/2026-12-06-pymodaq.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
 - **T-pymodaq-012** — done — PR #54 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/utils/data.py, packages/pymodaq/src/pymodaq/utils/h5modules/module_saving.py, packages/pymodaq/src/pymodaq/util
@@ -30,11 +24,16 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
-- blocked: **T-pymodaq_gui-008** — blocked — both decisioners veto the skip as written; owner to accept the reworded task above
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- nothing queued
+- T-pymodaq_scripting-005 Fix lost-update race on `_move_done_future` / `_send_position_future` — approved — owner, 2026-12-06
+- T-pymodaq_gui-006 Remove the return-in-finally in ViewerND and the bare except in add_widget — approved — owner, 2026-12-06 (T-008 as reworded)
+- T-pymodaq_gui-008 Diagnose test_icon_qt failing on base — approved — owner, 2026-12-06 (T-008 as reworded)
+- T-pymodaq_gui-009 MultistateLED default colours through StatusPalette — approved — owner, 2026-12-06 (T-008 as reworded)
+- T-pymodaq-013 Fix tooltip typos and language — approved — owner, 2026-12-06
+- T-pymodaq-014 Feedback when the scripting action cannot act — approved — owner, 2026-12-06
+- T-pymodaq-017 Keep the 'Fatal Python error' block of a crashed check — approved — owner, 2026-12-06
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
