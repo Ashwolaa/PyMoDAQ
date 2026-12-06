@@ -373,7 +373,6 @@ class UniformDataDisplayer(BaseDataDisplayer):
 
         except Exception as e:
             logger.warning('Could not compute the mathematical function')
-        finally:
             return navigator_data
 
 
@@ -515,7 +514,6 @@ class SpreadDataDisplayer(BaseDataDisplayer):
 
         except Exception as e:
             logger.warning('Could not compute the mathematical function')
-        finally:
             return navigator_data
 
     def get_nav_position(self, posx=0, posy=None):

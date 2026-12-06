@@ -383,7 +383,7 @@ def addwidget(klass: Union[str, QtWidgets.QWidget, Callable[..., QtWidgets.QWidg
     else:
         try:
             widget = klass(*args, **kwargs)
-        except:
+        except Exception:
             return None
 
     if toolbar is not None:
