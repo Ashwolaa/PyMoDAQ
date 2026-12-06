@@ -1,7 +1,8 @@
-# Handoff: pymodaq (2026-12-06, /optimize-merge T-pymodaq-014)
+# Handoff: pymodaq (2026-12-06, /optimize-run T-pymodaq-017)
 
 ## Done
-- Nothing merged this run.
+- T-pymodaq-017 (tool): branch agent-tool/T-pymodaq-017 pushed, local checks green (agents tests 80 passed); keeps the
+  'Fatal Python error' block of a crashed check. task.py is not auto-merge: waits for the human after /optimize-merge.
 
 ## Blocked
 - T-pymodaq-014 (agent/pymodaq/uiux/2026-12-06-feedback-when-the): pr-reviewer verdict `changes`.
@@ -20,4 +21,4 @@
 - dashboard.py:288 (scripting fan-out to every device) deliberately left out: unverified, behaviour change.
 
 ## Next step
-- `/optimize-run T-pymodaq-014` to rework the branch (icon fix + test), then `/optimize-merge T-pymodaq-014`.
+- `/optimize-merge T-pymodaq-017`, then `/optimize-run T-pymodaq-014` to rework the branch (icon fix + test), then `/optimize-merge T-pymodaq-014`.
