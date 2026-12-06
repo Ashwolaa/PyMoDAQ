@@ -1,18 +1,20 @@
-# Handoff pymodaq (2026-12-06, /optimize-merge)
+# Handoff pymodaq (2026-12-06, /optimize-run T-pymodaq-015)
 
 ## Done
-- Nothing merged this run.
+- T-pymodaq-015: Changelog URL `changelog.html` -> `changelogs.html` (pyproject.toml:116), branch
+  agent/pymodaq/docs/2026-12-06 pushed, commit 9cc8aac93. Checks green: flake8, layering, merge_gate lint,
+  pyqt6 942 passed, pyside6 942 passed. Live URL not fetched (old URL resolving is unverified).
 
 ## Blocked
-- T-pymodaq-012 (agent/pymodaq/hygiene/2026-12-06), PR #54: pr-reviewer approved (no findings), but PR CI is red.
-  typing.yml mypy: packages/pymodaq/src/pymodaq/utils/data.py:125: Incompatible default for parameter "data"
-  (default None, parameter typed list[DataWithAxes]) [assignment]. Cause: the None sentinel in DataScan lacks an Optional annotation.
-  Run: https://github.com/Ashwolaa/PyMoDAQ/actions/runs/47676361708
-  compile-doc and tests-pymodaq passed.
+- T-pymodaq-012 (branch agent/pymodaq/hygiene/2026-12-06), PR #54: PR CI red on mypy
+  (data.py:125 DataScan `data=None` default lacks Optional annotation). Run 47676361708.
 
 ## Findings filed
 - DataToExport.__init__ (pymodaq_data data.py) still uses data=[] as default (unverified whether harmless).
 
 ## Next step
-- Re-run /optimize-run T-pymodaq-012 to annotate the sentinel params as Optional (list[DataWithAxes] | None), also check the
-  other four sites against the mypy allow-list; then /optimize-merge again.
+- /optimize-merge T-pymodaq-015 (pr-reviewer, then PR).
+- Re-run /optimize-run T-pymodaq-012 to annotate the sentinel params as `| None`, then /optimize-merge.
+
+## Evidence
+- tests: task.py checks 2026-12-06-run-T-pymodaq-015 (+ --backend pyqt6, pyside6) -> all exit 0
