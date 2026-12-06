@@ -1,21 +1,15 @@
-# Handoff: pymodaq_gui — 2026-12-06 /optimize-run T-pymodaq_gui-009 rework r1 (max 40 lines, overwrite each run)
+# Handoff pymodaq_gui (2026-12-06, /optimize-merge)
 
 ## Done
-- T-pymodaq_gui-009 reworked (run 2026-12-06-run-T-pymodaq_gui-009-r1), branch agent/pymodaq_gui/uiux/2026-12-06, pushed (force-with-lease), no PR yet.
-  Fixed exactly the three review r1 findings: `_default_states` private (led.py import/calls updated);
-  theme test restores theme with `style=None` and saves/restores QPalette; palette test sets themes itself.
-  Checks: lint_blocking, layering, merge_gate lint OK; pymodaq_gui 782 passed on PyQt6 and PySide6
-  (2 errors in editor_cache_test/editor_test, pre-existing).
-- Not verified: that the reworked palette test fails on the old code (specialist did not run it).
+- T-pymodaq_gui-009 (MultistateLED default colours via StatusPalette): rebased, pr-reviewer r2 approve
+  (all 3 r1 findings fixed), PR #61 readied on Ashwolaa/PyMoDAQ.
 
-## Open findings
-- h5modules/browsing.py:192 `vLayout.addwidget(label2D)` should be addWidget (reachability unverified).
-- add_widget `except Exception` narrowing has no test.
-
-## Awaiting the human
-- PR #58 (T-008): decider-test-change sign-off needed. PR #57, #53: review by hand.
-- GRILL monaco-run-concurrency still open.
-- Before/after renders for T-009 (.agents/reports/pymodaq_gui/T009_*.png) not yet looked at by anyone.
+## Blocked
+- T-pymodaq_gui-009: gate could not read PR checks (GitHub HTTP 502 on run 47710793534);
+  the pyside6 job (tests-gui.yml, ubuntu 3.12) had failed and was rerun once by the gate. Task is marked
+  `blocked — PR CI unavailable`. Not a code verdict: the review is approved.
 
 ## Next step
-- /optimize-merge T-pymodaq_gui-009 (second review round).
+- Check PR #61 checks on the fork. If green: re-run `/optimize-merge T-pymodaq_gui-009` (or merge by hand).
+  If the pyside6 job fails again, check whether it is the known upstream PySide6 teardown segfault (rules.md 15).
+- Non-blocking review note: unused `DEFAULT_STATES` import at led.py:6 (kept on purpose for outside imports).
