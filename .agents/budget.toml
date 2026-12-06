@@ -3,11 +3,12 @@
 # The reset window of your Claude plan cannot be read from a session: copy it from claude.ai/settings/usage.
 
 [daily]
+# owner 2026-12-06: caps x2 for one day (week was ~6% used); restore 10/6/20/10 on 2026-12-07
 cocoordinators = 1
-specialist_runs = 10       # owner 2026-11-19: about one day of the wheel (was 14 for the docs reworks)
-prs_opened = 6              # owner 2026-11-19: about one day of the wheel (was 10)
-runs = 20                  # owner 2026-11-19: about one day of the wheel (was 999 during exploration)
-reviews = 10               # pr-reviewer launches per day; owner 2026-11-19 (was 14)
+specialist_runs = 20       # owner 2026-11-19: about one day of the wheel (was 14 for the docs reworks)
+prs_opened = 12             # owner 2026-11-19: about one day of the wheel (was 10)
+runs = 40                  # owner 2026-11-19: about one day of the wheel (was 999 during exploration)
+reviews = 20               # pr-reviewer launches per day; owner 2026-11-19 (was 14)
 rd_share = 0.2            # fraction of the budget reserved for /optimize-research
 
 [grill]
