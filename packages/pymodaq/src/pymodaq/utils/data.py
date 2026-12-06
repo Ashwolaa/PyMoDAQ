@@ -122,7 +122,9 @@ class DataFromPlugins(DataRaw):
 @ser_factory.register_decorator()
 class DataScan(DataToExport):
     """Specialized DataToExport.To be used for data to be saved """
-    def __init__(self, name: str, data: List[DataWithAxes] = [], **kwargs):
+    def __init__(self, name: str, data: Optional[List[DataWithAxes]] = None, **kwargs):
+        if data is None:
+            data = []
         super().__init__(name, data, **kwargs)
 
 
