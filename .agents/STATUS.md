@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-06 17:57 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 18:13 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `d1f940625`; 588 commits ahead of upstream/dev (99 files changed, 1531 insertions(+), 344 deletions(-))
-- today: runs 6/20, specialist_runs 3/10, prs_opened 1/6, reviews 2/10; outcomes: ok 6
-- last /usage reading: 2026-12-06T16:57:31.884000+00:00  session 26% (resets Dec 6, 9:50pm (Europe/Paris))  week 3% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `45c6f064d`; 589 commits ahead of upstream/dev (99 files changed, 1531 insertions(+), 344 deletions(-))
+- today: runs 7/20, specialist_runs 3/10, prs_opened 2/6, reviews 3/10; outcomes: ok 7
+- last /usage reading: 2026-12-06T16:57:48.810000+00:00  session 26% (resets Dec 6, 9:50pm (Europe/Paris))  week 3% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq-015 .agents/plans/2026-12-06-pymodaq.md`
 
 ## Needs you
 - approve or drop **T-pymodaq_gui-006** Remove the return-in-finally in ViewerND and the bare except in add_widget — proposed (`.agents/plans/2026-12-05-pymodaq_gui.md`)
@@ -22,10 +22,10 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq_gui-008** — blocked — both decisioners veto the skip as written; owner to accept the reworded task above
+- blocked: **T-pymodaq-012** — blocked — PR CI red: NEW-FAILURE repo | mypy | exit 1 | gh run view 47676361708 --log-failed -R Ashwolaa/PyMoDAQ
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- `agent/pymodaq/hygiene/2026-12-06` (T-pymodaq-012, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq-015 Fix the PyPI Changelog URL — approved
 
 ## Open findings (go to the next /optimize-plan of their scope)
@@ -57,11 +57,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_utils] specialist prompt asks for merge_gate.py lint before committing, but lint needs --branch and checks committed changes only
 - [pymodaq_gui] roi.py still has unused TYPE_CHECKING, List (:3) and plot_utils (:26) imports (flake8 F401; plot_utils re-import by others unverified)
 - [pymodaq_gui] filter.py:7 imports List, Tuple unused (flake8 F401)
+- [pymodaq] DataToExport.__init__ still has `data: List[DataWithAxes] = []` (line 3651); harmless today since it copies via the setter, unverified
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-run-T-pymodaq_utils-020 | optimize-run | failed | 0.6 | 3902 | task.py start refused: branch name collides with merged T-019 branch;  |
 | 2026-12-05-run-T-pymodaq_utils-020 | optimize-run | ok | 4.4 | 22965 | part 1/3 of T-020: pytest guard (skip) + template snapshot/untouched d |
 | 2026-12-05-merge-T-pymodaq_utils-020-r1 | optimize-merge | ok | 6.3 | 13096 | T-pymodaq_utils-020: done — PR #52 open, awaiting the human: registry  |
 | 2026-12-05-plan-pymodaq_gui | optimize-plan | ok | 5.1 | 92782 | 4 tasks: 1 approved, 2 proposed, 1 blocked; grill monaco-run-concurren |
@@ -71,6 +71,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-06-merge-T-pymodaq_gui-007-r2 | optimize-merge | ok | 12.9 | 5484 | T-pymodaq_gui-007: done — PR #53 open, awaiting the human: touches a U |
 | 2026-12-06-plan-pymodaq | optimize-plan | ok | 5.0 | 70744 |  |
 | 2026-12-06-run-T-pymodaq-012 | optimize-run | ok | 23.0 | 6578 | None sentinels, 4 files; pyqt6+pyside6 942 passed |
+| 2026-12-06-merge-T-pymodaq-012-r1 | optimize-merge | ok | 15.1 | 6689 | T-pymodaq-012: blocked — PR CI red: NEW-FAILURE repo / mypy / exit 1 / |
 
 ## Done so far
-- tasks done: 56; PRs merged into dev_agent: 49
+- tasks done: 55; PRs merged into dev_agent: 49
