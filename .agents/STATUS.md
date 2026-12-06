@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-06 18:33 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 19:42 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `2e93baabd`; 593 commits ahead of upstream/dev (99 files changed, 1531 insertions(+), 344 deletions(-))
-- today: runs 8/20, specialist_runs 4/10, prs_opened 2/6, reviews 3/10; outcomes: ok 8
-- last /usage reading: 2026-12-06T17:33:10.890000+00:00  session 32% (resets Dec 6, 9:50pm (Europe/Paris))  week 3% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `98d994f5b`; 598 commits ahead of upstream/dev (99 files changed, 1534 insertions(+), 351 deletions(-))
+- today: runs 9/20, specialist_runs 4/10, prs_opened 3/6, reviews 4/10; outcomes: ok 9
+- last /usage reading: 2026-12-06T18:18:15.632000+00:00  session 33% (resets Dec 6, 9:50pm (Europe/Paris))  week 3% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `review`
 
 ## Needs you
 - approve or drop **T-pymodaq_gui-006** Remove the return-in-finally in ViewerND and the bare except in add_widget — proposed (`.agents/plans/2026-12-05-pymodaq_gui.md`)
@@ -17,16 +17,16 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-pymodaq-017** Keep the 'Fatal Python error' block of a crashed check — proposed (guard script) (`.agents/plans/2026-12-06-pymodaq.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
-- **T-pymodaq_gui-007** — done — PR #53 open, awaiting the human: touches a UI scope: packages/pymodaq_gui/src/pymodaq_gui/managers/settings/subentries.py, packages/pymodaq_gui/src/pymodaq_gui/parameter/pymodaq_ptypes/pixmap.p
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq_gui-008** — blocked — both decisioners veto the skip as written; owner to accept the reworded task above
 - blocked: **T-pymodaq-012** — blocked — PR CI red: NEW-FAILURE repo | mypy | exit 1 | gh run view 47676361708 --log-failed -R Ashwolaa/PyMoDAQ
+- blocked: **T-pymodaq-015** — blocked — PR CI red: NEW-FAILURE pymodaq | tests (ubuntu-latest, 3.12, pyside6) | failed tests/extensions/extension_loading_test.py::test_workflow_enabled_when_opened_with
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- `agent/pymodaq/docs/2026-12-06` (T-pymodaq-015, risk low): pushed, waiting for /optimize-merge
+- nothing queued
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -62,7 +62,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-05-merge-T-pymodaq_utils-020-r1 | optimize-merge | ok | 6.3 | 13096 | T-pymodaq_utils-020: done — PR #52 open, awaiting the human: registry  |
 | 2026-12-05-plan-pymodaq_gui | optimize-plan | ok | 5.1 | 92782 | 4 tasks: 1 approved, 2 proposed, 1 blocked; grill monaco-run-concurren |
 | 2026-12-06-run-T-pymodaq_gui-007 | optimize-run | ok | 5.9 | 5898 | 3 files, unused imports + W605; flake8/layering/lint ok; pyqt6+pyside6 |
 | 2026-12-06-merge-T-pymodaq_gui-007-r1 | optimize-merge | ok | 2.0 | 8596 | T-pymodaq_gui-007: blocked — review: Removes unused imports from roi.p |
@@ -72,6 +71,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-06-run-T-pymodaq-012 | optimize-run | ok | 23.0 | 6578 | None sentinels, 4 files; pyqt6+pyside6 942 passed |
 | 2026-12-06-merge-T-pymodaq-012-r1 | optimize-merge | ok | 15.1 | 6689 | T-pymodaq-012: blocked — PR CI red: NEW-FAILURE repo / mypy / exit 1 / |
 | 2026-12-06-run-T-pymodaq-015 | optimize-run | ok | 18.1 | 3261 | one-line Changelog URL fix; checks green on pyqt6+pyside6 |
+| 2026-12-06-merge-T-pymodaq-015-r1 | optimize-merge | ok | 23.4 | 3845 | T-pymodaq-015: blocked — PR CI red: NEW-FAILURE pymodaq / tests (ubunt |
 
 ## Done so far
-- tasks done: 56; PRs merged into dev_agent: 49
+- tasks done: 55; PRs merged into dev_agent: 50
