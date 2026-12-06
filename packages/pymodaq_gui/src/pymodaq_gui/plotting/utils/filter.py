@@ -2,13 +2,12 @@ import numpy as np
 
 from pymodaq_gui.managers.roi_viewer_manager import ROIViewerManager
 from pymodaq_gui.parameter import Parameter
-from qtpy import QtCore, QtWidgets, QtGui
+from qtpy import QtWidgets, QtGui
 from qtpy.QtCore import QPointF, Slot, Signal, QObject
 from typing import List, Tuple
 
 from pyqtgraph import LinearRegionItem
 
-from pymodaq_gui.plotting.items.roi_sync import roi_format
 from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils import utils
 from pymodaq_utils import math_utils as mutils
