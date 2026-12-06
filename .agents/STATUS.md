@@ -3,7 +3,7 @@
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `57ec96151`; 601 commits ahead of upstream/dev (99 files changed, 1534 insertions(+), 351 deletions(-))
+- `dev_agent` at `5f2cec691`; 602 commits ahead of upstream/dev (99 files changed, 1534 insertions(+), 351 deletions(-))
 - today: runs 10/20, specialist_runs 4/10, prs_opened 3/6, reviews 4/10; outcomes: ok 10
 - last /usage reading: 2026-12-06T18:47:01.493000+00:00  session 41% (resets Dec 6, 9:50pm (Europe/Paris))  week 4% (resets Dec 13, 12am (Europe/Paris))
 - next cycle step: `idle`
@@ -30,7 +30,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq_gui-008** — blocked — both decisioners veto the skip as written; owner to accept the reworded task above
 - blocked: **T-pymodaq-012** — blocked — PR CI red: NEW-FAILURE repo | mypy | exit 1 | gh run view 47676361708 --log-failed -R Ashwolaa/PyMoDAQ
-- blocked: **T-pymodaq-015** — blocked — PR CI red: NEW-FAILURE pymodaq | tests (ubuntu-latest, 3.12, pyside6) | failed tests/extensions/extension_loading_test.py::test_workflow_enabled_when_opened_with
+- blocked: **T-pymodaq-015** — blocked — PR CI unavailable: flaky pyside6 extension_loading_test (Logger), attempt 2 of the run passed 2026-12-06; retry the merge
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
