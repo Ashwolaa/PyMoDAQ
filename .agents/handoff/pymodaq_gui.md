@@ -1,4 +1,4 @@
-# Handoff: pymodaq_gui — 2026-12-06 /optimize-run T-pymodaq_gui-009 (max 40 lines, overwrite each run)
+# Handoff: pymodaq_gui — 2026-12-06 /optimize-merge stopped by budget (merge runs 20 >= cap 20) (max 40 lines, overwrite each run)
 
 ## Done
 - T-pymodaq_gui-009: branch agent/pymodaq_gui/uiux/2026-12-06 pushed (commit 06b5b7158), no PR yet.
@@ -17,8 +17,11 @@
 - GRILL monaco-run-concurrency still open.
 - T-009 is medium risk, public API (DEFAULT_STATES): pr-reviewer must check it.
 
+## Blocked (merge budget)
+- /optimize-merge T-pymodaq_gui-009: `merge.py start` refused, STOP runs 20 >= cap 20. Nothing was started, no review, no PR.
+
 ## Next step
-- /optimize-merge T-pymodaq_gui-009
+- Re-run /optimize-merge T-pymodaq_gui-009 once the merge budget resets (or the human raises the cap in budget.toml).
 
 ## Evidence
 - pyqt6 and pyside6 pymodaq_gui: 1 failed, 2 errors, all pre-existing (editor tests, test_icon_qt); 779 passed.
