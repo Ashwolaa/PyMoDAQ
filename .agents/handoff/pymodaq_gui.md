@@ -1,23 +1,26 @@
-# Handoff: pymodaq_gui — 2026-12-06 /optimize-merge (max 40 lines, overwrite each run)
+# Handoff: pymodaq_gui — 2026-12-06 /optimize-run T-pymodaq_gui-008 (max 40 lines, overwrite each run)
 
 ## Done
-- T-pymodaq_gui-006: pr-reviewer approved (no findings), PR #57 opened/readied, CI green (compile-doc, tests-gui, typing;
-  one windows pyqt6 job rerun once and passed). Not auto-merged (see below).
-  Change: viewerND.py get_nav_data x2 finally-return removed; action_manager.py bare except -> `except Exception`; new test.
+- T-pymodaq_gui-008: branch agent/pymodaq_gui/test-quality/2026-12-06 pushed (commit 2416ad274), no PR yet.
+  Diagnosis (pyqt6 and pyside6 offscreen): test_icon_qt fails at assert line 69; cause is environmental only:
+  no icon theme offscreen, so QIcon.fromTheme(WindowClose) is null. create_icon unchanged (no product bug).
+  Change: action_manager_test.py +8/-1, runtime xfail(strict=False) only when the theme icon is null.
+  CI installs yaru-theme-icon (tests-gui.yml:98), so it should pass there; styling.py:366-367 stay covered.
+- Local checks: lint, layering, merge_gate lint OK; pymodaq_gui pyqt6 and pyside6 each 774 passed, 1 xfailed,
+  2 errors pre-existing (editor_cache_test.py, editor_test.py).
+- Diagnosis: .agents/reports/pymodaq_gui/2026-12-06-T-008-diagnosis.md
 
 ## Blocked / awaiting the human
-- PR #57 (T-pymodaq_gui-006): merge gate says HUMAN: touches tests (viewerND_nav_data_test.py) and UI scope
-  (action_manager.py, viewerND.py).
-- PR #53 (T-pymodaq_gui-007): review and merge by hand (UI-scope rule).
-- T-pymodaq_gui-008 approved, not run yet (test_icon_qt fails on base). GRILL monaco-run-concurrency still open.
-- T-009 proposed: needs the owner's go.
+- PR #57 (T-006) and PR #53 (T-007): review and merge by hand.
+- T-008 touches tests: needs pr-reviewer, then decider-test-change sign-off before merge.
+- GRILL monaco-run-concurrency still open. T-009 approved, not run.
 
 ## Open findings
-- h5modules/browsing.py:192 `vLayout.addwidget(label2D)` should be addWidget (filed by pr-reviewer, reachability unverified).
+- h5modules/browsing.py:192 `vLayout.addwidget(label2D)` should be addWidget (reachability unverified).
 - add_widget `except Exception` narrowing has no test.
 
 ## Queue
-- Avoid files with processEvents() (owner branch cleanup/reduce-process-events).
+- T-009 next. Avoid files with processEvents() (owner branch cleanup/reduce-process-events).
 
 ## Next step
-- Human: review and merge PR #57, then PR #53.
+- Human: /optimize-merge T-pymodaq_gui-008

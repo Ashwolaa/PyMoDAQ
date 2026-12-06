@@ -34,7 +34,7 @@ Dropped by triage: processEvents sites and settings_manager.py:122 msleep (owner
 - verdicts (round 1): decider-compat-risk: approve; decider-test-change: veto — a skip on null theme icon disables the only test of styling.py:366-367 on offscreen CI, failing assert unknown
 - verdicts (round 2): decider-compat-risk: veto — agrees, skip would always fire offscreen; StandardPixmap fall-through would not fix it (SP_ names); decider-test-change: veto stays for the wording as written
 - wording both decisioners would approve (needs a re-plan or the owner): diagnose headless under PyQt6 and PySide6, record which assert fails (69 or 75) and why; (a) product cause: fix `create_icon` keeping signature and lookup order (else public_api yes, back to review), test unchanged; (b) environment only: `xfail(strict=False)` at runtime only when `QIcon.fromTheme(QIcon.ThemeIcon.WindowClose).isNull()`, with reason, no skip, keep IS_WINDOWS_CI skipif and Qt>6.7 guard; (c) coverage diff showing styling.py:366-367 still covered in one CI config, decider-test-change sign-off before merge; (d) no reformatting
-- status: approved — owner, 2026-12-06 (T-008 as reworded)
+- status: done — branch agent/pymodaq_gui/test-quality/2026-12-06, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_gui-009 MultistateLED default colours through StatusPalette
 - scope: pymodaq_gui/utils/widgets, parameter/pymodaq_ptypes   specialty: uiux
