@@ -113,7 +113,7 @@ sequencer = "pymodaq.extensions.sequencer.sequencer:main"
 [project.urls]
 Homepage = "https://pymodaq.cnrs.fr"
 Documentation = "https://pymodaq.cnrs.fr/en/latest/"
-Changelog = "https://pymodaq.cnrs.fr/en/latest/changelog.html"
+Changelog = "https://pymodaq.cnrs.fr/en/latest/changelogs.html"
 Source = "https://github.com/PyMoDAQ/PyMoDAQ"
 Tracker = "https://github.com/PyMoDAQ/PyMoDAQ/issues"
 
