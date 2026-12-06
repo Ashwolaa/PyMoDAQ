@@ -130,7 +130,7 @@ class ModuleSaver(metaclass=ABCMeta):
         return self._module_group
 
     @abstractmethod
-    def _add_module(self, where: Union[Node, str] = None, metadata={}):
+    def _add_module(self, where: Union[Node, str] = None, metadata=None):
         """ Add here the Node and metadata describing the Module """
         raise NotImplementedError
 
@@ -184,7 +184,7 @@ class DetectorSaver(ModuleSaver):
     def update_after_h5changed(self):
         self._datatoexport_saver = DataToExportSaver(self.h5saver)
 
-    def _add_module(self, where: Union[Node, str] = None, metadata={}) -> Node:
+    def _add_module(self, where: Union[Node, str] = None, metadata=None) -> Node:
         """
 
         Parameters
@@ -197,6 +197,8 @@ class DetectorSaver(ModuleSaver):
         -------
 
         """
+        if metadata is None:
+            metadata = {}
         if where is None:
             where = self._h5saver.raw_group
 
