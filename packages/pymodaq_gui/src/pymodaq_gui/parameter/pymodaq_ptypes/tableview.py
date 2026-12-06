@@ -1,5 +1,4 @@
 from qtpy import QtWidgets, QtCore
-from collections import OrderedDict
 from pyqtgraph.parametertree.Parameter import ParameterItem
 from pyqtgraph.parametertree.parameterTypes.basetypes import WidgetParameterItem
 from pymodaq_gui.parameter import Parameter
