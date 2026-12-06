@@ -1,11 +1,15 @@
-# Handoff pymodaq (2026-12-06, /optimize-run T-pymodaq-015)
+# Handoff pymodaq (2026-12-06, /optimize-merge)
 
 ## Done
-- T-pymodaq-015: Changelog URL `changelog.html` -> `changelogs.html` (pyproject.toml:116), branch
-  agent/pymodaq/docs/2026-12-06 pushed, commit 9cc8aac93. Checks green: flake8, layering, merge_gate lint,
-  pyqt6 942 passed, pyside6 942 passed. Live URL not fetched (old URL resolving is unverified).
+- PR #53 (T-pymodaq_gui-007, hygiene) merged by the human; registry synced.
+- T-pymodaq-015 (changelog URL -> changelogs.html, pyproject.toml:116): pr-reviewer approved (report
+  .agents/reports/pymodaq/2026-12-06-pr-review-T-pymodaq-015-r1.md), PR #55 opened.
 
 ## Blocked
+- T-pymodaq-015, PR #55: PR CI red, NEW-FAILURE tests (ubuntu-latest, 3.12, pyside6):
+  tests/extensions/extension_loading_test.py::test_workflow_enabled_when_opened_with_an_experiment_applied[Logger].
+  Rerun once, still failed. The diff is one metadata line, so a flaky or pre-existing test is likely (unverified:
+  not compared with upstream/dev). Run 47684610152. Local pyqt6/pyside6 runs were green (942 passed).
 - T-pymodaq-012 (branch agent/pymodaq/hygiene/2026-12-06), PR #54: PR CI red on mypy
   (data.py:125 DataScan `data=None` default lacks Optional annotation). Run 47676361708.
 
@@ -13,8 +17,5 @@
 - DataToExport.__init__ (pymodaq_data data.py) still uses data=[] as default (unverified whether harmless).
 
 ## Next step
-- /optimize-merge T-pymodaq-015 (pr-reviewer, then PR).
+- Human: look at PR #55 (test failure looks unrelated; decide whether to merge or re-run CI).
 - Re-run /optimize-run T-pymodaq-012 to annotate the sentinel params as `| None`, then /optimize-merge.
-
-## Evidence
-- tests: task.py checks 2026-12-06-run-T-pymodaq-015 (+ --backend pyqt6, pyside6) -> all exit 0
