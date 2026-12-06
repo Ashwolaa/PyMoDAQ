@@ -36,3 +36,42 @@ class TestMultistateLEDEnumInterop:
         assert led.state_names() == ['off', 'idle', 'error']
         led.set_state(Status.IDLE)
         assert led.get_state() == 'idle'
+
+
+class TestMultistateLEDDefaultColours:
+
+    def test_default_states_stay_hex_fallbacks(self):
+        assert [(str(n), c) for n, c in DEFAULT_STATES] == [('False', '#c80000'), ('True', '#00b400')]
+
+    def test_default_colours_come_from_status_palette(self, qapp):
+        led = MultistateLED()
+        colors = dict(led._states)
+        assert colors[LedState.FALSE] == StatusPalette.color(Status.CRITICAL)
+        assert colors[LedState.TRUE] == StatusPalette.color(Status.IDLE)
+
+    def test_default_colours_follow_theme_change(self, qapp):
+        import qt_themes
+        previous = qt_themes.get_theme()
+        try:
+            qt_themes.set_theme('catppuccin_latte')
+            light = dict(MultistateLED()._states)[LedState.TRUE]
+            qt_themes.set_theme('catppuccin_mocha')
+            dark = dict(MultistateLED()._states)[LedState.TRUE]
+        finally:
+            qt_themes.set_theme(previous.name if hasattr(previous, 'name') else 'catppuccin_mocha')
+        assert light != dark
+
+    def test_fallback_when_palette_has_no_theme(self, qapp, monkeypatch):
+        import pymodaq_gui.utils.status_palette as sp
+
+        def broken():
+            raise RuntimeError('no theme')
+
+        monkeypatch.setattr(sp.qt_themes, 'get_theme', broken)
+        colors = dict(MultistateLED()._states)
+        assert colors[LedState.FALSE].name() == '#c80000'
+        assert colors[LedState.TRUE].name() == '#00b400'
+
+    def test_explicit_states_are_untouched(self, qapp):
+        led = MultistateLED(states=[('a', '#112233')])
+        assert led._states[0][1].name() == '#112233'
