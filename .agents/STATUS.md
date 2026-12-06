@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-06 19:47 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 19:48 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `5f2cec691`; 602 commits ahead of upstream/dev (99 files changed, 1534 insertions(+), 351 deletions(-))
+- `dev_agent` at `e30346a28`; 603 commits ahead of upstream/dev (99 files changed, 1534 insertions(+), 351 deletions(-))
 - today: runs 10/20, specialist_runs 4/10, prs_opened 3/6, reviews 4/10; outcomes: ok 10
 - last /usage reading: 2026-12-06T18:47:01.493000+00:00  session 41% (resets Dec 6, 9:50pm (Europe/Paris))  week 4% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `idle`
+- next cycle step: `run T-pymodaq-012 .agents/plans/2026-12-06-pymodaq.md`
 
 ## Needs you
 - approve or drop **T-pymodaq_gui-006** Remove the return-in-finally in ViewerND and the bare except in add_widget — proposed (`.agents/plans/2026-12-05-pymodaq_gui.md`)
@@ -29,12 +29,12 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq_gui-008** — blocked — both decisioners veto the skip as written; owner to accept the reworded task above
-- blocked: **T-pymodaq-012** — blocked — PR CI red: NEW-FAILURE repo | mypy | exit 1 | gh run view 47676361708 --log-failed -R Ashwolaa/PyMoDAQ
+- blocked: **T-pymodaq-012** — blocked — review: PR #54 mypy fails (CI run 47676361708): pymodaq/utils/data.py:125 param defaulting to None is still typed list[DataWithAxes]; annotate Optional and check the other four sites against mypy (run mypy as typing.yml does) before finishing
 - blocked: **T-pymodaq-015** — blocked — PR CI unavailable: flaky pyside6 extension_loading_test (Logger), attempt 2 of the run passed 2026-12-06; retry the merge
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- nothing queued
+- T-pymodaq-012 None sentinel for mutable default arguments — blocked — review: PR #54 mypy fails (CI run 47676361708): pymodaq/utils/data.py:125 param defaulting to None is still typed list[DataWithAxes]; annotate Optional and check the other four sites against mypy (run mypy as typing.yml does) before finishing
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
