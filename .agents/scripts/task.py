@@ -254,6 +254,13 @@ def dump_of(out, n=1500):
     return (out[i:i + n] if i >= 0 else out.strip()[-n // 3:]).strip()
 
 
+def crash_of(out, n=1500, tail=400):
+    """The 'Fatal Python error' block of a crashed run (message and faulthandler stack dump, capped at n characters),
+    or the last `tail` characters of the output when there is none."""
+    i = out.find("Fatal Python error")
+    return (out[i:i + n] if i >= 0 else out.strip()[-tail:]).strip()
+
+
 def pytest_failures(out):
     return sorted({m.split(" - ")[0] for m in re.findall(r"^(?:FAILED|ERROR) (\S+(?: - .*)?)$", out, re.M)})
 
@@ -276,7 +283,7 @@ def backend_checks(rec, backend, head):
                               "Thread stacks dumped by faulthandler: " + dump_of(r.stdout + r.stderr))
         elif r.returncode and not failed:
             entry["error"] = "pytest failed without a failing test id (crash or collection error): " + \
-                             (r.stdout + r.stderr).strip()[-400:]
+                             crash_of(r.stdout + r.stderr)
         elif not timed_out and not re.search(r"\b\d+ passed\b", tail):
             entry["error"] = f"no test passed ({tail}): the check proves nothing"
         if failed and not timed_out:
