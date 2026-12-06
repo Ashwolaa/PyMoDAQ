@@ -1,4 +1,5 @@
 import atexit
+import threading
 import xml.etree.ElementTree as ET
 from abc import ABC
 
@@ -176,6 +177,8 @@ class LECOActuatorWrapper(LECODeviceWrapper):
     def __init__(self, device: str, **kwargs) -> None:
         self._send_position_future: Optional[Future['DataActuator']] = None
         self._move_done_future: Optional[Future['DataActuator']] = None
+        # Callbacks run on the listener thread, requests on the caller's thread.
+        self._futures_lock = threading.Lock()
 
         super().__init__(device, **kwargs)
 
@@ -184,7 +187,8 @@ class LECOActuatorWrapper(LECODeviceWrapper):
 
     def get_actuator_value(self) -> Future['DataActuator']:
         future = Future()
-        self._send_position_future = future
+        with self._futures_lock:
+            self._send_position_future = future
 
         self.set_remote_name()
         self._director.ask_rpc('get_actuator_value')
@@ -193,7 +197,8 @@ class LECOActuatorWrapper(LECODeviceWrapper):
 
     def move_home(self) -> Future['DataActuator']:
         future = Future()
-        self._move_done_future = future
+        with self._futures_lock:
+            self._move_done_future = future
 
         self.set_remote_name()
         self._director.ask_rpc("move_home")
@@ -203,7 +208,8 @@ class LECOActuatorWrapper(LECODeviceWrapper):
     def _ask_move(self, rpc_name: str,
                   value: Union['DataActuator', int, float, str]) -> Future['DataActuator']:
         future = Future()
-        self._move_done_future = future
+        with self._futures_lock:
+            self._move_done_future = future
 
         value = value_to_data_actuator(value)
         serialize = SerializableFactory().get_apply_serializer
@@ -221,7 +227,8 @@ class LECOActuatorWrapper(LECODeviceWrapper):
 
     def stop_move(self) -> Future['DataActuator']:
         future = Future()
-        self._move_done_future = future
+        with self._futures_lock:
+            self._move_done_future = future
 
         self.set_remote_name()
         self._director.ask_rpc("stop_motion")
@@ -230,19 +237,31 @@ class LECOActuatorWrapper(LECODeviceWrapper):
 
     def send_position(self, data=None, additional_payload=None):
         value: Union['DataActuator', DataRaw] = cast(DataRaw, sf.get_apply_deserializer(additional_payload[0]))
+        with self._futures_lock:
+            fut = self._send_position_future
+        if fut is None:
+            return
         try:
-            self._send_position_future.set_result(value)
-            self._send_position_future = None
-        except (InvalidStateError, AttributeError):
+            fut.set_result(value)
+        except InvalidStateError:
             pass
+        with self._futures_lock:
+            if self._send_position_future is fut:
+                self._send_position_future = None
 
     def set_move_done(self, data=None, additional_payload=None):
         value: Union['DataActuator', DataRaw] = cast(DataRaw, sf.get_apply_deserializer(additional_payload[0]))
+        with self._futures_lock:
+            fut = self._move_done_future
+        if fut is None:
+            return
         try:
-            self._move_done_future.set_result(value)
-            self._move_done_future = None
-        except (InvalidStateError, AttributeError):
+            fut.set_result(value)
+        except InvalidStateError:
             pass
+        with self._futures_lock:
+            if self._move_done_future is fut:
+                self._move_done_future = None
 
 
 class LECODetectorWrapper(LECODeviceWrapper):
