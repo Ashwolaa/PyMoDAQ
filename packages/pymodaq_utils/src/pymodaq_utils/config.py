@@ -251,22 +251,26 @@ def _same_kind(template_value, value) -> bool:
     return isinstance(value, type(template_value))
 
 
-def _reconcile_with_template(template: dict, config: dict, add_missing: bool, _path: tuple = ()) -> list:
+def _reconcile_with_template(template: dict, config: dict, add_missing: bool, _path: tuple = (),
+                             previous: Optional[dict] = None) -> list:
     """Bring ``config`` (modified in place) in line with ``template`` and return the key paths that were reset
 
     A value whose type differs from the template one (a list that became a scalar or the reverse, a section
     that became a value or the reverse included) is reset to the template value. Missing keys are added only
-    if ``add_missing``. Keys unknown to the template are kept.
+    if ``add_missing``. Keys unknown to the template are kept. If ``previous`` (the template that last updated
+    ``config``) is given, a value still equal to its previous default (untouched) takes a changed default.
     """
     reset = []
+    previous = previous if isinstance(previous, dict) else {}
     for key, template_value in template.items():
         path = _path + (key,)
         if key not in config:
             if add_missing:
                 config[key] = copy.deepcopy(template_value)
         elif isinstance(template_value, dict) and isinstance(config[key], dict):
-            reset += _reconcile_with_template(template_value, config[key], add_missing, path)
-        elif not _same_kind(template_value, config[key]):
+            reset += _reconcile_with_template(template_value, config[key], add_missing, path, previous.get(key))
+        elif not _same_kind(template_value, config[key]) or (
+                key in previous and config[key] == previous[key] != template_value):
             config[key] = copy.deepcopy(template_value)
             reset.append('/'.join(path))
     return reset
@@ -288,7 +292,8 @@ def _write_toml_atomically(config: dict, path: Path):
     try:
         with os.fdopen(fd, 'w') as tmp_file:
             tmp_file.write(toml.dumps(config))
-        shutil.copymode(path, tmp_name)
+        if path.exists():
+            shutil.copymode(path, tmp_name)
         os.replace(tmp_name, path)
     except BaseException:
         Path(tmp_name).unlink(missing_ok=True)
@@ -390,6 +395,17 @@ def _under_pytest() -> bool:
     if 'PYTEST_CURRENT_TEST' in environ or 'PYTEST_VERSION' in environ:
         _PYTEST_SEEN = True
     return _PYTEST_SEEN
+
+
+def _write_refused_under_pytest(path: Path) -> bool:
+    """True under pytest if ``path`` is not inside the folder given by ``PYMODAQ_CONFIG_DIR`` (or it is unset)"""
+    if not _under_pytest():
+        return False
+    isolated = environ.get('PYMODAQ_CONFIG_DIR')
+    try:
+        return not (bool(isolated) and Path(path).resolve().is_relative_to(Path(isolated).resolve()))
+    except (OSError, ValueError):
+        return True
 
 
 class BaseConfig(metaclass=ConfigSingleton):
@@ -501,38 +517,61 @@ class BaseConfig(metaclass=ConfigSingleton):
         """Get the system_wide config path"""
         return get_config_file(self.config_name, user=False)
 
-    def _reconcile_file(self, path: Path, template: dict, add_missing: bool) -> Optional[str]:
+    def _reconcile_file(self, path: Path, template: dict, add_missing: bool,
+                        previous: Optional[dict] = None) -> tuple:
         """Reconcile one existing config file with the template, rewriting it only if it changed
 
-        The file is backed up first if a value is reset. Returns the text for the load warning, or None if no
-        value was reset."""
+        The file is backed up first if a value is reset. Returns the text for the load warning (None if no
+        value was reset) and whether the file now matches the template (False if it could not be written)."""
         config = toml.load(path)
         original = copy.deepcopy(config)
-        reset = _reconcile_with_template(template, config, add_missing)
+        reset = _reconcile_with_template(template, config, add_missing, previous=previous)
         if config == original:
-            return None
+            return None, True
         try:
             backup = _backup_config_file(path) if reset else None
             _write_toml_atomically(config, path)
         except OSError as e:  # e.g. read-only system file: keep loading, as without reconcile
-            return f'{path} could not be updated ({e}), reset by hand: {", ".join(reset)}' if reset else None
-        return f'{path} (copy kept in {backup}): {", ".join(reset)}' if reset else None
+            return (f'{path} could not be updated ({e}), reset by hand: {", ".join(reset)}' if reset else None,
+                    False)
+        return f'{path} (copy kept in {backup}): {", ".join(reset)}' if reset else None, True
 
     def _reconcile_files(self, system_path: Path, user_path: Path):
         """Reconcile the existing system and user files with the template before they are read
 
-        Missing keys are added to the system file only (the user file holds overrides). A single warning lists
-        the reset keys of both files."""
+        Missing keys are added to the system file only (the user file holds overrides). Untouched system values
+        (equal to the default of the template snapshot ``config/.template_snapshots/<name>.toml``) take a changed
+        default; the snapshot is (re)written only when the template changed and the system file is up to date.
+        A single warning lists the reset keys of both files. Under pytest nothing is done (one warning) unless
+        both files are inside the folder given by ``PYMODAQ_CONFIG_DIR``, as for ``save``."""
+        refused = [str(path) for path in (system_path, user_path) if _write_refused_under_pytest(path)]
+        if refused:
+            logging.getLogger(__name__).warning(
+                f'Not reconciling config {self.config_name} with its template under pytest: set '
+                f'PYMODAQ_CONFIG_DIR to an isolated folder containing {", ".join(refused)}')
+            return
         template = toml.load(self.config_template_path) if self.config_template_path is not None else {}
-        files = {system_path: True}
+        snapshot_path = system_path.parent.joinpath('.template_snapshots', system_path.name)
+        try:
+            previous = toml.load(snapshot_path).get('template') if snapshot_path.is_file() else None
+        except (OSError, toml.TomlDecodeError):
+            previous = None
+        files = {system_path: (True, previous)}
         if user_path.resolve() != system_path.resolve():  # one file when the system folder fell back to home
-            files[user_path] = False
-        messages = [message for path, add_missing in files.items()
-                    if path.is_file() and (message := self._reconcile_file(path, template, add_missing))]
+            files[user_path] = (False, None)  # user values are explicit overrides: never "untouched"
+        results = {path: self._reconcile_file(path, template, add_missing, prev)
+                   for path, (add_missing, prev) in files.items() if path.is_file()}
+        messages = [message for message, _ in results.values() if message]
         if messages:
             logging.getLogger(__name__).warning(
                 f'The {self.config_name} config did not match its template, values reset to the template '
                 f'default: ' + '; '.join(messages))
+        if previous != template and results.get(system_path, (None, True))[1]:
+            try:
+                snapshot_path.parent.mkdir(exist_ok=True)
+                _write_toml_atomically(dict(template=template), snapshot_path)
+            except OSError as e:
+                logging.getLogger(__name__).info(f'Template snapshot {snapshot_path} not written: {e}')
 
     def load(self):
         """Load a configuration file from both system-wide and user file
@@ -541,7 +580,8 @@ class BaseConfig(metaclass=ConfigSingleton):
         If ``_reconcile_on_load`` is True (core configs only), both files are first reconciled with the template:
         a value whose type differs from the template one (a list that became a scalar included) is reset to the
         template default after a ``<file>.<stamp>.bak`` copy (last 3 kept), missing keys are added to the system
-        file, each changed file is replaced atomically and one warning lists the reset keys."""
+        file, untouched system values follow a changed template default, each changed file is replaced
+        atomically and one warning lists the reset keys. See ``_reconcile_files``."""
 
         # write lock because it MODIFIES config
         with self._lock.write_lock():
@@ -578,17 +618,10 @@ class BaseConfig(metaclass=ConfigSingleton):
         during a test. Under pytest the file is written only if ``config_path`` is inside the folder given by
         ``PYMODAQ_CONFIG_DIR``; otherwise a warning is logged and nothing is written.
         """
-        if _under_pytest():
-            isolated = environ.get('PYMODAQ_CONFIG_DIR')
-            try:
-                allowed = bool(isolated) and Path(self.config_path).resolve().is_relative_to(
-                    Path(isolated).resolve())
-            except (OSError, ValueError):
-                allowed = False
-            if not allowed:
-                logging.warning(f'Not saving config {self.config_name} under pytest: set PYMODAQ_CONFIG_DIR to '
-                                f'an isolated folder containing its file to allow it')
-                return
+        if _write_refused_under_pytest(self.config_path):
+            logging.warning(f'Not saving config {self.config_name} under pytest: set PYMODAQ_CONFIG_DIR to '
+                            f'an isolated folder containing its file to allow it')
+            return
         with self._lock.write_lock():
             self.config_path.write_text(toml.dumps(self._modified_config))
             #  self._config = self.load_config(self.config_name, self.config_template_path)
