@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-import time
 from typing import Callable, TYPE_CHECKING, Union, Tuple, Optional
 
 from qtpy import QtWidgets, QtCore
