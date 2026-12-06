@@ -1,14 +1,18 @@
-# Handoff pymodaq (2026-12-06, /optimize-merge pymodaq)
+# Handoff pymodaq (2026-12-06, /optimize-run T-pymodaq-013)
 
 ## Done
-- T-pymodaq-012 (PR #54): rebased, static checks ok, pr-reviewer r2 approve (mypy allow-list clean), PR checks green
-  (compile-doc, tests-pymodaq, typing). Not auto-merged: touches a UI scope.
-- T-pymodaq-015 (PR #55): pr-reviewer r2 approve, PR checks green after one automatic rerun of the flaky
-  pyside6 job. Not auto-merged: touches a UI scope (pyproject.toml).
+- T-pymodaq-013 (branch agent/pymodaq/uiux/2026-12-06, run 2026-12-06-run-T-pymodaq-013): tooltip strings only.
+  chrono_timer.py:99 (typo + French "début" -> "start"), daq_logger_legacy.py:128 ("Logging status").
+  ramping.py:71 already correct, left unchanged. 4 changed lines.
+- Local checks: flake8 blocking, layering, merge_gate lint ok; pyqt6 942 passed; pyside6 941 passed, 1 flaky
+  (dashboard_test.py::TestExtraManagers::test_extra_manager_is_created_and_enabled_with_the_experiment, green on rerun).
+- Pushed; no PR opened (by /optimize-merge only).
 
 ## Blocked
 - none
 
+## Notes
+- Same "shorcut" typo in a comment at remote_manager.py:309: out of scope, not fixed.
+
 ## Next step
-- Human: review and merge PR #54 (T-pymodaq-012) then PR #55 (T-pymodaq-015) into dev_agent.
-- Open finding: task.py finish rework counter after PR-CI failure (task.py|finish-rework-after-ci-failure).
+- Human: `/optimize-merge T-pymodaq-013` (pr-reviewer, then PR). PRs #54 and #55 still await the human.
