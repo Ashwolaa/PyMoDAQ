@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-06 19:48 by `scripts/status.py`
+# Consortium status — generated 2026-12-06 20:07 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `e30346a28`; 603 commits ahead of upstream/dev (99 files changed, 1534 insertions(+), 351 deletions(-))
-- today: runs 10/20, specialist_runs 4/10, prs_opened 3/6, reviews 4/10; outcomes: ok 10
-- last /usage reading: 2026-12-06T18:47:01.493000+00:00  session 41% (resets Dec 6, 9:50pm (Europe/Paris))  week 4% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq-012 .agents/plans/2026-12-06-pymodaq.md`
+- `dev_agent` at `78cc1c959`; 605 commits ahead of upstream/dev (99 files changed, 1534 insertions(+), 351 deletions(-))
+- today: runs 11/20, specialist_runs 5/10, prs_opened 3/6, reviews 4/10; outcomes: ok 10, failed 1
+- last /usage reading: 2026-12-06T18:48:33.810000+00:00  session 42% (resets Dec 6, 9:50pm (Europe/Paris))  week 4% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `idle`
 
 ## Needs you
 - approve or drop **T-pymodaq_gui-006** Remove the return-in-finally in ViewerND and the bare except in add_widget — proposed (`.agents/plans/2026-12-05-pymodaq_gui.md`)
@@ -29,12 +29,12 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq_gui-008** — blocked — both decisioners veto the skip as written; owner to accept the reworded task above
-- blocked: **T-pymodaq-012** — blocked — review: PR #54 mypy fails (CI run 47676361708): pymodaq/utils/data.py:125 param defaulting to None is still typed list[DataWithAxes]; annotate Optional and check the other four sites against mypy (run mypy as typing.yml does) before finishing
+- blocked: **T-pymodaq-012** — blocked — branch reworked, pushed (b86f8fb52), locally green, but task.py finish refuses: rework counted as r0 so registry add collides; tool fault filed
 - blocked: **T-pymodaq-015** — blocked — PR CI unavailable: flaky pyside6 extension_loading_test (Logger), attempt 2 of the run passed 2026-12-06; retry the merge
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- T-pymodaq-012 None sentinel for mutable default arguments — blocked — review: PR #54 mypy fails (CI run 47676361708): pymodaq/utils/data.py:125 param defaulting to None is still typed list[DataWithAxes]; annotate Optional and check the other four sites against mypy (run mypy as typing.yml does) before finishing
+- nothing queued
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -66,11 +66,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_gui] roi.py still has unused TYPE_CHECKING, List (:3) and plot_utils (:26) imports (flake8 F401; plot_utils re-import by others unverified)
 - [pymodaq_gui] filter.py:7 imports List, Tuple unused (flake8 F401)
 - [pymodaq] DataToExport.__init__ still has `data: List[DataWithAxes] = []` (line 3651); harmless today since it copies via the setter, unverified
+- [pymodaq] task.py start gives rework=0 (run id -r0) when a task is blocked-review by a PR CI failure after an approving review; finish then calls registry add a
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-06-run-T-pymodaq_gui-007 | optimize-run | ok | 5.9 | 5898 | 3 files, unused imports + W605; flake8/layering/lint ok; pyqt6+pyside6 |
 | 2026-12-06-merge-T-pymodaq_gui-007-r1 | optimize-merge | ok | 2.0 | 8596 | T-pymodaq_gui-007: blocked — review: Removes unused imports from roi.p |
 | 2026-12-06-run-T-pymodaq_gui-007-r1 | optimize-run | ok | 4.5 | 2853 | rework: removed time and OrderedDict unused imports per review r1; pre |
 | 2026-12-06-merge-T-pymodaq_gui-007-r2 | optimize-merge | ok | 12.9 | 5484 | T-pymodaq_gui-007: done — PR #53 open, awaiting the human: touches a U |
@@ -80,6 +80,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-06-run-T-pymodaq-015 | optimize-run | ok | 18.1 | 3261 | one-line Changelog URL fix; checks green on pyqt6+pyside6 |
 | 2026-12-06-merge-T-pymodaq-015-r1 | optimize-merge | ok | 23.4 | 3845 | T-pymodaq-015: blocked — PR CI red: NEW-FAILURE pymodaq / tests (ubunt |
 | 2026-12-06-review | optimize-review | ok | 3.2 | 16923 | committee review |
+| 2026-12-06-run-T-pymodaq-012-r0 | optimize-run | failed | 18.3 | 8611 | branch reworked, pushed (b86f8fb52), locally green, but task.py finish |
 
 ## Done so far
 - tasks done: 55; PRs merged into dev_agent: 50
