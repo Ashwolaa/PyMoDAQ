@@ -22,6 +22,11 @@ or claimed without evidence (rules.md 16). Usage, in this order:
   task.py block RUN --reason TXT            give up on the task: plan `blocked — <reason>`, ledger, back to dev_agent
   task.py show RUN                          the run record
 
+A `specialty: test-audit` task is report-only: `start` stays on dev_agent (no branch, no registry row), the test-agent
+(one per test folder) writes `.agents/reports/<package>/<date>-test-audit-<folder>.md` and changes no test or product
+file; `finish` checks the report (audit_report_problems), then `close` as usual. It deletes nothing: a deletion is a
+later task that decider-test-change decides.
+
 finish refuses unless: a specialist (spec-* or test-agent) was launched in this session since start; the main session
 made no Edit/Write to a product file; static checks and every [checks].qt_backends test run are recorded for the
 current head with no new failure; merge_gate lint passes; origin has the head; if a branch CI run was made, it is
@@ -181,6 +186,37 @@ def touched_scopes(base, head):
 
 
 # ------------------------------------------------------------------ start
+AUDIT_KINDS = ("assertion-free", "duplicate", "slow", "flaky", "other")
+
+
+def audit_report_problems(text: str) -> list:
+    """What is missing from a test-audit report: the three sections, and each finding a `- <kind>: <test> — <evidence>`
+    bullet with a known kind (assertion-free, duplicate, slow, flaky, other)."""
+    out = []
+    for h in ("## Findings", "## Commands run", "## Not checked"):
+        if h not in text:
+            out.append(f"the report has no '{h}' section")
+    body = text.split("## Findings", 1)[-1].split("\n## ", 1)[0] if "## Findings" in text else ""
+    bullets = [l for l in body.splitlines() if l.lstrip().startswith("- ")]
+    for l in bullets:
+        m = re.match(r"\s*- (\w[\w-]*):\s*(\S.*\S)", l)
+        if not m or m.group(1) not in AUDIT_KINDS:
+            out.append(f"finding not '- <kind>: <test> — <evidence>' with kind in {', '.join(AUDIT_KINDS)}: {l.strip()[:80]}")
+        elif not re.search(r"\s[—-]\s+\S", m.group(2)):
+            out.append(f"finding has no evidence after a dash: {l.strip()[:80]}")
+    return out
+
+
+def audit_findings_count(text: str) -> int:
+    body = text.split("## Findings", 1)[-1].split("\n## ", 1)[0]
+    return sum(1 for l in body.splitlines() if l.lstrip().startswith("- ") and not l.lstrip().startswith("- none"))
+
+
+def audit_report(rec):
+    d = AGENTS_DIR / "reports" / rec["scope"]
+    return sorted(d.glob(f"{today()}-test-audit*.md"), key=lambda p: p.stat().st_mtime)[-1:] if d.is_dir() else []
+
+
 def cmd_start(a):
     clean_on(profile()["project"].get("integration_branch", "dev_agent"))
     script("budget.py", "check")
@@ -229,6 +265,9 @@ def cmd_start(a):
             base = git("rev-parse", "HEAD")
             git("switch", "-q", branch)
             git("reset", "-q", "--hard", base)  # the fresh branch carries the registry commit too
+    elif status.startswith("approved") and specialty == "test-audit":
+        # report-only: stays on dev_agent, no branch, no registry row (merge.py never sees it)
+        branch, run_id, rework = None, f"{today()}-run-{a.task_id}", 0
     elif status.startswith("approved"):
         if rows:
             fail(f"{a.task_id} already has a branch ({rows[-1]['branch']}); a rework needs status 'blocked — review'")
@@ -245,6 +284,11 @@ def cmd_start(a):
            "specialty": specialty, "risk": risk, "branch": branch, "rework": rework, "session": session,
            "started": now(), "base": base, "checks": {}, "ci": None, "port_from": port_from}
     save(rec)
+    if branch is None:
+        print(f"run {run_id}: audit, on dev_agent (no branch). Launch one test-agent per test folder of {scope}; each writes "
+              f".agents/reports/{scope}/{today()}-test-audit-<folder>.md (format: .claude/agents/test-agent.md) and changes no test; "
+              f"then `task.py finish {run_id}`")
+        return
     print(f"run {run_id}: on {branch}" + (f" (rework of review r{rework}, rebased on dev_agent)" if rework else ""))
     if port_from:
         print(f"{port_from} no longer rebases on dev_agent: this rework is on the fresh branch {branch}. The specialist re-applies "
@@ -439,6 +483,8 @@ def cmd_checks_worker(a):
 
 def cmd_checks(a):
     rec = load(a.run_id)
+    if rec["branch"] is None:
+        fail("an audit run has no branch: nothing to check; `task.py finish` verifies the report")
     ck = profile()["checks"]
     if a.backend and a.backend not in ck["qt_backends"]:
         fail(f"--backend must be one of {ck['qt_backends']}")
@@ -474,6 +520,8 @@ def cmd_checks(a):
 # ------------------------------------------------------------------ ci
 def cmd_ci(a):
     rec = load(a.run_id)
+    if rec["branch"] is None:
+        fail("an audit run has no branch: nothing to check; `task.py finish` verifies the report")
     head = git("rev-parse", rec["branch"])
     r = script("ci.py", "run", "--branch", rec["branch"], "--base", rec["base"], "--timeout", "540", check=False)
     print(r.stdout.strip() + ("\n" + r.stderr.strip() if r.stderr.strip() else ""))
@@ -525,8 +573,36 @@ def ci_word(rec):
     return {0: "green", 4: "green except known upstream failures"}.get(rec["ci"].get("rc"), "?")
 
 
+def finish_audit(a, rec):
+    problems = []
+    if not ev.specialist_launched(rec["session"], rec["started"]):
+        problems.append("no test-agent was launched in this run (rules.md 16)")
+    reports_ = audit_report(rec)
+    if not reports_:
+        problems.append(f"no .agents/reports/{rec['scope']}/{today()}-test-audit*.md written")
+    other = [f"{x} {p}" for x, p in gitx.porcelain() if not p.startswith(".agents/")]
+    if other:
+        problems.append("an audit changes no product or test file: " + ", ".join(other))
+    text = reports_[0].read_text() if reports_ else ""
+    problems += audit_report_problems(text) if text else []
+    if problems:
+        print("finish refused:\n  " + "\n  ".join(problems))
+        sys.exit(1)
+    n = audit_findings_count(text)
+    status = f"done — audit report {reports_[0].relative_to(REPO)}, {n} finding(s); no test changed, deletions need a task"
+    script("plan.py", "set-status", rec["plan"], rec["task_id"], status)
+    script("ledger.py", "add", "--run-id", rec["run_id"], "--command", "optimize-run", "--scope", rec["scope"],
+           "--session", rec["session"], "--since", rec["started"], "--outcome", "ok", "--note", status)
+    rec["finished"] = now()
+    save(rec)
+    print(f"finished {rec['run_id']}: {status}")
+    print(f"next: overwrite .agents/handoff/{rec['scope']}.md, then `task.py close {rec['run_id']}`")
+
+
 def cmd_finish(a):
     rec = load(a.run_id)
+    if rec["branch"] is None:
+        return finish_audit(a, rec)
     problems = evidence(rec)
     if problems:
         print("finish refused:\n  " + "\n  ".join(problems))
@@ -571,7 +647,7 @@ def cmd_close(a):
         fail("product files changed on dev_agent: " + ", ".join(other))
     script("status.py", "--write")  # STATUS.md follows every run
     git("add", ".agents")
-    what = "blocked" if rec.get("blocked") else f"branch pushed, CI {ci_word(rec)}"
+    what = "blocked" if rec.get("blocked") else "audit report" if rec["branch"] is None else f"branch pushed, CI {ci_word(rec)}"
     git("commit", "-q", "-m", f"Log /optimize-run {rec['task_id']} ({what}) [skip ci]\n\nAgent-Run: {rec['run_id']}")
     gitx.push_dev_agent()
     rec["closed"] = now()
