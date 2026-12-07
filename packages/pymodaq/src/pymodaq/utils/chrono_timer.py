@@ -96,7 +96,7 @@ class ChronoTimer(QObject):
         self.start_pb = PushButtonShortcut(icon, 'Start',
                                            shortcut='Home', shortcut_widget=self.area)
         self.start_pb.clicked.connect(self.start)
-        self.start_pb.setToolTip('home ("début") key shorcut')
+        self.start_pb.setToolTip('home ("start") key shortcut')
 
         hor_layout.addWidget(self.start_pb)
 

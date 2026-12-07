@@ -125,7 +125,7 @@ class DAQ_Logger(CustomExt):
         self.statusbar.addPermanentWidget(self.start_log_time)
 
         self.logging_state = QLED()
-        self.logging_state.setToolTip('logging status: green (running), red (idle)')
+        self.logging_state.setToolTip('Logging status: green (running), red (idle)')
         self.logging_state.clickable = False
         self.statusbar.addPermanentWidget(self.logging_state)
 
