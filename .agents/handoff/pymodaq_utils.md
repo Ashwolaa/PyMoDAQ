@@ -16,7 +16,7 @@
 - PR #66 (T-025) waits for a second decider approval or a human merge.
 
 ## Next step
-`/optimize-run T-pymodaq_utils-027` (rework), then `/optimize-merge T-pymodaq_utils-027`.
+T-027 rework NOT started 2026-12-07: budget.py check = STOP (runs 20 >= cap 20). After the daily reset (or the owner raising `[daily] runs` in .agents/budget.toml) run `/optimize-run T-pymodaq_utils-027`, then `/optimize-merge T-pymodaq_utils-027`.
 
 ## Evidence
 - tests: pytest --cov pymodaq_utils (pyqt6, throwaway HOME) -> 391 passed, 1 skipped
