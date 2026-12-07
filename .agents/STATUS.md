@@ -1,11 +1,11 @@
-# Consortium status — generated 2026-12-07 17:25 by `scripts/status.py`
+# Consortium status — generated 2026-12-07 17:26 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `c9bc364f3`; 760 commits ahead of upstream/dev (113 files changed, 2108 insertions(+), 384 deletions(-))
-- today: runs 20/20, specialist_runs 10/10, prs_opened 5/6, reviews 9/10; outcomes: ok 20
-- last /usage reading: 2026-12-07T16:25:29.377000+00:00  session 45% (resets Dec 7, 5:40pm (Europe/Paris))  week 19% (resets Dec 13, 12am (Europe/Paris))
+- `dev_agent` at `f4a69ef3f`; 762 commits ahead of upstream/dev (113 files changed, 2108 insertions(+), 384 deletions(-))
+- today: runs 21/20, specialist_runs 10/10, prs_opened 5/6, reviews 9/10; outcomes: ok 20, budget 1
+- last /usage reading: 2026-12-07T16:26:39.022000+00:00  session 46% (resets Dec 7, 5:40pm (Europe/Paris))  week 19% (resets Dec 13, 12am (Europe/Paris))
 - next cycle step: `run T-pymodaq_utils-027 .agents/plans/2026-12-07-pymodaq_utils.md`
 
 ## Needs you
@@ -59,7 +59,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-07-merge-T-pymodaq_utils-024-r2 | optimize-merge | ok | 2.6 | 13112 | T-pymodaq_utils-024: blocked — review: Adds an opt-in `config_schema_v |
 | 2026-12-07-run-T-pymodaq_utils-024-r2 | optimize-run | ok | 2.8 | 6839 | rework r3: 4 review findings fixed (progress loop over files + test, d |
 | 2026-12-07-merge-T-pymodaq_utils-024-r3 | optimize-merge | ok | 6.1 | 9265 | T-pymodaq_utils-024: done — PR #65 open, awaiting the human: registry  |
 | 2026-12-07-run-T-pymodaq_utils-025 | optimize-run | ok | 1.5 | 6744 | docs page config_versioning.rst; docs-only, no package tests |
@@ -69,6 +68,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-07-run-T-pymodaq_utils-027 | optimize-run | ok | 2.1 | 4458 | docstring order fixed to match _migrate/load |
 | 2026-12-07-merge-T-pymodaq_utils-027-r1 | optimize-merge | ok | 1.5 | 6927 | T-pymodaq_utils-027: blocked — review: Docstrings of BaseConfig, _reco |
 | 2026-12-07-run-T-pymodaq_utils-028 | optimize-run | ok | 3.8 | 6098 | done — audit report .agents/reports/pymodaq_utils/2026-12-07-test-audi |
+| T-pymodaq_utils-027-stop | optimize-run | budget | 0.2 | 1436 | budget STOP runs 20>=20; T-027 rework not started |
 
 ## Done so far
 - tasks done: 69; PRs merged into dev_agent: 63
