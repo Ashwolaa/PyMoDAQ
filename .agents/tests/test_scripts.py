@@ -166,6 +166,30 @@ def test_run_tests_kills_a_hung_test_and_dumps_its_stack(tmp_path, monkeypatch):
     assert "test_hang" in task.dump_of(r.stdout + r.stderr)
 
 
+def _crash_check(task, monkeypatch, out):
+    import subprocess
+    monkeypatch.setattr(task, "profile", lambda: {"checks": {}})
+    monkeypatch.setattr(task, "touched_scopes", lambda base, head: ["x"])
+    monkeypatch.setattr(task, "run_tests", lambda b, s, ids=(): (subprocess.CompletedProcess([], 139, out, ""), False))
+    res = task.backend_checks({"base": "b", "branch": "br"}, "pyside6", "h")
+    return res["scopes"]["x"]["error"]
+
+
+def test_backend_checks_keeps_the_fatal_python_error_block_of_a_crash(monkeypatch):
+    import task
+    out = ("collected 5 items\n" + "progress line\n" * 100 + "Fatal Python error: Segmentation fault\n\n"
+           "Current thread 0x1 (most recent call first):\n  File \"qt.py\", line 3 in teardown\n" + "x" * 3000 + "\nfooter\n")
+    err = _crash_check(task, monkeypatch, out)
+    assert "Fatal Python error: Segmentation fault" in err and "in teardown" in err
+    assert len(err) < 1800
+
+
+def test_backend_checks_falls_back_to_the_tail_without_a_fatal_block(monkeypatch):
+    import task
+    err = _crash_check(task, monkeypatch, "start\n" + "y" * 1000 + "\nImportError: boom")
+    assert err.endswith("ImportError: boom") and "start" not in err
+
+
 def test_run_tests_uses_a_throwaway_home(tmp_path, monkeypatch):
     import task
     (tmp_path / "test_home.py").write_text(
