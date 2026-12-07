@@ -1,9 +1,9 @@
-# Consortium status — generated 2026-12-07 00:24 by `scripts/status.py`
+# Consortium status — generated 2026-12-07 07:08 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `55fb23ee4`; 673 commits ahead of upstream/dev (106 files changed, 1666 insertions(+), 372 deletions(-))
+- `dev_agent` at `7b8c2b1c6`; 676 commits ahead of upstream/dev (106 files changed, 1666 insertions(+), 372 deletions(-))
 - today: runs 2/20, specialist_runs 1/10, prs_opened 1/6, reviews 1/10; outcomes: ok 2
 - last /usage reading: 2026-12-06T23:24:15.402000+00:00  session 38% (resets Dec 7, 2:50am (Europe/Paris))  week 10% (resets Dec 13, 12am (Europe/Paris))
 - next cycle step: `idle`
@@ -61,7 +61,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_gui] roi.py still has unused TYPE_CHECKING, List (:3) and plot_utils (:26) imports (flake8 F401; plot_utils re-import by others unverified)
 - [pymodaq_gui] filter.py:7 imports List, Tuple unused (flake8 F401)
 - [pymodaq] DataToExport.__init__ still has `data: List[DataWithAxes] = []` (line 3651); harmless today since it copies via the setter, unverified
-- [pymodaq] task.py start gives rework=0 (run id -r0) when a task is blocked-review by a PR CI failure after an approving review; finish then calls registry add a
 - [pymodaq_gui] `vLayout.addwidget(label2D)` should be `addWidget` (AttributeError when a node has pixmap2D; reachability unverified)
 - [pymodaq] commented-out `_running_led.setToolTip('logging status: ...')` copy-pasted from the logger in the sequencer (dead comment, unverified relevance)
 - [pymodaq] with test_crash_isolation (-p xdist -n 1, max-worker-restart) a worker crash is usually reported as a FAILED test id, so this branch may rarely fire a
