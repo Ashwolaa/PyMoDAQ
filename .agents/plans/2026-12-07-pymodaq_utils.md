@@ -41,7 +41,7 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - depends on: T-pymodaq_utils-024 merged (document only names that exist then); (folding into the 024 change was optional; it is merged now)
 - conditions: no edit of legacy_to_current.rst or README.rst
 - verdicts: decider-compat-risk: approve — docs only, after T-024; decider-triage (2nd): veto — documents an API that does not exist yet (timing, not the idea). Both agree it must wait for T-024.
-- status: done — branch agent/pymodaq_utils/docs/2026-12-07, local checks green, CI on the PR, reworked after review r1, awaiting review
+- status: done — PR #66 open, awaiting the human: a decider vetoed or blocked it in the plan; plan shows 1 approving decider(s), 2 needed
 
 ## T-pymodaq_utils-026 Entry-point groups pymodaq.h5_representations / pymodaq.h5_semantics in plugin_tools
 - scope: pymodaq_utils/plugin_tools (+ pymodaq daq_utils)   specialty: refactor
