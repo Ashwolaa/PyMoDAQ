@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-07 07:29 by `scripts/status.py`
+# Consortium status — generated 2026-12-07 07:31 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `23d1fc3cf`; 679 commits ahead of upstream/dev (106 files changed, 1666 insertions(+), 372 deletions(-))
-- today: runs 3/20, specialist_runs 1/10, prs_opened 1/6, reviews 1/10; outcomes: ok 3
-- last /usage reading: 2026-12-06T23:24:15.402000+00:00  session 38% (resets Dec 7, 2:50am (Europe/Paris))  week 10% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_utils-022 .agents/plans/2026-12-07-pymodaq_utils.md`
+- `dev_agent` at `a3640eb14`; 682 commits ahead of upstream/dev (107 files changed, 1668 insertions(+), 374 deletions(-))
+- today: runs 4/20, specialist_runs 2/10, prs_opened 1/6, reviews 1/10; outcomes: ok 4
+- last /usage reading: 2026-12-07T06:29:21.245000+00:00  session 18% (resets Dec 7, 12pm (Europe/Paris))  week 11% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -31,7 +31,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq_utils-026** — blocked — both decisioners veto as scoped; needs the human or a re-scoped task
 
 ## In flight
-- T-pymodaq_utils-022 get_set_path: mkdir(parents=True) + deterministic fallback tests — approved — owner, 2026-12-07
+- `agent/pymodaq_utils/refactor/2026-12-07` (T-pymodaq_utils-022, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq_utils-023 Reconcile on load only for the four core Config classes — approved — owner, 2026-12-07
 - T-pymodaq_utils-024 config_schema_version + migrations + plugin opt-in — approved — owner, 2026-12-07
 
@@ -64,7 +64,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-06-merge-T-pymodaq-013-r1 | optimize-merge | ok | 12.2 | 4287 | T-pymodaq-013: done — PR #59 open, awaiting the human: touches a UI sc |
 | 2026-12-06-run-T-pymodaq-014 | optimize-run | ok | 19.0 | 4587 | scripting action: warn + untick when app is not LECO; tooltip reworded |
 | 2026-12-06-merge-T-pymodaq-014-r1 | optimize-merge | ok | 1.8 | 7557 | T-pymodaq-014: blocked — review: Warns and unticks the "Enable scripti |
 | 2026-12-06-run-T-pymodaq-017 | optimize-run | ok | 2.0 | 4813 | keeps the Fatal Python error block of a crashed check |
@@ -74,6 +73,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-06-run-T-pymodaq-014-r1 | optimize-run | ok | 19.2 | 6028 | rework r1: icon refresh + test |
 | 2026-12-07-merge-T-pymodaq-014-r2 | optimize-merge | ok | 18.3 | 6192 | T-pymodaq-014: done — PR #62 open, awaiting the human: touches tests:  |
 | 2026-12-07-plan-pymodaq_utils | optimize-plan | ok | 3.7 | 69043 |  |
+| 2026-12-07-run-T-pymodaq_utils-022 | optimize-run | ok | 1.6 | 4376 | get_set_path parents=True + 4 tests |
 
 ## Done so far
-- tasks done: 63; PRs merged into dev_agent: 55
+- tasks done: 64; PRs merged into dev_agent: 55
