@@ -31,6 +31,12 @@ def notes(path, limit=8) -> list:
     return [l for l in Path(path).read_text().splitlines() if re.match(r"^\s*[-*] .*:\d+", l)][:limit]
 
 
+def choices(path) -> str:
+    """The text of the report's `## Choices and why` section: what was chosen, what else was possible, why. Empty if absent."""
+    m = re.search(r"^## Choices and why[^\n]*\n(.*?)(?=^## |^summary:|\Z)", Path(path).read_text(), re.M | re.S)
+    return m.group(1).strip() if m else ""
+
+
 def outside(path) -> list:
     """[(key, title)] from `outside: <key> | <title>` lines."""
     out = []
