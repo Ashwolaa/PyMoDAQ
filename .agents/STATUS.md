@@ -1,9 +1,9 @@
-# Consortium status — generated 2026-12-08 00:02 by `scripts/status.py`
+# Consortium status — generated 2026-12-08 00:05 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `98fa973a5`; 776 commits ahead of upstream/dev (113 files changed, 2112 insertions(+), 384 deletions(-))
+- `dev_agent` at `b962e2844`; 777 commits ahead of upstream/dev (113 files changed, 2112 insertions(+), 384 deletions(-))
 - today: runs 0/20, specialist_runs 0/10, prs_opened 0/6, reviews 0/10; outcomes: none
 - last /usage reading: 2026-12-07T21:53:29.427000+00:00  session 11% (resets Dec 7, 11:20pm (Europe/Paris))  week 20% (resets Dec 13, 12am (Europe/Paris))
 - next cycle step: `idle`
@@ -17,6 +17,9 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-tool-C06** triage: route tool tasks to a tool command, not /optimize-run — proposed (`.agents/plans/2026-12-06-committee.md`)
 - approve or drop **T-tool-C07** ledger: add window-share field — proposed (`.agents/plans/2026-12-06-committee.md`)
 - approve or drop **T-tool-C08** Restrict advisor-performance to UI scopes (committee recommendation; human confirms) — proposed (`.agents/plans/2026-12-06-committee.md`)
+- approve or drop **T-pymodaq_utils-029** Remove the assertion-free config_test.py::test_import — proposed — from the T-028 audit, awaiting decider-test-change and the owner (`.agents/plans/2026-12-07-pymodaq_utils.md`)
+- approve or drop **T-pymodaq_utils-030** Make the two slow pymodaq_utils tests fast without weakening them — proposed — from the T-028 audit, awaiting decider-test-change and the owner (`.agents/plans/2026-12-07-pymodaq_utils.md`)
+- approve or drop **T-pymodaq_utils-031** Tests for the 0%-covered modules (serialize and plugin_testing) — proposed — from the T-028 audit, awaiting the owner (`.agents/plans/2026-12-07-pymodaq_utils.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception

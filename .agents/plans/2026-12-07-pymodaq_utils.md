@@ -68,3 +68,30 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - conditions: report only, format in `.claude/agents/test-agent.md` (Findings / Commands run / Not checked); no test or product file changed, nothing deleted or skipped; pyqt6 backend only for timing and flakiness (rerun a suspect 3 times); coverage from `pytest --cov` for the package; a finding is a fact with evidence; any later deletion or weakening is its own task and goes to decider-test-change
 - verdicts: owner-approved 2026-12-07 (pilot, read-only; decider-test-change decides any later deletion)
 - status: done — audit report .agents/reports/pymodaq_utils/2026-12-07-test-audit-tests.md, 5 finding(s); no test changed, deletions need a task
+
+## T-pymodaq_utils-029 Remove the assertion-free config_test.py::test_import
+- scope: pymodaq_utils/tests   specialty: test-quality
+- risk: low
+- files: `packages/pymodaq_utils/tests/config_test.py` (test_import, lines 71-73)
+- finding: audit `.agents/reports/pymodaq_utils/2026-12-07-test-audit-tests.md` (assertion-free)
+- conditions: delete only test_import; first confirm with a grep that the same names are imported at the top of the file, so an import error still fails every test in the module; no other test touched; the specialist states in the commit message what the test checked and why that is still covered
+- verdicts: decider-test-change: pending (a deletion needs it, recorded here before approval)
+- status: proposed — from the T-028 audit, awaiting decider-test-change and the owner
+
+## T-pymodaq_utils-030 Make the two slow pymodaq_utils tests fast without weakening them
+- scope: pymodaq_utils/tests   specialty: test-quality
+- risk: low
+- files: `packages/pymodaq_utils/tests/plugin_platforms_test.py::test_cli_fix_classifiers` (15-29 s), `packages/pymodaq_utils/tests/environment_test.py::TestPythonEnvironment::test_freeze` (12-14 s, real `pip freeze`, twice)
+- finding: audit (slow, and flaky risk when a pip install runs at the same time)
+- conditions: profile test_cli_fix_classifiers first and say where the time goes (the audit did not); keep every assertion and every code path covered, the change may only be a faster fixture, one `pip freeze` call shared or a stub of the subprocess; if the real `pip freeze` call is the point of the test, keep one real call and mark it slow instead of removing it; report the folder time before and after
+- verdicts: decider-test-change: pending (any weakening would need it)
+- status: proposed — from the T-028 audit, awaiting decider-test-change and the owner
+
+## T-pymodaq_utils-031 Tests for the 0%-covered modules (serialize and plugin_testing)
+- scope: pymodaq_utils   specialty: test-quality
+- risk: low (tests only)
+- files: new tests under `packages/pymodaq_utils/tests/` for `serialize/serializer_legacy.py`, `serialize/utils.py`, `serialize/mysocket.py` (0%) and `plugin_testing.py` (0%); `packages.py` (24%) only if the diff stays <= 300 lines
+- finding: audit (coverage gaps)
+- conditions: tests that fail when the code is wrong (assert on behaviour, no import-only tests); no product file changed; if a module is dead code, report it instead of testing it; both Qt bindings; no network, no real sockets beyond localhost with a tmp port; <= 300 lines, else split per module
+- verdicts: decider-test-change: approve — additive tests only
+- status: proposed — from the T-028 audit, awaiting the owner
