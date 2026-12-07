@@ -51,3 +51,12 @@ def test_plugin_manager_window_is_reopened_after_closing(shared_ui):
     assert shared_ui.win_plug_manager is not first
     assert shared_ui.win_plug_manager.isVisible()
     assert FakePluginManager.created == 2
+
+
+def test_scripting_action_is_unticked_with_its_icon_when_leco_is_unavailable(shared_ui, caplog):
+    action = shared_ui.get_action('scripting')
+    with caplog.at_level('WARNING'):
+        action.trigger()  # the main application has no LECO support
+    assert not action.isChecked()
+    assert action.icon().cacheKey() == action.icon_unchecked.cacheKey()
+    assert 'Scripting is not available' in caplog.text

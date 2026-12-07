@@ -47,7 +47,7 @@ class SharedUI(SharedUI):
                         "(\"Run Leco Coordinator\" or started at startup)",
                         auto_toolbar=False, menu=MenuToolbarNames.TOOLS, icon_color='green', icon_checked="code_blocks",
                         icon_checked_color='red')
-        self.add_action("leco", "Run Leco Coordinator", "router", "Run a Coordinator on this localhost",
+        self.add_action("leco", "Run Leco Coordinator", "router", "Start a LECO Coordinator on this computer (localhost) so that scripts can connect",
                         auto_toolbar=False, menu=MenuToolbarNames.TOOLS)
         self.add_action("plugin_manager", "Plugin Manager", 'extension', tip='Opens the Plugin Manager',
                         auto_toolbar=False, menu=MenuToolbarNames.TOOLS)
@@ -65,6 +65,10 @@ class SharedUI(SharedUI):
             self._main_application.connect_leco(self._enable_scripting)
             self.get_action('scripting').setText("Disable scripting" if self._enable_scripting else "Enable scripting")
             self._main_application._connect_leco_request.emit(self._enable_scripting)
+        else:
+            logger.warning("Scripting is not available: this application does not support LECO control.")
+            self.get_action('scripting').setChecked(False)
+            self.get_action('scripting').set_icon()
 
     def start_plugin_manager(self):
         """Open the Plugin Manager window, or bring it to the front if it is already open
