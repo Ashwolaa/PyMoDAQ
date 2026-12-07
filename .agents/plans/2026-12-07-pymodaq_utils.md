@@ -10,7 +10,7 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - finding: config.py:get_set_path|mkdir without parents; config.py:114-121|system-dir fallback untested; packages/pymodaq_utils/src/pymodaq_utils/config.py:get_set_path|permissionerror-fallback-untested
 - conditions: parents=True on both mkdir calls, signature unchanged, no reformat; tests use tmp_path for every base folder, monkeypatch Path.mkdir / Path.home to force PermissionError (never /etc, never the real home); call get_set_local_dir.cache_clear() around tests; add a test that a missing parent folder is created and that PYMODAQ_CONFIG_DIR to a missing nested folder no longer raises; additions only; <=300 lines; layering + both Qt bindings
 - verdicts: decider-compat-risk: approve — API kept, only fixes a crash; decider-test-change: approve — additive tests, deterministic
-- status: done — PR #63 open, awaiting the human: touches tests: packages/pymodaq_utils/tests/config_test.py
+- status: done — merged (PR #63)
 
 ## T-pymodaq_utils-023 Reconcile on load only for the four core Config classes
 - scope: pymodaq_utils/config.py   specialty: refactor
@@ -20,7 +20,7 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - depends on: T-pymodaq_utils-022 merged
 - conditions: key on "set in the class's own body", not a hard-coded class list (layering); the four core classes (utils:746, pymodaq_data/config.py:11, pymodaq_gui/config.py:11, pymodaq/utils/config.py:66) stay on; config_schema_test.py:46-48 pass unchanged; no config_test.py test using CustomPymodaqConfig may rely on reconcile; new plugin-style subclass test must fail on the old code (mutation evidence); config.py coverage not lower; no config_schema_version here (T-024); no get_set_path change
 - verdicts: decider-compat-risk: approve — bug real, grill forbids it, private flag; decider-test-change: approve (round 2) — additive tests with binding conditions (round 1 veto asked for evidence only needed for deletions)
-- status: done — PR #64 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_utils/tests/config_schema_test.py
+- status: done — merged (PR #64)
 
 ## T-pymodaq_utils-024 config_schema_version + migrations + plugin opt-in
 - scope: pymodaq_utils/config.py   specialty: refactor
@@ -31,7 +31,7 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - depends on: T-pymodaq_utils-023 merged
 - conditions: gate exactly `_reconcile_on_load or config_schema_version is not None`; a plugin-style subclass without a version stays byte-identical (compare file bytes and directory listing before/after load()); backup, then migrations, then one warning, atomic write; version stored in the snapshot under config/.template_snapshots, never as a key in the user's toml; no versioned snapshot, no warn-only; before building grep scouted plugins for config_schema_version / migrations names and veto on collision; signatures of load/__call__/__getitem__/save unchanged; tests: migration runs, migration fails, backup + single warning, no-version subclass; do not weaken T-019/T-020 tests; <=300 lines else split migrations / opt-in; no legacy_to_current/README by hand; both Qt bindings; fork only
 - verdicts: decider-compat-risk: approve — opt-in, nothing removed, conditions; decider-test-change: approve — additive, conditions
-- status: done — PR #65 open, awaiting the human: registry risk is high; plan risk is high; reviewer: public_api yes; touches tests: packages/pymodaq_utils/tests/config_schema_test.py
+- status: done — merged (PR #65)
 
 ## T-pymodaq_utils-025 Docs page: versioning a plugin config template
 - scope: docs   specialty: docs
@@ -41,7 +41,7 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - depends on: T-pymodaq_utils-024 merged (document only names that exist then); may be folded into T-024 if the combined diff stays <=300 lines
 - conditions: no edit of legacy_to_current.rst or README.rst
 - verdicts: decider-compat-risk: approve — docs only, after T-024; decider-triage (2nd): veto — documents an API that does not exist yet (timing, not the idea). Both agree it must wait for T-024.
-- status: blocked — waiting on T-pymodaq_utils-024 (re-propose after it merges)
+- status: proposed — T-024 merged; must also say migrations run on the sparse user file, so tolerate missing keys; awaiting owner approval
 
 ## T-pymodaq_utils-026 Entry-point groups pymodaq.h5_representations / pymodaq.h5_semantics in plugin_tools
 - scope: pymodaq_utils/plugin_tools (+ pymodaq daq_utils)   specialty: refactor
