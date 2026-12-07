@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-07 18:26 by `scripts/status.py`
+# Consortium status — generated 2026-12-07 22:44 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `65767f171`; 765 commits ahead of upstream/dev (113 files changed, 2108 insertions(+), 384 deletions(-))
-- today: runs 21/24, specialist_runs 10/10, prs_opened 5/6, reviews 9/10; outcomes: ok 20, budget 1
-- last /usage reading: 2026-12-07T17:26:40.154000+00:00  session 2% (resets Dec 7, 11:20pm (Europe/Paris))  week 20% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_utils-027 .agents/plans/2026-12-07-pymodaq_utils.md`
+- `dev_agent` at `edae23cc9`; 767 commits ahead of upstream/dev (113 files changed, 2108 insertions(+), 384 deletions(-))
+- today: runs 22/24, specialist_runs 11/12, prs_opened 5/6, reviews 9/10; outcomes: ok 21, budget 1
+- last /usage reading: 2026-12-07T21:31:35.587000+00:00  session 5% (resets Dec 7, 11:20pm (Europe/Paris))  week 20% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -24,10 +24,9 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 - blocked: **T-pymodaq_utils-026** — blocked — both decisioners veto as scoped; needs the human or a re-scoped task
-- blocked: **T-pymodaq_utils-027** — blocked — review: Docstrings of BaseConfig, _reconcile_file and load now state the real order (migrations in memory, then a backup of the unmigrated file, then the atomic rewrite
 
 ## In flight
-- T-pymodaq_utils-027 BaseConfig docstring: migrations run before the backup, not after — blocked — review: Docstrings of BaseConfig, _reconcile_file and load now state the real order (migrations in memory, then a backup of the unmigrated file, then the atomic rewrite
+- `agent/pymodaq_utils/docs/2026-12-07-baseconfig-docstring-migrations` (T-pymodaq_utils-027, risk low): pushed, waiting for /optimize-merge
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -59,7 +58,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-07-run-T-pymodaq_utils-024-r2 | optimize-run | ok | 2.8 | 6839 | rework r3: 4 review findings fixed (progress loop over files + test, d |
 | 2026-12-07-merge-T-pymodaq_utils-024-r3 | optimize-merge | ok | 6.1 | 9265 | T-pymodaq_utils-024: done — PR #65 open, awaiting the human: registry  |
 | 2026-12-07-run-T-pymodaq_utils-025 | optimize-run | ok | 1.5 | 6744 | docs page config_versioning.rst; docs-only, no package tests |
 | 2026-12-07-merge-T-pymodaq_utils-025-r1 | optimize-merge | ok | 2.4 | 10100 | T-pymodaq_utils-025: blocked — review: Adds a developer page on versio |
@@ -69,6 +67,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-07-merge-T-pymodaq_utils-027-r1 | optimize-merge | ok | 1.5 | 6927 | T-pymodaq_utils-027: blocked — review: Docstrings of BaseConfig, _reco |
 | 2026-12-07-run-T-pymodaq_utils-028 | optimize-run | ok | 3.8 | 6098 | done — audit report .agents/reports/pymodaq_utils/2026-12-07-test-audi |
 | T-pymodaq_utils-027-stop | optimize-run | budget | 0.2 | 1436 | budget STOP runs 20>=20; T-027 rework not started |
+| 2026-12-07-run-T-pymodaq_utils-027-r1 | optimize-run | ok | 11.6 | 4774 | r1 rework: 3 docstring findings fixed |
 
 ## Done so far
-- tasks done: 69; PRs merged into dev_agent: 63
+- tasks done: 70; PRs merged into dev_agent: 63
