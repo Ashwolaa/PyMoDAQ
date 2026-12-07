@@ -1,17 +1,17 @@
-# Handoff: pymodaq_utils — 2026-12-07 (/optimize-run T-pymodaq_utils-024 refused rework r3)
+# Handoff: pymodaq_utils — 2026-12-07 (/optimize-run T-pymodaq_utils-024 rework r3)
 
 ## Done
-- Nothing built. `task.py start` refused a further rework: review findings went 4 -> 4 (r1 -> r2), not converging after two rounds (rework rule). Plan status set to `blocked — review: still failing, for the human`.
-- T-022 and T-023 are merged (registry: PRs #63, #64). Branch agent/pymodaq_utils/refactor/2026-12-07-config-schema-version stays pushed at 6356422cc (183 lines, lint ok).
+- T-pymodaq_utils-024 reworked (owner-granted extra round): the 4 r2 review findings fixed by spec-refactor, commit 8dd4a47f8, 208 changed lines, lint ok.
+  1. `_reconcile_files` progress loop now iterates over files (new test fails on old code).
+  2. Class docstring no longer says "file left unchanged".
+  3. `_reconcile_file` / `_reconcile_files` docstrings complete.
+  4. 125-char test line wrapped.
+- Checks: flake8 blocking, layering, merge_gate lint ok; pyqt6 391 passed, pyside6 391 passed (1 skipped each).
+- Branch pushed (force-with-lease): agent/pymodaq_utils/refactor/2026-12-07-config-schema-version. No PR opened.
+- T-022, T-023 merged earlier (PRs #63, #64).
 
-## Open findings (r2 review, .agents/reports/pymodaq_utils/2026-12-07-pr-review-T-pymodaq_utils-024-r2.md)
-1. `config.py:622` — progress only over `results`: both files deleted + version bump leaves old snapshot version, next start migrates fresh files [risk: high, data]
-2. `config.py:429-430` — docstring "file left unchanged" is wrong: check_config still adds missing template keys [low]
-3. `config.py:553-554,579` — docstrings incomplete (False on migration raise, warning lists migrations, snapshot rewritten on version rise) [low]
-4. `config_schema_test.py:331` — 125-char line (limit 120) [low]
-
-## Blocked
-- T-pymodaq_utils-024: needs the human to either allow one more rework round (items 1-4 are small and precise) or take over. T-025 (docs) waits for 024. T-026 vetoed as scoped.
+## Blocked / waiting
+- T-025 (docs) waits for 024 to merge. T-026 vetoed as scoped.
 
 ## Next step
-Owner decision on 024; if a rework is allowed, /optimize-run T-pymodaq_utils-024 with the four items above, then /optimize-merge.
+/optimize-merge T-pymodaq_utils-024 (pr-reviewer validates, then PR).
