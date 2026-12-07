@@ -416,6 +416,9 @@ def test_unmet_deps_reads_task_ids_and_prs():
     reg = [{"task_id": "T-a-001", "pr": 23, "status": "merged"}, {"task_id": "T-a-002", "pr": 44, "status": "open"}]
     assert status.unmet_deps("PR #23 (T-a-001) merged", reg) == []
     assert status.unmet_deps("T-a-002 merged", reg) == ["T-a-002"]
+    # a short id in a comment is not a dependency (2026-12-07: "folded into T-024" held T-pymodaq_utils-025)
+    assert status.unmet_deps("T-a-001 merged; may be folded into T-024", reg) == []
+    assert status.unmet_deps("T-pymodaq_utils-024 merged", reg) == ["T-pymodaq_utils-024"]
     assert status.unmet_deps("PR #44 merged; fresh branch off dev_agent", reg) == ["PR #44"]
     assert status.unmet_deps("", reg) == []
 

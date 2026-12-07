@@ -46,6 +46,11 @@ guard || exit 0
 if [ $DRY -eq 0 ]; then
   bash .agents/scripts/sync_branches.sh > "$LOGDIR/sync.txt" 2>&1 || { log "STOP: sync failed (see $LOGDIR/sync.txt)"; exit 1; }
   log "synced dev and tags from upstream, dev merged into dev_agent"
+  # PRs the owner merged since the last cycle: registry -> merged (a task `depends on:` reads it), else `next` stays idle
+  python3 .agents/scripts/merge.py sync > "$LOGDIR/merge-sync.txt" 2>&1 || log "warning: merge.py sync failed (see $LOGDIR/merge-sync.txt)"
+  if ! git diff --quiet -- .agents/registry.jsonl .agents/plans; then
+    git add .agents/registry.jsonl .agents/plans && git commit -q -m "Registry sync: PRs merged by the human [skip ci]" && git pull -q --rebase origin dev_agent && git push -q origin dev_agent && log "registry synced: $(grep -c . "$LOGDIR/merge-sync.txt") PR(s) merged/closed"
+  fi
 fi
 for i in $(seq 1 "$MAX_STEPS"); do
   next=$(python3 .agents/scripts/status.py next); rows=$(wc -l < .agents/ledger.jsonl)
