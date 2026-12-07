@@ -25,12 +25,13 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 ## T-pymodaq_utils-024 config_schema_version + migrations + plugin opt-in
 - scope: pymodaq_utils/config.py   specialty: refactor
 - risk: high (new public API, user data)
+- extra_rounds: 1  (owner, 2026-12-07: four small precise findings in the r2 review)
 - files: `packages/pymodaq_utils/src/pymodaq_utils/config.py` (BaseConfig docstring :412-423, gate at :590), `packages/pymodaq_utils/tests/config_schema_test.py` (additions)
 - finding: config.py:config_schema_version|T-020 split remainder
 - depends on: T-pymodaq_utils-023 merged
 - conditions: gate exactly `_reconcile_on_load or config_schema_version is not None`; a plugin-style subclass without a version stays byte-identical (compare file bytes and directory listing before/after load()); backup, then migrations, then one warning, atomic write; version stored in the snapshot under config/.template_snapshots, never as a key in the user's toml; no versioned snapshot, no warn-only; before building grep scouted plugins for config_schema_version / migrations names and veto on collision; signatures of load/__call__/__getitem__/save unchanged; tests: migration runs, migration fails, backup + single warning, no-version subclass; do not weaken T-019/T-020 tests; <=300 lines else split migrations / opt-in; no legacy_to_current/README by hand; both Qt bindings; fork only
 - verdicts: decider-compat-risk: approve — opt-in, nothing removed, conditions; decider-test-change: approve — additive, conditions
-- status: blocked — review: still failing, for the human (findings 4 -> 4: not converging after 2 rounds)
+- status: blocked — review: owner granted one more round (extra_rounds: 1) for the 4 r2 findings: config.py:622 loop over files not results (+test), docstrings 429-430, 553-554, 579, config_schema_test.py:331 over 120 chars
 
 ## T-pymodaq_utils-025 Docs page: versioning a plugin config template
 - scope: docs   specialty: docs

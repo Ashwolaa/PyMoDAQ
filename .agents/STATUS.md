@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-07 08:18 by `scripts/status.py`
+# Consortium status — generated 2026-12-07 09:54 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `4dce2bd77`; 721 commits ahead of upstream/dev (111 files changed, 1824 insertions(+), 384 deletions(-))
+- `dev_agent` at `6213efc0b`; 722 commits ahead of upstream/dev (111 files changed, 1824 insertions(+), 384 deletions(-))
 - today: runs 11/20, specialist_runs 5/10, prs_opened 3/6, reviews 5/10; outcomes: ok 11
 - last /usage reading: 2026-12-07T07:18:31.530000+00:00  session 53% (resets Dec 7, 12pm (Europe/Paris))  week 14% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `idle`
+- next cycle step: `run T-pymodaq_utils-024 .agents/plans/2026-12-07-pymodaq_utils.md`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -19,16 +19,16 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-tool-C08** Restrict advisor-performance to UI scopes (committee recommendation; human confirms) — proposed (`.agents/plans/2026-12-06-committee.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
-- **T-pymodaq_utils-024** — blocked — review: still failing, for the human (findings 4 -> 4: not converging after 2 rounds)
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
+- blocked: **T-pymodaq_utils-024** — blocked — review: owner granted one more round (extra_rounds: 1) for the 4 r2 findings: config.py:622 loop over files not results (+test), docstrings 429-430, 553-554, 579, config_schema_test.py:331 over 120 chars
 - blocked: **T-pymodaq_utils-025** — blocked — waiting on T-pymodaq_utils-024 (re-propose after it merges)
 - blocked: **T-pymodaq_utils-026** — blocked — both decisioners veto as scoped; needs the human or a re-scoped task
 
 ## In flight
-- nothing queued
+- T-pymodaq_utils-024 config_schema_version + migrations + plugin opt-in — blocked — review: owner granted one more round (extra_rounds: 1) for the 4 r2 findings: config.py:622 loop over files not results (+test), docstrings 429-430, 553-554, 579, config_schema_test.py:331 over 120 chars
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
