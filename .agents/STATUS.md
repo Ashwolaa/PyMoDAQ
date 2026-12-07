@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-07 07:32 by `scripts/status.py`
+# Consortium status — generated 2026-12-07 07:39 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `ae7da20f0`; 688 commits ahead of upstream/dev (108 files changed, 1682 insertions(+), 375 deletions(-))
-- today: runs 4/20, specialist_runs 2/10, prs_opened 1/6, reviews 1/10; outcomes: ok 4
-- last /usage reading: 2026-12-07T06:32:13.350000+00:00  session 21% (resets Dec 7, 12pm (Europe/Paris))  week 12% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `c0676b31f`; 694 commits ahead of upstream/dev (111 files changed, 1749 insertions(+), 382 deletions(-))
+- today: runs 5/20, specialist_runs 2/10, prs_opened 2/6, reviews 2/10; outcomes: ok 5
+- last /usage reading: 2026-12-07T06:32:35.824000+00:00  session 21% (resets Dec 7, 12pm (Europe/Paris))  week 12% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `idle`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -19,19 +19,15 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-tool-C08** Restrict advisor-performance to UI scopes (committee recommendation; human confirms) — proposed (`.agents/plans/2026-12-06-committee.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
-- **T-pymodaq-013** — done — PR #59 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/extensions/daq_logger/daq_logger_legacy.py, packages/pymodaq/src/pymodaq/utils/chrono_timer.py
-- **T-pymodaq-014** — done — PR #62 open, awaiting the human: touches tests: packages/pymodaq/tests/utils/shared_ui_plugin_manager_test.py; touches a UI scope: packages/pymodaq/src/pymodaq/utils/shared_ui.py, packages/pymo
-- **T-pymodaq-017** — done — PR #60 open, awaiting the human: tool branch changes the agents' guards: .agents/scripts/task.py
+- **T-pymodaq_utils-022** — done — PR #63 open, awaiting the human: touches tests: packages/pymodaq_utils/tests/config_test.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
-- blocked: **T-pymodaq_gui-009** — blocked — PR CI unavailable: gh run view 47710793534 -R Ashwolaa/PyMoDAQ --json status: failed to get run: HTTP 502: Server Error (https://api.github.com/repos/Ashwolaa/PyMoDAQ/ac
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 - blocked: **T-pymodaq_utils-025** — blocked — waiting on T-pymodaq_utils-024 (re-propose after it merges)
 - blocked: **T-pymodaq_utils-026** — blocked — both decisioners veto as scoped; needs the human or a re-scoped task
 
 ## In flight
-- `agent/pymodaq_utils/refactor/2026-12-07` (T-pymodaq_utils-022, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq_utils-023 Reconcile on load only for the four core Config classes — approved — owner, 2026-12-07
 - T-pymodaq_utils-024 config_schema_version + migrations + plugin opt-in — approved — owner, 2026-12-07
 
@@ -60,11 +56,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_gui] `vLayout.addwidget(label2D)` should be `addWidget` (AttributeError when a node has pixmap2D; reachability unverified)
 - [pymodaq] commented-out `_running_led.setToolTip('logging status: ...')` copy-pasted from the logger in the sequencer (dead comment, unverified relevance)
 - [pymodaq] with test_crash_isolation (-p xdist -n 1, max-worker-restart) a worker crash is usually reported as a FAILED test id, so this branch may rarely fire a
+- [pymodaq_utils] is_dir() then mkdir() without exist_ok: a concurrent creator or an existing file of that name raises FileExistsError (pre-existing, not exercised, unv
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-06-run-T-pymodaq-014 | optimize-run | ok | 19.0 | 4587 | scripting action: warn + untick when app is not LECO; tooltip reworded |
 | 2026-12-06-merge-T-pymodaq-014-r1 | optimize-merge | ok | 1.8 | 7557 | T-pymodaq-014: blocked — review: Warns and unticks the "Enable scripti |
 | 2026-12-06-run-T-pymodaq-017 | optimize-run | ok | 2.0 | 4813 | keeps the Fatal Python error block of a crashed check |
 | 2026-12-06-merge-T-pymodaq-017-r1 | optimize-merge | ok | 5.6 | 4556 | T-pymodaq-017: done — PR #60 open, awaiting the human: tool branch cha |
@@ -74,6 +70,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-07-merge-T-pymodaq-014-r2 | optimize-merge | ok | 18.3 | 6192 | T-pymodaq-014: done — PR #62 open, awaiting the human: touches tests:  |
 | 2026-12-07-plan-pymodaq_utils | optimize-plan | ok | 3.7 | 69043 |  |
 | 2026-12-07-run-T-pymodaq_utils-022 | optimize-run | ok | 1.6 | 4376 | get_set_path parents=True + 4 tests |
+| 2026-12-07-merge-T-pymodaq_utils-022-r1 | optimize-merge | ok | 5.1 | 6364 | T-pymodaq_utils-022: done — PR #63 open, awaiting the human: touches t |
 
 ## Done so far
-- tasks done: 64; PRs merged into dev_agent: 55
+- tasks done: 65; PRs merged into dev_agent: 59

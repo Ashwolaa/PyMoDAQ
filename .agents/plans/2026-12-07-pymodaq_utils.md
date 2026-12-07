@@ -10,7 +10,7 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - finding: config.py:get_set_path|mkdir without parents; config.py:114-121|system-dir fallback untested; packages/pymodaq_utils/src/pymodaq_utils/config.py:get_set_path|permissionerror-fallback-untested
 - conditions: parents=True on both mkdir calls, signature unchanged, no reformat; tests use tmp_path for every base folder, monkeypatch Path.mkdir / Path.home to force PermissionError (never /etc, never the real home); call get_set_local_dir.cache_clear() around tests; add a test that a missing parent folder is created and that PYMODAQ_CONFIG_DIR to a missing nested folder no longer raises; additions only; <=300 lines; layering + both Qt bindings
 - verdicts: decider-compat-risk: approve — API kept, only fixes a crash; decider-test-change: approve — additive tests, deterministic
-- status: done — branch agent/pymodaq_utils/refactor/2026-12-07, local checks green, CI on the PR, awaiting review
+- status: done — PR #63 open, awaiting the human: touches tests: packages/pymodaq_utils/tests/config_test.py
 
 ## T-pymodaq_utils-023 Reconcile on load only for the four core Config classes
 - scope: pymodaq_utils/config.py   specialty: refactor
