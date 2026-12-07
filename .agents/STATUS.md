@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-07 07:39 by `scripts/status.py`
+# Consortium status — generated 2026-12-07 07:43 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `d097b98eb`; 696 commits ahead of upstream/dev (111 files changed, 1749 insertions(+), 382 deletions(-))
+- `dev_agent` at `3c31f7194`; 699 commits ahead of upstream/dev (111 files changed, 1794 insertions(+), 385 deletions(-))
 - today: runs 5/20, specialist_runs 2/10, prs_opened 2/6, reviews 2/10; outcomes: ok 5
 - last /usage reading: 2026-12-07T06:39:50.668000+00:00  session 24% (resets Dec 7, 12pm (Europe/Paris))  week 12% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `idle`
+- next cycle step: `run T-pymodaq_utils-023 .agents/plans/2026-12-07-pymodaq_utils.md`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -19,7 +19,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-tool-C08** Restrict advisor-performance to UI scopes (committee recommendation; human confirms) — proposed (`.agents/plans/2026-12-06-committee.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
-- **T-pymodaq_utils-022** — done — PR #63 open, awaiting the human: touches tests: packages/pymodaq_utils/tests/config_test.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
@@ -73,4 +72,4 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-07-merge-T-pymodaq_utils-022-r1 | optimize-merge | ok | 5.1 | 6364 | T-pymodaq_utils-022: done — PR #63 open, awaiting the human: touches t |
 
 ## Done so far
-- tasks done: 65; PRs merged into dev_agent: 59
+- tasks done: 65; PRs merged into dev_agent: 60
