@@ -458,3 +458,9 @@ def test_free_branch_name_adds_the_title_then_a_number():
     assert task.free_branch_name(base, title, {base}.__contains__) == named
     assert task.free_branch_name(base, title, {base, named}.__contains__) == named + "-2"
     assert task.free_branch_name(base, title, {base, named, named + "-2"}.__contains__) == named + "-3"
+
+
+# ---- task.py start: a rework after red PR CI (no changes-requested review) is still a rework (2026-12-06, T-pymodaq-012)
+def test_rework_round_is_at_least_one():
+    import task
+    assert [task.rework_round(n) for n in (0, 1, 3)] == [1, 1, 3]
