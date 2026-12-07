@@ -14,11 +14,13 @@ TEMPLATE = dict(general=dict(level=1, name='new', choices=['a', 'b'], mode='fast
                 section=dict(entry=2))
 
 
-def make_config(template, name='schema', reconcile=True):
+def make_config(template, name='schema', reconcile=True, version=None, migrations=None):
     """A fresh test-only config (new class, so a new singleton) reading ``template``"""
     class SchemaConfig(BaseConfig):
         _allow_direct_call = True
         _reconcile_on_load = reconcile
+        config_schema_version = version
+        config_migrations = migrations or {}
         config_template_path = template
         config_name = name
     config = SchemaConfig()
@@ -294,3 +296,60 @@ def test_plugin_style_subclass_without_reconcile_byte_identical(files):
     assert {path: path.read_bytes() for path in (system, user)} == contents
     assert not snapshot_of(system).parent.exists() and backups(system) == []
     assert config('general', 'ratio') == 0.25
+
+
+# Plugin opt-in: config_schema_version + config_migrations
+
+def rename_name(config):
+    if 'title' in config.get('general', {}):
+        config['general']['name'] = config['general'].pop('title')
+
+
+def test_version_default_none_and_base_gate_unchanged():
+    assert BaseConfig.config_schema_version is None and Config.config_schema_version is None
+
+
+def test_migration_runs_once_with_backup_single_warning_and_version_in_snapshot(files, caplog):
+    template, system, user = files
+    write(system, dict(general=dict(title='mine', level=3)))
+    write(user, dict(general=dict(title='me')))
+    with caplog.at_level(logging.WARNING):
+        config = make_config(template, reconcile=False, version=1, migrations={0: rename_name})
+    assert config('general', 'name') == 'me' and config('general', 'level') == 3
+    assert toml.load(system)['general']['name'] == 'mine' and 'title' not in toml.load(system)['general']
+    assert len(backups(system)) == 1 and len(backups(user)) == 1
+    messages = [r.getMessage() for r in caplog.records if 'did not match its template' in r.getMessage()]
+    assert len(messages) == 1 and 'migration 0->1' in messages[0]
+    assert toml.load(snapshot_of(system)) == dict(template=TEMPLATE, schema_version=1)
+    assert 'schema_version' not in toml.load(system) and 'schema_version' not in toml.load(user)
+    make_config(template, reconcile=False, version=1, migrations={0: rename_name})  # already at 1: nothing runs
+    assert len(backups(system)) == 1
+
+
+def test_failing_migration_leaves_files_and_version_untouched_and_is_retried(files, caplog):
+    template, system, user = files
+    write(system, dict(TEMPLATE, general=dict(TEMPLATE['general'], title='mine')))  # complete: the legacy fill-in stays idle
+    content = system.read_bytes()
+
+    def broken(config):
+        raise KeyError('boom')
+    with caplog.at_level(logging.WARNING):
+        config = make_config(template, reconcile=False, version=1, migrations={0: broken})
+    assert system.read_bytes() == content and backups(system) == [] and not snapshot_of(system).exists()
+    assert 'not migrated' in caplog.text and config('general', 'title') == 'mine'
+    make_config(template, reconcile=False, version=1, migrations={0: rename_name})
+    assert 'title' not in toml.load(system)['general']
+    assert toml.load(snapshot_of(system))['schema_version'] == 1
+
+
+def test_subclass_without_version_byte_identical_files_and_listing(files):
+    """a plugin-style subclass with migrations declared but no version: nothing runs, nothing is written"""
+    template, system, user = files
+    write(system, dict(TEMPLATE, general=dict(TEMPLATE['general'], title='mine')))
+    write(user, dict(general=dict(level='high')))
+    before = {path: path.read_bytes() for path in (system, user)}
+    listing = sorted(path.name for path in system.parent.parent.rglob('*'))
+    config = make_config(template, reconcile=False, migrations={0: rename_name})
+    assert {path: path.read_bytes() for path in (system, user)} == before
+    assert sorted(path.name for path in system.parent.parent.rglob('*')) == listing
+    assert config('general', 'level') == 'high'

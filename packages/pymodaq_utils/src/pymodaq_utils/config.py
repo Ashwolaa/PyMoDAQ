@@ -419,10 +419,20 @@ class BaseConfig(metaclass=ConfigSingleton):
         The name with which the configuration will be saved
     config_template_path: Path
         The Path of the template from which the config is constructed
+    config_schema_version: int or None
+        Opt-in for plugins, None (default) leaves the config files as they are. An int enables the reconcile on
+        load (see ``load``) and the migrations: the version is stored in the template snapshot, never in the toml.
+    config_migrations: dict
+        ``{v: fn}``, ``fn(config: dict)`` upgrades a file from version ``v`` to ``v + 1`` (in place, or returns
+        the new dict). Applied in order to the system and user files, after a backup. A file without stored
+        version (first load after opting in) counts as version 0. If a migration raises, the file is left
+        unchanged and the version is not recorded, so the next start retries.
 
     """
     config_template_path: Path = NotImplemented
     config_name: str = NotImplemented
+    config_schema_version: Optional[int] = None
+    config_migrations: dict = {}
     _reconcile_on_load: bool = False  # True only on the core configs (utils, data, gui, pymodaq), see load
 
     def __init_subclass__(cls, **kwargs):
@@ -522,15 +532,34 @@ class BaseConfig(metaclass=ConfigSingleton):
         """Get the system_wide config path"""
         return get_config_file(self.config_name, user=False)
 
+    def _migrate(self, config: dict, from_version: int) -> list:
+        """Apply the migrations from ``from_version`` to ``config_schema_version`` in order, return their names"""
+        done = []
+        for version in range(from_version, self.config_schema_version):
+            migration = self.config_migrations.get(version)
+            if migration is not None:
+                result = migration(config)
+                if isinstance(result, dict):
+                    config.clear()
+                    config.update(result)
+                done.append(f'migration {version}->{version + 1}')
+        return done
+
     def _reconcile_file(self, path: Path, template: dict, add_missing: bool,
-                        previous: Optional[dict] = None) -> tuple:
+                        previous: Optional[dict] = None, from_version: int = 0) -> tuple:
         """Reconcile one existing config file with the template, rewriting it only if it changed
 
         The file is backed up first if a value is reset. Returns the text for the load warning (None if no
         value was reset) and whether the file now matches the template (False if it could not be written)."""
         config = toml.load(path)
         original = copy.deepcopy(config)
-        reset = _reconcile_with_template(template, config, add_missing, previous=previous)
+        reset = []
+        if self.config_schema_version is not None:
+            try:
+                reset = self._migrate(config, from_version)
+            except Exception as e:  # the file stays as it is, the migration is retried at the next start
+                return f'{path} not migrated ({type(e).__name__}: {e})', False
+        reset += _reconcile_with_template(template, config, add_missing, previous=previous)
         if config == original:
             return None, True
         try:
@@ -558,23 +587,28 @@ class BaseConfig(metaclass=ConfigSingleton):
         template = toml.load(self.config_template_path) if self.config_template_path is not None else {}
         snapshot_path = system_path.parent.joinpath('.template_snapshots', system_path.name)
         try:
-            previous = toml.load(snapshot_path).get('template') if snapshot_path.is_file() else None
+            snapshot = toml.load(snapshot_path) if snapshot_path.is_file() else {}
         except (OSError, toml.TomlDecodeError):
-            previous = None
+            snapshot = {}
+        previous, stored_version = snapshot.get('template'), snapshot.get('schema_version', 0)
         files = {system_path: (True, previous)}
         if user_path.resolve() != system_path.resolve():  # one file when the system folder fell back to home
             files[user_path] = (False, None)  # user values are explicit overrides: never "untouched"
-        results = {path: self._reconcile_file(path, template, add_missing, prev)
+        results = {path: self._reconcile_file(path, template, add_missing, prev, stored_version)
                    for path, (add_missing, prev) in files.items() if path.is_file()}
         messages = [message for message, _ in results.values() if message]
         if messages:
             logging.getLogger(__name__).warning(
                 f'The {self.config_name} config did not match its template, values reset to the template '
                 f'default: ' + '; '.join(messages))
-        if previous != template and results.get(system_path, (None, True))[1]:
+        version = self.config_schema_version
+        changed = previous != template or (version is not None and stored_version != version)
+        if changed and (results.get(system_path, (None, True))[1] if version is None
+                        else all(ok for _, ok in results.values())):
             try:
                 snapshot_path.parent.mkdir(exist_ok=True)
-                _write_toml_atomically(dict(template=template), snapshot_path)
+                _write_toml_atomically(dict(template=template) if version is None
+                                       else dict(template=template, schema_version=version), snapshot_path)
             except OSError as e:
                 logging.getLogger(__name__).info(f'Template snapshot {snapshot_path} not written: {e}')
 
@@ -582,17 +616,17 @@ class BaseConfig(metaclass=ConfigSingleton):
         """Load a configuration file from both system-wide and user file
         check also if missing entries in the configuration file compared to the template
 
-        If ``_reconcile_on_load`` is True (core configs only), both files are first reconciled with the template:
+        If ``_reconcile_on_load`` is True (core configs) or ``config_schema_version`` is set (plugin opt-in), both files are first reconciled with the template:
         a value whose type differs from the template one (a list that became a scalar included) is reset to the
         template default after a ``<file>.<stamp>.bak`` copy (last 3 kept), missing keys are added to the system
-        file, untouched system values follow a changed template default, each changed file is replaced
-        atomically and one warning lists the reset keys. See ``_reconcile_files``."""
+        file, untouched system values follow a changed template default, ``config_migrations`` run (after the
+        backup), each changed file is replaced atomically and one warning lists the reset keys and migrations. See ``_reconcile_files``."""
 
         # write lock because it MODIFIES config
         with self._lock.write_lock():
             toml_system_path = get_config_file(self.config_name, user=False)
             toml_user_path = get_config_file(self.config_name, user=True)
-            if self._reconcile_on_load:
+            if self._reconcile_on_load or self.config_schema_version is not None:
                 self._reconcile_files(toml_system_path, toml_user_path)
             if toml_system_path.is_file():
                 config = toml.load(toml_system_path)
