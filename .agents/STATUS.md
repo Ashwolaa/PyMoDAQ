@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-07 14:03 by `scripts/status.py`
+# Consortium status — generated 2026-12-07 14:06 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `5e0937657`; 734 commits ahead of upstream/dev (111 files changed, 1996 insertions(+), 384 deletions(-))
-- today: runs 13/20, specialist_runs 6/10, prs_opened 4/6, reviews 6/10; outcomes: ok 13
-- last /usage reading: 2026-12-07T09:22:39.458000+00:00  session 63% (resets Dec 7, 12pm (Europe/Paris))  week 15% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_utils-025 .agents/plans/2026-12-07-pymodaq_utils.md`
+- `dev_agent` at `2b24178a1`; 735 commits ahead of upstream/dev (111 files changed, 1996 insertions(+), 384 deletions(-))
+- today: runs 14/20, specialist_runs 7/10, prs_opened 4/6, reviews 6/10; outcomes: ok 14
+- last /usage reading: 2026-12-07T13:03:40.113000+00:00  session 4% (resets Dec 7, 5:40pm (Europe/Paris))  week 16% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -26,7 +26,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq_utils-026** — blocked — both decisioners veto as scoped; needs the human or a re-scoped task
 
 ## In flight
-- T-pymodaq_utils-025 Docs page: versioning a plugin config template — approved — owner 2026-12-07; must also say migrations run on the sparse user file, so tolerate missing keys
+- `agent/pymodaq_utils/docs/2026-12-07` (T-pymodaq_utils-025, risk low): pushed, waiting for /optimize-merge
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -58,7 +58,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-07-run-T-pymodaq_utils-022 | optimize-run | ok | 1.6 | 4376 | get_set_path parents=True + 4 tests |
 | 2026-12-07-merge-T-pymodaq_utils-022-r1 | optimize-merge | ok | 5.1 | 6364 | T-pymodaq_utils-022: done — PR #63 open, awaiting the human: touches t |
 | 2026-12-07-run-T-pymodaq_utils-023 | optimize-run | ok | 2.3 | 6017 | reconcile only for classes setting the flag in own body |
 | 2026-12-07-merge-T-pymodaq_utils-023-r1 | optimize-merge | ok | 5.7 | 6710 | T-pymodaq_utils-023: done — PR #64 open, awaiting the human: registry  |
@@ -68,6 +67,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-07-merge-T-pymodaq_utils-024-r2 | optimize-merge | ok | 2.6 | 13112 | T-pymodaq_utils-024: blocked — review: Adds an opt-in `config_schema_v |
 | 2026-12-07-run-T-pymodaq_utils-024-r2 | optimize-run | ok | 2.8 | 6839 | rework r3: 4 review findings fixed (progress loop over files + test, d |
 | 2026-12-07-merge-T-pymodaq_utils-024-r3 | optimize-merge | ok | 6.1 | 9265 | T-pymodaq_utils-024: done — PR #65 open, awaiting the human: registry  |
+| 2026-12-07-run-T-pymodaq_utils-025 | optimize-run | ok | 1.5 | 6744 | docs page config_versioning.rst; docs-only, no package tests |
 
 ## Done so far
-- tasks done: 67; PRs merged into dev_agent: 62
+- tasks done: 68; PRs merged into dev_agent: 62
