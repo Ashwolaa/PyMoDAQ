@@ -31,7 +31,7 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - depends on: T-pymodaq_utils-023 merged
 - conditions: gate exactly `_reconcile_on_load or config_schema_version is not None`; a plugin-style subclass without a version stays byte-identical (compare file bytes and directory listing before/after load()); backup, then migrations, then one warning, atomic write; version stored in the snapshot under config/.template_snapshots, never as a key in the user's toml; no versioned snapshot, no warn-only; before building grep scouted plugins for config_schema_version / migrations names and veto on collision; signatures of load/__call__/__getitem__/save unchanged; tests: migration runs, migration fails, backup + single warning, no-version subclass; do not weaken T-019/T-020 tests; <=300 lines else split migrations / opt-in; no legacy_to_current/README by hand; both Qt bindings; fork only
 - verdicts: decider-compat-risk: approve — opt-in, nothing removed, conditions; decider-test-change: approve — additive, conditions
-- status: done — branch agent/pymodaq_utils/refactor/2026-12-07-config-schema-version, local checks green, CI on the PR, reworked after review r2, awaiting review
+- status: done — PR #65 open, awaiting the human: registry risk is high; plan risk is high; reviewer: public_api yes; touches tests: packages/pymodaq_utils/tests/config_schema_test.py
 
 ## T-pymodaq_utils-025 Docs page: versioning a plugin config template
 - scope: docs   specialty: docs
