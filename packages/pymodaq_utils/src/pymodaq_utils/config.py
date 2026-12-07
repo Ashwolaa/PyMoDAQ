@@ -424,8 +424,9 @@ class BaseConfig(metaclass=ConfigSingleton):
         load (see ``load``) and the migrations: the version is stored in the template snapshot, never in the toml.
     config_migrations: dict
         ``{v: fn}``, ``fn(config: dict)`` upgrades a file from version ``v`` to ``v + 1`` (in place, or returns
-        the new dict). Applied in order to the system and user files, in memory before the backup of the file (the copy holds the unmigrated content). A file without stored
-        version (first load after opting in) counts as version 0. The version is recorded per file: if a migration
+        the new dict). Applied in order to the system and user files, in memory before the backup of the file
+        (the copy holds the unmigrated content). A file without stored version (first load after opting in)
+        counts as version 0. The version is recorded per file: if a migration
         raises or a file cannot be written, that file keeps its version, so the next start retries it only, while
         a file already migrated is not migrated again. A file whose migration raised is not rewritten by the
         reconcile (reading the system file still lets ``check_config`` add the missing template keys).
@@ -551,9 +552,10 @@ class BaseConfig(metaclass=ConfigSingleton):
                         previous: Optional[dict] = None, from_version: int = 0) -> tuple:
         """Reconcile one existing config file with the template, rewriting it only if it changed
 
-        The migrations run first, in memory; the file is then backed up (unmigrated content) if a value was reset
-        or a migration ran, before it is rewritten. Returns the text for the load warning (None if no
-        value was reset and no migration ran) and whether the file is up to date: False if a migration raised (the
+        The migrations run first, in memory; if the file then changed and a value was reset or a migration ran, it
+        is backed up (unmigrated content) before it is rewritten. Returns the text for the load warning (None if
+        the file did not change, or changed without a reset or a migration) and whether the file is up to date:
+        False if a migration raised (the
         warning then names the file and the error, the file is not touched) or if it could not be written.
         The warning lists the reset keys and the migrations applied."""
         config = toml.load(path)
@@ -643,8 +645,9 @@ class BaseConfig(metaclass=ConfigSingleton):
         both files are first reconciled with the template:
         a value whose type differs from the template one (a list that became a scalar included) is reset to the
         template default after a ``<file>.<stamp>.bak`` copy (last 3 kept), missing keys are added to the system
-        file, untouched system values follow a changed template default, ``config_migrations`` run (in memory, before the
-        backup of the file), each changed file is replaced atomically and one warning lists the reset keys and migrations.
+        file, untouched system values follow a changed template default, ``config_migrations`` run (in memory,
+        before the backup of the file), each changed file is replaced atomically and one warning lists the reset
+        keys and migrations.
         See ``_reconcile_files``."""
 
         # write lock because it MODIFIES config
