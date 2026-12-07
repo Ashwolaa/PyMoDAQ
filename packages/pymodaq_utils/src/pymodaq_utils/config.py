@@ -425,6 +425,11 @@ class BaseConfig(metaclass=ConfigSingleton):
     config_name: str = NotImplemented
     _reconcile_on_load: bool = False  # True only on the core configs (utils, data, gui, pymodaq), see load
 
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if '_reconcile_on_load' not in cls.__dict__:
+            cls._reconcile_on_load = False  # not inherited: a subclass (e.g. a plugin's) opts in in its own body
+
     def __init__(self):
         self._lock = ReaderWriterLock()
         self._config = {}

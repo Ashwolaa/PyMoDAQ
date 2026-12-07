@@ -48,6 +48,32 @@ def test_switch_only_on_core_configs():
     assert Config._reconcile_on_load is True
 
 
+def test_switch_not_inherited_by_subclasses_but_kept_when_set_in_own_body(files):
+    """a plugin-style subclass of a core Config does not inherit the switch; a subclass setting it keeps it"""
+    class PluginConfig(Config):
+        config_name = 'plugin'
+
+    class OptInConfig(Config):
+        _reconcile_on_load = True
+
+    assert PluginConfig._reconcile_on_load is False
+    assert OptInConfig._reconcile_on_load is True
+    assert Config._reconcile_on_load is True
+
+    template, system, user = files
+    write(system, dict(general=dict(level='high')))
+
+    class PluginSchemaConfig(Config):
+        _allow_direct_call = True
+        config_template_path = template
+        config_name = 'schema'
+    config = PluginSchemaConfig()
+    atexit.unregister(config.save)
+    assert config('general', 'level') == 'high'  # not reconciled: the retyped value is untouched
+    assert backups(system) == []
+
+
+
 def test_retyped_and_list_to_scalar_reset_others_kept(files, caplog):
     template, system, user = files
     old = dict(general=dict(level='high', name='mine', choices='a', mode=['slow', 'fast'], ratio=2, flag=True),
