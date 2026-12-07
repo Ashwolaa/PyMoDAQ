@@ -41,7 +41,7 @@ Dropped advisor items: B006 defaults, F401 re-exports (abstractmethod used by py
 - depends on: T-pymodaq_utils-018 merged
 - conditions: per grill config-reconcile: retyped key and list->scalar reset to template default, missing keys added, `<file>.<stamp>.bak` last 3 kept, one warning, atomic write, no lock; off in BaseConfig, switched on only by the core Config classes (utils, data, gui, pymodaq), CacheConfig off, plugin configs untouched (veto otherwise); load/__call__/__getitem__/save signatures unchanged, helpers private; reconcile before the user file is read in (before config.py:466-467) so atexit save does not write stale values back; keep the save() pytest guard as is; tests only in temp PYMODAQ_CONFIG_DIR, assert every Direction point + scalar debug_level comes back as template value; no existing test weakened, config.py coverage not lower; ≤300 lines else split; layering + both Qt bindings; fork only; update T-017 docstring if raise conditions change
 - verdicts: decider-compat-risk: approve — matches Direction, high, conditions; decider-test-change: approve — new test file only, conditions; arbiter: after T-018
-- status: done — PR #50 open, awaiting the human: registry risk is high; plan risk is high; touches tests: packages/pymodaq_utils/tests/config_schema_test.py; touches a UI scope: packages/pymodaq/src/pymodaq/ut
+- status: done — PR #50 merged by the owner 2026-12-06
 
 ## T-pymodaq_utils-020 Reconcile on load, part 2: snapshot, new defaults, migrations
 - scope: pymodaq_utils/config.py   specialty: refactor
@@ -51,7 +51,7 @@ Dropped advisor items: B006 defaults, F401 re-exports (abstractmethod used by py
 - depends on: T-pymodaq_utils-019 PR merged; fresh branch off dev_agent
 - conditions: snapshot rewritten only when the template changed; "untouched" = user value equals old snapshot value; no snapshot → no default changes, only write it; subclass without config_schema_version byte-identical (test with a plugin-style subclass); backup + one warning + atomic write before any migration; no versioned snapshot, no warn-only; do not weaken T-019 tests; split into PRs (snapshot+defaults / migrations+opt-in / docs) if >300 lines; no legacy_to_current/README edits by hand; fork only; both Qt bindings
 - verdicts: decider-compat-risk: approve — matches Direction, high, conditions; decider-test-change: approve — new tests only, conditions
-- status: done — PR #52 open, awaiting the human: registry risk is high; plan risk is high; touches tests: packages/pymodaq_utils/tests/config_schema_test.py
+- status: done — PR #52 merged by the owner 2026-12-06; part 1 only, the rest is T-022..T-025 of the 2026-12-07 plan
 
 ## T-pymodaq_utils-021 Plugin scaffold emits ThreadStatus.UPDATE_STATUS
 - scope: pymodaq_utils/plugin_tools   specialty: refactor

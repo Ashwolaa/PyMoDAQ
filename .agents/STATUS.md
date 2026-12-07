@@ -1,10 +1,10 @@
-# Consortium status — generated 2026-12-07 07:08 by `scripts/status.py`
+# Consortium status — generated 2026-12-07 07:12 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `7b8c2b1c6`; 676 commits ahead of upstream/dev (106 files changed, 1666 insertions(+), 372 deletions(-))
-- today: runs 2/20, specialist_runs 1/10, prs_opened 1/6, reviews 1/10; outcomes: ok 2
+- `dev_agent` at `f01599c3a`; 678 commits ahead of upstream/dev (106 files changed, 1666 insertions(+), 372 deletions(-))
+- today: runs 3/20, specialist_runs 1/10, prs_opened 1/6, reviews 1/10; outcomes: ok 3
 - last /usage reading: 2026-12-06T23:24:15.402000+00:00  session 38% (resets Dec 7, 2:50am (Europe/Paris))  week 10% (resets Dec 13, 12am (Europe/Paris))
 - next cycle step: `idle`
 
@@ -17,6 +17,9 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-tool-C06** triage: route tool tasks to a tool command, not /optimize-run — proposed (`.agents/plans/2026-12-06-committee.md`)
 - approve or drop **T-tool-C07** ledger: add window-share field — proposed (`.agents/plans/2026-12-06-committee.md`)
 - approve or drop **T-tool-C08** Restrict advisor-performance to UI scopes (committee recommendation; human confirms) — proposed (`.agents/plans/2026-12-06-committee.md`)
+- approve or drop **T-pymodaq_utils-022** get_set_path: mkdir(parents=True) + deterministic fallback tests — proposed (`.agents/plans/2026-12-07-pymodaq_utils.md`)
+- approve or drop **T-pymodaq_utils-023** Reconcile on load only for the four core Config classes — proposed (`.agents/plans/2026-12-07-pymodaq_utils.md`)
+- approve or drop **T-pymodaq_utils-024** config_schema_version + migrations + plugin opt-in — proposed (`.agents/plans/2026-12-07-pymodaq_utils.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
 - **T-pymodaq-013** — done — PR #59 open, awaiting the human: touches a UI scope: packages/pymodaq/src/pymodaq/extensions/daq_logger/daq_logger_legacy.py, packages/pymodaq/src/pymodaq/utils/chrono_timer.py
@@ -27,6 +30,8 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq_gui-009** — blocked — PR CI unavailable: gh run view 47710793534 -R Ashwolaa/PyMoDAQ --json status: failed to get run: HTTP 502: Server Error (https://api.github.com/repos/Ashwolaa/PyMoDAQ/ac
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
+- blocked: **T-pymodaq_utils-025** — blocked — waiting on T-pymodaq_utils-024 (re-propose after it merges)
+- blocked: **T-pymodaq_utils-026** — blocked — both decisioners veto as scoped; needs the human or a re-scoped task
 
 ## In flight
 - nothing queued
@@ -39,11 +44,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_utils] task.py start (port-on-conflict path) writes registry.py on dev_agent then switches to the new branch with registry.jsonl uncommitted; checks refuses 
 - [agents] task.py keeps only the last 400 chars of a crashed pytest run: the faulthandler stack is lost, and a pre-existing crash is never compared with the bas
 - [pymodaq_data] hyperspy exporter crashes: data.data is a list, .reshape at hyperspy.py:57 and axes.items() at :64 raise
-- [pymodaq_utils] entry-point groups pymodaq.h5_representations / h5_semantics (pymodaq_data representations.py:180) missing from plugin_tools checks.py:46-48, rules.py
-- [pymodaq_utils] pytest --cov=pymodaq_utils.config fails at collection (numpy 'cannot load module more than once'), base commit too
-- [pymodaq_utils] System-config-dir fallback (config.py:114-121) now uncovered; was only hit because /etc is unwritable and it wrote into real HOME; needs a machine-ind
 - [pymodaq_data] Test suites of pymodaq_data/gui/pymodaq still use the real ~/.pymodaq (pymodaq_utils fixed by T-018)
-- [pymodaq_utils] PermissionError fallback (config.py:114-121) has no deterministic test now that the suite no longer hits /etc
 - [pymodaq_utils] pymodaq_data/gui/pymodaq suites still write to the real ~/.pymodaq (unverified, from specialist report)
 - [agents] task.py start accepts an approved task whose 'depends on' PR is not merged (T-pymodaq_utils-019 vs open PR #44); only the coordinator's reading enforc
 - [pymodaq_scripting] Same lost-update pattern on _settings_future (utils.py:162-163), _snap_data_future (~267/296-297) and Dashboard futures (365-396); protocol has no req
@@ -51,12 +52,8 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_scripting] docs/automodule.py run twice appends a second :exclude-members: H5Exporter line, breaking the build
 - [pymodaq_scripting] pymodaq_scripting/examples/*.py connect to LECO at import; autodoc or test collection importing them hangs
 - [pymodaq_scripting] scan example never imports pymodaq, so per findings.jsonl:78 the DataActuator reply may fail to decode and `move_abs(...).result()` hang (unverified e
-- [pymodaq_utils] get_set_path mkdir() lacks parents=True: PYMODAQ_CONFIG_DIR pointing to a missing folder makes import fail with FileNotFoundError
-- [pymodaq_utils] External plugins subclassing pymodaq_utils Config (not BaseConfig) inherit _reconcile_on_load=True; none in repo, external plugins unverified
-- [pymodaq_utils] external plugins subclassing pymodaq_utils Config would be reconciled on load, unverified whether any exist
 - [pymodaq_utils] load() still writes outside PYMODAQ_CONFIG_DIR under pytest (check_config missing keys, system/user file creation); predates T-020
 - [pymodaq_utils] pymodaq/gui/data conftests may not set PYMODAQ_CONFIG_DIR (unverified): each core-config load would log 'Not reconciling' under pytest after T-020
-- [pymodaq_utils] T-020 split: config_schema_version + migrations + plugin opt-in, and the plugin-template versioning docs page, not on the T-020 branch; need follow-up
 - [pymodaq_utils] specialist prompt asks for merge_gate.py lint before committing, but lint needs --branch and checks committed changes only
 - [pymodaq_gui] roi.py still has unused TYPE_CHECKING, List (:3) and plot_utils (:26) imports (flake8 F401; plot_utils re-import by others unverified)
 - [pymodaq_gui] filter.py:7 imports List, Tuple unused (flake8 F401)
@@ -68,7 +65,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-06-run-T-pymodaq-013 | optimize-run | ok | 15.0 | 3123 | tooltip typos: chrono_timer, daq_logger_legacy; ramping unchanged |
 | 2026-12-06-merge-T-pymodaq-013-r1 | optimize-merge | ok | 12.2 | 4287 | T-pymodaq-013: done — PR #59 open, awaiting the human: touches a UI sc |
 | 2026-12-06-run-T-pymodaq-014 | optimize-run | ok | 19.0 | 4587 | scripting action: warn + untick when app is not LECO; tooltip reworded |
 | 2026-12-06-merge-T-pymodaq-014-r1 | optimize-merge | ok | 1.8 | 7557 | T-pymodaq-014: blocked — review: Warns and unticks the "Enable scripti |
@@ -78,6 +74,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-06-merge-T-pymodaq_gui-009-r2 | optimize-merge | ok | 11.1 | 6809 | T-pymodaq_gui-009: blocked — PR CI unavailable: gh run view 4771079353 |
 | 2026-12-06-run-T-pymodaq-014-r1 | optimize-run | ok | 19.2 | 6028 | rework r1: icon refresh + test |
 | 2026-12-07-merge-T-pymodaq-014-r2 | optimize-merge | ok | 18.3 | 6192 | T-pymodaq-014: done — PR #62 open, awaiting the human: touches tests:  |
+| 2026-12-07-plan-pymodaq_utils | optimize-plan | ok | 3.7 | 69043 |  |
 
 ## Done so far
 - tasks done: 63; PRs merged into dev_agent: 55
