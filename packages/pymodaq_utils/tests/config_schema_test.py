@@ -353,3 +353,45 @@ def test_subclass_without_version_byte_identical_files_and_listing(files):
     assert {path: path.read_bytes() for path in (system, user)} == before
     assert sorted(path.name for path in system.parent.parent.rglob('*')) == listing
     assert config('general', 'level') == 'high'
+
+
+def test_migration_returning_its_argument_keeps_the_content(files):
+    template, system, user = files
+    write(system, dict(general=dict(title='mine', level=3)))
+    write(user, dict(general=dict(title='me')))
+
+    def rename_and_return(config):
+        rename_name(config)
+        return config
+    config = make_config(template, reconcile=False, version=1, migrations={0: rename_and_return})
+    assert config('general', 'name') == 'me' and config('general', 'level') == 3
+    assert toml.load(system)['general']['name'] == 'mine' and toml.load(user) == dict(general=dict(name='me'))
+
+
+def test_one_file_failing_is_retried_alone_and_the_other_not_migrated_twice(files, caplog):
+    template, system, user = files
+    write(system, dict(general=dict(level=3)))
+    write(user, dict(general=dict(bad=1, level=5)))
+
+    def times_ten(config):
+        if 'bad' in config['general']:
+            raise ValueError('bad user file')
+        config['general']['level'] *= 10
+    for _ in range(3):
+        make_config(template, reconcile=False, version=1, migrations={0: times_ten})
+        assert toml.load(system)['general']['level'] == 30 and toml.load(user)['general']['level'] == 5
+    assert toml.load(snapshot_of(system))['file_versions'] == dict(system=1, user=0)
+    user_content = toml.load(user)
+    user_content['general'].pop('bad')
+    write(user, user_content)
+    make_config(template, reconcile=False, version=1, migrations={0: times_ten})
+    assert toml.load(system)['general']['level'] == 30 and toml.load(user)['general']['level'] == 50
+    assert toml.load(snapshot_of(system)) == dict(template=TEMPLATE, schema_version=1)
+
+
+def test_warning_wording_fits_resets_and_migrations(files, caplog):
+    template, system, user = files
+    write(system, dict(general=dict(title='mine')))
+    with caplog.at_level(logging.WARNING):
+        make_config(template, reconcile=False, version=1, migrations={0: rename_name})
+    assert 'migration 0->1' in caplog.text and 'values reset to the template' not in caplog.text

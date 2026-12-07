@@ -425,8 +425,9 @@ class BaseConfig(metaclass=ConfigSingleton):
     config_migrations: dict
         ``{v: fn}``, ``fn(config: dict)`` upgrades a file from version ``v`` to ``v + 1`` (in place, or returns
         the new dict). Applied in order to the system and user files, after a backup. A file without stored
-        version (first load after opting in) counts as version 0. If a migration raises, the file is left
-        unchanged and the version is not recorded, so the next start retries.
+        version (first load after opting in) counts as version 0. The version is recorded per file: if a migration
+        raises or a file cannot be written, that file is left unchanged and keeps its version, so the next start
+        retries it only, while a file already migrated is not migrated again.
 
     """
     config_template_path: Path = NotImplemented
@@ -539,7 +540,7 @@ class BaseConfig(metaclass=ConfigSingleton):
             migration = self.config_migrations.get(version)
             if migration is not None:
                 result = migration(config)
-                if isinstance(result, dict):
+                if isinstance(result, dict) and result is not config:
                     config.clear()
                     config.update(result)
                 done.append(f'migration {version}->{version + 1}')
@@ -591,24 +592,41 @@ class BaseConfig(metaclass=ConfigSingleton):
         except (OSError, toml.TomlDecodeError):
             snapshot = {}
         previous, stored_version = snapshot.get('template'), snapshot.get('schema_version', 0)
+        stored_files = snapshot.get('file_versions', {})  # per file, only when the two files differ
         files = {system_path: (True, previous)}
         if user_path.resolve() != system_path.resolve():  # one file when the system folder fell back to home
             files[user_path] = (False, None)  # user values are explicit overrides: never "untouched"
-        results = {path: self._reconcile_file(path, template, add_missing, prev, stored_version)
+        roles = {system_path: 'system', user_path: 'user'}
+        results = {path: self._reconcile_file(path, template, add_missing, prev,
+                                              stored_files.get(roles[path], stored_version))
                    for path, (add_missing, prev) in files.items() if path.is_file()}
         messages = [message for message, _ in results.values() if message]
         if messages:
             logging.getLogger(__name__).warning(
-                f'The {self.config_name} config did not match its template, values reset to the template '
-                f'default: ' + '; '.join(messages))
+                f'The {self.config_name} config did not match its template and was updated: ' + '; '.join(messages))
         version = self.config_schema_version
-        changed = previous != template or (version is not None and stored_version != version)
-        if changed and (results.get(system_path, (None, True))[1] if version is None
-                        else all(ok for _, ok in results.values())):
+        system_ok = results.get(system_path, (None, True))[1]
+        if version is None:
+            new_snapshot = dict(template=template) if previous != template and system_ok else None
+        else:  # each file keeps its own version: a file that failed is retried, one that succeeded is not rerun
+            all_ok = all(ok for _, ok in results.values())  # a file not there yet is created at the current version
+            reached = {}
+            for path in files:
+                kept = stored_files.get(roles[path], stored_version)
+                reached[roles[path]] = version if (results[path][1] if path in results else all_ok) else kept
+            new_snapshot = dict(template=template if system_ok else previous, schema_version=min(reached.values()))
+            if new_snapshot['template'] is None:
+                del new_snapshot['template']
+            if len(set(reached.values())) > 1:
+                new_snapshot['file_versions'] = reached
+            progress = (system_ok and previous != template) or any(
+                reached[roles[path]] != stored_files.get(roles[path], stored_version) for path in results)
+            if new_snapshot == snapshot or not progress:  # nothing new to record: a failed start writes nothing
+                new_snapshot = None
+        if new_snapshot is not None:
             try:
                 snapshot_path.parent.mkdir(exist_ok=True)
-                _write_toml_atomically(dict(template=template) if version is None
-                                       else dict(template=template, schema_version=version), snapshot_path)
+                _write_toml_atomically(new_snapshot, snapshot_path)
             except OSError as e:
                 logging.getLogger(__name__).info(f'Template snapshot {snapshot_path} not written: {e}')
 
@@ -616,11 +634,13 @@ class BaseConfig(metaclass=ConfigSingleton):
         """Load a configuration file from both system-wide and user file
         check also if missing entries in the configuration file compared to the template
 
-        If ``_reconcile_on_load`` is True (core configs) or ``config_schema_version`` is set (plugin opt-in), both files are first reconciled with the template:
+        If ``_reconcile_on_load`` is True (core configs) or ``config_schema_version`` is set (plugin opt-in),
+        both files are first reconciled with the template:
         a value whose type differs from the template one (a list that became a scalar included) is reset to the
         template default after a ``<file>.<stamp>.bak`` copy (last 3 kept), missing keys are added to the system
         file, untouched system values follow a changed template default, ``config_migrations`` run (after the
-        backup), each changed file is replaced atomically and one warning lists the reset keys and migrations. See ``_reconcile_files``."""
+        backup), each changed file is replaced atomically and one warning lists the reset keys and migrations.
+        See ``_reconcile_files``."""
 
         # write lock because it MODIFIES config
         with self._lock.write_lock():
