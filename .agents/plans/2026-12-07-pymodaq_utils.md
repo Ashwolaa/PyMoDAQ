@@ -59,7 +59,7 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - finding: pr-review T-pymodaq_utils-024 r3 and T-025 review: docstring order disagrees with `_migrate`
 - conditions: read `_migrate` and `load` first and state the order the code really has; if the code is the wrong one (migration must run after the backup, T-024 condition "backup, then migrations, then one warning"), stop and report instead of changing code; docstring text only, no code line changes; no reformat
 - verdicts: owner-approved 2026-12-07 (docstring only)
-- status: approved — owner 2026-12-07
+- status: done — branch agent/pymodaq_utils/docs/2026-12-07-baseconfig-docstring-migrations, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_utils-028 Test audit of packages/pymodaq_utils/tests (report only)
 - scope: pymodaq_utils   specialty: test-audit
