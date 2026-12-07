@@ -31,14 +31,14 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - depends on: T-pymodaq_utils-023 merged
 - conditions: gate exactly `_reconcile_on_load or config_schema_version is not None`; a plugin-style subclass without a version stays byte-identical (compare file bytes and directory listing before/after load()); backup, then migrations, then one warning, atomic write; version stored in the snapshot under config/.template_snapshots, never as a key in the user's toml; no versioned snapshot, no warn-only; before building grep scouted plugins for config_schema_version / migrations names and veto on collision; signatures of load/__call__/__getitem__/save unchanged; tests: migration runs, migration fails, backup + single warning, no-version subclass; do not weaken T-019/T-020 tests; <=300 lines else split migrations / opt-in; no legacy_to_current/README by hand; both Qt bindings; fork only
 - verdicts: decider-compat-risk: approve — opt-in, nothing removed, conditions; decider-test-change: approve — additive, conditions
-- status: done — merged (PR #65)
+- status: done — PR #65 merged by the human
 
 ## T-pymodaq_utils-025 Docs page: versioning a plugin config template
 - scope: docs   specialty: docs
 - risk: low
 - files: new page under `docs/src/developer_folder/`, entry in the hand-written toctree `docs/src/developer.rst`
 - finding: config.py:config_schema_version|T-020 split remainder (docs part)
-- depends on: T-pymodaq_utils-024 merged (document only names that exist then); may be folded into T-024 if the combined diff stays <=300 lines
+- depends on: T-pymodaq_utils-024 merged (document only names that exist then); (folding into the 024 change was optional; it is merged now)
 - conditions: no edit of legacy_to_current.rst or README.rst
 - verdicts: decider-compat-risk: approve — docs only, after T-024; decider-triage (2nd): veto — documents an API that does not exist yet (timing, not the idea). Both agree it must wait for T-024.
 - status: approved — owner 2026-12-07; must also say migrations run on the sparse user file, so tolerate missing keys

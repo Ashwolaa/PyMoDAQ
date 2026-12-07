@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-07 10:22 by `scripts/status.py`
+# Consortium status — generated 2026-12-07 14:03 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `c4c7ac2ee`; 733 commits ahead of upstream/dev (111 files changed, 1996 insertions(+), 384 deletions(-))
+- `dev_agent` at `5e0937657`; 734 commits ahead of upstream/dev (111 files changed, 1996 insertions(+), 384 deletions(-))
 - today: runs 13/20, specialist_runs 6/10, prs_opened 4/6, reviews 6/10; outcomes: ok 13
-- last /usage reading: 2026-12-07T09:06:29.638000+00:00  session 63% (resets Dec 7, 12pm (Europe/Paris))  week 15% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `idle`
+- last /usage reading: 2026-12-07T09:22:39.458000+00:00  session 63% (resets Dec 7, 12pm (Europe/Paris))  week 15% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_utils-025 .agents/plans/2026-12-07-pymodaq_utils.md`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -70,4 +70,4 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-07-merge-T-pymodaq_utils-024-r3 | optimize-merge | ok | 6.1 | 9265 | T-pymodaq_utils-024: done — PR #65 open, awaiting the human: registry  |
 
 ## Done so far
-- tasks done: 67; PRs merged into dev_agent: 61
+- tasks done: 67; PRs merged into dev_agent: 62
