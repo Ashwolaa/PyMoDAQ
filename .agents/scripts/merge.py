@@ -209,6 +209,9 @@ def review_problems(rec):
     else:
         if datetime.fromtimestamp(report.stat().st_mtime, timezone.utc) < since:
             problems.append(f"{rec['report']} is older than this run")
+        if reports.header(report).get("verdict") == "approve" and not reports.choices(report):
+            problems.append(f"{rec['report']} has no `## Choices and why` section (pr-reviewer: what was chosen, what else "
+                            "was possible, why; or one line saying there was no choice to make): the PR body shows it")
     if T.git("rev-parse", rec["branch"]) != rec["head"]:
         problems.append("the branch head changed after start: start again")
     ci = rec.get("ci")  # optional before the review: the PR's checks (gate) are the CI run
@@ -240,6 +243,7 @@ def pr_body(rec, text):
     return "\n".join([
         f"**{rec['task_id']}**: {title}", "",
         f"Plan: `{rec['plan']}`. Review r{rec['round']} by pr-reviewer: **approve**. {fields(rec['report'])[0]['summary_text']}", "",
+        *(["## Choices and why", reports.choices(REPO / rec["report"]), ""] if reports.choices(REPO / rec["report"]) else []),
         *(["Review notes:", *findings, ""] if findings else []),
         "Local checks: flake8 blocking set, layering test, merge_gate lint and the scope's tests under each Qt binding "
         "(task.py/merge.py records)" + ("; the Qt tests ran before the rebase onto dev_agent, which touched none of "

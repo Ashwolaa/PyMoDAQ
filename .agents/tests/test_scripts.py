@@ -488,3 +488,13 @@ def test_free_branch_name_adds_the_title_then_a_number():
 def test_rework_round_is_at_least_one():
     import task
     assert [task.rework_round(n) for n in (0, 1, 3)] == [1, 1, 3]
+
+
+# ---- pr-reviewer reports: the `## Choices and why` section feeds the PR body and is required for an approve
+def test_reports_choices_reads_the_section(tmp_path):
+    from agentlib import reports
+    f = tmp_path / "r.md"
+    f.write_text("verdict: approve\n\n## Choices and why\nPlaced in __init_subclass__ rather than a class list: plugins subclass too.\nLeft out: migrations.\n\n## Findings\n- a.py:1 x\nsummary: s\n")
+    assert reports.choices(f).startswith("Placed in __init_subclass__") and "Left out" in reports.choices(f) and "a.py" not in reports.choices(f)
+    f.write_text("verdict: approve\n\n## Findings\n- a.py:1 x\nsummary: s\n")
+    assert reports.choices(f) == ""
