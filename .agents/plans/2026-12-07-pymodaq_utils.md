@@ -51,3 +51,20 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - verdicts: decider-compat-risk: veto — adding the groups to checks.py alone fails entrypoint_groups_sync_test (daq_utils.PLUGIN_ENTRYPOINT_GROUPS must match), editing daq_utils changes get_plugin_packages()/register_plugin_configs() at runtime (pymodaq scope), and FEATURE_FOLDERS hints would be wrong since hatch_build_plugins.py has no such feature; decider-test-change: veto — as scoped it does not match the code and spans two packages
 - split suggested for a later plan: (a) pymodaq_utils only: add the two groups to OPTIONAL_ENTRYPOINT_GROUPS together with a pymodaq task that updates daq_utils.py:35 and the sync test; (b) FEATURE_FOLDERS/scaffold after hatch_build_plugins.py supports these features
 - status: blocked — both decisioners veto as scoped; needs the human or a re-scoped task
+
+## T-pymodaq_utils-027 BaseConfig docstring: migrations run before the backup, not after
+- scope: pymodaq_utils/config.py   specialty: docs
+- risk: low
+- files: `packages/pymodaq_utils/src/pymodaq_utils/config.py` (BaseConfig docstring, "after a backup"; the docstring at :555 of `reset_to_template`-style returns, "None if no value was reset and no migration ran")
+- finding: pr-review T-pymodaq_utils-024 r3 and T-025 review: docstring order disagrees with `_migrate`
+- conditions: read `_migrate` and `load` first and state the order the code really has; if the code is the wrong one (migration must run after the backup, T-024 condition "backup, then migrations, then one warning"), stop and report instead of changing code; docstring text only, no code line changes; no reformat
+- verdicts: owner-approved 2026-12-07 (docstring only)
+- status: approved — owner 2026-12-07
+
+## T-pymodaq_utils-028 Test audit of packages/pymodaq_utils/tests (report only)
+- scope: pymodaq_utils   specialty: test-audit
+- risk: low (reads only)
+- files: `packages/pymodaq_utils/tests/` (one test-agent per group of files if the folder is too large for one run; the report names the files it covered)
+- conditions: report only, format in `.claude/agents/test-agent.md` (Findings / Commands run / Not checked); no test or product file changed, nothing deleted or skipped; pyqt6 backend only for timing and flakiness (rerun a suspect 3 times); coverage from `pytest --cov` for the package; a finding is a fact with evidence; any later deletion or weakening is its own task and goes to decider-test-change
+- verdicts: owner-approved 2026-12-07 (pilot, read-only; decider-test-change decides any later deletion)
+- status: approved — owner 2026-12-07
