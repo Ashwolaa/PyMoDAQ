@@ -106,6 +106,13 @@ def review_reports(package, task_id):
     return reports.for_task(package, task_id)
 
 
+def rework_round(changes: int) -> int:
+    """Number of this rework: the reviews that asked for changes, at least 1. A task blocked by red PR CI has none
+    (its review approved), but a registered branch makes the run a rework all the same: with 0, `finish` took it for
+    a fresh run and collided on `registry add` (2026-12-06, T-pymodaq-012)."""
+    return max(changes, 1)
+
+
 def changes_rounds(package, task_id):
     return reports.changes_rounds(package, task_id)
 
@@ -197,6 +204,7 @@ def cmd_start(a):
         print(f"rework allowed: {why}")
         if not rows:
             fail(f"{a.task_id} has no registered branch to rework")
+        n = rework_round(n)
         branch, run_id, rework = rows[-1]["branch"], f"{today()}-run-{a.task_id}-r{n}", n
         git("switch", "-q", branch)
         r = sh(["git", "rebase", "-q", base], check=False)
@@ -243,7 +251,7 @@ def cmd_start(a):
               f"that branch's change by hand (`git diff {base[:9]}...{port_from}` shows it; the code under it moved), "
               f"then fixes the review points.")
     print(f"next: launch the {specialty} specialist with the task block"
-          + (f" and the latest review report ({review_reports(scope, a.task_id)[-1].relative_to(REPO)})" if rework else "")
+          + (f" and the latest review report ({review_reports(scope, a.task_id)[-1].relative_to(REPO)})" if rework and review_reports(scope, a.task_id) else "")
           + f", then `task.py checks {run_id}`")
 
 
