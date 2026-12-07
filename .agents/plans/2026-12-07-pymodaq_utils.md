@@ -20,7 +20,7 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - depends on: T-pymodaq_utils-022 merged
 - conditions: key on "set in the class's own body", not a hard-coded class list (layering); the four core classes (utils:746, pymodaq_data/config.py:11, pymodaq_gui/config.py:11, pymodaq/utils/config.py:66) stay on; config_schema_test.py:46-48 pass unchanged; no config_test.py test using CustomPymodaqConfig may rely on reconcile; new plugin-style subclass test must fail on the old code (mutation evidence); config.py coverage not lower; no config_schema_version here (T-024); no get_set_path change
 - verdicts: decider-compat-risk: approve — bug real, grill forbids it, private flag; decider-test-change: approve (round 2) — additive tests with binding conditions (round 1 veto asked for evidence only needed for deletions)
-- status: done — branch agent/pymodaq_utils/refactor/2026-12-07-reconcile-on-load, local checks green, CI on the PR, awaiting review
+- status: done — PR #64 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_utils/tests/config_schema_test.py
 
 ## T-pymodaq_utils-024 config_schema_version + migrations + plugin opt-in
 - scope: pymodaq_utils/config.py   specialty: refactor

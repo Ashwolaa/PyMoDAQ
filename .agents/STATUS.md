@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-07 07:47 by `scripts/status.py`
+# Consortium status — generated 2026-12-07 07:54 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `9aa1c008f`; 701 commits ahead of upstream/dev (111 files changed, 1794 insertions(+), 385 deletions(-))
-- today: runs 6/20, specialist_runs 3/10, prs_opened 2/6, reviews 2/10; outcomes: ok 6
-- last /usage reading: 2026-12-07T06:47:37.716000+00:00  session 27% (resets Dec 7, 12pm (Europe/Paris))  week 12% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `49c928b5a`; 702 commits ahead of upstream/dev (111 files changed, 1794 insertions(+), 385 deletions(-))
+- today: runs 7/20, specialist_runs 3/10, prs_opened 3/6, reviews 3/10; outcomes: ok 7
+- last /usage reading: 2026-12-07T06:48:00.240000+00:00  session 27% (resets Dec 7, 12pm (Europe/Paris))  week 12% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `idle`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -19,6 +19,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-tool-C08** Restrict advisor-performance to UI scopes (committee recommendation; human confirms) — proposed (`.agents/plans/2026-12-06-committee.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
+- **T-pymodaq_utils-023** — done — PR #64 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_utils/tests/config_schema_test.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
@@ -27,7 +28,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq_utils-026** — blocked — both decisioners veto as scoped; needs the human or a re-scoped task
 
 ## In flight
-- `agent/pymodaq_utils/refactor/2026-12-07-reconcile-on-load` (T-pymodaq_utils-023, risk medium): pushed, waiting for /optimize-merge
 - T-pymodaq_utils-024 config_schema_version + migrations + plugin opt-in — approved — owner, 2026-12-07
 
 ## Open findings (go to the next /optimize-plan of their scope)
@@ -60,7 +60,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-06-run-T-pymodaq-017 | optimize-run | ok | 2.0 | 4813 | keeps the Fatal Python error block of a crashed check |
 | 2026-12-06-merge-T-pymodaq-017-r1 | optimize-merge | ok | 5.6 | 4556 | T-pymodaq-017: done — PR #60 open, awaiting the human: tool branch cha |
 | 2026-12-06-run-T-pymodaq_gui-009-r1 | optimize-run | ok | 5.2 | 4779 | rework r1: private _default_states, theme tests hardened; pre-existing |
 | 2026-12-06-merge-T-pymodaq_gui-009-r2 | optimize-merge | ok | 11.1 | 6809 | T-pymodaq_gui-009: blocked — PR CI unavailable: gh run view 4771079353 |
@@ -70,6 +69,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-07-run-T-pymodaq_utils-022 | optimize-run | ok | 1.6 | 4376 | get_set_path parents=True + 4 tests |
 | 2026-12-07-merge-T-pymodaq_utils-022-r1 | optimize-merge | ok | 5.1 | 6364 | T-pymodaq_utils-022: done — PR #63 open, awaiting the human: touches t |
 | 2026-12-07-run-T-pymodaq_utils-023 | optimize-run | ok | 2.3 | 6017 | reconcile only for classes setting the flag in own body |
+| 2026-12-07-merge-T-pymodaq_utils-023-r1 | optimize-merge | ok | 5.7 | 6710 | T-pymodaq_utils-023: done — PR #64 open, awaiting the human: registry  |
 
 ## Done so far
 - tasks done: 66; PRs merged into dev_agent: 60
