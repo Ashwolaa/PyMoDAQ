@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-07 08:08 by `scripts/status.py`
+# Consortium status — generated 2026-12-07 08:12 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `e3c98aeed`; 714 commits ahead of upstream/dev (111 files changed, 1824 insertions(+), 384 deletions(-))
-- today: runs 9/20, specialist_runs 4/10, prs_opened 3/6, reviews 4/10; outcomes: ok 9
-- last /usage reading: 2026-12-07T07:08:26.438000+00:00  session 41% (resets Dec 7, 12pm (Europe/Paris))  week 13% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_utils-024 .agents/plans/2026-12-07-pymodaq_utils.md`
+- `dev_agent` at `a486e51eb`; 715 commits ahead of upstream/dev (111 files changed, 1824 insertions(+), 384 deletions(-))
+- today: runs 10/20, specialist_runs 5/10, prs_opened 3/6, reviews 4/10; outcomes: ok 10
+- last /usage reading: 2026-12-07T07:08:48.971000+00:00  session 41% (resets Dec 7, 12pm (Europe/Paris))  week 13% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -23,12 +23,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
-- blocked: **T-pymodaq_utils-024** — blocked — review: Adds an opt-in `config_schema_version` / `config_migrations` on BaseConfig for plugin configs (version kept in the template snapshot), but a migration returning
 - blocked: **T-pymodaq_utils-025** — blocked — waiting on T-pymodaq_utils-024 (re-propose after it merges)
 - blocked: **T-pymodaq_utils-026** — blocked — both decisioners veto as scoped; needs the human or a re-scoped task
 
 ## In flight
-- T-pymodaq_utils-024 config_schema_version + migrations + plugin opt-in — blocked — review: Adds an opt-in `config_schema_version` / `config_migrations` on BaseConfig for plugin configs (version kept in the template snapshot), but a migration returning
+- `agent/pymodaq_utils/refactor/2026-12-07-config-schema-version` (T-pymodaq_utils-024, risk high): pushed, waiting for /optimize-merge
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -60,7 +59,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-06-merge-T-pymodaq_gui-009-r2 | optimize-merge | ok | 11.1 | 6809 | T-pymodaq_gui-009: blocked — PR CI unavailable: gh run view 4771079353 |
 | 2026-12-06-run-T-pymodaq-014-r1 | optimize-run | ok | 19.2 | 6028 | rework r1: icon refresh + test |
 | 2026-12-07-merge-T-pymodaq-014-r2 | optimize-merge | ok | 18.3 | 6192 | T-pymodaq-014: done — PR #62 open, awaiting the human: touches tests:  |
 | 2026-12-07-plan-pymodaq_utils | optimize-plan | ok | 3.7 | 69043 |  |
@@ -70,6 +68,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-07-merge-T-pymodaq_utils-023-r1 | optimize-merge | ok | 5.7 | 6710 | T-pymodaq_utils-023: done — PR #64 open, awaiting the human: registry  |
 | 2026-12-07-run-T-pymodaq_utils-024 | optimize-run | ok | 3.8 | 14757 | config_schema_version + config_migrations opt-in, 117 lines |
 | 2026-12-07-merge-T-pymodaq_utils-024-r1 | optimize-merge | ok | 2.4 | 13394 | T-pymodaq_utils-024: blocked — review: Adds an opt-in `config_schema_v |
+| 2026-12-07-run-T-pymodaq_utils-024-r1 | optimize-run | ok | 3.4 | 13724 | rework r1: 4 review findings fixed |
 
 ## Done so far
-- tasks done: 66; PRs merged into dev_agent: 61
+- tasks done: 67; PRs merged into dev_agent: 61
