@@ -11,7 +11,7 @@ import pymodaq_utils.config
 from pymodaq_utils.config import Config, GlobalConfig, BaseConfig, replace_file_extension, get_set_config_dir, get_set_local_dir, \
     copy_template_config, load_system_config_and_update_from_user, create_toml_from_dict, check_config, get_config_file, \
     recursive_iterable_flattening, ConfigError
-from pymodaq_utils.config import _delete_config_files
+from pymodaq_utils.config import _delete_config_files, get_set_path
 
 
 class CustomConfig0(BaseConfig):
@@ -423,3 +423,45 @@ class TestConfigSaveGuard:
             config.save()
         assert 'Not saving config' in caplog.text
         assert not stale.exists()
+
+
+class TestGetSetPath:
+    def test_creates_missing_parents(self, tmp_path):
+        path = get_set_path(tmp_path / 'a' / 'b', 'conf')
+        assert path == tmp_path / 'a' / 'b' / 'conf'
+        assert path.is_dir()
+
+    def test_existing_folder_is_returned(self, tmp_path):
+        (tmp_path / 'conf').mkdir()
+        assert get_set_path(tmp_path, 'conf') == tmp_path / 'conf'
+
+    def test_fallback_to_home_on_permission_error(self, tmp_path, monkeypatch, caplog):
+        home = tmp_path / 'home'
+        home.mkdir()
+        denied = tmp_path / 'denied'
+        denied.mkdir()
+        monkeypatch.setattr(Path, 'home', classmethod(lambda cls: home))
+        real_mkdir = Path.mkdir
+
+        def fake_mkdir(self, *args, **kwargs):
+            if denied in self.parents:
+                raise PermissionError('forced')
+            return real_mkdir(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, 'mkdir', fake_mkdir)
+        with caplog.at_level('WARNING'):
+            path = get_set_path(denied, 'sub' + '/' + 'conf')
+        assert path == home / 'sub' / 'conf'
+        assert path.is_dir()
+        assert 'Cannot create local config folder' in caplog.text
+
+    def test_config_dir_override_missing_nested_folder(self, tmp_path, monkeypatch):
+        target = tmp_path / 'x' / 'y' / 'cfg'
+        monkeypatch.setenv('PYMODAQ_CONFIG_DIR', str(target))
+        get_set_local_dir.cache_clear()
+        try:
+            assert get_set_local_dir(user=True) == target / 'user'
+            assert (target / 'user').is_dir()
+            assert get_set_local_dir() == target / 'system'
+        finally:
+            get_set_local_dir.cache_clear()

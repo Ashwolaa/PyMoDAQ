@@ -114,7 +114,7 @@ def get_set_path(a_base_path: Path, dir_name: str) -> Path:
     path_to_get = a_base_path.joinpath(dir_name)
     if not path_to_get.is_dir():
         try:
-            path_to_get.mkdir()
+            path_to_get.mkdir(parents=True)
         except PermissionError:
             logging.warning(f"Cannot create local config folder at this location: {path_to_get}"
                             f", try using admin rights. "
@@ -122,7 +122,7 @@ def get_set_path(a_base_path: Path, dir_name: str) -> Path:
                             f"one: {Path.home().joinpath(dir_name)}.")
             path_to_get = Path.home().joinpath(dir_name)
             if not path_to_get.is_dir():
-                path_to_get.mkdir()
+                path_to_get.mkdir(parents=True)
     return path_to_get
 
 
