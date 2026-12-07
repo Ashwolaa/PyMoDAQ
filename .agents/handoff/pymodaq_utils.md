@@ -1,18 +1,16 @@
-# Handoff: pymodaq_utils — 2026-12-07 (/optimize-run T-pymodaq_utils-024 rework r1)
+# Handoff: pymodaq_utils — 2026-12-07 (/optimize-merge T-pymodaq_utils-024 round 2)
 
 ## Done
-- T-pymodaq_utils-024 reworked (commit d57ae7318, pushed with --force-with-lease, no PR yet): the four review findings fixed, 183 changed lines.
-  1. migration returning its own argument keeps the content (replace only if `result is not config`)
-  2. version recorded per file in the snapshot (`file_versions` table only when files differ); a failed file is retried alone
-  3. warning reworded ("did not match its template and was updated"; shared with the unversioned path)
-  4. two docstring lines rewrapped
+- Nothing merged this round. Branch agent/pymodaq_utils/refactor/2026-12-07-config-schema-version rebased on dev_agent and pushed; static checks ok (flake8 0, layering 3 passed, merge_gate lint OK, 183 lines).
+- pr-reviewer r2: all four r1 findings fixed, new tests fail without the fixes (verified). Verdict: changes.
 
 ## Blocked
-- T-025 (docs) still waits for 024 to merge. T-026 vetoed as scoped.
+- T-pymodaq_utils-024: review r2 (.agents/reports/pymodaq_utils/2026-12-07-pr-review-T-pymodaq_utils-024-r2.md) asks for:
+  1. config.py:622 `progress` only checks files that existed at startup: if both config files are deleted while the version is bumped, fresh files are created from the current template, the snapshot keeps the old version, and the next start migrates them (level 1 -> 10). Loop over `files`, not `results`; add a test.
+  2. config.py:429-430 docstring says a failed migration leaves the file unchanged, but `check_config` still writes missing template keys; reword.
+  3. config.py:553-554 and 579 docstrings: `False` is also returned when a migration raises; the warning also lists migrations; the snapshot is rewritten when a file's version rises.
+  4. config_schema_test.py:331 is 125 characters (limit 120).
+- T-025 (docs) waits for 024. T-026 vetoed as scoped.
 
 ## Next step
-/optimize-merge T-pymodaq_utils-024 (pr-reviewer round 2). Risk is high: the human merges.
-
-## Evidence
-- tests: scope pytest 390 passed, 1 skipped on pyqt6 and pyside6; flake8 0; layering 3 passed; merge_gate lint OK.
-- Not verified: that the new tests fail without the fixes (specialist did not run mutation); pr-reviewer should.
+/optimize-run T-pymodaq_utils-024 (rework r2: the four items above), then /optimize-merge T-pymodaq_utils-024 (round 3). Risk is high: the human merges.
