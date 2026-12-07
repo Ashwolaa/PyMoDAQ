@@ -73,13 +73,15 @@ counts as version 0: that is why the first migration is registered under key ``0
 A migration that fails
 ----------------------
 
-The version is recorded per file. If a migration raises an exception, that file is left untouched, a warning names the
+The version is recorded per file. If a migration raises an exception, that file is not rewritten by the reconcile, a warning names the
 file and the error, and only that file is retried at the next start; a file already migrated is not migrated again. The
 same holds when a file cannot be written (a read-only system file for instance): it keeps its version and the load goes
-on as without reconcile.
+on as without reconcile. In both cases ``load`` still reads the system file afterwards and, as without opting in,
+adds the keys missing from the template to it (``check_config``), so the system file can change even though its
+migration failed.
 
 A new installation has no file to migrate: the system file is copied from the template and is recorded at the current
-version (unverified: this is read from ``_reconcile_files`` and not tested here).
+version.
 
 Write migrations that tolerate missing keys
 -------------------------------------------
