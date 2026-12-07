@@ -67,4 +67,4 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - files: `packages/pymodaq_utils/tests/` (one test-agent per group of files if the folder is too large for one run; the report names the files it covered)
 - conditions: report only, format in `.claude/agents/test-agent.md` (Findings / Commands run / Not checked); no test or product file changed, nothing deleted or skipped; pyqt6 backend only for timing and flakiness (rerun a suspect 3 times); coverage from `pytest --cov` for the package; a finding is a fact with evidence; any later deletion or weakening is its own task and goes to decider-test-change
 - verdicts: owner-approved 2026-12-07 (pilot, read-only; decider-test-change decides any later deletion)
-- status: approved — owner 2026-12-07
+- status: done — audit report .agents/reports/pymodaq_utils/2026-12-07-test-audit-tests.md, 5 finding(s); no test changed, deletions need a task

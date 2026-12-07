@@ -1,22 +1,23 @@
-# Handoff: pymodaq_utils — 2026-12-07 (/optimize-merge T-pymodaq_utils-027)
+# Handoff: pymodaq_utils — 2026-12-07 (/optimize-run T-pymodaq_utils-028)
 
 ## Done
-- Nothing merged this run (no PR opened).
+- T-028 test audit (report only, pyqt6): 391 passed, 1 skipped, 52 s, coverage 78%. No test changed.
+  Report: .agents/reports/pymodaq_utils/2026-12-07-test-audit-tests.md
+
+## Open findings (ranked)
+1. `config_test.py::test_import` (71-73) — assertion-free, import only [risk: low; deletion needs decider-test-change]
+2. `plugin_platforms_test.py::test_cli_fix_classifiers` — 15-29 s (cause not profiled) [risk: low]
+3. `environment_test.py::TestPythonEnvironment::test_freeze` — 12-14 s, real `pip freeze`, env-dependent [risk: low]
+4. Coverage 0%: serialize/serializer_legacy.py, serialize/utils.py, serialize/mysocket.py, plugin_testing.py; packages.py 24%
 
 ## Blocked
-- T-pymodaq_utils-027 (BaseConfig docstrings): pr-reviewer verdict "changes" (report:
-  .agents/reports/pymodaq_utils/2026-12-07-pr-review-T-pymodaq_utils-027-r1.md). Direction was right (code order verified:
-  migrate in memory, back up the unmigrated file, atomic write; no code line changed). Fixes needed, docstring only:
-  1. config.py:427 is 172 chars; re-wrap to 120.
-  2. config.py:646-647 are 121/122 chars; re-wrap.
-  3. config.py:554-556: "backed up if a value was reset or a migration ran" is wrong when a migration leaves the dict
-     unchanged (`config == original` returns (None, True) early: no backup, no warning). Say "if the file changed".
-- T-pymodaq_utils-026 vetoed as scoped (needs re-scope by the human).
+- T-027 (docstrings): changes requested, 3 docstring fixes (see 027 review r1); rework via `/optimize-run T-pymodaq_utils-027`.
+- T-026 vetoed as scoped (needs re-scope by the human).
 - PR #66 (T-025) waits for a second decider approval or a human merge.
 
 ## Next step
-`/optimize-run T-pymodaq_utils-027` (rework with spec-docs on the same branch, applying the 3 fixes), then
-`/optimize-merge T-pymodaq_utils-027`. Then T-028 (test-audit pilot, report only).
+`/optimize-run T-pymodaq_utils-027` (rework), then `/optimize-merge T-pymodaq_utils-027`.
 
 ## Evidence
-- checks on rebased head: flake8 blocking 0; layering 3 passed; merge_gate lint OK (11 changed lines)
+- tests: pytest --cov pymodaq_utils (pyqt6, throwaway HOME) -> 391 passed, 1 skipped
+- pyside6 not run (audit scope); mutation not run
