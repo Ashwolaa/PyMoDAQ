@@ -426,8 +426,9 @@ class BaseConfig(metaclass=ConfigSingleton):
         ``{v: fn}``, ``fn(config: dict)`` upgrades a file from version ``v`` to ``v + 1`` (in place, or returns
         the new dict). Applied in order to the system and user files, after a backup. A file without stored
         version (first load after opting in) counts as version 0. The version is recorded per file: if a migration
-        raises or a file cannot be written, that file is left unchanged and keeps its version, so the next start
-        retries it only, while a file already migrated is not migrated again.
+        raises or a file cannot be written, that file keeps its version, so the next start retries it only, while
+        a file already migrated is not migrated again. A file whose migration raised is not rewritten by the
+        reconcile (reading the system file still lets ``check_config`` add the missing template keys).
 
     """
     config_template_path: Path = NotImplemented
@@ -551,7 +552,9 @@ class BaseConfig(metaclass=ConfigSingleton):
         """Reconcile one existing config file with the template, rewriting it only if it changed
 
         The file is backed up first if a value is reset. Returns the text for the load warning (None if no
-        value was reset) and whether the file now matches the template (False if it could not be written)."""
+        value was reset or a migration ran) and whether the file is up to date: False if a migration raised (the
+        warning then names the file and the error, the file is not touched) or if it could not be written.
+        The warning lists the reset keys and the migrations applied."""
         config = toml.load(path)
         original = copy.deepcopy(config)
         reset = []
@@ -576,9 +579,10 @@ class BaseConfig(metaclass=ConfigSingleton):
 
         Missing keys are added to the system file only (the user file holds overrides). Untouched system values
         (equal to the default of the template snapshot ``config/.template_snapshots/<name>.toml``) take a changed
-        default; the snapshot is (re)written only when the template changed and the system file is up to date.
-        A single warning lists the reset keys of both files. Under pytest nothing is done (one warning) unless
-        both files are inside the folder given by ``PYMODAQ_CONFIG_DIR``, as for ``save``."""
+        default; the snapshot is (re)written only when the template changed and the system file is up to date, or
+        when ``config_schema_version`` rises (the version of each file is then recorded, see ``config_migrations``).
+        A single warning lists the reset keys and the migrations of both files. Under pytest nothing is done
+        (one warning) unless both files are inside the folder given by ``PYMODAQ_CONFIG_DIR``, as for ``save``."""
         refused = [str(path) for path in (system_path, user_path) if _write_refused_under_pytest(path)]
         if refused:
             logging.getLogger(__name__).warning(
@@ -620,7 +624,7 @@ class BaseConfig(metaclass=ConfigSingleton):
             if len(set(reached.values())) > 1:
                 new_snapshot['file_versions'] = reached
             progress = (system_ok and previous != template) or any(
-                reached[roles[path]] != stored_files.get(roles[path], stored_version) for path in results)
+                reached[roles[path]] != stored_files.get(roles[path], stored_version) for path in files)
             if new_snapshot == snapshot or not progress:  # nothing new to record: a failed start writes nothing
                 new_snapshot = None
         if new_snapshot is not None:

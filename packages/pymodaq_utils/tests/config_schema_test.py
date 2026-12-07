@@ -328,7 +328,8 @@ def test_migration_runs_once_with_backup_single_warning_and_version_in_snapshot(
 
 def test_failing_migration_leaves_files_and_version_untouched_and_is_retried(files, caplog):
     template, system, user = files
-    write(system, dict(TEMPLATE, general=dict(TEMPLATE['general'], title='mine')))  # complete: the legacy fill-in stays idle
+    # complete: the legacy fill-in stays idle
+    write(system, dict(TEMPLATE, general=dict(TEMPLATE['general'], title='mine')))
     content = system.read_bytes()
 
     def broken(config):
@@ -340,6 +341,18 @@ def test_failing_migration_leaves_files_and_version_untouched_and_is_retried(fil
     make_config(template, reconcile=False, version=1, migrations={0: rename_name})
     assert 'title' not in toml.load(system)['general']
     assert toml.load(snapshot_of(system))['schema_version'] == 1
+
+
+def test_version_bump_recorded_when_both_files_were_deleted(files):
+    template, system, user = files
+    write(system, dict(general=dict(title='mine', level=3)))
+    write(user, dict(general=dict(title='me')))
+    make_config(template, reconcile=False, version=1, migrations={0: rename_name})
+    assert toml.load(snapshot_of(system))['schema_version'] == 1
+    system.unlink()
+    user.unlink()
+    make_config(template, reconcile=False, version=2, migrations={0: rename_name})
+    assert toml.load(snapshot_of(system))['schema_version'] == 2  # fresh files must not be migrated next start
 
 
 def test_subclass_without_version_byte_identical_files_and_listing(files):
