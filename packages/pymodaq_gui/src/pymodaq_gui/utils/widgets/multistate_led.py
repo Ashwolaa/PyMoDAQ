@@ -5,7 +5,7 @@ from pymodaq_gui.utils.widgets.painter_utils import draw_shape, make_brush, desa
 
 
 class LedState(StrEnum):
-    """Default two-state set for :class:`MultistateLED` — visually matches QLED.
+    """Default two-state set for :class:`MultistateLED`.
 
     Members behave as plain ``str`` (e.g. ``LedState.TRUE == 'true'``), so
     existing code passing ``'true'`` / ``'false'`` string literals keeps
@@ -15,11 +15,19 @@ class LedState(StrEnum):
     TRUE = 'True'
 
 
-# Default two-state set — visually matches QLED
+# Default two-state set: hex fallbacks, equal to the StatusPalette fallbacks of CRITICAL / IDLE.
+# MultistateLED resolves the theme colours of these two states when ``states`` is None (see _default_states).
 DEFAULT_STATES = [
     (LedState.FALSE, '#c80000'),
     (LedState.TRUE,  '#00b400'),
 ]
+
+
+def _default_states() -> list[tuple[str, QtGui.QColor]]:
+    """The default two states, coloured by the active theme (``Status.CRITICAL`` / ``Status.IDLE``)."""
+    from pymodaq_gui.utils.status_palette import StatusPalette, Status  # late: avoids an import cycle
+    return [(LedState.FALSE, StatusPalette.color(Status.CRITICAL)),
+            (LedState.TRUE, StatusPalette.color(Status.IDLE))]
 
 
 class MultistateLED(QtWidgets.QWidget):
@@ -41,8 +49,10 @@ class MultistateLED(QtWidgets.QWidget):
         can be a hex string (``'#rrggbb'``), an SVG color name, or a
         ``QColor`` instance (e.g. from
         :class:`~pymodaq_gui.utils.status_palette.StatusPalette`).
-        Defaults to :data:`DEFAULT_STATES` (a two-state red/green set
-        keyed on :class:`LedState`).
+        Defaults to a two-state red/green set keyed on :class:`LedState`,
+        coloured by the active theme through
+        :class:`~pymodaq_gui.utils.status_palette.StatusPalette`
+        (:data:`DEFAULT_STATES` holds the hex fallbacks).
     readonly : bool
         When ``True`` (default) clicking has no effect.  Sets ``self.clickable``
         to ``not readonly`` — assign ``w.clickable`` directly to change at
@@ -86,7 +96,7 @@ class MultistateLED(QtWidgets.QWidget):
         self._gradient = gradient
         self._shape = shape
 
-        states = states if states is not None else DEFAULT_STATES
+        states = states if states is not None else _default_states()
         for name, color in states:
             self._states.append(
                 (name, color if isinstance(color, QtGui.QColor) else QtGui.QColor(color))
