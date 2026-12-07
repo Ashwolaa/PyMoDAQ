@@ -501,3 +501,31 @@ def test_reports_choices_reads_the_section(tmp_path):
     assert reports.choices(f).startswith("Placed in __init_subclass__") and "Left out" in reports.choices(f) and "a.py" not in reports.choices(f)
     f.write_text("verdict: approve\n\n## Findings\n- a.py:1 x\nsummary: s\n")
     assert reports.choices(f) == ""
+
+
+GOOD_AUDIT = """# Audit
+
+## Findings
+- assertion-free: foo_test.py::test_a — lines 10-14 call load() and assert nothing
+- duplicate: foo_test.py::test_b — same inputs and asserts as test_c (lines 30, 41)
+
+## Commands run
+- pytest --durations=10: slowest 0.4 s
+
+## Not checked
+- mutation survivors
+"""
+
+
+def test_audit_report_accepts_a_complete_report():
+    import task
+    assert task.audit_report_problems(GOOD_AUDIT) == []
+    assert task.audit_findings_count(GOOD_AUDIT) == 2
+    assert task.audit_findings_count(GOOD_AUDIT.replace("- assertion-free", "- none #").replace("- duplicate", "# x")) == 0
+
+
+def test_audit_report_refuses_missing_sections_bad_kinds_and_no_evidence():
+    import task
+    assert any("Not checked" in p for p in task.audit_report_problems(GOOD_AUDIT.replace("## Not checked", "## Other")))
+    assert any("kind" in p for p in task.audit_report_problems(GOOD_AUDIT.replace("duplicate:", "ugly:")))
+    assert any("evidence" in p for p in task.audit_report_problems(GOOD_AUDIT.replace(" — same inputs and asserts as test_c (lines 30, 41)", " nothing")))

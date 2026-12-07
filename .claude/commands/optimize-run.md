@@ -18,6 +18,7 @@ You are the coordinator of the executive. Arguments: `$ARGUMENTS`. Scope = packa
    f. `task.py finish <run-id> [--note "<one line>"]`: refuses unless a specialist was launched, you edited no product file, and checks and lint are recorded for the pushed head. Then it switches to `dev_agent` and writes the registry row, the plan status, the findings and the ledger line itself.
    g. Overwrite `.agents/handoff/<scope>.md` (<= 40 lines, template `handoff/_template.md`; `<scope>` = the package). Problems outside the task go to `findings.py add --kind run` (rules.md 18).
    h. `task.py close <run-id>`: refuses unless the handoff was rewritten; commits and pushes `dev_agent`.
+   A `specialty: test-audit` task is report-only: `task.py start` stays on `dev_agent` (no branch), launch one `test-agent` per test folder of the scope (format in `.claude/agents/test-agent.md`), skip c-e, then `task.py finish`, g and h. Nothing is deleted; each finding that deserves a change becomes a later task.
    To give up on a task: `task.py block <run-id> --reason "<why>"`, then g and h.
 5. Report in <= 20 lines, ending with the branch, the local check results and the paths of the files written. Next step for the human: `/optimize-merge <task-id>`.
 
