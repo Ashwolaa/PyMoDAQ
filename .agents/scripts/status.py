@@ -33,14 +33,15 @@ def unmet_deps(depends_on: str, registry: list) -> list:
     """What a task's `depends on:` line names that is not merged yet: task ids (`T-...`, merged when a registry row of
     that task is `merged`) and PRs (`PR #N`, merged when its registry row is). Text without either is ignored.
     2026-12-05: `next` picked T-pymodaq_utils-019, which waits for T-018's PR; the run refused it, `next` picked it
-    again and the wheel stopped, though four other approved tasks were ready."""
+    again and the wheel stopped, though four other approved tasks were ready.
+    2026-12-07: a full id only (`T-<scope>-NNN`); a short `T-024` in a comment of the line counted as an unmet task."""
     merged_tasks = {r.get("task_id") for r in registry if r.get("status") == "merged"}
     merged_prs = {str(r.get("pr")) for r in registry if r.get("status") == "merged"}
     unmet = []
     for pr in re.findall(r"PR #(\d+)", depends_on):
         if pr not in merged_prs:
             unmet.append(f"PR #{pr}")
-    for tid in re.findall(r"\b(T-[\w-]+?\d+)\b", depends_on):
+    for tid in re.findall(r"\b(T-[A-Za-z]\w*-\d+)\b", depends_on):
         if tid not in merged_tasks:
             unmet.append(tid)
     return unmet
