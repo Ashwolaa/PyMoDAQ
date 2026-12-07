@@ -1,20 +1,22 @@
-# Handoff pymodaq_utils (2026-12-07, /optimize-merge)
+# Handoff: pymodaq_utils — 2026-12-07 (/optimize-run T-pymodaq_utils-023)
 
 ## Done
-- Synced: #59, #60, #61, #62 merged by the human/gate earlier (registry updated).
+- T-pymodaq_utils-023 on agent/pymodaq_utils/refactor/2026-12-07-reconcile-on-load (c6d5ddcca, 31 lines):
+  BaseConfig.__init_subclass__ resets _reconcile_on_load to False unless the subclass sets it in its own body.
+  New test in config_schema_test.py; it fails on the old code (line 59), existing tests unchanged.
+- Pushed, no PR yet (opened by /optimize-merge).
 
-## Open
-- T-pymodaq_utils-022 (agent/pymodaq_utils/refactor/2026-12-07): pr-reviewer approved
-  (get_set_path mkdir(parents=True); 4 new tests, 3 fail without the fix). PR #63, CI green.
-  Awaiting the human: the PR touches tests (config_test.py, new tests only, none weakened).
+## Open findings (ranked)
+1. Coverage of config.py not measured (coverage command printed no config.py line) [risk: low]
+2. No test that the three other core classes (data, gui, pymodaq) keep the flag: pymodaq_utils tests cannot import them; checked by hand only [risk: low]
 
 ## Blocked
-- none
+- T-pymodaq_utils-024 waits for 023 to merge; T-025 waits for 024; T-026 vetoed as scoped.
 
 ## Next step
-- Human: review and merge PR #63 (https://github.com/Ashwolaa/PyMoDAQ/pull/63).
+/optimize-merge T-pymodaq_utils-023, then T-024 once 023 is merged.
 
-## Findings filed
-- config.py get_set_path: is_dir() then mkdir() without exist_ok (pre-existing, unverified at runtime).
-
-Report: .agents/reports/pymodaq_utils/2026-12-07-pr-review-T-pymodaq_utils-022-r1.md
+## Evidence
+- tests: pymodaq_utils pyqt6 383 passed, 1 skipped; pyside6 383 passed, 1 skipped
+- checks: flake8 blocking 0, layering 3 passed, merge_gate lint OK
+- mutation: reverting config.py makes the new test fail (1 failed, 19 passed)
