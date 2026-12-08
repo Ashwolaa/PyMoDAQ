@@ -1,21 +1,23 @@
-# Handoff: pymodaq_utils (2026-12-08, /optimize-merge)
+# Handoff: pymodaq_utils (2026-12-08, /optimize-run T-030)
 
 ## Done
-- Nothing merged this run.
+- T-pymodaq_utils-030: branch agent/pymodaq_utils/test-quality/2026-12-08-make-the-two pushed (8e1c18ccd), no PR yet.
+  test_cli_fix_classifiers: only the real `pip freeze` of pymodaq's first import is stubbed (PythonEnvironment.from_freeze,
+  parsing still real). Test 28 s -> 13 s; folder ~42-50 s -> ~31-39 s. Assertions untouched.
+  Coverage identical before/after: environment 77%, checks 72%, platforms 93%.
+  Checks: flake8, layering, lint, pyqt6 and pyside6 (391 passed, 1 skipped) green.
+- Profile: the time is `import pymodaq` (11 s pip freeze, 10 s plugin/extension discovery), not the fix.
 
 ## In review / awaiting the human
-- T-pymodaq_utils-029: PR #68 open, CI green, pr-reviewer approve (r1).
-  Deletes assertion-free `config_test.py::test_import` (4 lines).
-  Reviewer re-ran coverage: config.py 69% before and after, same missing lines, PyQt6 and PySide6.
-  Not auto-merged: merge_gate wants 2 approving deciders in the plan and counts 0 (the test-touching rule).
-  Check that the plan records the decider-test-change / decider-compat-risk approvals, or merge by hand.
+- T-029: PR #68 open (see earlier handoff: plan lacks decider approvals for merge_gate).
 
 ## Blocked
 - None.
 
 ## Next step
-- Human: look at PR #68 (https://github.com/Ashwolaa/PyMoDAQ/pull/68) and merge it, or fix the plan's decider record.
-- Then /optimize-merge for T-030 and T-031 once /optimize-run has produced their branches.
+- /optimize-merge T-pymodaq_utils-030. Report: .agents/reports/pymodaq_utils/2026-12-08-T-030-specialist.md.
+- decider-test-change wants any diff back with its coverage diff before merge (in the report).
 
 ## Notes
-- Nit from review: the specialist report says config_test.py:346 for CONFIG_BASE_PATH; the real line is 350.
+- test_freeze left unchanged: no stub allowed, no registered `slow` marker. Its 7-8 s per real call is wall-clock I/O on
+  WSL site-packages. A faster real call (importlib.metadata instead of a subprocess) would be a product task: not filed yet.
