@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-08 08:19 by `scripts/status.py`
+# Consortium status — generated 2026-12-08 08:30 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `146cf2a72`; 785 commits ahead of upstream/dev (113 files changed, 2112 insertions(+), 384 deletions(-))
-- today: runs 3/20, specialist_runs 2/10, prs_opened 1/6, reviews 1/10; outcomes: ok 3
-- last /usage reading: 2026-12-08T07:19:06.362000+00:00  session 14% (resets Dec 8, 12:40pm (Europe/Paris))  week 22% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `48a805798`; 786 commits ahead of upstream/dev (113 files changed, 2112 insertions(+), 384 deletions(-))
+- today: runs 4/20, specialist_runs 2/10, prs_opened 2/6, reviews 2/10; outcomes: ok 4
+- last /usage reading: 2026-12-08T07:19:55.014000+00:00  session 14% (resets Dec 8, 12:40pm (Europe/Paris))  week 22% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_utils-031 .agents/plans/2026-12-07-pymodaq_utils.md`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -20,6 +20,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
 - **T-pymodaq_utils-029** — done — PR #68 open, awaiting the human: a decider vetoed or blocked it in the plan; plan shows 0 approving decider(s), 2 needed; touches tests: packages/pymodaq_utils/tests/config_test.py
+- **T-pymodaq_utils-030** — done — PR #69 open, awaiting the human: plan shows 1 approving decider(s), 2 needed; touches tests: packages/pymodaq_utils/tests/plugin_platforms_test.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
@@ -27,7 +28,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq_utils-026** — blocked — both decisioners veto as scoped; needs the human or a re-scoped task
 
 ## In flight
-- `agent/pymodaq_utils/test-quality/2026-12-08-make-the-two` (T-pymodaq_utils-030, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq_utils-031 Tests for the 0%-covered modules (serialize and plugin_testing) — approved — owner 2026-12-08
 
 ## Open findings (go to the next /optimize-plan of their scope)
@@ -57,11 +57,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq] with test_crash_isolation (-p xdist -n 1, max-worker-restart) a worker crash is usually reported as a FAILED test id, so this branch may rarely fire a
 - [pymodaq_utils] is_dir() then mkdir() without exist_ok: a concurrent creator or an existing file of that name raises FileExistsError (pre-existing, not exercised, unv
 - [pymodaq_utils] pip freeze takes 7-11 s on WSL; a product-side faster path (importlib.metadata) would speed test_freeze and first pymodaq import
+- [pymodaq_utils] real pip freeze costs 7-11 s wall time per call (test_freeze and every first pymodaq import); a faster product-side listing would be its own task (unv
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-07-merge-T-pymodaq_utils-025-r2 | optimize-merge | ok | 6.0 | 5799 | T-pymodaq_utils-025: done — PR #66 open, awaiting the human: a decider |
 | 2026-12-07-run-T-pymodaq_utils-027 | optimize-run | ok | 2.1 | 4458 | docstring order fixed to match _migrate/load |
 | 2026-12-07-merge-T-pymodaq_utils-027-r1 | optimize-merge | ok | 1.5 | 6927 | T-pymodaq_utils-027: blocked — review: Docstrings of BaseConfig, _reco |
 | 2026-12-07-run-T-pymodaq_utils-028 | optimize-run | ok | 3.8 | 6098 | done — audit report .agents/reports/pymodaq_utils/2026-12-07-test-audi |
@@ -71,6 +71,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-08-run-T-pymodaq_utils-029 | optimize-run | ok | 4.1 | 5703 | test_import removed; config.py coverage 69% unchanged, USER covered at |
 | 2026-12-08-merge-T-pymodaq_utils-029-r1 | optimize-merge | ok | 6.1 | 5386 | T-pymodaq_utils-029: done — PR #68 open, awaiting the human: a decider |
 | 2026-12-08-run-T-pymodaq_utils-030 | optimize-run | ok | 12.9 | 13594 | test_cli_fix_classifiers: stub only pip freeze of first pymodaq import |
+| 2026-12-08-merge-T-pymodaq_utils-030-r1 | optimize-merge | ok | 9.7 | 12393 | T-pymodaq_utils-030: done — PR #69 open, awaiting the human: plan show |
 
 ## Done so far
 - tasks done: 72; PRs merged into dev_agent: 64
