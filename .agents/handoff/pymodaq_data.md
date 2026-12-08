@@ -1,8 +1,8 @@
-# Handoff: pymodaq_data — 2026-12-09 (after /optimize-run T-pymodaq_data-009)
+# Handoff: pymodaq_data — 2026-12-09 (after /optimize-merge T-pymodaq_data-009)
 
 ## Done
 - T-pymodaq_data-009: real asserts in test_add_string_array and test_incremental_group (saving_test.py, +40/-3).
-  Branch agent/pymodaq_data/test-quality/2026-12-09-real-asserts-for pushed, no PR yet (/optimize-merge opens it).
+  PR #73 open, awaiting the human (touches tests; pr-reviewer approved, CI green).
 - T-pymodaq_data-008: PR #72 open, awaiting the human (touches tests/conftest.py).
 
 ## Open findings (ranked)
@@ -17,9 +17,9 @@
   Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-007-r1.md
 
 ## Next step
-- `/optimize-merge T-pymodaq_data-009`.
+- Human: review PR #73 (first waiting).
 - `/optimize-run T-pymodaq_data-007` (rework per review), then T-010..013 and T-015 in order.
-- PRs #46, #47, #48 and #72 still wait for the human.
+- PRs #46, #47, #48, #72 and #73 still wait for the human.
 
 ## Evidence
 - tests: task.py checks ok: flake8 0, layering 3 passed, lint OK (43 lines); pyqt6 and pyside6 707 passed 5 skipped
