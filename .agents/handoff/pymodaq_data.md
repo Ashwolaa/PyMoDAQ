@@ -1,25 +1,27 @@
-# Handoff: pymodaq_data — 2026-12-05 (after /optimize-merge)
+# Handoff: pymodaq_data — 2026-12-08 (after /optimize-run T-pymodaq_data-006)
 
 ## Done
-- No PR merged in this pass.
-- T-pymodaq_data-005: PR #48 open and ready, CI green (tests-data, typing, compile-doc). pr-reviewer approved,
-  but the PR waits for the human because it restores public names (`ureg` in `data.py`, `H5Backend` in
-  `h5modules/exporter.py`) and adds `tests/reexports_test.py`.
-- T-pymodaq_data-004: PR #47 open, awaiting the human (medium risk, touches tests).
-- T-pymodaq_data-002: PR #46 open, awaiting the human (public_api yes, touches tests).
-- T-pymodaq_data-003: PR #43 merged.
+- T-pymodaq_data-006: report-only test audit of packages/pymodaq_data/tests, 7 findings, no test changed.
+  Reports: .agents/reports/pymodaq_data/2026-12-08-test-audit-tests.md and ...-test-audit-h5module_test.md
+- Earlier state unchanged: PRs #46, #47, #48 open awaiting the human; #43 merged.
 
 ## Open findings (ranked)
-1. `pymodaq_data:hyperspy-exporter-broken`: needs a fix design.
-2. Optional (review): the `numpy_func.py:21` docstring does not mention the NotImplementedError it now raises.
+1. `tests/processeor_test.py` — no test_* function and no assert, collects 0 tests; only import-time code [risk: low]
+2. `tests/matplotlib_plotter_test.py` — both tests skip (matplotlib absent in venv); plotter 11% covered [risk: low]
+3. `tests/plotting_utils_test.py` TestPlotColor::test_get_item, ::test_iter — assertion-free [risk: low]
+4. `tests/data_test.py` TestDataWithAxesUniform::test_axis_index — lines 706/710 overwrite the `index` param, 4 cases run one body [risk: low]
+5. `h5module_test/saving_test.py` test_add_string_array (l.84), test_incremental_group (l.148) — empty bodies [risk: low]
+6. `h5module_test/data_saving_test.py` TestDataToExportSaver::test_save (l.675), ExtendedSaver::test_save (l.806) — assertion-free smoke tests [risk: low]
+7. 4 rdflib tests skip in representations_test.py; semantics_rdf.py 7% covered [risk: low]
+- `pymodaq_data:hyperspy-exporter-broken` still needs a fix design.
 
 ## Blocked
-- None.
+- None. Any deletion or weakening is its own task, decided by decider-test-change.
 
 ## Next step
-Human: review PR #46 first, then #47 and #48 (all on Ashwolaa/PyMoDAQ, base dev_agent).
+Run /optimize-plan to turn findings 1-6 into tasks (add asserts rather than delete); human reviews PRs #46-#48.
 
 ## Evidence
-- review: .agents/reports/pymodaq_data/2026-12-05-pr-review-T-pymodaq_data-005-r1.md
-- static after rebase: flake8 blocking 0, layering 3 passed, merge_gate lint OK (17 lines)
-- PR #48 CI: all 3 workflows ok; merge_gate: HUMAN (public_api yes; touches tests)
+- tests/: 262 passed, 1 skipped on pyqt6 and pyside6, 3 reruns each, no flaky or slow test
+- h5module_test/: 445 passed, 4 skipped on both backends, 6 extra runs plus 3 xdist runs, no flaky
+- coverage (this folder alone): tests/ data.py 81%, config.py 100%; h5module_test 64% of package

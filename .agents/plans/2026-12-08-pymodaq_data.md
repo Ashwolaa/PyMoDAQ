@@ -9,4 +9,4 @@ Second pilot of the report-only test audit (the first: T-pymodaq_utils-028, repo
 - files: `packages/pymodaq_data/tests/` (10 entries incl. the `h5module_test` folder); one test-agent per group if too large for one run, the report names the files it covered
 - conditions: report only, format in `.claude/agents/test-agent.md` (Findings / Commands run / Not checked); no test or product file changed, nothing deleted or skipped; pyqt6 and pyside6 both (the first audit ran pyqt6 only); rerun a suspect test 3 times; coverage from `pytest --cov` for the package; every "duplicate" or "covered elsewhere" claim is verified against the file, name by name; a finding is a fact with evidence; any later deletion or weakening is its own task and goes to decider-test-change
 - verdicts: owner-approved 2026-12-08 (read-only pilot; decider-test-change decides any later deletion)
-- status: approved — owner 2026-12-08
+- status: done — audit report .agents/reports/pymodaq_data/2026-12-08-test-audit-h5module_test.md, 7 finding(s); no test changed, deletions need a task

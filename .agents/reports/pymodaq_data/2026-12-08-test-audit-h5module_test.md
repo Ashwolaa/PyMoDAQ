@@ -1,0 +1,35 @@
+# Test audit: packages/pymodaq_data/tests/h5module_test (T-pymodaq_data-006, 2026-12-08)
+
+Files covered: all 11 test files + conftest.py (attributes_safety, backend, data_saving, exporter, file_actions,
+file_copy, migration, representations, saving, string_array_safety, swmr). 449 test items per backend
+(445 passed, 4 skipped), identical under pyqt6 and pyside6. Nothing changed, nothing deleted.
+
+## Findings
+- assertion-free: tests/h5module_test/saving_test.py::TestH5SaverLowLevel::test_add_string_array (line 84) — body is `#todo` then `pass`; calls nothing. The only call to `add_string_array` in this folder is representations_test.py:29 (a fixture-style setup line, followed by `.append`), which asserts nothing on the method itself. string_array_safety_test.py builds its array through its own `string_array` fixture (line 30), checked to contain no `add_string_array` call.
+- assertion-free: tests/h5module_test/saving_test.py::TestH5SaverLowLevel::test_incremental_group (line 148) — body is the comment `# "todo` and `h5saver = h5saver_lowlevel`; file ends there. It exercises nothing. Coverage of saving.py add_incremental_group (src lines 458-500) by this folder: lines 480, 482, 488, 493, 499 uncovered.
+- assertion-free: tests/h5module_test/data_saving_test.py::TestDataToExportSaver::test_save[tables|h5py] (line 675) — only `h5saver = create_h5_with_data_to_export`; no assert. The fixture runs `DataToExportSaver.add_data` once, so it is a smoke test. Same fixture and same call is asserted in TestDataLoader::test_load_normal_data (line 885, asserts `len(data_loaded)==1` and values) and test_load_one_node (line 894), verified in the file.
+- assertion-free: tests/h5module_test/data_saving_test.py::TestDataToExportExtendedSaver::test_save[tables|h5py] (line 806) — ends with `data_saver.add_data(det_group, data_to_export, INDEXES)` then a bare `pass`; no assert. Same-class tests that call `add_nav_axes` + `add_data` and assert: test_average_dimension (line 856, asserts shape, value, NaN fill), and `add_data` with INDEXES: test_fill_value_nan_unwritten_positions (line 823, asserts finite/NaN). Neither uses the (5, 10) shape with two nav axes of test_save, so the equivalence is of code path, not of data.
+- other: tests/h5module_test/swmr_test.py::TestSWMRCloseFileReconciles::test_close_file_never_reads_raw_group_path_without_swmr (line 314) — no `assert` statement; the check is a monkeypatched `GROUP.path` property that raises AssertionError if read. Not assertion-free in effect; whether it fails on the regression it names was NOT mutated (unverified). The AST scan listed it only because of the missing `assert` keyword.
+- other: tests/h5module_test/data_saving_test.py::TestUnitsAndExtraAttributesInAllSavers::test_simple_saver / test_extended_saver / test_enlargeable_saver (lines 642, 647, 655) — no `assert` in the body, assertions are in the static helper `_check_attrs` (lines 636-639: units, semantic_iri, another). Listed so a keyword-grep audit does not flag them; they are not assertion-free.
+- other: 4 skipped tests representations_test.py lines 223, 234, 324, 341 — skip reason "could not import 'rdflib'" in the venv ~/.venvs/pymodaq-314 on both backends. The rdflib paths therefore never ran in this audit; semantics_rdf.py coverage by this folder is 7%.
+
+Coverage of pymodaq_data by this folder alone (pytest --cov, pyqt6 = pyside6, TOTAL 64 % of 5197 stmts; h5modules lines only): h5modules/swmr.py 100, file_actions.py 98, migration.py 94, file_copy.py 94, representations.py 93, data_saving.py 91, backends.py 90, exporter.py 79, __init__.py 71, saving.py 74, exporters/base.py 41, utils.py 37, browsing.py 34, exporters/flimj.py 22, exporters/hyperspy.py 8, semantics_rdf.py 7 (percent). Uncovered by this folder: browsing.py 36-96, utils.py 27-113 (mostly), saving.py 207-217, 395-419, 549-578 etc. (exact line lists in /tmp/cov_pyqt6.json, ephemeral). Other test folders were not run, so "uncovered" means uncovered by h5module_test.
+
+## Commands run
+- `export PATH=$HOME/.venvs/pymodaq-314/bin:$HOME/.npm-global/bin:$PATH; cd packages/pymodaq_data; HOME=$(mktemp -d) PYTEST_QT_API=<pyqt6|pyside6> QT_QPA_PLATFORM=offscreen python3 -m pytest tests/h5module_test -p no:cacheprovider --durations=15 -q --cov=pymodaq_data --cov-report=term-missing:skip-covered --cov-report=json:...` — 445 passed, 4 skipped on each backend, 14.8 s / 14.4 s with coverage; duration list above.
+- same without `--cov`, 3 runs per backend — 445 passed, 4 skipped, 10.8-11.6 s each.
+- same with `-rs` — the 4 rdflib skips.
+- `... pytest tests/h5module_test/file_copy_test.py tests/h5module_test/swmr_test.py -p xdist -n 2`, 3 runs — 98 passed each.
+- A throwaway AST scan (/tmp/ast_scan.py, not in the repo) listing `test*` functions with no `assert`, `raises`, `warns` or `assert*` call: 8 hits, triaged by reading each above.
+- Reading: data_saving_test.py 625-880, saving_test.py 78-151, swmr_test.py 300-345, conftest.py, string_array_safety_test.py 28-36; grep for `add_string_array`, `DataToExportExtendedSaver`, `add_nav_axes`, `sleep|Thread`.
+- Result, slow: none. Slowest call is file_copy_test.py::TestPlanning::test_reopened_file_is_not_copied 0.80 s, then test_disabled_copier_does_nothing 0.50 s, test_second_close_postpones_the_copy_and_makes_only_one 0.30 s (both backends the same); all others <= 0.29 s. Whole folder 10.8-14.8 s.
+- Result, flaky: none seen. Full folder 3 extra runs per backend: 445 passed, 4 skipped each time (6 of 6), plus 3 runs of file_copy_test.py + swmr_test.py under `-n 2` (xdist, pyqt6): 98 passed each time. Only timing-related code: file_copy_test.py:187 starts a `threading.Thread` deliberately; swmr_test.py has 0 `sleep`/`Thread` occurrences.
+- Result, duplicate: none established. No pair of tests was found whose body repeats another's with the same assertions; the only candidates checked are the smoke tests listed above under assertion-free (not duplicates, they assert nothing).
+
+## Not checked
+- Mutation survivors (mutmut not run); whether any passing test would also pass with its target broken.
+- Assertions inside `for`/`if` loops over nodes (e.g. data_saving_test.py lines 790-800, 826-850, `walk_nodes` filters) were not tested for vacuity (a loop matching zero nodes asserts nothing); only the final-length asserts in some were read.
+- swmr_test.py (2039 lines, 81 tests) and backend_test.py, file_copy_test.py, representations_test.py, exporter_test.py, migration_test.py, file_actions_test.py, attributes_safety_test.py were triaged by the AST scan and timing/flakiness runs, not read line by line for duplicates; the "none" under duplicate means none found, not none exist. swmr.py is 100 % covered with only 19 statements, so the 81 SWMR tests overlap heavily in lines covered; whether their scenarios differ was not compared test by test.
+- The rdflib-dependent tests (4 skipped); rdflib not installed here, so they were not run.
+- Per-test coverage contexts (which test uniquely covers which line); only folder-level coverage.
+- Other test folders and the top-level tests (another agent); other Python versions; the Windows platform.
