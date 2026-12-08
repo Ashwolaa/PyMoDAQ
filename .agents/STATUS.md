@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-08 15:03 by `scripts/status.py`
+# Consortium status — generated 2026-12-08 20:02 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `a156733cf`; 811 commits ahead of upstream/dev (116 files changed, 2271 insertions(+), 389 deletions(-))
+- `dev_agent` at `06c3763c8`; 814 commits ahead of upstream/dev (116 files changed, 2271 insertions(+), 389 deletions(-))
 - today: runs 9/20, specialist_runs 6/10, prs_opened 3/6, reviews 4/10; outcomes: ok 9
 - last /usage reading: 2026-12-08T14:03:07.760000+00:00  session 15% (resets Dec 8, 5:40pm (Europe/Paris))  week 26% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `idle`
+- next cycle step: `plan pymodaq_data`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -57,6 +57,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_utils] real pip freeze costs 7-11 s wall time per call (test_freeze and every first pymodaq import); a faster product-side listing would be its own task (unv
 - [pymodaq_utils] DeSerializer.bytes_deserialization unpacks 2 values from get_apply_deserializer, which returns one: ValueError
 - [pymodaq_utils] Socket.check_receiving never returns data it reads, runs split_nbytes on its argument; no caller found
+- [pymodaq_data] test audit (assertion-free): tests/plotting_utils_test.py::TestPlotColor::test_get_item — lines 15-20: loop of `pcolor[item]`, the result `color` is n
+- [pymodaq_data] test audit (assertion-free): tests/plotting_utils_test.py::TestPlotColor::test_iter — lines 27-31: `np.array(pcolor)` and a list comprehension, no ass
+- [pymodaq_data] test audit (other): tests/plotting_utils_test.py::TestPlotColor::test_len — line 23 `N = random.randrange(10) + 1` is unseeded (module `random`); the 
+- [pymodaq_data] test audit (slow): none — whole folder 1.9-2.8 s per run; slowest: data_test.py::TestDataWithAxesUniform::test_fit 0.39 s (pyqt6) / 0.30 s (pyside6), 
+- [pymodaq_data] test audit (flaky): none — 3 reruns x 2 backends (262 passed, 1 skipped each time). Randomness: data_test.py uses unseeded `np.random.rand/randn` at l
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
