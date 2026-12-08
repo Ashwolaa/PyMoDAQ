@@ -11,7 +11,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - finding: pymodaq_data:hyperspy-exporter-broken
 - conditions: use `data.data[0]`, build axes from `Axis` attributes, pass the array to `Signal*` (also fixes F841); keep `H5hspyExporter` and the names in utils.py; test stubs `hyperspy.api_nogui` through `sys.modules`, reloads the module and checks the exporter registers (the module swallows every exception); <= 300 lines
 - verdicts: decider-compat-risk: approve — conditional on the above; decider-triage (2nd): approve — bug verified, one file
-- status: proposed
+- status: approved — owner 2026-12-08
 
 ## T-pymodaq_data-008 Isolate pymodaq_data tests from the real ~/.pymodaq
 - scope: pymodaq_data/tests   specialty: test-quality   risk: low
@@ -19,7 +19,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - finding: tests:real-config-dir-other-packages (pymodaq_data part) and `tests/config_test.py (7 tests)|other`
 - conditions: set PYMODAQ_CONFIG_DIR to a temp dir at conftest import time (config_test.py:3 builds `Config("data")` at import), then `get_set_local_dir.cache_clear()`; same counts as the audit (262 passed + 1 skipped; h5module_test 445 + 4 skipped) on pyqt6 and pyside6; config.py stays 100%; "Not saving config data under pytest" log gone
 - verdicts: decider-compat-risk: approve — test only; decider-test-change: approve — nothing deleted, conditions above
-- status: proposed
+- status: approved — owner 2026-12-08
 
 ## T-pymodaq_data-009 Real asserts for the two empty h5 low-level tests
 - scope: pymodaq_data/tests   specialty: test-quality   risk: low
@@ -27,7 +27,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - finding: tests/h5module_test/saving_test.py::TestH5SaverLowLevel::test_add_string_array (line 84)|assertion-free; ...::test_incremental_group (line 148)|assertion-free
 - conditions: assert node type, name, increment, attributes (not `is not None`); both backends; coverage of saving.py does not drop (lines ~480-499 now hit)
 - verdicts: decider-compat-risk: approve; decider-test-change: approve — asserts only
-- status: proposed
+- status: approved — owner 2026-12-08
 
 ## T-pymodaq_data-010 Assert saved content in the two test_save smoke tests
 - scope: pymodaq_data/tests   specialty: test-quality   risk: low
@@ -35,7 +35,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - finding: ...TestDataToExportSaver::test_save[tables|h5py] (line 675)|assertion-free; ...TestDataToExportExtendedSaver::test_save[tables|h5py] (line 806)|assertion-free
 - conditions: assert node count, paths, shapes and values (the (5,10) data with two nav axes in the Extended test); keep the `add_data(..., INDEXES)` call; no assert only inside a `walk_nodes` loop; coverage does not drop
 - verdicts: decider-compat-risk: approve; decider-test-change: approve
-- status: proposed
+- status: approved — owner 2026-12-08
 
 ## T-pymodaq_data-011 processeor_test.py collects 0 tests: make it real tests
 - scope: pymodaq_data/tests   specialty: test-quality   risk: low
@@ -43,7 +43,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - finding: tests/processeor_test.py (whole file)|other
 - conditions: wrap in `test_*` functions with real asserts (sum shape and values against numpy), keep the factory builders/functions checks, drop only the prints; keep a collectable file name; process_to_scalar.py coverage stays >= 63%; `--collect-only` shows >= 1 test; nothing deleted
 - verdicts: decider-compat-risk: approve (conditional); decider-test-change: approve
-- status: proposed
+- status: approved — owner 2026-12-08
 
 ## T-pymodaq_data-012 Asserts in the TestPlotColor tests, seeded random
 - scope: pymodaq_data/tests   specialty: test-quality   risk: low
@@ -51,7 +51,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - finding: ...TestPlotColor::test_get_item|assertion-free; ...::test_iter|assertion-free; ...::test_len|other
 - conditions: read plotting/utils.py first, assert actual PlotColors behaviour (valid colour, same index same colour, array shape, iteration count == len); local `random.Random(<fixed>)` in test_len, not the global seed; coverage of plotting/utils.py (87%) does not drop
 - verdicts: decider-compat-risk: approve (conditional); decider-test-change: approve
-- status: proposed
+- status: approved — owner 2026-12-08
 
 ## T-pymodaq_data-013 test_axis_index: let each parameter drive its own case
 - scope: pymodaq_data/tests   specialty: test-quality   risk: low
@@ -59,7 +59,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - finding: tests/data_test.py::TestDataWithAxesUniform::test_axis_index[-1], [0], [1], [3]|duplicate
 - conditions: keep the ValueError (-1) and IndexError (axis index 2) cases; cases 0 and 1 assert `len(get_axis_from_index(i)[0]) == DATA2D.shape[i]`; run index 3 and assert the exception actually raised; data.py coverage (81%) does not drop
 - verdicts: decider-compat-risk: approve (conditional); decider-test-change: approve with conditions
-- status: proposed
+- status: approved — owner 2026-12-08
 
 ## T-pymodaq_data-014 Remove unused non-re-export imports
 - scope: pymodaq_data   specialty: hygiene   risk: low
@@ -73,7 +73,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - files: `packages/pymodaq_data/src/pymodaq_data/data.py:2185,3545,3576,3606,3651`, `packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:298,310`
 - conditions: parameter names and order unchanged; `None` becomes `[]` at the start of each method; in DataToExport (:3651) before the `isinstance(data, list)` check at :3660 so other non-lists still raise TypeError; add a test that a default is not shared between calls; starts after T-014 is merged; adds its own import if needed
 - verdicts: decider-compat-risk: approve (conditional); decider-triage (2nd): approve — shared list is real (data.py:2208); public signature, so proposed
-- status: proposed
+- status: approved — owner 2026-12-08
 
 ## T-pymodaq_data-016 register_exporter: stop `return` in `finally` swallowing everything
 - scope: pymodaq_data   specialty: hygiene   risk: medium

@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-08 23:19 by `scripts/status.py`
+# Consortium status — generated 2026-12-08 23:59 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `239813358`; 827 commits ahead of upstream/dev (117 files changed, 2275 insertions(+), 398 deletions(-))
+- `dev_agent` at `17cb21732`; 830 commits ahead of upstream/dev (117 files changed, 2275 insertions(+), 398 deletions(-))
 - today: runs 12/20, specialist_runs 7/10, prs_opened 4/6, reviews 5/10; outcomes: ok 12
 - last /usage reading: 2026-12-08T22:19:38.984000+00:00  session 29% (resets Dec 9, 1am (Europe/Paris))  week 30% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `idle`
+- next cycle step: `run T-pymodaq_data-007 .agents/plans/2026-12-08-pymodaq_data-r2.md`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -17,14 +17,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-tool-C06** triage: route tool tasks to a tool command, not /optimize-run — proposed (`.agents/plans/2026-12-06-committee.md`)
 - approve or drop **T-tool-C07** ledger: add window-share field — proposed (`.agents/plans/2026-12-06-committee.md`)
 - approve or drop **T-tool-C08** Restrict advisor-performance to UI scopes (committee recommendation; human confirms) — proposed (`.agents/plans/2026-12-06-committee.md`)
-- approve or drop **T-pymodaq_data-007** Fix the hyperspy exporter (data.data list, axes are Axis objects) — proposed (`.agents/plans/2026-12-08-pymodaq_data-r2.md`)
-- approve or drop **T-pymodaq_data-008** Isolate pymodaq_data tests from the real ~/.pymodaq — proposed (`.agents/plans/2026-12-08-pymodaq_data-r2.md`)
-- approve or drop **T-pymodaq_data-009** Real asserts for the two empty h5 low-level tests — proposed (`.agents/plans/2026-12-08-pymodaq_data-r2.md`)
-- approve or drop **T-pymodaq_data-010** Assert saved content in the two test_save smoke tests — proposed (`.agents/plans/2026-12-08-pymodaq_data-r2.md`)
-- approve or drop **T-pymodaq_data-011** processeor_test.py collects 0 tests: make it real tests — proposed (`.agents/plans/2026-12-08-pymodaq_data-r2.md`)
-- approve or drop **T-pymodaq_data-012** Asserts in the TestPlotColor tests, seeded random — proposed (`.agents/plans/2026-12-08-pymodaq_data-r2.md`)
-- approve or drop **T-pymodaq_data-013** test_axis_index: let each parameter drive its own case — proposed (`.agents/plans/2026-12-08-pymodaq_data-r2.md`)
-- approve or drop **T-pymodaq_data-015** Mutable default arguments to a None sentinel — proposed (`.agents/plans/2026-12-08-pymodaq_data-r2.md`)
 - approve or drop **T-pymodaq_data-016** register_exporter: stop `return` in `finally` swallowing everything — proposed (`.agents/plans/2026-12-08-pymodaq_data-r2.md`)
 - approve or drop **T-pymodaq_data-017** FileCopier.copy: per-destination lock — proposed (`.agents/plans/2026-12-08-pymodaq_data-r2.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
@@ -35,7 +27,14 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- nothing queued
+- T-pymodaq_data-007 Fix the hyperspy exporter (data.data list, axes are Axis objects) — approved — owner 2026-12-08
+- T-pymodaq_data-008 Isolate pymodaq_data tests from the real ~/.pymodaq — approved — owner 2026-12-08
+- T-pymodaq_data-009 Real asserts for the two empty h5 low-level tests — approved — owner 2026-12-08
+- T-pymodaq_data-010 Assert saved content in the two test_save smoke tests — approved — owner 2026-12-08
+- T-pymodaq_data-011 processeor_test.py collects 0 tests: make it real tests — approved — owner 2026-12-08
+- T-pymodaq_data-012 Asserts in the TestPlotColor tests, seeded random — approved — owner 2026-12-08
+- T-pymodaq_data-013 test_axis_index: let each parameter drive its own case — approved — owner 2026-12-08
+- T-pymodaq_data-015 Mutable default arguments to a None sentinel — approved — owner 2026-12-08
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
