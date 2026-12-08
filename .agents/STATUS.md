@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-09 00:04 by `scripts/status.py`
+# Consortium status — generated 2026-12-09 00:09 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `40c425272`; 832 commits ahead of upstream/dev (117 files changed, 2275 insertions(+), 398 deletions(-))
-- today: runs 1/20, specialist_runs 1/10, prs_opened 0/6, reviews 0/10; outcomes: ok 1
-- last /usage reading: 2026-12-08T23:04:24.410000+00:00  session 33% (resets Dec 9, 1am (Europe/Paris))  week 30% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `6447a447b`; 833 commits ahead of upstream/dev (117 files changed, 2275 insertions(+), 398 deletions(-))
+- today: runs 2/20, specialist_runs 1/10, prs_opened 0/6, reviews 1/10; outcomes: ok 2
+- last /usage reading: 2026-12-08T23:05:01.623000+00:00  session 33% (resets Dec 9, 1am (Europe/Paris))  week 30% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_data-008 .agents/plans/2026-12-08-pymodaq_data-r2.md`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -25,9 +25,10 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
+- blocked: **T-pymodaq_data-007** — blocked — review: Fixes the hyperspy exporter (list data, Axis objects, array passed to Signal*) with a test that fails without the fix; the new uniformity check needs `atol=0` s
 
 ## In flight
-- `agent/pymodaq_data/refactor/2026-12-09` (T-pymodaq_data-007, risk medium): pushed, waiting for /optimize-merge
+- T-pymodaq_data-007 Fix the hyperspy exporter (data.data list, axes are Axis objects) — blocked — review: Fixes the hyperspy exporter (list data, Axis objects, array passed to Signal*) with a test that fails without the fix; the new uniformity check needs `atol=0` s
 - T-pymodaq_data-008 Isolate pymodaq_data tests from the real ~/.pymodaq — approved — owner 2026-12-08
 - T-pymodaq_data-009 Real asserts for the two empty h5 low-level tests — approved — owner 2026-12-08
 - T-pymodaq_data-010 Assert saved content in the two test_save smoke tests — approved — owner 2026-12-08
@@ -65,11 +66,12 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_utils] DeSerializer.bytes_deserialization unpacks 2 values from get_apply_deserializer, which returns one: ValueError
 - [pymodaq_utils] Socket.check_receiving never returns data it reads, runs split_nbytes on its argument; no caller found
 - [pymodaq_data] h5modules/exporters/utils.py extract_axis and verify_axis_data_uniformity are pass stubs returning None; exporter no longer calls them
+- [pymodaq_data] extract_axis and verify_axis_data_uniformity are argument-less `pass` stubs kept only as names; now unused by any caller
+- [pymodaq_data] Data1D/Data2D without axes export as BaseSignal, not Signal1D/2D (dim from axis count), unverified against real hyperspy
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-08-merge-T-pymodaq_utils-030-r1 | optimize-merge | ok | 9.7 | 12393 | T-pymodaq_utils-030: done — PR #69 open, awaiting the human: plan show |
 | 2026-12-08-run-T-pymodaq_utils-031 | optimize-run | ok | 6.2 | 8198 | tests for serialize legacy/utils/mysocket + plugin_testing; packages.p |
 | 2026-12-08-merge-T-pymodaq_utils-031-r1 | optimize-merge | ok | 3.2 | 8174 | T-pymodaq_utils-031: blocked — review: Adds behaviour tests for the 0% |
 | 2026-12-08-run-T-pymodaq_utils-031-r1 | optimize-run | ok | 5.2 | 4722 | rework r1: assert DeprecationWarning in shim test |
@@ -79,6 +81,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-08-run-T-pymodaq_data-014 | optimize-run | ok | 2.3 | 5723 | unused imports removed in saving.py/backends.py; also capitalize, enum |
 | 2026-12-08-merge-T-pymodaq_data-014-r1 | optimize-merge | ok | 8.0 | 7060 | T-pymodaq_data-014: done — PR #71 merged (auto: low risk, approved by  |
 | 2026-12-09-run-T-pymodaq_data-007 | optimize-run | ok | 2.5 | 7397 | hyperspy exporter fixed; utils stubs bypassed |
+| 2026-12-09-merge-T-pymodaq_data-007-r1 | optimize-merge | ok | 3.0 | 12449 | T-pymodaq_data-007: blocked — review: Fixes the hyperspy exporter (lis |
 
 ## Done so far
-- tasks done: 76; PRs merged into dev_agent: 68
+- tasks done: 75; PRs merged into dev_agent: 68
