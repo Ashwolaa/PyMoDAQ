@@ -4,15 +4,11 @@ Created the 15/11/2022
 
 @author: Sebastien Weber
 """
-import copy
 import datetime
 import enum
 
-from dateutil import parser
-from numbers import Number
-import os
 from pathlib import Path
-from typing import Union, Iterable
+from typing import Union
 
 
 import numpy as np
@@ -23,7 +19,6 @@ from pymodaq_utils import utils
 from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_data.data import DataDim, DataToExport, Axis, DataWithAxes
 from pymodaq_utils.enums import BaseEnum, enum_checker
-from pymodaq_utils.warnings import deprecation_msg
 
 
 from .backends import (H5Backend, backends_available, SaveType, InvalidSave, InvalidExport,
