@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-08 20:17 by `scripts/status.py`
+# Consortium status — generated 2026-12-08 23:18 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `d0f4890cb`; 821 commits ahead of upstream/dev (116 files changed, 2271 insertions(+), 389 deletions(-))
-- today: runs 11/20, specialist_runs 7/10, prs_opened 3/6, reviews 4/10; outcomes: ok 11
-- last /usage reading: 2026-12-08T19:17:08.749000+00:00  session 21% (resets Dec 9, 1am (Europe/Paris))  week 29% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `d5faf0532`; 825 commits ahead of upstream/dev (117 files changed, 2275 insertions(+), 398 deletions(-))
+- today: runs 12/20, specialist_runs 7/10, prs_opened 4/6, reviews 5/10; outcomes: ok 12
+- last /usage reading: 2026-12-08T22:09:03.967000+00:00  session 26% (resets Dec 9, 1am (Europe/Paris))  week 29% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `idle`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -35,7 +35,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- `agent/pymodaq_data/hygiene/2026-12-08` (T-pymodaq_data-014, risk low): pushed, waiting for /optimize-merge
+- nothing queued
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -69,7 +69,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-08-merge-T-pymodaq_utils-029-r1 | optimize-merge | ok | 6.1 | 5386 | T-pymodaq_utils-029: done — PR #68 open, awaiting the human: a decider |
 | 2026-12-08-run-T-pymodaq_utils-030 | optimize-run | ok | 12.9 | 13594 | test_cli_fix_classifiers: stub only pip freeze of first pymodaq import |
 | 2026-12-08-merge-T-pymodaq_utils-030-r1 | optimize-merge | ok | 9.7 | 12393 | T-pymodaq_utils-030: done — PR #69 open, awaiting the human: plan show |
 | 2026-12-08-run-T-pymodaq_utils-031 | optimize-run | ok | 6.2 | 8198 | tests for serialize legacy/utils/mysocket + plugin_testing; packages.p |
@@ -79,6 +78,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-08-run-T-pymodaq_data-006 | optimize-run | ok | 5.1 | 25496 | done — audit report .agents/reports/pymodaq_data/2026-12-08-test-audit |
 | plan-pymodaq_data-20261208b | optimize-plan | ok | 7.3 | 74448 |  |
 | 2026-12-08-run-T-pymodaq_data-014 | optimize-run | ok | 2.3 | 5723 | unused imports removed in saving.py/backends.py; also capitalize, enum |
+| 2026-12-08-merge-T-pymodaq_data-014-r1 | optimize-merge | ok | 8.0 | 7060 | T-pymodaq_data-014: done — PR #71 merged (auto: low risk, approved by  |
 
 ## Done so far
-- tasks done: 75; PRs merged into dev_agent: 67
+- tasks done: 75; PRs merged into dev_agent: 68
