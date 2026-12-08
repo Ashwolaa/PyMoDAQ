@@ -1,7 +1,7 @@
-# Handoff: pymodaq_data — 2026-12-09 (after /optimize-run T-pymodaq_data-008)
+# Handoff: pymodaq_data — 2026-12-09 (after /optimize-merge T-pymodaq_data-008)
 
 ## Done
-- T-pymodaq_data-008: new tests/conftest.py isolating PYMODAQ_CONFIG_DIR. Branch agent/pymodaq_data/test-quality/2026-12-09 pushed, no PR yet.
+- T-pymodaq_data-008: new tests/conftest.py isolating PYMODAQ_CONFIG_DIR. pr-reviewer approved; PR #72 open, CI green, awaiting the human (touches tests: tests/conftest.py).
 
 ## Open findings (ranked)
 1. `h5modules/utils.py` extract_axis / verify_axis_data_uniformity are empty placeholders, unused (filed, risk: low)
@@ -15,9 +15,9 @@
   Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-007-r1.md
 
 ## Next step
-- `/optimize-merge T-pymodaq_data-008`.
+- Human: review and merge PR #72 (first waiting).
 - `/optimize-run T-pymodaq_data-007` (rework per review), then T-009..013 and T-015 in order.
-- PRs #46, #47, #48 still wait for the human.
+- PRs #46, #47, #48 (and #72) still wait for the human.
 
 ## Evidence
 - tests: task.py checks ok: flake8 0, layering 3 passed, lint OK; pyqt6 and pyside6 707 passed 5 skipped
