@@ -297,6 +297,19 @@ def cmd_decide(a):
         print(f"verdict {verdict}: task {rec.get('outcome_status')}; next: merge.py close {a.run_id}")
 
 
+def commit_state(message):
+    """Commit the state files the steps wrote (`.agents/`: registry, reports) so `git pull --rebase` finds a clean tree.
+    2026-12-08: `decide` left them uncommitted, `gate`'s pull refused and exited 2 twice; the agent committed by hand.
+    Product files are never committed here: they stay dirty and `close` refuses them."""
+    if not any(p.startswith(".agents/") for _, p in gitx.porcelain()):
+        return False
+    T.git("add", ".agents")
+    if not T.git("diff", "--cached", "--name-only"):
+        return False
+    T.git("commit", "-q", "-m", message)
+    return True
+
+
 def cmd_gate(a):
     rec = T.load(a.run_id)
     if rec.get("verdict") != "approve" or not rec.get("pr"):
@@ -338,6 +351,7 @@ def cmd_gate(a):
         # the PR's checks validated this head: no second CI run on the merge commit
         T.sh(["gh", "pr", "merge", str(rec["pr"]), "-R", fork(), "--merge",
               "--subject", f"Merge PR #{rec['pr']}: {rec['task_id']} [skip ci]"])
+        commit_state(f"State of /optimize-merge {rec['task_id']} before the rebase [skip ci]\n\nAgent-Run: {rec['run_id']}")
         T.git("pull", "-q", "--rebase", "origin", "dev_agent")  # unpushed state commits ride on top
         T.script("registry.py", "set-status", "--branch", rec["branch"], "--status", "merged")
         set_status(rec, f"done — PR #{rec['pr']} merged (auto: {line.removeprefix('AUTO-MERGE: ')[:140]})")
