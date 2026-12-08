@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-08 14:54 by `scripts/status.py`
+# Consortium status — generated 2026-12-08 14:56 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `0cc8ed0d6`; 807 commits ahead of upstream/dev (116 files changed, 2271 insertions(+), 389 deletions(-))
+- `dev_agent` at `987e4a1c9`; 808 commits ahead of upstream/dev (116 files changed, 2271 insertions(+), 389 deletions(-))
 - today: runs 8/20, specialist_runs 4/10, prs_opened 3/6, reviews 4/10; outcomes: ok 8
 - last /usage reading: 2026-12-08T09:27:29.967000+00:00  session 34% (resets Dec 8, 12:40pm (Europe/Paris))  week 24% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `idle`
+- next cycle step: `run T-pymodaq_data-006 .agents/plans/2026-12-08-pymodaq_data.md`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -23,10 +23,9 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
-- blocked: **T-pymodaq_utils-026** — blocked — both decisioners veto as scoped; needs the human or a re-scoped task
 
 ## In flight
-- nothing queued
+- T-pymodaq_data-006 Test audit of packages/pymodaq_data/tests (report only) — approved — owner 2026-12-08
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on

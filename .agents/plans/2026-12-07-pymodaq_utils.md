@@ -50,7 +50,7 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - finding: pymodaq_utils:h5-entrypoint-groups-unchecked
 - verdicts: decider-compat-risk: veto — adding the groups to checks.py alone fails entrypoint_groups_sync_test (daq_utils.PLUGIN_ENTRYPOINT_GROUPS must match), editing daq_utils changes get_plugin_packages()/register_plugin_configs() at runtime (pymodaq scope), and FEATURE_FOLDERS hints would be wrong since hatch_build_plugins.py has no such feature; decider-test-change: veto — as scoped it does not match the code and spans two packages
 - split suggested for a later plan: (a) pymodaq_utils only: add the two groups to OPTIONAL_ENTRYPOINT_GROUPS together with a pymodaq task that updates daq_utils.py:35 and the sync test; (b) FEATURE_FOLDERS/scaffold after hatch_build_plugins.py supports these features
-- status: blocked — both decisioners veto as scoped; needs the human or a re-scoped task
+- status: expired — dropped by the owner 2026-12-08 (vetoed as scoped, not wanted)
 
 ## T-pymodaq_utils-027 BaseConfig docstring: migrations run before the backup, not after
 - scope: pymodaq_utils/config.py   specialty: docs
