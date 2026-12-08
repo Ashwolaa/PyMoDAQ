@@ -1,23 +1,26 @@
-# Handoff: pymodaq_data — 2026-12-09 (after /optimize-run T-pymodaq_data-007)
+# Handoff: pymodaq_data — 2026-12-09 (after /optimize-merge T-pymodaq_data-007)
 
 ## Done
-- T-pymodaq_data-007: hyperspy exporter fixed on agent/pymodaq_data/refactor/2026-12-09 (pushed, no PR yet).
-  Uses data.data[0], Axis attributes, array passed to Signal*; new test hyperspy_exporter_test.py (stubs hyperspy.api_nogui).
-  104 changed lines, product files only.
+- Nothing merged this run.
 
 ## Open findings (ranked)
-1. `h5modules/exporters/utils.py` — extract_axis / verify_axis_data_uniformity are `pass` stubs; exporter now bypasses them (local np.diff check) [risk: low]
-2. Other r2 findings unchanged (see plan 2026-12-08-pymodaq_data-r2.md).
+1. `h5modules/utils.py` extract_axis / verify_axis_data_uniformity are empty placeholders, unused (filed, risk: low)
+2. 1D/2D data without axes is exported as generic BaseSignal (unverified against real hyperspy)
+3. Other r2 findings unchanged (see plan 2026-12-08-pymodaq_data-r2.md).
 
 ## Blocked
-- None.
+- T-pymodaq_data-007 (branch agent/pymodaq_data/refactor/2026-12-09): pr-reviewer verdict "changes".
+  hyperspy.py:116 `np.allclose(steps, steps[0])` has default atol 1e-8, so uneven axes with tiny SI steps
+  (e.g. [0,1e-12,3e-12,10e-12]) are saved as uniform. Fix: `rtol=1e-5, atol=0`; add a test with an uneven tiny-step axis
+  asserting '_type' == 'DataAxis'. Minor: strict registry assertion `is mod.H5hspyExporter`.
+  Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-007-r1.md
 
 ## Next step
-- `/optimize-merge T-pymodaq_data-007` (pr-reviewer, then PR).
-- Then T-008..013 and T-015 (approved) in order; T-014 is merged so T-015 is unblocked.
+- `/optimize-run T-pymodaq_data-007` (rework per review), then `/optimize-merge T-pymodaq_data-007`.
+- Then T-008..013 and T-015 (approved) in order.
 - PRs #46, #47, #48 still wait for the human.
 
 ## Evidence
-- tests: task.py checks: flake8 0, layering 3 passed, merge_gate lint OK; pyqt6 708 passed 5 skipped; pyside6 708 passed 5 skipped
+- tests: task.py checks (static) ok: flake8 0, layering 3 passed, merge_gate lint OK; full backends from /optimize-run: pyqt6/pyside6 708 passed 5 skipped
 - coverage diff: not measured
 - screenshots: n/a
