@@ -1,11 +1,11 @@
-# Consortium status — generated 2026-12-08 20:02 by `scripts/status.py`
+# Consortium status — generated 2026-12-08 20:05 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `06c3763c8`; 814 commits ahead of upstream/dev (116 files changed, 2271 insertions(+), 389 deletions(-))
+- `dev_agent` at `570dd7135`; 817 commits ahead of upstream/dev (116 files changed, 2271 insertions(+), 389 deletions(-))
 - today: runs 9/20, specialist_runs 6/10, prs_opened 3/6, reviews 4/10; outcomes: ok 9
-- last /usage reading: 2026-12-08T14:03:07.760000+00:00  session 15% (resets Dec 8, 5:40pm (Europe/Paris))  week 26% (resets Dec 13, 12am (Europe/Paris))
+- last /usage reading: 2026-12-08T19:02:57.879000+00:00  session 3% (resets Dec 9, 1am (Europe/Paris))  week 27% (resets Dec 13, 12am (Europe/Paris))
 - next cycle step: `plan pymodaq_data`
 
 ## Needs you
@@ -57,11 +57,23 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_utils] real pip freeze costs 7-11 s wall time per call (test_freeze and every first pymodaq import); a faster product-side listing would be its own task (unv
 - [pymodaq_utils] DeSerializer.bytes_deserialization unpacks 2 values from get_apply_deserializer, which returns one: ValueError
 - [pymodaq_utils] Socket.check_receiving never returns data it reads, runs split_nbytes on its argument; no caller found
+- [pymodaq_data] test audit (assertion-free): tests/h5module_test/saving_test.py::TestH5SaverLowLevel::test_add_string_array (line 84) — body is `#todo` then `pass`; c
+- [pymodaq_data] test audit (assertion-free): tests/h5module_test/saving_test.py::TestH5SaverLowLevel::test_incremental_group (line 148) — body is the comment `# "todo
+- [pymodaq_data] test audit (assertion-free): tests/h5module_test/data_saving_test.py::TestDataToExportSaver::test_save[tables|h5py] (line 675) — only `h5saver = creat
+- [pymodaq_data] test audit (assertion-free): tests/h5module_test/data_saving_test.py::TestDataToExportExtendedSaver::test_save[tables|h5py] (line 806) — ends with `da
+- [pymodaq_data] test audit (other): tests/h5module_test/swmr_test.py::TestSWMRCloseFileReconciles::test_close_file_never_reads_raw_group_path_without_swmr (line 314) 
+- [pymodaq_data] test audit (other): tests/h5module_test/data_saving_test.py::TestUnitsAndExtraAttributesInAllSavers::test_simple_saver / test_extended_saver / test_en
+- [pymodaq_data] test audit (other): 4 skipped tests representations_test.py lines 223, 234, 324, 341 — skip reason "could not import 'rdflib'" in the venv ~/.venvs/py
+- [pymodaq_data] test audit (other): tests/matplotlib_plotter_test.py (both tests) — skipped on both backends: `SKIPPED tests/matplotlib_plotter_test.py:4: could not i
+- [pymodaq_data] test audit (other): tests/processeor_test.py (whole file) — contains no `def test_*` and no `assert`: lines 8-39 are module-level code (builds a DataP
 - [pymodaq_data] test audit (assertion-free): tests/plotting_utils_test.py::TestPlotColor::test_get_item — lines 15-20: loop of `pcolor[item]`, the result `color` is n
 - [pymodaq_data] test audit (assertion-free): tests/plotting_utils_test.py::TestPlotColor::test_iter — lines 27-31: `np.array(pcolor)` and a list comprehension, no ass
 - [pymodaq_data] test audit (other): tests/plotting_utils_test.py::TestPlotColor::test_len — line 23 `N = random.randrange(10) + 1` is unseeded (module `random`); the 
-- [pymodaq_data] test audit (slow): none — whole folder 1.9-2.8 s per run; slowest: data_test.py::TestDataWithAxesUniform::test_fit 0.39 s (pyqt6) / 0.30 s (pyside6), 
-- [pymodaq_data] test audit (flaky): none — 3 reruns x 2 backends (262 passed, 1 skipped each time). Randomness: data_test.py uses unseeded `np.random.rand/randn` at l
+- [pymodaq_data] test audit (duplicate): tests/data_test.py::TestDataWithAxesUniform::test_axis_index[-1], [0], [1], [3] — the parametrized `index` is never used as in
+- [pymodaq_data] test audit (duplicate): tests/serializer_test.py::test_dwa_serialization_deserialization vs ::test_dwa_serialization_keeps_every_field — both round-tr
+- [pymodaq_data] test audit (duplicate): tests/serializer_test.py::test_dte_serialization vs ::test_dte_serialization_keeps_extra_attributes_and_children — both round-
+- [pymodaq_data] test audit (other): tests/config_test.py (7 tests) — pass, but all read the live user config (`Config("data")`); on this machine it logs `Not saving c
+- [pymodaq_data] test audit (other): tests/data_test.py::TestDataWithAxesUniform::test_axis, TestDataWithAxesSpread::test_nav_index and ::test_nav_axis_length — their 
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
