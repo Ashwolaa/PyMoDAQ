@@ -97,4 +97,4 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - finding: audit (coverage gaps)
 - conditions: tests that fail when the code is wrong (assert on behaviour, no import-only tests); no product file changed; if a module is dead code, report it instead of testing it; both Qt bindings; no network, no real sockets beyond localhost with a tmp port; <= 300 lines, else split per module
 - verdicts: decider-test-change: approve — additive tests only
-- status: done — branch agent/pymodaq_utils/test-quality/2026-12-08-tests-for-the, local checks green, CI on the PR, reworked after review r1, awaiting review
+- status: done — PR #70 open, awaiting the human: plan shows 1 approving decider(s), 2 needed; touches tests: packages/pymodaq_utils/tests/plugin_testing_shim_test.py, packages/pymodaq_utils/tests/serialize_leg
