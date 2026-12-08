@@ -66,7 +66,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - files: `packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:7-26` (copy, dateutil.parser, Number, os, Iterable, deprecation_msg), `packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:12,16,19`
 - conditions: in backends.py replace `from importlib import metadata` by `import importlib.metadata` (lines 707, 723 use `importlib.metadata.PackageNotFoundError`), update every `metadata.` call site, clears the F811 at :1331; keep Axis, DataToExport, DataWithAxes, `Invalid*`, `backends_available`, `browsing` (public); grep for importers before each removal; runs before T-015
 - verdicts: decider-compat-risk: approve — 0 importers in repo, conditional; decider-triage (2nd): approve once amended (importlib.metadata); decider-arbiter: T-014 then T-015
-- status: approved
+- status: done — branch agent/pymodaq_data/hygiene/2026-12-08, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_data-015 Mutable default arguments to a None sentinel
 - scope: pymodaq_data   specialty: hygiene   risk: medium
