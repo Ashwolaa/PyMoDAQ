@@ -75,8 +75,10 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - files: `packages/pymodaq_utils/tests/config_test.py` (test_import, lines 71-73)
 - finding: audit `.agents/reports/pymodaq_utils/2026-12-07-test-audit-tests.md` (assertion-free)
 - conditions: delete only test_import; first confirm with a grep that the same names are imported at the top of the file, so an import error still fails every test in the module; no other test touched; the specialist states in the commit message what the test checked and why that is still covered
-- verdicts: decider-test-change: pending (a deletion needs it, recorded here before approval)
-- status: proposed — from the T-028 audit, awaiting decider-test-change and the owner
+- conditions added after round 1 (decider-test-change, 2026-12-08): (1) the import top of config_test.py names BaseConfig, Config, ConfigError, get_set_config_dir, get_set_local_dir but NOT `USER` nor `CONFIG_BASE_PATH`: for `USER` either add `assert pymodaq_utils.config.USER` to an existing test or state with evidence that config.py:818 covers it (CONFIG_BASE_PATH is covered: config_test.py:350 and conftest.py:48); (2) coverage of config.py before and after, attached, must not drop; (3) delete only test_import (lines 71-73); (4) the commit message says what the test checked and where that is still covered
+- verdicts: decider-test-change: round 1 veto as the task stood ('approve once the conditions are met'); round 2 approve (conditional on the block as written; its three small additions are in the next line)
+- round-2 additions: grep-confirm that ConfigError is imported at the top of config_test.py; the report names the coverage command and runs pyqt6 and pyside6; if `USER` is covered only through config.py:818, show that line executed in the coverage run, not just cite it
+- status: approved — from the T-028 audit, owner 2026-12-08, decider-test-change approved in round 2 with the conditions in this block
 
 ## T-pymodaq_utils-030 Make the two slow pymodaq_utils tests fast without weakening them
 - scope: pymodaq_utils/tests   specialty: test-quality
@@ -84,8 +86,9 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - files: `packages/pymodaq_utils/tests/plugin_platforms_test.py::test_cli_fix_classifiers` (15-29 s), `packages/pymodaq_utils/tests/environment_test.py::TestPythonEnvironment::test_freeze` (12-14 s, real `pip freeze`, twice)
 - finding: audit (slow, and flaky risk when a pip install runs at the same time)
 - conditions: profile test_cli_fix_classifiers first and say where the time goes (the audit did not); keep every assertion and every code path covered, the change may only be a faster fixture, one `pip freeze` call shared or a stub of the subprocess; if the real `pip freeze` call is the point of the test, keep one real call and mark it slow instead of removing it; report the folder time before and after
-- verdicts: decider-test-change: pending (any weakening would need it)
-- status: proposed — from the T-028 audit, awaiting decider-test-change and the owner
+- binding conditions (decider-test-change, 2026-12-08): test_freeze: no stub or mock of the `pip freeze` subprocess (it verifies two real runs agreeing) and both from_freeze() calls kept; allowed: `@pytest.mark.slow` only if profile.toml [checks] and pyproject register it AND CI runs it (a marker CI deselects counts as removing the test), or a faster real call by fixing a product-side cost (that product edit is its own task). test_cli_fix_classifiers: the profile must name the cost before any change; stub only that cost (e.g. a network or index lookup) and only if the `classifiers updated` and `Works on: Windows` assertions still go through the real fix path; do not weaken or reorder either. Attach a before/after coverage diff for plugin_tools/checks, platforms and environment (must not drop) and the folder time (baseline 51.98 s). Run both Qt bindings
+- verdicts: decider-test-change: approve — conditional (its words: 'approve (conditional)'), conditions above; any diff comes back to it with its coverage diff before merge
+- status: approved — owner 2026-12-08, decider approved with the conditions above
 
 ## T-pymodaq_utils-031 Tests for the 0%-covered modules (serialize and plugin_testing)
 - scope: pymodaq_utils   specialty: test-quality
@@ -94,4 +97,4 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - finding: audit (coverage gaps)
 - conditions: tests that fail when the code is wrong (assert on behaviour, no import-only tests); no product file changed; if a module is dead code, report it instead of testing it; both Qt bindings; no network, no real sockets beyond localhost with a tmp port; <= 300 lines, else split per module
 - verdicts: decider-test-change: approve — additive tests only
-- status: proposed — from the T-028 audit, awaiting the owner
+- status: approved — owner 2026-12-08
