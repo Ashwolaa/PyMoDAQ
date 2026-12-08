@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-08 08:45 by `scripts/status.py`
+# Consortium status — generated 2026-12-08 10:18 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `38a2b24cd`; 793 commits ahead of upstream/dev (113 files changed, 2112 insertions(+), 384 deletions(-))
-- today: runs 6/20, specialist_runs 3/10, prs_opened 2/6, reviews 3/10; outcomes: ok 6
-- last /usage reading: 2026-12-08T07:45:39.793000+00:00  session 26% (resets Dec 8, 12:40pm (Europe/Paris))  week 23% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_utils-031 .agents/plans/2026-12-07-pymodaq_utils.md`
+- `dev_agent` at `aff484b6f`; 799 commits ahead of upstream/dev (114 files changed, 2121 insertions(+), 389 deletions(-))
+- today: runs 7/20, specialist_runs 4/10, prs_opened 2/6, reviews 3/10; outcomes: ok 7
+- last /usage reading: 2026-12-08T09:11:00.016000+00:00  session 29% (resets Dec 8, 12:40pm (Europe/Paris))  week 24% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -19,17 +19,14 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-tool-C08** Restrict advisor-performance to UI scopes (committee recommendation; human confirms) — proposed (`.agents/plans/2026-12-06-committee.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
-- **T-pymodaq_utils-029** — done — PR #68 open, awaiting the human: a decider vetoed or blocked it in the plan; plan shows 0 approving decider(s), 2 needed; touches tests: packages/pymodaq_utils/tests/config_test.py
-- **T-pymodaq_utils-030** — done — PR #69 open, awaiting the human: plan shows 1 approving decider(s), 2 needed; touches tests: packages/pymodaq_utils/tests/plugin_platforms_test.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 - blocked: **T-pymodaq_utils-026** — blocked — both decisioners veto as scoped; needs the human or a re-scoped task
-- blocked: **T-pymodaq_utils-031** — blocked — review: Adds behaviour tests for the 0%-covered legacy serializer, its socket/bytes helpers and the plugin_testing shim (known bytes_deserialization bug pinned by a str
 
 ## In flight
-- T-pymodaq_utils-031 Tests for the 0%-covered modules (serialize and plugin_testing) — blocked — review: Adds behaviour tests for the 0%-covered legacy serializer, its socket/bytes helpers and the plugin_testing shim (known bytes_deserialization bug pinned by a str
+- `agent/pymodaq_utils/test-quality/2026-12-08-tests-for-the` (T-pymodaq_utils-031, risk low): pushed, waiting for /optimize-merge
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -65,7 +62,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-07-run-T-pymodaq_utils-028 | optimize-run | ok | 3.8 | 6098 | done — audit report .agents/reports/pymodaq_utils/2026-12-07-test-audi |
 | T-pymodaq_utils-027-stop | optimize-run | budget | 0.2 | 1436 | budget STOP runs 20>=20; T-027 rework not started |
 | 2026-12-07-run-T-pymodaq_utils-027-r1 | optimize-run | ok | 11.6 | 4774 | r1 rework: 3 docstring findings fixed |
 | 2026-12-07-merge-T-pymodaq_utils-027-r2 | optimize-merge | ok | 6.0 | 5360 | T-pymodaq_utils-027: done — PR #67 open, awaiting the human: plan show |
@@ -75,6 +71,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-08-merge-T-pymodaq_utils-030-r1 | optimize-merge | ok | 9.7 | 12393 | T-pymodaq_utils-030: done — PR #69 open, awaiting the human: plan show |
 | 2026-12-08-run-T-pymodaq_utils-031 | optimize-run | ok | 6.2 | 8198 | tests for serialize legacy/utils/mysocket + plugin_testing; packages.p |
 | 2026-12-08-merge-T-pymodaq_utils-031-r1 | optimize-merge | ok | 3.2 | 8174 | T-pymodaq_utils-031: blocked — review: Adds behaviour tests for the 0% |
+| 2026-12-08-run-T-pymodaq_utils-031-r1 | optimize-run | ok | 5.2 | 4722 | rework r1: assert DeprecationWarning in shim test |
 
 ## Done so far
-- tasks done: 72; PRs merged into dev_agent: 64
+- tasks done: 73; PRs merged into dev_agent: 66

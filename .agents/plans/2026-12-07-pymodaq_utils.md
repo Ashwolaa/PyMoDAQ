@@ -97,4 +97,4 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - finding: audit (coverage gaps)
 - conditions: tests that fail when the code is wrong (assert on behaviour, no import-only tests); no product file changed; if a module is dead code, report it instead of testing it; both Qt bindings; no network, no real sockets beyond localhost with a tmp port; <= 300 lines, else split per module
 - verdicts: decider-test-change: approve — additive tests only
-- status: blocked — review: Adds behaviour tests for the 0%-covered legacy serializer, its socket/bytes helpers and the plugin_testing shim (known bytes_deserialization bug pinned by a str
+- status: done — branch agent/pymodaq_utils/test-quality/2026-12-08-tests-for-the, local checks green, CI on the PR, reworked after review r1, awaiting review
