@@ -1,22 +1,17 @@
-# Handoff: pymodaq_data — 2026-12-08 (after /optimize-run T-pymodaq_data-014)
+# Handoff: pymodaq_data — 2026-12-08 (after /optimize-merge T-pymodaq_data-014)
 
 ## Done
-- T-pymodaq_data-014: unused imports removed (saving.py: copy, dateutil.parser, Number, os, Iterable, deprecation_msg; backends.py: `import importlib.metadata`, capitalize, enum_checker). 13 changed lines.
-  Branch agent/pymodaq_data/hygiene/2026-12-08 pushed, commit 68fb5df61, no PR yet (/optimize-merge opens it).
+- T-pymodaq_data-014: PR #71 merged into dev_agent (auto: low risk, 13 lines, CI green, pr-reviewer approve).
+  Unused imports removed in h5modules/saving.py and backends.py; public re-exports kept.
 - Earlier state unchanged: PRs #46, #47, #48 open awaiting the human; #43 merged.
-
-## Open findings (ranked)
-1. T-015 (mutable defaults) must start after T-014 is merged (both touch saving.py) [risk: medium]
-2. `pymodaq_data:hyperspy-exporter-broken` — T-007 proposed [risk: medium]
-3. T-008, T-009 (test isolation, empty h5 tests), T-016, T-017 proposed in the r2 plan [risk: low-medium]
-4. Remaining ruff F401 in saving.py are public re-exports (Axis, DataToExport, DataWithAxes, Invalid*, backends_available, browsing), kept on purpose.
 
 ## Blocked
 - None.
 
 ## Next step
-/optimize-merge T-pymodaq_data-014, then the human approves the proposed tasks (T-015 after the merge).
+- PRs #46, #47, #48 wait for the human.
+- T-015 (mutable defaults in saving.py) may now start: its dependency T-014 is merged. Needs approval (proposed, medium risk).
+- Proposed in the r2 plan: T-007, T-008, T-009, T-016, T-017.
 
-## Evidence
-- tests: pyqt6 707 passed 5 skipped; pyside6 707 passed 5 skipped
-- checks: flake8 blocking 0, layering 3 passed, merge_gate lint OK
+## Tooling note
+- merge.py gate exit 2 twice: its post-merge `git pull --rebase` refused a dirty tree (registry.jsonl + review report uncommitted after decide). Resolved by a [skip ci] state commit, then gate/close passed. Candidate fix: decide should commit its state files.
