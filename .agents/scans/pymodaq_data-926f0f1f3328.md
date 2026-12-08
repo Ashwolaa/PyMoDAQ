@@ -1,0 +1,232 @@
+# Scan: pymodaq_data
+path: packages/pymodaq_data/src/pymodaq_data   tree: 926f0f1f3328
+tools: ruff 0.17.5, vulture 2.16, radon 6.0.1, jscpd 5.4.3
+
+## ruff (498 findings, repo config)
+### Bug risk (19)
+- packages/pymodaq_data/src/pymodaq_data/data.py:2185 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_data/src/pymodaq_data/data.py:3105 B007 Loop control variable `ind` not used within loop body
+- packages/pymodaq_data/src/pymodaq_data/data.py:3108 B007 Loop control variable `ind` not used within loop body
+- packages/pymodaq_data/src/pymodaq_data/data.py:3110 B007 Loop control variable `ind` not used within loop body
+- packages/pymodaq_data/src/pymodaq_data/data.py:3545 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_data/src/pymodaq_data/data.py:3576 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_data/src/pymodaq_data/data.py:3606 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_data/src/pymodaq_data/data.py:3651 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_data/src/pymodaq_data/data.py:4265 F811 Redefinition of unused `append` from line 4259: `append` redefined here
+- packages/pymodaq_data/src/pymodaq_data/data.py:4280 F811 Redefinition of unused `append` from line 4265: `append` redefined here
+- packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:1331 F811 Redefinition of unused `metadata` from line 12: `metadata` redefined here
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:1312 B007 Loop control variable `ind_nav` not used within loop body
+- packages/pymodaq_data/src/pymodaq_data/h5modules/exporter.py:29 B027 `H5Exporter.__init__` is an empty method in an abstract base class, but has no abstract decorator
+- packages/pymodaq_data/src/pymodaq_data/h5modules/exporters/hyperspy.py:57 F841 Local variable `data_array` is assigned to but never used
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:298 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:310 B006 Do not use mutable data structures for argument defaults
+- packages/pymodaq_data/src/pymodaq_data/h5modules/utils.py:32 B012 `return` inside `finally` blocks cause exceptions to be silenced
+- packages/pymodaq_data/src/pymodaq_data/plotting/plotter/plotter.py:41 B027 `PlotterBase.__init__` is an empty method in an abstract base class, but has no abstract decorator
+- packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py:48 B007 Loop control variable `ind` not used within loop body
+### Unused imports (39)
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:1 F401 `importlib.util` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:2 F401 `os` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:3 F401 `sys` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:18 F401 `pymodaq_data.config` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:38 F401 `pymodaq_data.plotting.plotter.plotter.PlotterFactory` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:48 F401 `pymodaq_data.data.Axis` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:48 F401 `pymodaq_data.data.DataRaw` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:48 F401 `pymodaq_data.data.DataToExport` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:48 F401 `pymodaq_data.data.DataWithAxes` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:49 F401 `pymodaq_data.data.DataBase` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:49 F401 `pymodaq_data.data.DataCalculated` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:49 F401 `pymodaq_data.data.DataDim` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:49 F401 `pymodaq_data.data.DataDistribution` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:49 F401 `pymodaq_data.data.DataSource` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/h5modules/__init__.py:1 F401 `.browsing` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/h5modules/__init__.py:2 F401 `.utils.register_exporter` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/h5modules/__init__.py:3 F401 `.backends.backends_available` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/h5modules/__init__.py:4 F401 `.swmr.collect_datasets` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/h5modules/__init__.py:4 F401 `.swmr.refresh_cached` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/h5modules/__init__.py:4 F401 `.swmr.refresh_datasets` imported but unused; consider removing, adding to `__all__`, or using a redundant alias
+- packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:12 F401 `importlib.metadata` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:16 F401 `pymodaq_utils.utils.capitalize` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:19 F401 `pymodaq_utils.enums.enum_checker` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:7 F401 `copy` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:11 F401 `dateutil.parser` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:12 F401 `numbers.Number` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:13 F401 `os` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:15 F401 `typing.Iterable` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:24 F401 `pymodaq_data.data.Axis` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:24 F401 `pymodaq_data.data.DataToExport` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:24 F401 `pymodaq_data.data.DataWithAxes` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:26 F401 `pymodaq_utils.warnings.deprecation_msg` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:29 F401 `.backends.InvalidExport` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:29 F401 `.backends.InvalidSave` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:29 F401 `.backends.backends_available` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:30 F401 `.backends.InvalidDataDimension` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:30 F401 `.backends.InvalidScanType` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:32 F401 `.browsing` imported but unused
+- packages/pymodaq_data/src/pymodaq_data/numpy_func.py:6 F401 `pint.facets.numpy.numpy_func.HANDLED_UFUNCS` imported but unused
+### Simplifications (45)
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:33 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:35 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:42 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/__init__.py:44 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/config.py:10 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/data.py:707 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/data.py:709 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/data.py:1203 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/data.py:1209 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/data.py:1695 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_data/src/pymodaq_data/data.py:1702 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_data/src/pymodaq_data/data.py:1708 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_data/src/pymodaq_data/data.py:2017 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_data/src/pymodaq_data/data.py:2355 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/data.py:2356 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/data.py:2358 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/data.py:2399 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/data.py:3121 SIM114 Combine `if` branches using logical `or` operator
+- packages/pymodaq_data/src/pymodaq_data/data.py:3243 SIM110 Use `return all(data_array.shape == error_array.shape for data_array, error_array in zip(data, errors))` instead of `for` loop
+- packages/pymodaq_data/src/pymodaq_data/data.py:3807 SIM114 Combine `if` branches using logical `or` operator
+- packages/pymodaq_data/src/pymodaq_data/data.py:3926 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/data.py:3932 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/data.py:4361 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/data.py:4363 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:132 SIM118 Use `key in dict` instead of `key in dict.keys()`
+- packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:426 SIM201 Use `data.shape != 1,` instead of `not data.shape == 1,`
+- packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:572 SIM118 Use `key in dict` instead of `key in dict.keys()`
+- packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:952 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_data/src/pymodaq_data/h5modules/browsing.py:88 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:155 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:536 SIM401 Use `data_node.attrs.get('source', 'raw')` instead of an `if` block
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:539 SIM401 Use `data_node.attrs.get('units', '')` instead of an `if` block
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:543 SIM401 Use `data_node.attrs.get('origin', '')` instead of an `if` block
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:544 SIM401 Use `data_node.attrs.get('nav_indexes', ())` instead of an `if` block
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:852 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/h5modules/exporters/base.py:75 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_data/src/pymodaq_data/h5modules/exporters/flimj.py:42 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_data/src/pymodaq_data/h5modules/exporters/hyperspy.py:78 F541 f-string without any placeholders
+- packages/pymodaq_data/src/pymodaq_data/h5modules/utils.py:25 SIM105 Use `contextlib.suppress(ModuleNotFoundError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_data/src/pymodaq_data/h5modules/utils.py:69 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_data/src/pymodaq_data/h5modules/utils.py:89 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_data/src/pymodaq_data/h5modules/utils.py:93 SIM102 Use a single `if` statement instead of nested `if` statements
+- packages/pymodaq_data/src/pymodaq_data/numpy_func.py:35 SIM114 Combine `if` branches using logical `or` operator
+- packages/pymodaq_data/src/pymodaq_data/plotting/plotter/plotters/matplotlib_plotters.py:21 SIM105 Use `contextlib.suppress(ValueError)` instead of `try`-`except`-`pass`
+- packages/pymodaq_data/src/pymodaq_data/plotting/plotter/plotters/matplotlib_plotters.py:42 SIM401 Use `linewidth = kwargs.get('linewidth', self.linewidth)` instead of an `if` block
+### Style, counted only (395; per rule: findings / files)
+- I001: 30 / 23
+- UP004: 3 / 2
+- UP006: 141 / 11
+- UP007: 79 / 2
+- UP009: 16 / 16
+- UP031: 10 / 1
+- UP032: 1 / 1
+- UP035: 24 / 14
+- UP037: 12 / 1
+- UP045: 67 / 1
+- W291: 1 / 1
+- W292: 2 / 2
+- W293: 9 / 5
+
+## vulture (218 findings at >= 60% confidence)
+### >= 80% confidence (21)
+- packages/pymodaq_data/src/pymodaq_data/data.py:258 unused variable 'ignored' (100%)
+- packages/pymodaq_data/src/pymodaq_data/data.py:258 unused variable 'ignored_also' (100%)
+- packages/pymodaq_data/src/pymodaq_data/data.py:728 unused variable 'ignored' (100%)
+- packages/pymodaq_data/src/pymodaq_data/data.py:728 unused variable 'ignored_also' (100%)
+- packages/pymodaq_data/src/pymodaq_data/data.py:732 unused variable 'ignored' (100%)
+- packages/pymodaq_data/src/pymodaq_data/data.py:732 unused variable 'ignored_also' (100%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:89 unused variable 'exc_tb' (100%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:89 unused variable 'exc_type' (100%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:89 unused variable 'exc_val' (100%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:915 unused variable 'exc_tb' (100%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:915 unused variable 'exc_type' (100%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:915 unused variable 'exc_val' (100%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:1237 unused variable 'exc_tb' (100%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:1237 unused variable 'exc_type' (100%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:1237 unused variable 'exc_val' (100%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:11 unused import 'parser' (90%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:29 unused import 'InvalidDataDimension' (90%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:29 unused import 'InvalidExport' (90%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:29 unused import 'InvalidSave' (90%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:29 unused import 'InvalidScanType' (90%)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:32 unused import 'browsing' (90%)
+### 60-79% confidence, counted per file (mostly public API seen as unused)
+- packages/pymodaq_data/src/pymodaq_data/config.py: 2
+- packages/pymodaq_data/src/pymodaq_data/data.py: 68
+- packages/pymodaq_data/src/pymodaq_data/h5modules/__init__.py: 2
+- packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py: 22
+- packages/pymodaq_data/src/pymodaq_data/h5modules/browsing.py: 2
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py: 13
+- packages/pymodaq_data/src/pymodaq_data/h5modules/exporter.py: 2
+- packages/pymodaq_data/src/pymodaq_data/h5modules/exporters/base.py: 3
+- packages/pymodaq_data/src/pymodaq_data/h5modules/exporters/flimj.py: 1
+- packages/pymodaq_data/src/pymodaq_data/h5modules/exporters/hyperspy.py: 2
+- packages/pymodaq_data/src/pymodaq_data/h5modules/file_actions.py: 1
+- packages/pymodaq_data/src/pymodaq_data/h5modules/file_copy.py: 4
+- packages/pymodaq_data/src/pymodaq_data/h5modules/migration.py: 1
+- packages/pymodaq_data/src/pymodaq_data/h5modules/representations.py: 9
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py: 20
+- packages/pymodaq_data/src/pymodaq_data/h5modules/semantics_rdf.py: 1
+- packages/pymodaq_data/src/pymodaq_data/h5modules/swmr.py: 3
+- packages/pymodaq_data/src/pymodaq_data/h5modules/utils.py: 3
+- packages/pymodaq_data/src/pymodaq_data/numpy_func.py: 21
+- packages/pymodaq_data/src/pymodaq_data/plotting/plotter/plotters/matplotlib_plotters.py: 4
+- packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py: 12
+- packages/pymodaq_data/src/pymodaq_data/slicing.py: 1
+
+## radon cyclomatic complexity, rank C or worse (24)
+- packages/pymodaq_data/src/pymodaq_data/data.py:3127 DataWithAxes._slicer D(24)
+- packages/pymodaq_data/src/pymodaq_data/data.py:3422 DataWithAxes.from_xarray D(21)
+- packages/pymodaq_data/src/pymodaq_data/data.py:3214 DataWithAxes.deepcopy_with_new_data C(19)
+- packages/pymodaq_data/src/pymodaq_data/data.py:3323 DataWithAxes.to_xarray C(18)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:469 DataSaverLoader.load_data C(18)
+- packages/pymodaq_data/src/pymodaq_data/numpy_func.py:171 _pad C(17)
+- packages/pymodaq_data/src/pymodaq_data/data.py:3067 DataWithAxes._compute_slices C(16)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:978 H5Backend.get_node C(15)
+- packages/pymodaq_data/src/pymodaq_data/data.py:1681 AxesManagerBase._manage_named_axes C(14)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:164 H5SaverLowLevel.init_file C(14)
+- packages/pymodaq_data/src/pymodaq_data/data.py:1491 DataBase._check_data_type C(13)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/exporters/flimj.py:16 H5asciiExporter C(13)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/exporters/flimj.py:22 H5asciiExporter.export_data C(12)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/representations.py:298 explicit_node_name C(12)
+- packages/pymodaq_data/src/pymodaq_data/data.py:258 _compute_slices_from_axis C(11)
+- packages/pymodaq_data/src/pymodaq_data/data.py:1246 DataBase._comparison_common C(11)
+- packages/pymodaq_data/src/pymodaq_data/data.py:2420 DataWithAxes.__eq__ C(11)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/__init__.py:13 open_h5_file_for_reading C(11)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:699 H5Backend._open_file C(11)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:1133 H5Backend.walk_nodes C(11)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:691 DataEnlargeableSaver.add_data C(11)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/exporters/base.py:53 H5txtExporter C(11)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/exporters/hyperspy.py:32 H5hspyExporter.export_data C(11)
+- packages/pymodaq_data/src/pymodaq_data/numpy_func.py:20 process_arguments_for_ufuncs C(11)
+
+## jscpd duplication (ignoring **/resources/material_icons/resources/**): 3.28% of lines, 30 clones
+- packages/pymodaq_data/src/pymodaq_data/h5modules/exporters/base.py:68-93 = packages/pymodaq_data/src/pymodaq_data/h5modules/exporters/flimj.py:33-61 (26 lines)
+- packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py:194-214 = packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py:221-241 (21 lines)
+- packages/pymodaq_data/src/pymodaq_data/data.py:1637-1655 = packages/pymodaq_data/src/pymodaq_data/data.py:1931-1949 (19 lines)
+- packages/pymodaq_data/src/pymodaq_data/data.py:1637-1655 = packages/pymodaq_data/src/pymodaq_data/data.py:2082-2100 (19 lines)
+- packages/pymodaq_data/src/pymodaq_data/data.py:3583-3597 = packages/pymodaq_data/src/pymodaq_data/data.py:3611-3625 (15 lines)
+- packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py:138-152 = packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py:169-183 (15 lines)
+- packages/pymodaq_data/src/pymodaq_data/data.py:2770-2783 = packages/pymodaq_data/src/pymodaq_data/data.py:2814-2827 (14 lines)
+- packages/pymodaq_data/src/pymodaq_data/data.py:3539-3552 = packages/pymodaq_data/src/pymodaq_data/data.py:3570-3583 (14 lines)
+- packages/pymodaq_data/src/pymodaq_data/data.py:1862-1873 = packages/pymodaq_data/src/pymodaq_data/data.py:2038-2049 (12 lines)
+- packages/pymodaq_data/src/pymodaq_data/data.py:4118-4129 = packages/pymodaq_data/src/pymodaq_data/data.py:4139-4150 (12 lines)
+- packages/pymodaq_data/src/pymodaq_data/data.py:893-903 = packages/pymodaq_data/src/pymodaq_data/data.py:920-930 (11 lines)
+- packages/pymodaq_data/src/pymodaq_data/data.py:1914-1924 = packages/pymodaq_data/src/pymodaq_data/data.py:2071-2082 (11 lines)
+- packages/pymodaq_data/src/pymodaq_data/data.py:3569-3579 = packages/pymodaq_data/src/pymodaq_data/data.py:3599-3609 (11 lines)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:973-983 = packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:1006-1016 (11 lines)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:975-985 = packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:1008-1019 (11 lines)
+- packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py:152-162 = packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py:183-193 (11 lines)
+- packages/pymodaq_data/src/pymodaq_data/data.py:2181-2190 = packages/pymodaq_data/src/pymodaq_data/data.py:3541-3549 (10 lines)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:959-968 = packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:1186-1194 (10 lines)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:504-513 = packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:516-525 (10 lines)
+- packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py:140-149 = packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py:202-211 (10 lines)
+- packages/pymodaq_data/src/pymodaq_data/data.py:977-985 = packages/pymodaq_data/src/pymodaq_data/data.py:2176-2184 (9 lines)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:316-324 = packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:1112-1120 (9 lines)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/browsing.py:88-96 = packages/pymodaq_data/src/pymodaq_data/h5modules/utils.py:93-101 (9 lines)
+- packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py:207-215 = packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py:234-242 (9 lines)
+- packages/pymodaq_data/src/pymodaq_data/data.py:557-564 = packages/pymodaq_data/src/pymodaq_data/data.py:572-579 (8 lines)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:660-667 = packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:807-815 (8 lines)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:962-968 = packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:974-980 (7 lines)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:963-969 = packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:1189-1195 (7 lines)
+- packages/pymodaq_data/src/pymodaq_data/data.py:2785-2790 = packages/pymodaq_data/src/pymodaq_data/data.py:2829-2834 (6 lines)
+- packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:705-710 = packages/pymodaq_data/src/pymodaq_data/h5modules/backends.py:721-726 (6 lines)
+sha256: ac3743b59f7e3383
+(scanned at commit 71a6a9791; not part of the hash)
