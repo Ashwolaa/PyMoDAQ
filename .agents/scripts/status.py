@@ -91,6 +91,10 @@ def next_step():
     q = q or ready
     if q:
         return f"run {q[0][0]} {q[0][3]}"
+    # open findings from a test audit wait for the board: plan that scope now, not at the weekly cadence
+    audited = [r["scope"] for r in read_jsonl("findings.jsonl") if r.get("kind") == "audit" and r.get("status") == "open"]
+    if audited:
+        return f"plan {audited[0]}"
     cutoff = (date.today() - timedelta(days=7)).isoformat()
     planned = {}
     for p in PLANS.glob("*.md"):

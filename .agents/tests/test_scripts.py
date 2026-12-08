@@ -529,3 +529,23 @@ def test_audit_report_refuses_missing_sections_bad_kinds_and_no_evidence():
     assert any("Not checked" in p for p in task.audit_report_problems(GOOD_AUDIT.replace("## Not checked", "## Other")))
     assert any("kind" in p for p in task.audit_report_problems(GOOD_AUDIT.replace("duplicate:", "ugly:")))
     assert any("evidence" in p for p in task.audit_report_problems(GOOD_AUDIT.replace(" — same inputs and asserts as test_c (lines 30, 41)", " nothing")))
+
+
+def test_audit_findings_are_parsed_for_the_findings_file():
+    import task
+    got = task.audit_findings(GOOD_AUDIT)
+    assert got[0][:2] == ("assertion-free", "foo_test.py::test_a") and "assert nothing" in got[0][2]
+    assert [g[0] for g in got] == ["assertion-free", "duplicate"]
+    assert task.audit_findings("## Findings\n- none\n\n## Commands run\n") == []
+
+
+def test_open_audit_findings_make_the_next_step_a_plan(tmp_path, monkeypatch):
+    import status
+    monkeypatch.setattr(status, "pending", lambda: [])
+    monkeypatch.setattr(status, "queue", lambda: [])
+    monkeypatch.setattr(status, "blocked_by_deps", lambda: {})
+    rows = [{"kind": "audit", "status": "open", "scope": "pymodaq_data"}]
+    monkeypatch.setattr(status, "read_jsonl", lambda f: rows if f == "findings.jsonl" else [])
+    assert status.next_step() == "plan pymodaq_data"
+    rows[0]["status"] = "planned"
+    assert status.next_step() != "plan pymodaq_data"
