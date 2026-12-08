@@ -571,3 +571,15 @@ def test_audit_findings_keep_spaces_qualifiers_and_skip_none():
     assert got[0][1] == "tests/matplotlib_plotter_test.py (both tests)"
     assert task.audit_findings_count(text) == 3
     assert task.audit_report_problems(text) == []
+
+
+def test_commit_state_commits_agents_files_only_when_there_are_some(monkeypatch):
+    import merge
+    calls = []
+    monkeypatch.setattr(merge.gitx, "porcelain", lambda: [(" M", ".agents/registry.jsonl")])
+    monkeypatch.setattr(merge.T, "git", lambda *a, **k: calls.append(a) or ("x" if a[:2] == ("diff", "--cached") else ""))
+    assert merge.commit_state("msg") is True
+    assert ("add", ".agents") in calls and ("commit", "-q", "-m", "msg") in calls
+    calls.clear()
+    monkeypatch.setattr(merge.gitx, "porcelain", lambda: [(" M", "packages/x.py")])
+    assert merge.commit_state("msg") is False and calls == []
