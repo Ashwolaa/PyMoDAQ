@@ -1,7 +1,7 @@
-# Handoff: pymodaq_data — 2026-12-09 (after /optimize-merge T-pymodaq_data-007)
+# Handoff: pymodaq_data — 2026-12-09 (after /optimize-run T-pymodaq_data-008)
 
 ## Done
-- Nothing merged this run.
+- T-pymodaq_data-008: new tests/conftest.py isolating PYMODAQ_CONFIG_DIR. Branch agent/pymodaq_data/test-quality/2026-12-09 pushed, no PR yet.
 
 ## Open findings (ranked)
 1. `h5modules/utils.py` extract_axis / verify_axis_data_uniformity are empty placeholders, unused (filed, risk: low)
@@ -10,17 +10,16 @@
 
 ## Blocked
 - T-pymodaq_data-007 (branch agent/pymodaq_data/refactor/2026-12-09): pr-reviewer verdict "changes".
-  hyperspy.py:116 `np.allclose(steps, steps[0])` has default atol 1e-8, so uneven axes with tiny SI steps
-  (e.g. [0,1e-12,3e-12,10e-12]) are saved as uniform. Fix: `rtol=1e-5, atol=0`; add a test with an uneven tiny-step axis
-  asserting '_type' == 'DataAxis'. Minor: strict registry assertion `is mod.H5hspyExporter`.
+  hyperspy.py:116 `np.allclose(steps, steps[0])` default atol 1e-8 saves uneven tiny-SI-step axes as uniform. Fix: `rtol=1e-5, atol=0`;
+  add a test with an uneven tiny-step axis asserting '_type' == 'DataAxis'. Minor: strict registry assertion `is mod.H5hspyExporter`.
   Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-007-r1.md
 
 ## Next step
-- `/optimize-run T-pymodaq_data-007` (rework per review), then `/optimize-merge T-pymodaq_data-007`.
-- Then T-008..013 and T-015 (approved) in order.
+- `/optimize-merge T-pymodaq_data-008`.
+- `/optimize-run T-pymodaq_data-007` (rework per review), then T-009..013 and T-015 in order.
 - PRs #46, #47, #48 still wait for the human.
 
 ## Evidence
-- tests: task.py checks (static) ok: flake8 0, layering 3 passed, merge_gate lint OK; full backends from /optimize-run: pyqt6/pyside6 708 passed 5 skipped
-- coverage diff: not measured
+- tests: task.py checks ok: flake8 0, layering 3 passed, lint OK; pyqt6 and pyside6 707 passed 5 skipped
+- coverage diff: config.py 100% (specialist run)
 - screenshots: n/a

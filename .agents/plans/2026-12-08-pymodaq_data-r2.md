@@ -19,7 +19,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - finding: tests:real-config-dir-other-packages (pymodaq_data part) and `tests/config_test.py (7 tests)|other`
 - conditions: set PYMODAQ_CONFIG_DIR to a temp dir at conftest import time (config_test.py:3 builds `Config("data")` at import), then `get_set_local_dir.cache_clear()`; same counts as the audit (262 passed + 1 skipped; h5module_test 445 + 4 skipped) on pyqt6 and pyside6; config.py stays 100%; "Not saving config data under pytest" log gone
 - verdicts: decider-compat-risk: approve — test only; decider-test-change: approve — nothing deleted, conditions above
-- status: approved — owner 2026-12-08
+- status: done — branch agent/pymodaq_data/test-quality/2026-12-09, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_data-009 Real asserts for the two empty h5 low-level tests
 - scope: pymodaq_data/tests   specialty: test-quality   risk: low
