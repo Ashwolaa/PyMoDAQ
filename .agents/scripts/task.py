@@ -199,7 +199,7 @@ def audit_report_problems(text: str) -> list:
     body = text.split("## Findings", 1)[-1].split("\n## ", 1)[0] if "## Findings" in text else ""
     bullets = [l for l in body.splitlines() if l.lstrip().startswith("- ")]
     for l in bullets:
-        m = re.match(r"\s*- (\w[\w-]*):\s*(\S.*\S)", l)
+        m = re.match(r"\s*- (\w[\w-]*)(?: \([^)]*\))?:\s*(\S.*\S)", l)
         if not m or m.group(1) not in AUDIT_KINDS:
             out.append(f"finding not '- <kind>: <test> — <evidence>' with kind in {', '.join(AUDIT_KINDS)}: {l.strip()[:80]}")
         elif not re.search(r"\s[—-]\s+\S", m.group(2)):
@@ -209,23 +209,24 @@ def audit_report_problems(text: str) -> list:
 
 def audit_findings_count(text: str) -> int:
     body = text.split("## Findings", 1)[-1].split("\n## ", 1)[0]
-    return sum(1 for l in body.splitlines() if l.lstrip().startswith("- ") and not l.lstrip().startswith("- none"))
+    return sum(1 for l in body.splitlines() if l.lstrip().startswith("- ") and not re.match(r"\s*- (none\b|\w[\w-]*(?: \([^)]*\))?:\s*none)", l))
 
 
 def audit_findings(text: str) -> list:
-    """[(kind, test id, evidence)] of a test-audit report's `- <kind>: <test> — <evidence>` bullets (not `- none`)."""
+    """[(kind, subject, evidence)] of a test-audit report's `- <kind>: <subject> — <evidence>` bullets. The subject may
+    hold spaces and parentheses; `- none` bullets and subjects that start with `none` are not findings."""
     body = text.split("## Findings", 1)[-1].split("\n## ", 1)[0]
     out = []
     for l in body.splitlines():
-        m = re.match(r"\s*- (\w[\w-]*):\s*(\S+?)\s+[—-]\s+(\S.*)", l)
-        if m and m.group(1) in AUDIT_KINDS:
+        m = re.match(r"\s*- (\w[\w-]*)(?: \([^)]*\))?:\s*(.+?)\s+[—-]\s+(\S.*)", l)
+        if m and m.group(1) in AUDIT_KINDS and not m.group(2).lower().startswith("none"):
             out.append((m.group(1), m.group(2), m.group(3)))
     return out
 
 
 def audit_report(rec):
     d = AGENTS_DIR / "reports" / rec["scope"]
-    return sorted(d.glob(f"{today()}-test-audit*.md"), key=lambda p: p.stat().st_mtime)[-1:] if d.is_dir() else []
+    return sorted(d.glob(f"{today()}-test-audit*.md")) if d.is_dir() else []
 
 
 def cmd_start(a):
@@ -594,18 +595,20 @@ def finish_audit(a, rec):
     other = [f"{x} {p}" for x, p in gitx.porcelain() if not p.startswith(".agents/")]
     if other:
         problems.append("an audit changes no product or test file: " + ", ".join(other))
-    text = reports_[0].read_text() if reports_ else ""
-    problems += audit_report_problems(text) if text else []
+    for r in reports_:  # every report of the run is checked, not only one (a second report went unchecked on 2026-12-08)
+        problems += [f"{r.name}: {x}" for x in audit_report_problems(r.read_text())]
+    texts = [r.read_text() for r in reports_]
     if problems:
         print("finish refused:\n  " + "\n  ".join(problems))
         sys.exit(1)
-    n = audit_findings_count(text)
+    n = sum(audit_findings_count(t) for t in texts)
     # each finding becomes an open `audit` finding: the next /optimize-plan of the scope turns it into a task (or drops it)
-    rel = str(reports_[0].relative_to(REPO))
-    for kind, test, evid in audit_findings(text):
-        script("findings.py", "add", "--scope", rec["scope"], "--kind", "audit", "--key", f"{test}|{kind}",
-               "--title", f"test audit ({kind}): {test} — {evid[:160]}", "--evidence", rel, "--source", rec["run_id"])
-    status = f"done — audit report {reports_[0].relative_to(REPO)}, {n} finding(s); no test changed, deletions need a task"
+    for r, t in zip(reports_, texts):
+        for kind, test, evid in audit_findings(t):
+            script("findings.py", "add", "--scope", rec["scope"], "--kind", "audit", "--key", f"{test}|{kind}",
+                   "--title", f"test audit ({kind}): {test} — {evid[:160]}", "--evidence", str(r.relative_to(REPO)),
+                   "--source", rec["run_id"])
+    status = f"done — audit report(s) {', '.join(str(r.relative_to(REPO)) for r in reports_)}, {n} finding(s); no test changed, deletions need a task"
     script("plan.py", "set-status", rec["plan"], rec["task_id"], status)
     script("ledger.py", "add", "--run-id", rec["run_id"], "--command", "optimize-run", "--scope", rec["scope"],
            "--session", rec["session"], "--since", rec["started"], "--outcome", "ok", "--note", status)
