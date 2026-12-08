@@ -2,7 +2,7 @@
 """Findings that do not come from a scan (e.g. CI failures upstream/dev has too). /optimize-plan reads the open ones
 of its scope and gives them to triage and the decisioners, so each becomes a task only through the deliberation.
 
-  findings.py add --scope S --kind ci-upstream --key K --title T --evidence URL [--evidence URL] [--source RUN_ID]
+  findings.py add --scope S --kind ci-upstream|audit --key K --title T --evidence URL [--evidence URL] [--source RUN_ID]
       K identifies the problem (e.g. "tests-pymodaq.yml|tests (ubuntu-latest, pyside6)|crash"): adding the same key
       again only appends new evidence and bumps `seen`, so one problem stays one finding
   findings.py list [--scope S] [--status open|planned|closed]
@@ -19,7 +19,7 @@ from _common import AGENTS_DIR, fail, read_jsonl, require_state_branch, today
 
 FILE = "findings.jsonl"
 STATUSES = ("open", "planned", "closed")
-KINDS = ("ci-upstream", "review", "run", "plugin")
+KINDS = ("ci-upstream", "review", "run", "plugin", "audit")
 
 
 def write(rows):

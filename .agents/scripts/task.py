@@ -212,6 +212,17 @@ def audit_findings_count(text: str) -> int:
     return sum(1 for l in body.splitlines() if l.lstrip().startswith("- ") and not l.lstrip().startswith("- none"))
 
 
+def audit_findings(text: str) -> list:
+    """[(kind, test id, evidence)] of a test-audit report's `- <kind>: <test> — <evidence>` bullets (not `- none`)."""
+    body = text.split("## Findings", 1)[-1].split("\n## ", 1)[0]
+    out = []
+    for l in body.splitlines():
+        m = re.match(r"\s*- (\w[\w-]*):\s*(\S+?)\s+[—-]\s+(\S.*)", l)
+        if m and m.group(1) in AUDIT_KINDS:
+            out.append((m.group(1), m.group(2), m.group(3)))
+    return out
+
+
 def audit_report(rec):
     d = AGENTS_DIR / "reports" / rec["scope"]
     return sorted(d.glob(f"{today()}-test-audit*.md"), key=lambda p: p.stat().st_mtime)[-1:] if d.is_dir() else []
@@ -589,6 +600,11 @@ def finish_audit(a, rec):
         print("finish refused:\n  " + "\n  ".join(problems))
         sys.exit(1)
     n = audit_findings_count(text)
+    # each finding becomes an open `audit` finding: the next /optimize-plan of the scope turns it into a task (or drops it)
+    rel = str(reports_[0].relative_to(REPO))
+    for kind, test, evid in audit_findings(text):
+        script("findings.py", "add", "--scope", rec["scope"], "--kind", "audit", "--key", f"{test}|{kind}",
+               "--title", f"test audit ({kind}): {test} — {evid[:160]}", "--evidence", rel, "--source", rec["run_id"])
     status = f"done — audit report {reports_[0].relative_to(REPO)}, {n} finding(s); no test changed, deletions need a task"
     script("plan.py", "set-status", rec["plan"], rec["task_id"], status)
     script("ledger.py", "add", "--run-id", rec["run_id"], "--command", "optimize-run", "--scope", rec["scope"],
