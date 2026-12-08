@@ -78,7 +78,7 @@ Order for the three config.py tasks (decider-arbiter, binding): 022, then 023, t
 - conditions added after round 1 (decider-test-change, 2026-12-08): (1) the import top of config_test.py names BaseConfig, Config, ConfigError, get_set_config_dir, get_set_local_dir but NOT `USER` nor `CONFIG_BASE_PATH`: for `USER` either add `assert pymodaq_utils.config.USER` to an existing test or state with evidence that config.py:818 covers it (CONFIG_BASE_PATH is covered: config_test.py:350 and conftest.py:48); (2) coverage of config.py before and after, attached, must not drop; (3) delete only test_import (lines 71-73); (4) the commit message says what the test checked and where that is still covered
 - verdicts: decider-test-change: round 1 veto as the task stood ('approve once the conditions are met'); round 2 approve (conditional on the block as written; its three small additions are in the next line)
 - round-2 additions: grep-confirm that ConfigError is imported at the top of config_test.py; the report names the coverage command and runs pyqt6 and pyside6; if `USER` is covered only through config.py:818, show that line executed in the coverage run, not just cite it
-- status: approved — from the T-028 audit, owner 2026-12-08, decider-test-change approved in round 2 with the conditions in this block
+- status: done — branch agent/pymodaq_utils/test-quality/2026-12-08, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_utils-030 Make the two slow pymodaq_utils tests fast without weakening them
 - scope: pymodaq_utils/tests   specialty: test-quality

@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-08 07:48 by `scripts/status.py`
+# Consortium status — generated 2026-12-08 07:54 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `651732306`; 778 commits ahead of upstream/dev (113 files changed, 2112 insertions(+), 384 deletions(-))
-- today: runs 0/20, specialist_runs 0/10, prs_opened 0/6, reviews 0/10; outcomes: none
-- last /usage reading: 2026-12-07T21:53:29.427000+00:00  session 11% (resets Dec 7, 11:20pm (Europe/Paris))  week 20% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_utils-029 .agents/plans/2026-12-07-pymodaq_utils.md`
+- `dev_agent` at `84c2ec689`; 779 commits ahead of upstream/dev (113 files changed, 2112 insertions(+), 384 deletions(-))
+- today: runs 1/20, specialist_runs 1/10, prs_opened 0/6, reviews 0/10; outcomes: ok 1
+- last /usage reading: 2026-12-08T06:49:05.067000+00:00  session 3% (resets Dec 8, 12:40pm (Europe/Paris))  week 21% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -26,7 +26,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq_utils-026** — blocked — both decisioners veto as scoped; needs the human or a re-scoped task
 
 ## In flight
-- T-pymodaq_utils-029 Remove the assertion-free config_test.py::test_import — approved — from the T-028 audit, owner 2026-12-08, decider-test-change approved in round 2 with the conditions in this block
+- `agent/pymodaq_utils/test-quality/2026-12-08` (T-pymodaq_utils-029, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq_utils-030 Make the two slow pymodaq_utils tests fast without weakening them — approved — owner 2026-12-08, decider approved with the conditions above
 - T-pymodaq_utils-031 Tests for the 0%-covered modules (serialize and plugin_testing) — approved — owner 2026-12-08
 
@@ -60,7 +60,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-07-run-T-pymodaq_utils-025 | optimize-run | ok | 1.5 | 6744 | docs page config_versioning.rst; docs-only, no package tests |
 | 2026-12-07-merge-T-pymodaq_utils-025-r1 | optimize-merge | ok | 2.4 | 10100 | T-pymodaq_utils-025: blocked — review: Adds a developer page on versio |
 | 2026-12-07-run-T-pymodaq_utils-025-r1 | optimize-run | ok | 1.7 | 3424 | rework r1: two wording fixes in config_versioning.rst |
 | 2026-12-07-merge-T-pymodaq_utils-025-r2 | optimize-merge | ok | 6.0 | 5799 | T-pymodaq_utils-025: done — PR #66 open, awaiting the human: a decider |
@@ -70,6 +69,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | T-pymodaq_utils-027-stop | optimize-run | budget | 0.2 | 1436 | budget STOP runs 20>=20; T-027 rework not started |
 | 2026-12-07-run-T-pymodaq_utils-027-r1 | optimize-run | ok | 11.6 | 4774 | r1 rework: 3 docstring findings fixed |
 | 2026-12-07-merge-T-pymodaq_utils-027-r2 | optimize-merge | ok | 6.0 | 5360 | T-pymodaq_utils-027: done — PR #67 open, awaiting the human: plan show |
+| 2026-12-08-run-T-pymodaq_utils-029 | optimize-run | ok | 4.1 | 5703 | test_import removed; config.py coverage 69% unchanged, USER covered at |
 
 ## Done so far
-- tasks done: 70; PRs merged into dev_agent: 64
+- tasks done: 71; PRs merged into dev_agent: 64
