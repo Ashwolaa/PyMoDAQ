@@ -9,14 +9,14 @@ from enum import Enum
 from pathlib import Path
 import numpy as np
 import importlib
-from importlib import metadata
+import importlib.metadata
 
 from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils.config import GlobalConfig as Config
-from pymodaq_utils.utils import capitalize, JsonConverter
+from pymodaq_utils.utils import JsonConverter
 from pymodaq_utils.safe_pickle import restricted_loads, warn_legacy_format
 from pymodaq_utils import utils
-from pymodaq_utils.enums import BaseEnum, enum_checker
+from pymodaq_utils.enums import BaseEnum
 
 from .file_actions import FileActions
 from . import file_copy  # noqa: F401  registers the copy of the closed files
