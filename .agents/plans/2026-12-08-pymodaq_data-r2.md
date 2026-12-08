@@ -27,7 +27,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - finding: tests/h5module_test/saving_test.py::TestH5SaverLowLevel::test_add_string_array (line 84)|assertion-free; ...::test_incremental_group (line 148)|assertion-free
 - conditions: assert node type, name, increment, attributes (not `is not None`); both backends; coverage of saving.py does not drop (lines ~480-499 now hit)
 - verdicts: decider-compat-risk: approve; decider-test-change: approve — asserts only
-- status: done — branch agent/pymodaq_data/test-quality/2026-12-09-real-asserts-for, local checks green, CI on the PR, awaiting review
+- status: done — PR #73 open, awaiting the human: touches tests: packages/pymodaq_data/tests/h5module_test/saving_test.py
 
 ## T-pymodaq_data-010 Assert saved content in the two test_save smoke tests
 - scope: pymodaq_data/tests   specialty: test-quality   risk: low
