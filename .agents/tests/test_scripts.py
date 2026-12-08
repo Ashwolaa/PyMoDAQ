@@ -549,3 +549,25 @@ def test_open_audit_findings_make_the_next_step_a_plan(tmp_path, monkeypatch):
     assert status.next_step() == "plan pymodaq_data"
     rows[0]["status"] = "planned"
     assert status.next_step() != "plan pymodaq_data"
+
+
+def test_audit_findings_keep_spaces_qualifiers_and_skip_none():
+    import task
+    text = """## Findings
+- other: tests/matplotlib_plotter_test.py (both tests) — skipped on both backends
+- duplicate (partial overlap): tests/s_test.py::a vs ::b — both round-trip
+- slow: none — whole folder under 3 s
+- flaky: none — 3 reruns passed
+- assertion-free: x_test.py::t — no assert
+
+## Commands run
+- x
+
+## Not checked
+- y
+"""
+    got = task.audit_findings(text)
+    assert [g[0] for g in got] == ["other", "duplicate", "assertion-free"]
+    assert got[0][1] == "tests/matplotlib_plotter_test.py (both tests)"
+    assert task.audit_findings_count(text) == 3
+    assert task.audit_report_problems(text) == []
