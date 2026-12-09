@@ -8,7 +8,7 @@ import datetime
 import enum
 
 from pathlib import Path
-from typing import Union
+from typing import Optional, Union
 
 
 import numpy as np
@@ -290,7 +290,9 @@ class H5SaverLowLevel(H5Backend):
     def add_log(self, msg):
         self._logger_array.append(msg)
 
-    def add_string_array(self, where, name, title='', metadata=dict([])):
+    def add_string_array(self, where, name, title='', metadata=None):
+        if metadata is None:
+            metadata = {}
         array = self.create_vlarray(where, name, dtype='string', title=title)
         array.attrs['shape'] = (0,)
         array.attrs['data_type'] = 'strings'
@@ -302,7 +304,7 @@ class H5SaverLowLevel(H5Backend):
     def add_array(self, where: Union[GROUP, str], name: str, data_type: DataType, array_to_save: np.ndarray = None,
                   data_shape: tuple = None, array_type: np.dtype = None, fill_value=None, data_dimension: DataDim = None,
                   scan_shape: tuple = tuple([]), add_scan_dim=False, enlargeable: bool = False,
-                  title: str = '', metadata=dict([])):
+                  title: str = '', metadata: Optional[dict] = None):
 
         """save data arrays on the hdf5 file together with metadata
 
@@ -351,6 +353,8 @@ class H5SaverLowLevel(H5Backend):
             else:
                 array_type = array_to_save.dtype
 
+        if metadata is None:
+            metadata = {}
         data_type = enum_checker(DataType, data_type)
         data_dimension = enum_checker(DataDim, data_dimension)
 
