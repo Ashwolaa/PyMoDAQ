@@ -35,7 +35,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - finding: ...TestDataToExportSaver::test_save[tables|h5py] (line 675)|assertion-free; ...TestDataToExportExtendedSaver::test_save[tables|h5py] (line 806)|assertion-free
 - conditions: assert node count, paths, shapes and values (the (5,10) data with two nav axes in the Extended test); keep the `add_data(..., INDEXES)` call; no assert only inside a `walk_nodes` loop; coverage does not drop
 - verdicts: decider-compat-risk: approve; decider-test-change: approve
-- status: done — branch agent/pymodaq_data/test-quality/2026-12-09-assert-saved-content, local checks green, CI on the PR, awaiting review
+- status: done — PR #74 open, awaiting the human: touches tests: packages/pymodaq_data/tests/h5module_test/data_saving_test.py
 
 ## T-pymodaq_data-011 processeor_test.py collects 0 tests: make it real tests
 - scope: pymodaq_data/tests   specialty: test-quality   risk: low
