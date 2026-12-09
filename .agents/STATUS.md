@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-09 10:27 by `scripts/status.py`
+# Consortium status — generated 2026-12-09 10:32 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `e07d12b30`; 871 commits ahead of upstream/dev (119 files changed, 2331 insertions(+), 401 deletions(-))
-- today: runs 14/20, specialist_runs 7/10, prs_opened 5/6, reviews 7/10; outcomes: ok 14
-- last /usage reading: 2026-12-09T09:27:51.257000+00:00  session 31% (resets Dec 9, 1pm (Europe/Paris))  week 34% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_data-015 .agents/plans/2026-12-08-pymodaq_data-r2.md`
+- `dev_agent` at `fad442ed9`; 872 commits ahead of upstream/dev (119 files changed, 2331 insertions(+), 401 deletions(-))
+- today: runs 15/20, specialist_runs 8/10, prs_opened 5/6, reviews 7/10; outcomes: ok 15
+- last /usage reading: 2026-12-09T09:28:17.307000+00:00  session 31% (resets Dec 9, 1pm (Europe/Paris))  week 34% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -32,9 +32,9 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq_data-013** — blocked — review: Splits test_axis_index so each parameter runs its own case and the index-3 IndexError is actually asserted, but drops the only test of the axis-size-mismatch re
 
 ## In flight
+- `agent/pymodaq_data/hygiene/2026-12-09` (T-pymodaq_data-015, risk medium): pushed, waiting for /optimize-merge
 - T-pymodaq_data-007 Fix the hyperspy exporter (data.data list, axes are Axis objects) — blocked — review: Fixes the hyperspy exporter (list data, Axis objects, array passed to Signal*) with a test that fails without the fix; the new uniformity check needs `atol=0` s
 - T-pymodaq_data-013 test_axis_index: let each parameter drive its own case — blocked — review: Splits test_axis_index so each parameter runs its own case and the index-3 IndexError is actually asserted, but drops the only test of the axis-size-mismatch re
-- T-pymodaq_data-015 Mutable default arguments to a None sentinel — approved — owner 2026-12-08
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -77,7 +77,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-09-run-T-pymodaq_data-009 | optimize-run | ok | 4.5 | 7295 | real asserts for two h5 low-level tests; saving.py coverage 74->80% |
 | 2026-12-09-merge-T-pymodaq_data-009-r1 | optimize-merge | ok | 5.2 | 5645 | T-pymodaq_data-009: done — PR #73 open, awaiting the human: touches te |
 | 2026-12-09-run-T-pymodaq_data-010 | optimize-run | ok | 3.2 | 10573 | asserts in both test_save smoke tests |
 | 2026-12-09-merge-T-pymodaq_data-010-r1 | optimize-merge | ok | 6.2 | 6014 | T-pymodaq_data-010: done — PR #74 open, awaiting the human: touches te |
@@ -87,6 +86,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-09-merge-T-pymodaq_data-012-r1 | optimize-merge | ok | 6.4 | 5354 | T-pymodaq_data-012: done — PR #76 open, awaiting the human: touches te |
 | 2026-12-09-run-T-pymodaq_data-013 | optimize-run | ok | 2.2 | 4008 | test_axis_index: each parameter drives its own case; 708 passed on pyq |
 | 2026-12-09-merge-T-pymodaq_data-013-r1 | optimize-merge | ok | 2.9 | 7663 | T-pymodaq_data-013: blocked — review: Splits test_axis_index so each p |
+| 2026-12-09-run-T-pymodaq_data-015 | optimize-run | ok | 3.9 | 7135 | mutable defaults to None sentinel, 3 tests |
 
 ## Done so far
-- tasks done: 80; PRs merged into dev_agent: 70
+- tasks done: 81; PRs merged into dev_agent: 70

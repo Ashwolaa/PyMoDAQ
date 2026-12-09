@@ -1,4 +1,4 @@
-# Handoff: pymodaq_data — 2026-12-09 (after /optimize-run T-013)
+# Handoff: pymodaq_data — 2026-12-09 (after /optimize-run T-015)
 
 ## Done
 - PR #72 (T-008, tests/conftest.py) and PR #73 (T-009, real asserts in saving_test.py): merged by the human into dev_agent.
@@ -10,6 +10,8 @@
 - T-pymodaq_data-012: TestPlotColor tests now assert behaviour (3-tuple colour, same index same colour, wrap-around, array shape, iteration == len), local random.Random(1234).
   Branch agent/pymodaq_data/test-quality/2026-12-09-asserts-in-the pushed, 707 passed on pyqt6 and pyside6, lint/layering ok. Coverage of plotting/utils.py 87% before and after (pr-reviewer).
   pr-reviewer approve, CI green, PR #76 open, awaiting the human (touches tests).
+- T-pymodaq_data-015: mutable defaults (axes, data, metadata) -> None sentinel in data.py and saving.py, +3 tests (mutable_defaults_test.py).
+  Branch agent/pymodaq_data/hygiene/2026-12-09 pushed, 713 passed on pyqt6 and pyside6, lint/layering ok. Awaiting /optimize-merge (risk medium, public signature).
 
 ## Open findings (ranked)
 0b. DataUniform.get_shape_from_index uses `index > len` where `>=` looks intended (filed by pr-reviewer)
@@ -31,7 +33,7 @@
   Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-013-r1.md
 ## Next step
 - Human: review PR #74 (first waiting), then #75, #76, plus older PRs #46, #47, #48.
-- `/optimize-run T-pymodaq_data-007` and `T-pymodaq_data-013` (rework), then T-014, T-015 in order.
+- `/optimize-run T-pymodaq_data-007` and `T-pymodaq_data-013` (rework), then `/optimize-merge T-pymodaq_data-015`.
 ## Evidence
 - review: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-010-r1.md
 - CI on PR #74 and #75: compile-doc, tests-data, typing all green
