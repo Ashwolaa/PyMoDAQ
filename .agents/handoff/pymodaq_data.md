@@ -1,4 +1,4 @@
-# Handoff: pymodaq_data — 2026-12-09 (after /optimize-merge T-007 r2)
+# Handoff: pymodaq_data — 2026-12-09 (after /optimize-merge T-007 r3)
 
 ## Done
 - PR #72 (T-008) and #73 (T-009): merged by the human into dev_agent.
@@ -16,10 +16,9 @@
   Fix: add a wrong-size axis case in pytest.warns(DataSizeWarning), assert axis length == DATA2D.shape[0].
   Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-013-r1.md
 
-## Approved, no PR yet (PR cap reached)
-- T-pymodaq_data-007 (agent/pymodaq_data/refactor/2026-12-09, hyperspy exporter fix): pr-reviewer approve (r2),
-  lint + layering ok. `merge.py decide` stopped on the open-PR cap; branch stays pushed.
-  Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-007-r2.md
+## T-007 (hyperspy exporter fix)
+- PR #78 open, pr-reviewer approve (r3), CI green; awaiting the human (risk medium, touches tests).
+  Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-007-r3.md
   Limits: hyperspy not installed (export unverified against the real lib); multi-array nodes export only the first.
 
 ## Open findings (ranked)
@@ -32,5 +31,5 @@
 5. Other r2 findings: see plan 2026-12-08-pymodaq_data-r2.md
 
 ## Next step
-- Human: review PR #74 (first waiting), then #75, #76, #77, plus older PRs #46, #47, #48.
-- After the human merges/closes open PRs: `/optimize-merge T-pymodaq_data-007` (opens its PR); `/optimize-run T-pymodaq_data-013` (rework), then `/optimize-merge` for it.
+- Human: review PR #74 (first waiting), then #75, #76, #77, #78, plus older PRs #46, #47, #48.
+- `/optimize-run T-pymodaq_data-013` (rework), then `/optimize-merge` for it.
