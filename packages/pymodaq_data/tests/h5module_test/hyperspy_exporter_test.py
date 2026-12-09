@@ -35,8 +35,8 @@ def _load_module():
 def test_exporter_registers_and_exports():
     mod = _load_module()
     assert hasattr(mod, 'H5hspyExporter'), 'module swallowed an exception while importing'
-    assert 'hspy' in ExporterFactory.exporters_registry or \
-        any('hspy' in str(k) for k in ExporterFactory.exporters_registry)
+    assert 'hspy' in ExporterFactory.exporters_registry
+    assert ExporterFactory.exporters_registry['hspy']['Hyperspy file format'] is mod.H5hspyExporter
 
     axes = [data_mod.Axis('x', 'm', data=np.linspace(0, 1, 5), index=0)]
     dwa = data_mod.DataRaw('raw', data=[np.arange(5.)], axes=axes)
@@ -52,3 +52,14 @@ def test_exporter_registers_and_exports():
     assert sig.saved == 'out.hspy'
     assert sig.axes[0]['name'] == 'x'
     assert sig.axes[0]['_type'] == 'UniformDataAxis'
+
+
+def test_build_axis_small_steps():
+    mod = _load_module()
+    exporter = mod.H5hspyExporter()
+    nonuniform = np.array([0, 1e-12, 3e-12, 10e-12])
+    ax = exporter.build_hyperspy_axis(nonuniform, 0, 'x', 's', False)
+    assert ax['_type'] == 'DataAxis'
+    uniform = np.arange(5) * 1e-12
+    ax = exporter.build_hyperspy_axis(uniform, 0, 'x', 's', False)
+    assert ax['_type'] == 'UniformDataAxis'

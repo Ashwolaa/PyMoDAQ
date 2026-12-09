@@ -112,7 +112,7 @@ try:
             offset, scale = None, None
             if len(ax_data) > 1:
                 steps = np.diff(ax_data)
-                if np.allclose(steps, steps[0]):
+                if np.allclose(steps, steps[0], rtol=1e-5, atol=0):
                     offset, scale = ax_data[0], steps[0]
             if offset is not None:
                 axis_dict = {'_type': 'UniformDataAxis',
