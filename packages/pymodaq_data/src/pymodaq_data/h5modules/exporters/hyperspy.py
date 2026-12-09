@@ -54,19 +54,18 @@ try:
                 # data, axes, nav_axes, is_spread = get_h5_data_from_node(node)
                 is_spread = node.attrs['distribution'] != 'uniform'
                 
-                data_array = data.data.reshape(data.shape, order='F')
+                data_array = data.data[0]
                 logger.debug(f"extracted data of shape {data.shape}")
                 logger.debug(f"extracted axes: {axes}")
-                #################################### TODO below to be done by Nicolas :-) and should be tested!!
 
-                # get_h5_data_from_node will return sometimes empty axes that we must yeet.
-                axes_keys_to_remove = []
-                for key, ax in axes.items():
-                    if ax['data'] is None:
-                        logger.warning(f'Dropping axis {key} due to empty data')
-                        axes_keys_to_remove.append(key)
-                for key in axes_keys_to_remove:
-                    del axes[key]
+                # axes without data cannot be exported
+                valid_axes = []
+                for ax in axes:
+                    if ax.get_data() is None:
+                        logger.warning(f'Dropping axis {ax.label} due to empty data')
+                    else:
+                        valid_axes.append(ax)
+                axes = valid_axes
 
             else:
                 # Else just raise an error.
@@ -79,18 +78,13 @@ try:
 
             # Then we build the hyperspy axes objects.
             hyperspy_axes = []
-            for key, ax in axes.items():
-                logger.info(f"Extracting axis {ax['label']}.")
-                unique_ax = extract_axis(ax)
-                try:
-                    indexv = data.shape.index(len(unique_ax))
-                    logger.info(f"{ax['label']}, size {len(unique_ax)}, data index: {indexv}")
-                except ValueError as err:
-                    raise ValueError(f"Signal axis of length {len(unique_ax)} does not match any "
-                                     f"dimension in data of shape {data.shape} ") from err
-                is_nav = key.startswith('nav')
-                hyperspy_axes.append(self.build_hyperspy_axis(unique_ax, data_idx=indexv, label=ax['label'],
-                                                              unit=ax['units'], navigate=is_nav))
+            for ax in axes:
+                logger.info(f"Extracting axis {ax.label}.")
+                unique_ax = np.asarray(ax.get_data())
+                logger.info(f"{ax.label}, size {len(unique_ax)}, data index: {ax.index}")
+                is_nav = ax.index in data.nav_indexes
+                hyperspy_axes.append(self.build_hyperspy_axis(unique_ax, data_idx=ax.index, label=ax.label,
+                                                              unit=ax.units, navigate=is_nav))
 
             ordered_axes = sorted(hyperspy_axes, key=lambda d: d['index_in_array'])
             for ax in ordered_axes:
@@ -100,13 +94,13 @@ try:
             dim = len(axes) - len(nav_axes)
             if dim == 1:
                 # Then signal1D
-                sig = hs.signals.Signal1D(data=data, original_metadata={}, axes=ordered_axes)
+                sig = hs.signals.Signal1D(data=data_array, original_metadata={}, axes=ordered_axes)
             elif dim == 2:
                 # Then signal2D
-                sig = hs.signals.Signal2D(data=data, original_metadata={}, axes=ordered_axes)
+                sig = hs.signals.Signal2D(data=data_array, original_metadata={}, axes=ordered_axes)
             else:
                 # Then basesignal
-                sig = hs.signals.BaseSignal(data=data, original_metadata={}, axes=ordered_axes)
+                sig = hs.signals.BaseSignal(data=data_array, original_metadata={}, axes=ordered_axes)
 
             # Finally save
             sig.save(filename)
@@ -115,7 +109,11 @@ try:
                                 label: str, unit: str, navigate: bool) -> dict:
             """Build an axis based on the input data. Choose between a UniformDataAxis or
             DataAxis object based on a quick linearity check of the input data."""
-            offset, scale = verify_axis_data_uniformity(ax_data)
+            offset, scale = None, None
+            if len(ax_data) > 1:
+                steps = np.diff(ax_data)
+                if np.allclose(steps, steps[0], rtol=1e-5, atol=0):
+                    offset, scale = ax_data[0], steps[0]
             if offset is not None:
                 axis_dict = {'_type': 'UniformDataAxis',
                              'index_in_array': data_idx,
