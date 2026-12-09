@@ -59,7 +59,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - finding: tests/data_test.py::TestDataWithAxesUniform::test_axis_index[-1], [0], [1], [3]|duplicate
 - conditions: keep the ValueError (-1) and IndexError (axis index 2) cases; cases 0 and 1 assert `len(get_axis_from_index(i)[0]) == DATA2D.shape[i]`; run index 3 and assert the exception actually raised; data.py coverage (81%) does not drop
 - verdicts: decider-compat-risk: approve (conditional); decider-test-change: approve with conditions
-- status: done — branch agent/pymodaq_data/test-quality/2026-12-09-test-axis-index, local checks green, CI on the PR, reworked after review r1, awaiting review
+- status: done — PR #79 open, awaiting the human: touches tests: packages/pymodaq_data/tests/data_test.py
 
 ## T-pymodaq_data-014 Remove unused non-re-export imports
 - scope: pymodaq_data   specialty: hygiene   risk: low
