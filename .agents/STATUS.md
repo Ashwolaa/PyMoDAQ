@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-09 08:53 by `scripts/status.py`
+# Consortium status — generated 2026-12-09 10:21 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `29339e50f`; 865 commits ahead of upstream/dev (119 files changed, 2331 insertions(+), 401 deletions(-))
-- today: runs 12/20, specialist_runs 6/10, prs_opened 5/6, reviews 6/10; outcomes: ok 12
-- last /usage reading: 2026-12-09T07:53:52.656000+00:00  session 22% (resets Dec 9, 1pm (Europe/Paris))  week 33% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_data-013 .agents/plans/2026-12-08-pymodaq_data-r2.md`
+- `dev_agent` at `f5979625e`; 866 commits ahead of upstream/dev (119 files changed, 2331 insertions(+), 401 deletions(-))
+- today: runs 13/20, specialist_runs 7/10, prs_opened 5/6, reviews 6/10; outcomes: ok 13
+- last /usage reading: 2026-12-09T09:18:05.671000+00:00  session 25% (resets Dec 9, 1pm (Europe/Paris))  week 34% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -31,8 +31,8 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq_data-007** — blocked — review: Fixes the hyperspy exporter (list data, Axis objects, array passed to Signal*) with a test that fails without the fix; the new uniformity check needs `atol=0` s
 
 ## In flight
+- `agent/pymodaq_data/test-quality/2026-12-09-test-axis-index` (T-pymodaq_data-013, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq_data-007 Fix the hyperspy exporter (data.data list, axes are Axis objects) — blocked — review: Fixes the hyperspy exporter (list data, Axis objects, array passed to Signal*) with a test that fails without the fix; the new uniformity check needs `atol=0` s
-- T-pymodaq_data-013 test_axis_index: let each parameter drive its own case — approved — owner 2026-12-08
 - T-pymodaq_data-015 Mutable default arguments to a None sentinel — approved — owner 2026-12-08
 
 ## Open findings (go to the next /optimize-plan of their scope)
@@ -75,7 +75,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-09-run-T-pymodaq_data-008 | optimize-run | ok | 3.7 | 4747 | conftest isolates PYMODAQ_CONFIG_DIR; 707 passed 5 skipped on both bac |
 | 2026-12-09-merge-T-pymodaq_data-008-r1 | optimize-merge | ok | 9.4 | 14216 | T-pymodaq_data-008: done — PR #72 open, awaiting the human: touches te |
 | 2026-12-09-run-T-pymodaq_data-009 | optimize-run | ok | 4.5 | 7295 | real asserts for two h5 low-level tests; saving.py coverage 74->80% |
 | 2026-12-09-merge-T-pymodaq_data-009-r1 | optimize-merge | ok | 5.2 | 5645 | T-pymodaq_data-009: done — PR #73 open, awaiting the human: touches te |
@@ -85,6 +84,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-09-merge-T-pymodaq_data-011-r1 | optimize-merge | ok | 6.7 | 8299 | T-pymodaq_data-011: done — PR #75 open, awaiting the human: touches te |
 | 2026-12-09-run-T-pymodaq_data-012 | optimize-run | ok | 2.4 | 4894 | asserts + local seeded Random in TestPlotColor; coverage unmeasured |
 | 2026-12-09-merge-T-pymodaq_data-012-r1 | optimize-merge | ok | 6.4 | 5354 | T-pymodaq_data-012: done — PR #76 open, awaiting the human: touches te |
+| 2026-12-09-run-T-pymodaq_data-013 | optimize-run | ok | 2.2 | 4008 | test_axis_index: each parameter drives its own case; 708 passed on pyq |
 
 ## Done so far
-- tasks done: 80; PRs merged into dev_agent: 70
+- tasks done: 81; PRs merged into dev_agent: 70
