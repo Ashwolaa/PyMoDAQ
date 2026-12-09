@@ -2182,11 +2182,13 @@ class DataWithAxes(DataBase, SerializableBase):
                  data: Optional[List[np.ndarray]] = None,
                  labels: Optional[List[str]] = None, origin: str = '',
                  units: str = '',
-                 axes: List[Axis] = [],
+                 axes: Optional[List[Axis]] = None,
                  nav_indexes: Tuple[int, ...] = (),
                  errors: Optional[Iterable[np.ndarray]] = None,
                  **kwargs):
 
+        if axes is None:
+            axes = []
         if 'nav_axes' in kwargs:
             deprecation_msg('nav_axes parameter should not be used anymore, use nav_indexes')
             nav_indexes = kwargs.pop('nav_axes')
@@ -3542,7 +3544,7 @@ class DataRaw(DataWithAxes):
                  data: Optional[List[np.ndarray]] = None,
                  labels: Optional[List[str]] = None, origin: str = '',
                  units: str = '',
-                 axes: List[Axis] = [],
+                 axes: Optional[List[Axis]] = None,
                  nav_indexes: Tuple[int, ...] = (),
                  errors: Optional[Iterable[np.ndarray]] = None,
                  **kwargs):
@@ -3573,7 +3575,7 @@ class DataCalculated(DataWithAxes):
                  data: Optional[List[np.ndarray]] = None,
                  labels: Optional[List[str]] = None, origin: str = '',
                  units: str = '',
-                 axes: List[Axis] = [],
+                 axes: Optional[List[Axis]] = None,
                  nav_indexes: Tuple[int, ...] = (),
                  errors: Optional[Iterable[np.ndarray]] = None,
                  **kwargs):
@@ -3603,7 +3605,7 @@ class DataFromRoi(DataCalculated):
                  data: Optional[List[np.ndarray]] = None,
                  labels: Optional[List[str]] = None, origin: str = '',
                  units: str = '',
-                 axes: List[Axis] = [],
+                 axes: Optional[List[Axis]] = None,
                  nav_indexes: Tuple[int, ...] = (),
                  errors: Optional[Iterable[np.ndarray]] = None,
                  **kwargs):
@@ -3648,7 +3650,7 @@ class DataToExport(ExtraAttributesMixin, DataLowLevel, SerializableBase):
         # serialization/deserialization to all subtypes of DataToExport
         return super().__new__(cls)
 
-    def __init__(self, name: str, data: List[DataWithAxes] = [], **kwargs):
+    def __init__(self, name: str, data: Optional[List[DataWithAxes]] = None, **kwargs):
         """
 
         Parameters
@@ -3657,6 +3659,8 @@ class DataToExport(ExtraAttributesMixin, DataLowLevel, SerializableBase):
         data
         """
         super().__init__(name)
+        if data is None:
+            data = []
         if not isinstance(data, list):
             raise TypeError('Data stored in a DataToExport object should be as a list of objects'
                             ' inherited from DataWithAxis')
