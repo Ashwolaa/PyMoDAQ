@@ -1,4 +1,4 @@
-# Handoff: pymodaq_data — 2026-12-09 (after /optimize-merge T-007 r3)
+# Handoff: pymodaq_data — 2026-12-09 (/optimize-merge stopped: merge budget 20/20)
 
 ## Done
 - PR #72 (T-008) and #73 (T-009): merged by the human into dev_agent.
@@ -31,4 +31,4 @@
 
 ## Next step
 - Human: review PR #74 (first waiting), then #75, #76, #77, #78, plus older PRs #46, #47, #48.
-- `/optimize-merge T-pymodaq_data-013` (review of the rework r1, then PR).
+- `/optimize-merge T-pymodaq_data-013` (review of the rework r1, then PR): BLOCKED today, budget.py check --kind merge: runs 20 >= cap 20. Rerun when the cap resets.
