@@ -73,7 +73,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - files: `packages/pymodaq_data/src/pymodaq_data/data.py:2185,3545,3576,3606,3651`, `packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:298,310`
 - conditions: parameter names and order unchanged; `None` becomes `[]` at the start of each method; in DataToExport (:3651) before the `isinstance(data, list)` check at :3660 so other non-lists still raise TypeError; add a test that a default is not shared between calls; starts after T-014 is merged; adds its own import if needed
 - verdicts: decider-compat-risk: approve (conditional); decider-triage (2nd): approve — shared list is real (data.py:2208); public signature, so proposed
-- status: done — branch agent/pymodaq_data/hygiene/2026-12-09, local checks green, CI on the PR, awaiting review
+- status: done — PR #77 open, awaiting the human: registry risk is medium; plan risk is medium; reviewer: public_api yes; touches tests: packages/pymodaq_data/tests/mutable_defaults_test.py
 
 ## T-pymodaq_data-016 register_exporter: stop `return` in `finally` swallowing everything
 - scope: pymodaq_data   specialty: hygiene   risk: medium
