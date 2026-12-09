@@ -43,7 +43,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - finding: tests/processeor_test.py (whole file)|other
 - conditions: wrap in `test_*` functions with real asserts (sum shape and values against numpy), keep the factory builders/functions checks, drop only the prints; keep a collectable file name; process_to_scalar.py coverage stays >= 63%; `--collect-only` shows >= 1 test; nothing deleted
 - verdicts: decider-compat-risk: approve (conditional); decider-test-change: approve
-- status: approved — owner 2026-12-08
+- status: done — branch agent/pymodaq_data/test-quality/2026-12-09-processeor-test-py, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_data-012 Asserts in the TestPlotColor tests, seeded random
 - scope: pymodaq_data/tests   specialty: test-quality   risk: low

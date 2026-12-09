@@ -1,11 +1,15 @@
-# Handoff: pymodaq_data — 2026-12-09 (after /optimize-merge)
+# Handoff: pymodaq_data — 2026-12-09 (after /optimize-run T-011)
 
 ## Done
 - PR #72 (T-008, tests/conftest.py) and PR #73 (T-009, real asserts in saving_test.py): merged by the human into dev_agent.
 - T-pymodaq_data-010: real asserts in both test_save smoke tests (data_saving_test.py, +88).
   pr-reviewer approve, CI green, PR #74 open, awaiting the human (touches tests).
 
+- T-pymodaq_data-011: processeor_test.py now 10 real tests (was 0 collected), process_to_scalar coverage 93%.
+  Branch agent/pymodaq_data/test-quality/2026-12-09-processeor-test-py pushed, 717 passed on pyqt6 and pyside6, no PR yet.
+
 ## Open findings (ranked)
+0. argmean/argstd AxisError with a nav axis (process_to_scalar.py:215), filed, unverified
 1. `h5modules/utils.py` extract_axis / verify_axis_data_uniformity are empty placeholders, unused (filed, risk: low)
 2. 1D/2D data without axes is exported as generic BaseSignal (unverified against real hyperspy)
 3. DataExtendedSaver: default NaN fill of an extended int array raises RuntimeWarning "invalid value encountered in cast" (filed by pr-reviewer, also on dev_agent)
@@ -19,7 +23,7 @@
 
 ## Next step
 - Human: review PR #74 (first waiting), plus older PRs #46, #47, #48.
-- `/optimize-run T-pymodaq_data-007` (rework per review), then T-011..013 and T-015 in order.
+- `/optimize-merge T-pymodaq_data-011`; `/optimize-run T-pymodaq_data-007` (rework), then T-012, T-013, T-014, T-015 in order.
 
 ## Evidence
 - review: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-010-r1.md

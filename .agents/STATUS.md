@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-09 08:15 by `scripts/status.py`
+# Consortium status — generated 2026-12-09 08:30 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `4affb670e`; 855 commits ahead of upstream/dev (119 files changed, 2331 insertions(+), 401 deletions(-))
-- today: runs 8/20, specialist_runs 4/10, prs_opened 3/6, reviews 4/10; outcomes: ok 8
-- last /usage reading: 2026-12-09T07:15:12.762000+00:00  session 10% (resets Dec 9, 1pm (Europe/Paris))  week 32% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_data-011 .agents/plans/2026-12-08-pymodaq_data-r2.md`
+- `dev_agent` at `95a0c7f69`; 856 commits ahead of upstream/dev (119 files changed, 2331 insertions(+), 401 deletions(-))
+- today: runs 9/20, specialist_runs 5/10, prs_opened 3/6, reviews 4/10; outcomes: ok 9
+- last /usage reading: 2026-12-09T07:15:49.722000+00:00  session 10% (resets Dec 9, 1pm (Europe/Paris))  week 32% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -29,8 +29,8 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq_data-007** — blocked — review: Fixes the hyperspy exporter (list data, Axis objects, array passed to Signal*) with a test that fails without the fix; the new uniformity check needs `atol=0` s
 
 ## In flight
+- `agent/pymodaq_data/test-quality/2026-12-09-processeor-test-py` (T-pymodaq_data-011, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq_data-007 Fix the hyperspy exporter (data.data list, axes are Axis objects) — blocked — review: Fixes the hyperspy exporter (list data, Axis objects, array passed to Signal*) with a test that fails without the fix; the new uniformity check needs `atol=0` s
-- T-pymodaq_data-011 processeor_test.py collects 0 tests: make it real tests — approved — owner 2026-12-08
 - T-pymodaq_data-012 Asserts in the TestPlotColor tests, seeded random — approved — owner 2026-12-08
 - T-pymodaq_data-013 test_axis_index: let each parameter drive its own case — approved — owner 2026-12-08
 - T-pymodaq_data-015 Mutable default arguments to a None sentinel — approved — owner 2026-12-08
@@ -69,11 +69,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_data] Session temp config folders (`pymodaq_{data,utils}_tests_config_*`, user/config/*.toml) sometimes stay in /tmp after a run (seen after a full `--cov` 
 - [pymodaq_data] increment search uses `capitalize(type) in node` (substring), so a type whose name is contained in another's group names could share counters (unverif
 - [pymodaq_data] default NaN fill of an extended int array raises "RuntimeWarning: invalid value encountered in cast" (also on dev_agent, seen in TestDataToExportExten
+- [pymodaq_data] argmean/argstd raise AxisError on data with a navigation axis (process_to_scalar.py:215, np.average 1D values vs 2D weights); unverified beyond one fa
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-08-run-T-pymodaq_data-014 | optimize-run | ok | 2.3 | 5723 | unused imports removed in saving.py/backends.py; also capitalize, enum |
 | 2026-12-08-merge-T-pymodaq_data-014-r1 | optimize-merge | ok | 8.0 | 7060 | T-pymodaq_data-014: done — PR #71 merged (auto: low risk, approved by  |
 | 2026-12-09-run-T-pymodaq_data-007 | optimize-run | ok | 2.5 | 7397 | hyperspy exporter fixed; utils stubs bypassed |
 | 2026-12-09-merge-T-pymodaq_data-007-r1 | optimize-merge | ok | 3.0 | 12449 | T-pymodaq_data-007: blocked — review: Fixes the hyperspy exporter (lis |
@@ -83,6 +83,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-09-merge-T-pymodaq_data-009-r1 | optimize-merge | ok | 5.2 | 5645 | T-pymodaq_data-009: done — PR #73 open, awaiting the human: touches te |
 | 2026-12-09-run-T-pymodaq_data-010 | optimize-run | ok | 3.2 | 10573 | asserts in both test_save smoke tests |
 | 2026-12-09-merge-T-pymodaq_data-010-r1 | optimize-merge | ok | 6.2 | 6014 | T-pymodaq_data-010: done — PR #74 open, awaiting the human: touches te |
+| 2026-12-09-run-T-pymodaq_data-011 | optimize-run | ok | 13.7 | 9163 | processeor_test.py now collects 10 real tests, process_to_scalar cover |
 
 ## Done so far
-- tasks done: 78; PRs merged into dev_agent: 70
+- tasks done: 79; PRs merged into dev_agent: 70
