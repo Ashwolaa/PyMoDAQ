@@ -1,6 +1,7 @@
-# Handoff: pymodaq_data — 2026-12-09 (after /optimize-merge T-pymodaq_data-009)
+# Handoff: pymodaq_data — 2026-12-09 (after /optimize-run T-pymodaq_data-010)
 
 ## Done
+- T-pymodaq_data-010: real asserts in both test_save smoke tests (data_saving_test.py, +88). Branch agent/pymodaq_data/test-quality/2026-12-09-assert-saved-content pushed, no PR yet; awaits /optimize-merge T-pymodaq_data-010 (touches tests).
 - T-pymodaq_data-009: real asserts in test_add_string_array and test_incremental_group (saving_test.py, +40/-3).
   PR #73 open, awaiting the human (touches tests; pr-reviewer approved, CI green).
 - T-pymodaq_data-008: PR #72 open, awaiting the human (touches tests/conftest.py).
@@ -18,7 +19,7 @@
 
 ## Next step
 - Human: review PR #73 (first waiting).
-- `/optimize-run T-pymodaq_data-007` (rework per review), then T-010..013 and T-015 in order.
+- `/optimize-run T-pymodaq_data-007` (rework per review), then /optimize-merge T-010, then T-011..013 and T-015 in order.
 - PRs #46, #47, #48, #72 and #73 still wait for the human.
 
 ## Evidence
