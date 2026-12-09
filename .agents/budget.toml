@@ -5,7 +5,7 @@
 [daily]
 cocoordinators = 1
 specialist_runs = 10       # owner 2026-11-19: about one day of the wheel (was 14 for the docs reworks)
-prs_opened = 7              # owner 2026-12-09: +1 for T-007 today only; restore to 6
+prs_opened = 6              # owner 2026-11-19: about one day of the wheel (was 10)
 runs = 20                  # owner 2026-11-19: about one day of the wheel (was 999 during exploration)
 reviews = 10               # pr-reviewer launches per day; owner 2026-11-19 (was 14)
 rd_share = 0.2            # fraction of the budget reserved for /optimize-research
