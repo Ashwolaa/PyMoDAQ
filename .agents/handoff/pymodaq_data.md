@@ -13,10 +13,9 @@
   Branch agent/pymodaq_data/test-quality/2026-12-09-asserts-in-the pushed, 707 passed on pyqt6 and pyside6, lint/layering ok. Coverage of plotting/utils.py 87% before and after (pr-reviewer).
   pr-reviewer approve, CI green, PR #76 open, awaiting the human (touches tests).
 
-- T-pymodaq_data-013: test_axis_index parameters now each drive their own case (-1 ValueError, 0/1 length, 3 IndexError) + separate axis-index-2 IndexError test.
-  Branch agent/pymodaq_data/test-quality/2026-12-09-test-axis-index pushed, 708 passed on pyqt6 and pyside6, lint/layering ok. data.py coverage not measured (data.py untouched). Awaiting /optimize-merge (review, PR).
 
 ## Open findings (ranked)
+-1. DataUniform.get_shape_from_index uses `index > len` where `>=` looks intended (filed by pr-reviewer)
 0. argmean/argstd AxisError with a nav axis (process_to_scalar.py:215), filed, unverified
 1. `h5modules/utils.py` extract_axis / verify_axis_data_uniformity are empty placeholders, unused (filed, risk: low)
 2. 1D/2D data without axes is exported as generic BaseSignal (unverified against real hyperspy)
@@ -30,9 +29,14 @@
   add a test with an uneven tiny-step axis asserting '_type' == 'DataAxis'. Minor: strict registry assertion `is mod.H5hspyExporter`.
   Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-007-r1.md
 
+- T-pymodaq_data-013 (branch agent/pymodaq_data/test-quality/2026-12-09-test-axis-index): pr-reviewer "changes".
+  data.py coverage drops 6 lines: the old index-0 case was the only test of the DataSizeWarning resize path (data.py:1884-1889).
+  Fix: add a wrong-size axis case (np.zeros((10,)) in pytest.warns(DataSizeWarning), assert axis length == DATA2D.shape[0]).
+  Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-013-r1.md
+
 ## Next step
 - Human: review PR #74 (first waiting), then #75, #76, plus older PRs #46, #47, #48.
-- `/optimize-run T-pymodaq_data-007` (rework), `/optimize-merge T-pymodaq_data-013`, then T-014, T-015 in order.
+- `/optimize-run T-pymodaq_data-007` and `T-pymodaq_data-013` (rework), then T-014, T-015 in order.
 
 ## Evidence
 - review: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-010-r1.md
