@@ -11,14 +11,15 @@
     from [] to None (risk medium, public_api yes). Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-015-r1.md
 
 ## Blocked
-- T-pymodaq_data-007 (agent/pymodaq_data/refactor/2026-12-09): pr-reviewer "changes".
-  hyperspy.py:116 `np.allclose(steps, steps[0])` default atol 1e-8 saves uneven tiny-SI-step axes as uniform.
-  Fix: `rtol=1e-5, atol=0`; add a test with an uneven tiny-step axis asserting '_type' == 'DataAxis'.
-  Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-007-r1.md
 - T-pymodaq_data-013 (agent/pymodaq_data/test-quality/2026-12-09-test-axis-index): pr-reviewer "changes".
   data.py coverage drops 6 lines (DataSizeWarning resize path, data.py:1884-1889).
   Fix: add a wrong-size axis case in pytest.warns(DataSizeWarning), assert axis length == DATA2D.shape[0].
   Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-013-r1.md
+
+## Reworked
+- T-pymodaq_data-007 r1 (agent/pymodaq_data/refactor/2026-12-09, pushed, no PR yet): uniformity check now
+  `rtol=1e-5, atol=0` + small-step test, registry assertion tightened. Local checks green (709 passed, pyqt6 + pyside6).
+  Review finding 3 (global-state fixture, non-blocking) not done. Needs `/optimize-merge T-pymodaq_data-007`.
 
 ## Open findings (ranked)
 0b. DataUniform.get_shape_from_index uses `index > len` where `>=` looks intended
@@ -31,4 +32,4 @@
 
 ## Next step
 - Human: review PR #74 (first waiting), then #75, #76, #77, plus older PRs #46, #47, #48.
-- `/optimize-run T-pymodaq_data-007` and `T-pymodaq_data-013` (rework), then `/optimize-merge` for them.
+- `/optimize-merge T-pymodaq_data-007`; `/optimize-run T-pymodaq_data-013` (rework), then `/optimize-merge` for it.
