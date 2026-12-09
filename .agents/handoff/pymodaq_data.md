@@ -1,4 +1,4 @@
-# Handoff: pymodaq_data — 2026-12-09 (after /optimize-merge T-011)
+# Handoff: pymodaq_data — 2026-12-09 (after /optimize-run T-012)
 
 ## Done
 - PR #72 (T-008, tests/conftest.py) and PR #73 (T-009, real asserts in saving_test.py): merged by the human into dev_agent.
@@ -8,6 +8,9 @@
 - T-pymodaq_data-011: processeor_test.py now 10 real tests (was 0 collected), process_to_scalar coverage 93%.
   pr-reviewer approve, CI green, PR #75 open, awaiting the human (touches tests).
   Branch agent/pymodaq_data/test-quality/2026-12-09-processeor-test-py, 717 passed on pyqt6 and pyside6.
+
+- T-pymodaq_data-012: TestPlotColor tests now assert behaviour (3-tuple colour, same index same colour, wrap-around, array shape, iteration == len), local random.Random(1234).
+  Branch agent/pymodaq_data/test-quality/2026-12-09-asserts-in-the pushed, 707 passed on pyqt6 and pyside6, lint/layering ok. Coverage of plotting/utils.py NOT measured (--cov failed at collection), expected unchanged. No PR yet.
 
 ## Open findings (ranked)
 0. argmean/argstd AxisError with a nav axis (process_to_scalar.py:215), filed, unverified
@@ -24,7 +27,7 @@
 
 ## Next step
 - Human: review PR #74 (first waiting), then #75, plus older PRs #46, #47, #48.
-- `/optimize-run T-pymodaq_data-007` (rework), then T-012, T-013, T-014, T-015 in order.
+- `/optimize-merge T-pymodaq_data-012` (review, open PR); `/optimize-run T-pymodaq_data-007` (rework), then T-013, T-014, T-015 in order.
 
 ## Evidence
 - review: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-010-r1.md
