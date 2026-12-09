@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-09 10:52 by `scripts/status.py`
+# Consortium status — generated 2026-12-09 16:59 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `1411a7115`; 881 commits ahead of upstream/dev (119 files changed, 2331 insertions(+), 401 deletions(-))
-- today: runs 18/20, specialist_runs 9/10, prs_opened 6/6, reviews 9/10; outcomes: ok 18
-- last /usage reading: 2026-12-09T09:52:11.283000+00:00  session 44% (resets Dec 9, 1pm (Europe/Paris))  week 35% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `0a34f2269`; 895 commits ahead of upstream/dev (123 files changed, 2542 insertions(+), 439 deletions(-))
+- today: runs 19/20, specialist_runs 9/10, prs_opened 7/7, reviews 10/10; outcomes: ok 19
+- last /usage reading: 2026-12-09T15:51:49.886000+00:00  session 31% (resets Dec 9, 7:30pm (Europe/Paris))  week 40% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `run T-pymodaq_data-013 .agents/plans/2026-12-08-pymodaq_data-r2.md`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -21,10 +21,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-pymodaq_data-017** FileCopier.copy: per-destination lock — proposed (`.agents/plans/2026-12-08-pymodaq_data-r2.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
-- **T-pymodaq_data-010** — done — PR #74 open, awaiting the human: touches tests: packages/pymodaq_data/tests/h5module_test/data_saving_test.py
-- **T-pymodaq_data-011** — done — PR #75 open, awaiting the human: touches tests: packages/pymodaq_data/tests/processeor_test.py
-- **T-pymodaq_data-012** — done — PR #76 open, awaiting the human: touches tests: packages/pymodaq_data/tests/plotting_utils_test.py
-- **T-pymodaq_data-015** — done — PR #77 open, awaiting the human: registry risk is medium; plan risk is medium; reviewer: public_api yes; touches tests: packages/pymodaq_data/tests/mutable_defaults_test.py
+- **T-pymodaq_data-007** — done — PR #78 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_data/tests/h5module_test/hyperspy_exporter_test.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
@@ -32,7 +29,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq_data-013** — blocked — review: Splits test_axis_index so each parameter runs its own case and the index-3 IndexError is actually asserted, but drops the only test of the axis-size-mismatch re
 
 ## In flight
-- `agent/pymodaq_data/refactor/2026-12-09` (T-pymodaq_data-007, risk medium): pushed, waiting for /optimize-merge
 - T-pymodaq_data-013 test_axis_index: let each parameter drive its own case — blocked — review: Splits test_axis_index so each parameter runs its own case and the index-3 IndexError is actually asserted, but drops the only test of the axis-size-mismatch re
 
 ## Open findings (go to the next /optimize-plan of their scope)
@@ -76,7 +72,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-09-run-T-pymodaq_data-011 | optimize-run | ok | 13.7 | 9163 | processeor_test.py now collects 10 real tests, process_to_scalar cover |
 | 2026-12-09-merge-T-pymodaq_data-011-r1 | optimize-merge | ok | 6.7 | 8299 | T-pymodaq_data-011: done — PR #75 open, awaiting the human: touches te |
 | 2026-12-09-run-T-pymodaq_data-012 | optimize-run | ok | 2.4 | 4894 | asserts + local seeded Random in TestPlotColor; coverage unmeasured |
 | 2026-12-09-merge-T-pymodaq_data-012-r1 | optimize-merge | ok | 6.4 | 5354 | T-pymodaq_data-012: done — PR #76 open, awaiting the human: touches te |
@@ -86,6 +81,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-09-merge-T-pymodaq_data-015-r1 | optimize-merge | ok | 6.6 | 8263 | T-pymodaq_data-015: done — PR #77 open, awaiting the human: registry r |
 | 2026-12-09-run-T-pymodaq_data-007-r1 | optimize-run | ok | 2.0 | 4345 | rework r1: atol=0 uniformity check, registry assertion tightened |
 | 2026-12-09-merge-T-pymodaq_data-007-r2 | optimize-merge | ok | 1.8 | 6668 | T-pymodaq_data-007: done — branch agent/pymodaq_data/refactor/2026-12- |
+| 2026-12-09-merge-T-pymodaq_data-007-r3 | optimize-merge | ok | 5.5 | 6049 | T-pymodaq_data-007: done — PR #78 open, awaiting the human: registry r |
 
 ## Done so far
-- tasks done: 82; PRs merged into dev_agent: 70
+- tasks done: 82; PRs merged into dev_agent: 74

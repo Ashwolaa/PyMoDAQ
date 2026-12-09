@@ -11,7 +11,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - finding: pymodaq_data:hyperspy-exporter-broken
 - conditions: use `data.data[0]`, build axes from `Axis` attributes, pass the array to `Signal*` (also fixes F841); keep `H5hspyExporter` and the names in utils.py; test stubs `hyperspy.api_nogui` through `sys.modules`, reloads the module and checks the exporter registers (the module swallows every exception); <= 300 lines
 - verdicts: decider-compat-risk: approve — conditional on the above; decider-triage (2nd): approve — bug verified, one file
-- status: done — branch agent/pymodaq_data/refactor/2026-12-09, review approve, PR cap reached
+- status: done — PR #78 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_data/tests/h5module_test/hyperspy_exporter_test.py
 
 ## T-pymodaq_data-008 Isolate pymodaq_data tests from the real ~/.pymodaq
 - scope: pymodaq_data/tests   specialty: test-quality   risk: low
