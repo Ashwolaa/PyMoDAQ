@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-09 17:00 by `scripts/status.py`
+# Consortium status — generated 2026-12-09 17:05 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `6091476c3`; 897 commits ahead of upstream/dev (123 files changed, 2542 insertions(+), 439 deletions(-))
-- today: runs 19/20, specialist_runs 9/10, prs_opened 7/7, reviews 10/10; outcomes: ok 19
-- last /usage reading: 2026-12-09T16:00:23.057000+00:00  session 35% (resets Dec 9, 7:30pm (Europe/Paris))  week 41% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_data-013 .agents/plans/2026-12-08-pymodaq_data-r2.md`
+- `dev_agent` at `e6579d18b`; 898 commits ahead of upstream/dev (123 files changed, 2542 insertions(+), 439 deletions(-))
+- today: runs 20/20, specialist_runs 10/10, prs_opened 7/7, reviews 10/10; outcomes: ok 20
+- last /usage reading: 2026-12-09T16:01:06.555000+00:00  session 35% (resets Dec 9, 7:30pm (Europe/Paris))  week 41% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -26,10 +26,9 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
-- blocked: **T-pymodaq_data-013** — blocked — review: Splits test_axis_index so each parameter runs its own case and the index-3 IndexError is actually asserted, but drops the only test of the axis-size-mismatch re
 
 ## In flight
-- T-pymodaq_data-013 test_axis_index: let each parameter drive its own case — blocked — review: Splits test_axis_index so each parameter runs its own case and the index-3 IndexError is actually asserted, but drops the only test of the axis-size-mismatch re
+- `agent/pymodaq_data/test-quality/2026-12-09-test-axis-index` (T-pymodaq_data-013, risk low): pushed, waiting for /optimize-merge
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -72,7 +71,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-09-merge-T-pymodaq_data-011-r1 | optimize-merge | ok | 6.7 | 8299 | T-pymodaq_data-011: done — PR #75 open, awaiting the human: touches te |
 | 2026-12-09-run-T-pymodaq_data-012 | optimize-run | ok | 2.4 | 4894 | asserts + local seeded Random in TestPlotColor; coverage unmeasured |
 | 2026-12-09-merge-T-pymodaq_data-012-r1 | optimize-merge | ok | 6.4 | 5354 | T-pymodaq_data-012: done — PR #76 open, awaiting the human: touches te |
 | 2026-12-09-run-T-pymodaq_data-013 | optimize-run | ok | 2.2 | 4008 | test_axis_index: each parameter drives its own case; 708 passed on pyq |
@@ -82,6 +80,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-09-run-T-pymodaq_data-007-r1 | optimize-run | ok | 2.0 | 4345 | rework r1: atol=0 uniformity check, registry assertion tightened |
 | 2026-12-09-merge-T-pymodaq_data-007-r2 | optimize-merge | ok | 1.8 | 6668 | T-pymodaq_data-007: done — branch agent/pymodaq_data/refactor/2026-12- |
 | 2026-12-09-merge-T-pymodaq_data-007-r3 | optimize-merge | ok | 5.5 | 6049 | T-pymodaq_data-007: done — PR #78 open, awaiting the human: registry r |
+| 2026-12-09-run-T-pymodaq_data-013-r1 | optimize-run | ok | 3.5 | 5829 | rework r1: restored DataSizeWarning resize-path coverage |
 
 ## Done so far
-- tasks done: 82; PRs merged into dev_agent: 74
+- tasks done: 83; PRs merged into dev_agent: 74

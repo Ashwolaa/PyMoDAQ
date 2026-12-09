@@ -10,11 +10,10 @@
     Fixes DataWithAxes sharing its default axes list between instances. Public signature default changes
     from [] to None (risk medium, public_api yes). Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-015-r1.md
 
-## Blocked
-- T-pymodaq_data-013 (agent/pymodaq_data/test-quality/2026-12-09-test-axis-index): pr-reviewer "changes".
-  data.py coverage drops 6 lines (DataSizeWarning resize path, data.py:1884-1889).
-  Fix: add a wrong-size axis case in pytest.warns(DataSizeWarning), assert axis length == DATA2D.shape[0].
-  Report: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-013-r1.md
+## T-013 (rework r1 done)
+- agent/pymodaq_data/test-quality/2026-12-09-test-axis-index pushed (1862e6add): added test_axis_size_mismatch_is_resized
+  (pytest.warns(DataSizeWarning), axis resized to DATA2D.shape[0]); data.py missed lines equal dev_agent's (562), 230 tests pass.
+  Checks green on pyqt6 + pyside6 (725 passed, 5 skipped), lint and layering OK. No PR yet.
 
 ## T-007 (hyperspy exporter fix)
 - PR #78 open, pr-reviewer approve (r3), CI green; awaiting the human (risk medium, touches tests).
@@ -32,4 +31,4 @@
 
 ## Next step
 - Human: review PR #74 (first waiting), then #75, #76, #77, #78, plus older PRs #46, #47, #48.
-- `/optimize-run T-pymodaq_data-013` (rework), then `/optimize-merge` for it.
+- `/optimize-merge T-pymodaq_data-013` (review of the rework r1, then PR).
