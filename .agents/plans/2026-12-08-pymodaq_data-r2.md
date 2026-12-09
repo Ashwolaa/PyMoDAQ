@@ -51,7 +51,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - finding: ...TestPlotColor::test_get_item|assertion-free; ...::test_iter|assertion-free; ...::test_len|other
 - conditions: read plotting/utils.py first, assert actual PlotColors behaviour (valid colour, same index same colour, array shape, iteration count == len); local `random.Random(<fixed>)` in test_len, not the global seed; coverage of plotting/utils.py (87%) does not drop
 - verdicts: decider-compat-risk: approve (conditional); decider-test-change: approve
-- status: done — branch agent/pymodaq_data/test-quality/2026-12-09-asserts-in-the, local checks green, CI on the PR, awaiting review
+- status: done — PR #76 open, awaiting the human: touches tests: packages/pymodaq_data/tests/plotting_utils_test.py
 
 ## T-pymodaq_data-013 test_axis_index: let each parameter drive its own case
 - scope: pymodaq_data/tests   specialty: test-quality   risk: low
