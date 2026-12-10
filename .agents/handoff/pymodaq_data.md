@@ -1,9 +1,10 @@
-# Handoff: pymodaq_data — 2026-12-10 (/optimize-merge T-020)
+# Handoff: pymodaq_data — 2026-12-10 (/optimize-run T-021)
 
 ## Done
-- T-020 (add_array: non-finite fill on non-float dtype -> 0): pr-reviewer approve, CI green, PR #82 open, awaiting the human
-  (registry/plan risk medium, touches tests: saving_test.py). Bool arrays with NaN fill now get False (untested).
-- PRs #79, #80, #81 (T-018) open, awaiting the human.
+- T-021 (argmean/argstd with a navigation axis): branch agent/pymodaq_data/refactor/2026-12-10 (7ab805680) pushed, no PR yet.
+  Fix in process_to_scalar.py (broadcast values, axis=-1, w_avg[..., np.newaxis], argmean passes distribution=);
+  new parametrized test with nav_indexes=(0,), failed on old code (AxisError). Comment at processeor_test.py:77 reworded.
+- PRs #79, #80, #81 (T-018), #82 (T-020) open, awaiting the human.
 
 ## Blocked
 - T-019 (PlotColors.check_color): pr-reviewer verdict `changes`; branch agent/pymodaq_data/hygiene/2026-12-10-plotcolors-check-color.
@@ -15,15 +16,14 @@
 - pymodaq_gui theming_test::test_viewer2d_histograms_follow segfaulted under PyQt6 on the T-019 branch (run finding filed).
 
 ## Open findings (ranked)
-0a. add_array: config default dynamic 'as_is' may make np.dtype(array_type) raise (filed by merge, unverified)
+0a. add_array: config default dynamic 'as_is' may make np.dtype(array_type) raise (unverified)
 0b. data.py:1674 `_has_get_axis_from_index` has the same `>` (needs own task)
-1. argmean/argstd AxisError with a nav axis (T-021, approved)
+1. argmean/argstd body duplicated (not refactored in T-021) [risk: low]
 2. h5modules/utils.py unused stubs; hyperspy export without axes (unverified)
 
 ## Next step
-- Human: review PR #82 (first waiting), then #79-#81.
-- `/optimize-run T-pymodaq_data-019` (rework), then T-021.
+- `/optimize-merge T-pymodaq_data-021` (touches tests: processeor_test.py, expect decider-test-change), then `/optimize-run T-pymodaq_data-019` (rework).
 
 ## Evidence
-- review: .agents/reports/pymodaq_data/2026-12-10-pr-review-T-pymodaq_data-020-r1.md
-- checks: flake8 0, layering 3 passed, lint OK; PR CI (compile-doc, tests-data, typing) green
+- tests: pymodaq_data 730 passed, 5 skipped under pyqt6 and pyside6; flake8 0, layering 3 passed, lint OK (36 lines)
+- coverage diff: process_to_scalar.py 93% -> 94%
