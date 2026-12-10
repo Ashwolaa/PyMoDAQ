@@ -24,7 +24,7 @@ Order: the four tasks touch different files (data.py, plotting/utils.py, saving.
 - finding: packages/pymodaq_data/src/pymodaq_data/data.py:DataUniform.get_shape_from_index
 - conditions: only the two comparisons change, plus an added `pytest.raises(IndexError, match='does not correspond')` for index == ndim (DataUniform and a DataSpread case, else record DataSpread coverage as unverified); existing -1 and 2 assertions untouched; show the new test fails on the old `>`; coverage not lower; no reformatting
 - verdicts: decider-compat-risk: approve — same exception type, only the message changes, 0 plugin users; decider-test-change: approve — test added only, conditions above
-- status: proposed — touches tests (plan rule: tests stay proposed)
+- status: approved — owner, 2026-12-10
 
 ## T-pymodaq_data-019 PlotColors.check_color: reject a wrong-length colour (warn first)
 - scope: pymodaq_data   specialty: hygiene   risk: medium
@@ -40,7 +40,7 @@ Order: the four tasks touch different files (data.py, plotting/utils.py, saving.
 - finding: packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:DataExtendedSaver|nan-fill-int-cast
 - conditions: fix inside the `np.full` branch of `H5SaverLowLevel.add_array` (module_saving.py:468,492 in pymodaq pass `fill_value=np.nan` explicitly); use 0 only when the dtype is not float/complex and the fill is non-finite, finite explicit fills and float/complex untouched; no signature or default change (saving.py:86, data_saving.py:769 stay); new tests: int array under `warnings.simplefilter('error')` reads back all 0 with int dtype, plus a float case still NaN, both backends and both Qt bindings; no existing test edited (`test_add_array_explicit_fill_value`, NaN tests, `TestDataToExportExtendedSaver::test_save`); show the new test fails on the old code; PR body notes that unfilled int cells equal a real 0 (config_template.toml:30 already says nan is float-only)
 - verdicts: decider-compat-risk: approve — conditional on the above; decider-test-change: approve — added test only
-- status: proposed — touches tests, h5 output for int arrays changes (from an undefined cast value to 0)
+- status: approved — owner, 2026-12-10
 
 ## T-pymodaq_data-021 argmean/argstd with a navigation axis
 - scope: pymodaq_data   specialty: refactor   risk: medium
@@ -48,4 +48,4 @@ Order: the four tasks touch different files (data.py, plotting/utils.py, saving.
 - finding: pymodaq_data:argmean-argstd-nav-axis
 - conditions: verified in code by triage and both deciders: 1D `values` vs (nav..., N) weights raises AxisError; broadcast `values` to `dat.shape`, `axis=-1`, keep the reduced dim of `w_avg` with `w_avg[..., np.newaxis]` (not `keepdims`, no numpy pin); argmean passes `distribution=` like argmin/argmax (lines 159, 190); no-nav result unchanged (shape (1,)); new test with `nav_indexes=(0,)` for both processors compares each row to `np.average` and checks shape (Nnav,) and nav_indexes; the no-nav test at :76-84 stays as is, only the stale comment at :77 may be reworded (PR body says why); process_to_scalar.py coverage not lower (report before/after); the duplicated argmean/argstd body is not refactored here
 - verdicts: decider-compat-risk: approve — conditional; decider-test-change: approve — comment rewording justified by the fix, veto if coverage drops or an assertion is loosened
-- status: proposed — touches tests
+- status: approved — owner, 2026-12-10
