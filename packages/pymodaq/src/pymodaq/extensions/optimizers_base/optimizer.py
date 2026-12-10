@@ -280,7 +280,10 @@ class OptimizationRunner(QtCore.QObject):
                     break
 
                 self.current_time = time.perf_counter()
-                QtWidgets.QApplication.processEvents()
+                # This loop runs on its own thread (self.runner_thread) and never returns to
+                # that thread's own event loop between iterations, so without this, a queued
+                # command from the GUI thread (STOP, BOUNDS, RESTART...) would never be
+                # delivered to process_commands() until the loop exits on its own.
                 QtWidgets.QApplication.processEvents()
             logger.info('Optimisation loop exiting')
             self.modules_manager.connect_actuators(False)
@@ -393,7 +396,11 @@ class GenericOptimization(CustomExt):
         self.module_and_data_saver.h5saver = self.h5saver  # force all control modules to update their h5saver
 
     def close_file(self):
+        """Close the file, the saving of the extension in it (if any) is then over: its picture is taken and announced"""
+        picture = self.take_saving_snapshot() if self._module_and_data_saver is not None else None
         self.h5saver.close_file()
+        if self._module_and_data_saver is not None:
+            self._module_and_data_saver.end_saving(picture)
 
     def add_data(self, data: DataToSave):
         if self.is_action_checked(OptimizerAction.SAVE):
@@ -725,7 +732,6 @@ class GenericOptimization(CustomExt):
     def update_actuators(self, actuators: List[str]):
         if self.is_action_checked(OptimizerAction.INI_RUNNER):
             self.get_action(OptimizerAction.INI_RUNNER).trigger()
-            QtWidgets.QApplication.processEvents()
 
         self._save_main_settings = False
 
@@ -811,14 +817,14 @@ class GenericOptimization(CustomExt):
             if self.is_action_checked(OptimizerAction.INI_RUNNER):
                 if self.is_action_checked(OptimizerAction.RUN):
                     self.get_action(OptimizerAction.RUN).trigger()
-                    QtWidgets.QApplication.processEvents()
                 self.get_action(OptimizerAction.INI_RUNNER).trigger()  # for the model/algo de-initialization to correctly resave data
                 # afterwards
-                QtWidgets.QApplication.processEvents()
                 self.get_action(OptimizerAction.INI_RUNNER).trigger()
 
     def ini_saver(self):
         if self.is_action_checked(OptimizerAction.SAVE):
+            if self._module_and_data_saver is not None:
+                self.close_file()  # the saving of the saver that is replaced ends here, not with the new saver
             self.module_and_data_saver = module_saving.OptimizerSaver(
                 self, enl_axis_names=self.modules_manager.selected_actuators_name,
                 enl_axis_units=[act.units for act in self.modules_manager.actuators])
@@ -847,12 +853,18 @@ class GenericOptimization(CustomExt):
 
         if self.is_action_checked(OptimizerAction.RUN):
             self.get_action(OptimizerAction.RUN).trigger()
-            QtWidgets.QApplication.processEvents()
 
         self.set_algorithm()
         self.model_class.runner_initialized()
         self.command_runner.emit(utils.ThreadCommand(OptimizerToRunner.RESTART, self.algorithm))
         self.update_prediction_function()
+        if self.is_action_checked(OptimizerAction.SAVE):
+            # before the displays are cleared: the picture of the previous saving shows its result
+            self.check_create_save_node()
+        else:
+            # the new optimization is not saved: the previous saving still ends with its own result
+            self.end_saving()
+
         if self.viewer_observable is not None:
             for viewer in self.viewer_observable.viewers:
                 if isinstance(viewer, Viewer0D):
@@ -863,15 +875,14 @@ class GenericOptimization(CustomExt):
         self.ini_temp_file()
         self.ini_live_plot()
 
-        if self.is_action_checked(OptimizerAction.SAVE):
-            self.check_create_save_node()
-
         self.get_action(OptimizerAction.RUN).trigger()
 
     def check_create_save_node(self):
         node_is_empty = (
             len(self.module_and_data_saver.get_set_node().children()) == 0 or
             len(self.module_and_data_saver.get_set_node().get_child('Detector000').children()) == 0)
+        if not node_is_empty:  # a new group starts a new saving: the previous one is over
+            self.end_saving()
         node = self.module_and_data_saver.get_set_node(new=not node_is_empty)
         self.h5saver.settings.child('current_scan_name').setValue(node.name)
 
@@ -922,7 +933,6 @@ class GenericOptimization(CustomExt):
             self.enable_settings_run(True)
             if self.is_action_checked(OptimizerAction.RUN):
                 self.get_action(OptimizerAction.RUN).trigger()
-                QtWidgets.QApplication.processEvents()
 
             self._status_message_label.setText('Quitting Runner Thread')
             try:
@@ -1024,8 +1034,6 @@ class GenericOptimization(CustomExt):
             self.set_action_enabled(OptimizerAction.GO_TO, False)
             self.set_action_enabled(OptimizerAction.INI_RUNNER, False)
             self.command_runner.emit(utils.ThreadCommand(OptimizerToRunner.START))
-            QtWidgets.QApplication.processEvents()
-            QtWidgets.QApplication.processEvents()
             self.command_runner.emit(utils.ThreadCommand(OptimizerToRunner.RUN))
         else:
             self._status_message_label.setText('Pausing Optimization')
@@ -1035,7 +1043,6 @@ class GenericOptimization(CustomExt):
             self.set_action_enabled(OptimizerAction.GO_TO_BEST, True)
             self.set_action_enabled(OptimizerAction.GO_TO, True)
             self.set_action_enabled(OptimizerAction.INI_RUNNER, True)
-            QtWidgets.QApplication.processEvents()
 
     def thread_status(self, status: utils.ThreadCommand):
         """To reimplement if needed"""

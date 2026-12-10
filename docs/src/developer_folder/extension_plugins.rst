@@ -71,7 +71,13 @@ initialize your class when launching it from the menu. Below you'll find a sampl
 extension class called ``MyExtension`` (from the *pymodaq_plugins_template* package)
 
 
-.. code-block::
+.. code-block:: python
+
+    from qtpy import QtCore
+    from pymodaq_utils.config import GlobalConfig
+    from pymodaq.utils.custom_ext import CustomExt
+
+    config = GlobalConfig()
 
     EXTENSION_NAME = 'MY_EXTENSION_NAME'
     CLASS_NAME = 'MyExtension'
@@ -81,7 +87,7 @@ extension class called ``MyExtension`` (from the *pymodaq_plugins_template* pack
         params = [
             {'title': 'Main settings:', 'name': 'main_settings', 'type': 'group', 'children': [
                 {'title': 'Save base path:', 'name': 'base_path', 'type': 'browsepath',
-                 'value': config['data_saving']['h5file']['save_path']},
+                 'value': config['data', 'data_saving', 'h5file', 'save_path']},
                 {'title': 'File name:', 'name': 'target_filename', 'type': 'str', 'value': "", 'readonly': True},
                 {'title': 'Date:', 'name': 'date', 'type': 'date', 'value': QtCore.QDate.currentDate()},
                 {'title': 'Do something, such as showing data:', 'name': 'do_something', 'type': 'bool', 'value': False},
@@ -102,6 +108,11 @@ extension class called ``MyExtension`` (from the *pymodaq_plugins_template* pack
         def __init__(self, dockarea, dashboard):
             super().__init__(dockarea, dashboard)
             self.setup_ui()
+
+        def value_changed(self, param):
+            # called each time the user changes a setting
+            if param.name() == 'do_something':
+                self.settings.child('main_settings', 'something_done').setValue(param.value())
 
 With such a file in the extensions folder, the dashboard will be able to see it and will list it into its available
 extensions. Then you'll have to code the inners of your extension following the ``CustomExt`` class, which extends
@@ -137,7 +148,7 @@ your package, checking that it loads and closes:
     def test_do_something():
         with loaded_extension(MyExtension) as (dashboard, extension):
             extension.settings.child('main_settings', 'do_something').setValue(True)
-            assert extension.settings.child('other_settings', 'something_done').value()
+            assert extension.settings.child('main_settings', 'something_done').value()
 
 The Dashboard is empty: no instrument is loaded in it. Set ``strict_imports = True`` on the mixin in the CI of your plugin, so that an extension
 that cannot be imported fails instead of being skipped. The extensions of PyMoDAQ itself are tested with the same
@@ -185,3 +196,24 @@ To make your models visible:
 The package `pymodaq_plugins_mockexamples <https://github.com/PyMoDAQ/pymodaq_plugins_mockexamples>`__ gathers working
 examples of models together with the mock actuators and detectors to try them with: start from there rather than from
 a blank file, and see the page of each extension for the methods to implement.
+
+
+Adding a manager to the Dashboard
+---------------------------------
+
+A manager (see :ref:`custom_app`; a subclass of ``ManagerBase``, such as the ``StateManager``) keeps its entries as files
+and gets its own menu in the *Tools* menu of the Dashboard and its own toolbar. A PyMoDAQ plugin package can add one
+without changing PyMoDAQ by declaring it in the ``pymodaq.managers`` entry point group of its *pyproject.toml*:
+
+.. code-block:: toml
+
+    [project.entry-points."pymodaq.managers"]
+    ontology = "pymodaq_ontology.manager:OntologyManager"
+
+The value is ``module:Class``. The Dashboard instantiates the class as ``OntologyManager(dashboard=dashboard)`` after the
+user interface is set up, enables its menu and toolbar once an experiment is loaded, and calls its ``quit_fun`` when it
+closes. The manager is shown with its ``entry_type`` (menu and toolbar title) and its ``icon_name``.
+At its first discovery, the preference ``managers/<name>/show_toolbar`` (``true``) is created in the PyMoDAQ
+configuration file (``<name>`` is the entry point name): the user can set it to ``false`` to stop the Dashboard
+from adding the toolbar of the manager, its menu being always added. A manager that
+cannot be imported, or that does not derive from ``ManagerBase``, is logged and ignored.

@@ -236,19 +236,50 @@ class DataDistribution(BaseEnum):
     spread = 1
 
 
+def _value_to_index(axis: Axis, value) -> int:
+    """Index of the axis data corresponding to a value, clipped to [0, len(axis)]
+
+    Works for ascending and descending axes. As for :meth:`Axis.find_index`, a value above (below for
+    descending axes) the last one is clipped to len(axis) so that it can be used as the (exclusive) stop of a slice
+    """
+    if isinstance(value, Q_):
+        value = value.m_as(axis.units)
+    axis_data = axis.get_data()
+    if len(axis_data) > 1 and axis_data[0] > axis_data[-1]:  # descending axis
+        if value >= axis_data[0]:
+            return 0
+        if value <= axis_data[-1]:
+            return len(axis_data)
+        return int(np.argmin(np.abs(axis_data - value)))
+    return axis.find_index(value)
+
+
 def _compute_slices_from_axis(axis: Axis, _slice, *ignored, is_index=True, **ignored_also):
+    """Convert, if needed, a slice (or a number) defined on axis values into a slice (or an int) of indexes
+
+    Value limits of slices are clipped to the axis range, can be given in any order and the axis can be ascending or
+    descending.
+
+    Raises
+    ------
+    ValueError
+        if the slice defined by values does not select any point of the axis
+    """
     if not is_index:
         if isinstance(_slice, (numbers.Number, Q_)):
-            if not is_index:
-                _slice = axis.find_index(_slice)
+            _slice = axis.find_index(_slice)
         elif _slice is Ellipsis:
             return _slice
         elif isinstance(_slice, slice) and not (_slice.start is None and
                 _slice.stop is None and _slice.step is None):
-            start = axis.find_index(
-                _slice.start if _slice.start is not None else axis.get_data()[0])
-            stop = axis.find_index(
-                _slice.stop if _slice.stop is not None else axis.get_data()[-1])
+            start = _value_to_index(
+                axis, _slice.start if _slice.start is not None else axis.get_data()[0])
+            stop = _value_to_index(
+                axis, _slice.stop if _slice.stop is not None else axis.get_data()[-1])
+            start, stop = sorted((start, stop))
+            if start == stop:
+                raise ValueError(f'The slice {_slice.start}:{_slice.stop} does not select any point of '
+                                 f'the axis {axis.label} (range: {np.min(axis.get_data())} - {np.max(axis.get_data())})')
             _slice = slice(start, stop)
     return _slice
 
@@ -1087,9 +1118,15 @@ class DataBase(ExtraAttributesMixin, DataLowLevel, NDArrayOperatorsMixin):
                 return [float(np.mean(data_array)) for data_array in self.data]
 
     def equal_to(self, other: 'DataBase', epsilon: Union[float, pint.Quantity])-> bool:
-        """ Check if two data object are equal within epsilon """
+        """ Check if two data object are equal within epsilon
+
+        Two data objects that do not have the same number of arrays or arrays of the same shapes are never equal
+        """
         if isinstance(epsilon, numbers.Number):
             epsilon = Q_(epsilon, self.units)
+        if len(self) != len(other) or any(np.shape(mine) != np.shape(theirs)
+                                          for mine, theirs in zip(self.data, other.data)):
+            return False
         try:
             # using below epsilon - Q_(0, self.units) to handle units with offset/scaling like
             # °C and °F where the diff produce a derived unit (delta_degree_Celsius) that do
@@ -2477,7 +2514,8 @@ class DataWithAxes(DataBase, SerializableBase):
 
         Notes
         -----
-        The update of the sum of squared deviations from the mean is Welford's online algorithm [1]_ [2]_, with
+        The update of the sum of squared deviations from the mean is Welford's online algorithm [Welford1962]_
+        [Knuth1998]_, with
         ``S_N = S_(N-1) + (x_N - mean_(N-1)) * (x_N - mean_N)`` (complex conjugate on the second factor for complex
         data). The errors are then ``sqrt(S_N / (N (N - 1)))``, i.e. the sample standard deviation (``ddof=1``)
         divided by ``sqrt(N)``.
@@ -2487,9 +2525,9 @@ class DataWithAxes(DataBase, SerializableBase):
 
         References
         ----------
-        .. [1] B. P. Welford, "Note on a method for calculating corrected sums of squares and products",
+        .. [Welford1962] B. P. Welford, "Note on a method for calculating corrected sums of squares and products",
            Technometrics 4 (1962) 419-420.
-        .. [2] D. E. Knuth, The Art of Computer Programming, vol. 2, section 4.2.2.
+        .. [Knuth1998] Donald E. Knuth, The Art of Computer Programming, vol. 2, section 4.2.2.
         """
         averaged_data = cast(DataWithAxes, self.average(other, weight))
         n_data = weight + 1
@@ -2540,14 +2578,15 @@ class DataWithAxes(DataBase, SerializableBase):
         Notes
         -----
         The errors are taken as the standard deviations of independent, normally distributed measurements. The
-        weights are the inverse of their variances, the minimum-variance unbiased estimator [1]_ [2]_.
+        weights are the inverse of their variances, the minimum-variance unbiased estimator [Bevington]_
+        [Taylor1997]_.
 
         References
         ----------
-        .. [1] P. R. Bevington and D. K. Robinson, Data Reduction and Error Analysis for the Physical Sciences,
-           McGraw-Hill, section on the weighted average.
-        .. [2] J. R. Taylor, An Introduction to Error Analysis, University Science Books, section on the weighted
-           average.
+        .. [Bevington] P. R. Bevington and D. K. Robinson, Data Reduction and Error Analysis for the Physical
+           Sciences, McGraw-Hill, section on the weighted average.
+        .. [Taylor1997] J. R. Taylor, An Introduction to Error Analysis, University Science Books, section on the
+           weighted average.
         """
         if self.errors is None or other.errors is None:
             raise ValueError('Both data should carry errors to be combined')

@@ -7,28 +7,58 @@ name = "pymodaq"
 dynamic = [
     "version",
 ]
-description = "Modular Data Acquisition with Python"
+description = "Python framework to control scientific instruments (cameras, motors, detectors...) and acquire data from a GUI Dashboard: plugins, live viewers, scans, HDF5 saving"
+keywords = [
+    "data acquisition",
+    "DAQ",
+    "instrument control",
+    "instrumentation",
+    "laboratory automation",
+    "experiment control",
+    "hardware control",
+    "scientific instruments",
+    "measurement",
+    "GUI",
+    "Qt",
+    "camera",
+    "motion control",
+    "actuator",
+    "detector",
+    "scan",
+    "HDF5",
+    "plugins",
+    "LECO",
+    "physics",
+    "optics",
+    "spectroscopy",
+    "microscopy",
+]
 readme = "README.rst"
 license = { file="LICENSE" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [
     { name = "Sébastien Weber", email = "sebastien.weber@cemes.fr" },
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
-    "Environment :: Other Environment",
+    "Environment :: X11 Applications :: Qt",
+    "Environment :: Win32 (MS Windows)",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
     "Natural Language :: English",
     "Operating System :: OS Independent",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.13",    
+    "Topic :: Scientific/Engineering",
     "Topic :: Scientific/Engineering :: Human Machine Interfaces",
+    "Topic :: Scientific/Engineering :: Physics",
     "Topic :: Scientific/Engineering :: Visualization",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Software Development :: User Interfaces",
+    "Topic :: System :: Hardware",
 ]
 dependencies = [
     "pymodaq_utils>=5.3.5.dev0",
@@ -39,7 +69,7 @@ dependencies = [
     "pymodaq_plugins_mock>=5.0.12",
     "simple_pid",
     "qtconsole",
-    "pyleco>0.3; python_version>=\"3.10\"",
+    "pyleco>0.3",
     "bayesian-optimization>=2.0",
     "adaptive",
     "pyyaml",
@@ -66,10 +96,6 @@ pyqt6 = [
     "pyqt6!=6.12.0",  # no PyQt6-WebEngine matches 6.12.0 yet: QtWebEngineCore fails to load
 ]
 
-pyqt5= [
-    "pyqt5"
-]
-
 
 [project.scripts]
 check_extension = "pymodaq_utils.plugin_tools.extension_checks:main"
@@ -85,7 +111,9 @@ ramping = "pymodaq.extensions.ramping.ramping:main"
 sequencer = "pymodaq.extensions.sequencer.sequencer:main"
 
 [project.urls]
-Homepage = "http://pymodaq.cnrs.fr"
+Homepage = "https://pymodaq.cnrs.fr"
+Documentation = "https://pymodaq.cnrs.fr/en/latest/"
+Changelog = "https://pymodaq.cnrs.fr/en/latest/changelog.html"
 Source = "https://github.com/PyMoDAQ/PyMoDAQ"
 Tracker = "https://github.com/PyMoDAQ/PyMoDAQ/issues"
 

@@ -76,6 +76,8 @@ and you can in the mean time look at this `video`__
 __ https://youtu.be/9O6pqz89UT8
 
 
+.. _instrument_plugin_naming_convention:
+
 Naming convention
 -----------------
 
@@ -288,7 +290,11 @@ In this example ``XxxxWrapper`` stands for the wrapper of your instrument that `
 
 ``move_rel_and_wait``, ``move_home_and_wait`` and ``make_detector`` / ``grab_and_wait`` / ``assert_units`` work the
 same way, and a slave axis of a multi-axes controller is created with ``make_actuator(plugin_class,
-controller=master.controller)``. The helpers reproduce what the Dashboard does around the plugin: the target is
+controller=master.controller)``. The other keyword arguments of ``make_actuator`` / ``make_detector`` set settings
+before the initialization: a top level setting by its name and, from PyMoDAQ 5.3.11, a group by a dict of the values
+of its children, as in ``make_actuator(plugin_class, epsilon=0.1, bounds={'is_bounds': True, 'max_bound': 5.})``
+(``pymodaq_gui.parameter.utils.set_param_values`` does it, and an unknown name raises a ``KeyError`` listing the valid
+ones). The helpers reproduce what the Dashboard does around the plugin: the target is
 expressed in the axis unit before reaching ``move_abs``, and the end of a move is signalled once ``poll_moving`` has
 run. After a ``move_home`` the position is not polled (as in PyMoDAQ): ``move_home_and_wait`` waits for the plugin to
 call ``self.move_done()`` and raises a ``SignalTimeout`` if it never does, see :ref:`move_home`. The tests of the helpers themselves (*tests/utils/plugin_harness_test.py* in the PyMoDAQ repository) contain
@@ -395,9 +401,6 @@ declares the mandatory attributes and methods, and its ``TODO`` comments tell wh
 The static rules above list what is left to do.
 
 
-.. _hardware_settings:
-
-
 .. _value_reached:
 
 Value Reached?
@@ -465,6 +468,8 @@ value and the *Moving* state of the UI) and flags the move as done. The way to d
 
 If the homing takes long, you can refresh the value displayed meanwhile with ``self.emit_value(position)``, see
 :ref:`DAQ_Move specific commands<daq_move_commands>`.
+
+.. _hardware_settings:
 
 Hardware Settings
 -----------------
@@ -632,15 +637,16 @@ and further processed by DAQ_Scan or DAQ_Viewer instances. The code below is an 
     x_axis = Axis(label='Wavelength', units= "nm", data = vector_X)
     y_axis = Axis(data=vector_Y)
     self.dte_signal.emit(DataToExport('mydata', data=[
-        DataFromPlugins(name='Camera',data=[data2D_0, data2D_1,...],
-                        dim='Data2D', x_axis=x_axis,y_axis=y_axis),
-        DataFromPlugins(name='Spectrum',data=[data1D_0, data1D_1,...],
-                        dim='Data1D', x_axis=x_axis, labels=['label0', 'label1', ...]),
-        DataFromPlugins(name='Current',data=[data0D_0, data0D_1,...],
+        DataFromPlugins(name='Camera', data=[data2D_0, data2D_1],
+                        dim='Data2D', x_axis=x_axis, y_axis=y_axis),
+        DataFromPlugins(name='Spectrum', data=[data1D_0, data1D_1],
+                        dim='Data1D', x_axis=x_axis, labels=['label0', 'label1']),
+        DataFromPlugins(name='Current', data=[data0D_0, data0D_1],
                         dim='Data0D'),
-        DataFromPlugins(name='Datacube',data=[dataND_0, dataND_1,...],
-                        dim='DataND', nav_indexes=(0,2),
-                        axes=[Axis(data=.., label='Xaxis', units= "µm", index=0)]))
+        DataFromPlugins(name='Datacube', data=[dataND_0, dataND_1],
+                        dim='DataND', nav_indexes=(0, 2),
+                        axes=[Axis(data=vector_nav, label='Xaxis', units="µm", index=0)]),
+    ]))
 
 Such an emitted signal would trigger the initialization of 4 data viewers in the viewer module. One for each
 ``DataFromPlugins`` in the data attribute (which is a list of DataFromPlugins). The type of data viewer will be
@@ -727,7 +733,7 @@ The code below is derived from *daq_Andor_SDK2* (in *andor* hardware folder) and
         def ini_camera(self):
             ...
             callback = AndorCallback(self.controller.WaitForAcquisition) # the callback is linked to the controller WaitForAcquisition method
-            self.callback_thread = QtCore.QThread() #creation of a Qt5 thread
+            self.callback_thread = QtCore.QThread()  # creation of a Qt thread
             callback.moveToThread(self.callback_thread) #callback object will live within this thread
             callback.data_sig.connect(self.emit_data)  # when the wait for acquisition returns (with data taken), emit_data will be fired
 
@@ -739,15 +745,15 @@ The code below is derived from *daq_Andor_SDK2* (in *andor* hardware folder) and
             ...
             self.callback_signal.emit()  #trigger the wait_for_acquisition method
 
-    def emit_data(self):
-        """
-            Function used to emit data obtained by callback.
-        """
-        ...
-        self.dte_signal.emit(
-            DataToExport('mydata',
-                         data=[DataFromPlugins('Camera',
-                                               data=[np.squeeze(self.data.reshape((sizey, sizex)).astype(np.float))])])
+        def emit_data(self):
+            """
+                Function used to emit data obtained by callback.
+            """
+            ...
+            self.dte_signal.emit(
+                DataToExport('mydata',
+                             data=[DataFromPlugins('Camera',
+                                                   data=[np.squeeze(self.data.reshape((sizey, sizex)).astype(float))])]))
 
 
     class AndorCallback(QtCore.QObject):
@@ -785,11 +791,11 @@ controller provides an efficient method to do it (that will save time) then you 
 .. code-block:: python
 
     class DAQ_NDViewer_Template(DAQ_Viewer_base):
-    """
-     Template to be used in order to write your own viewer modules
-    """
-        hardware_averaging = True #will use the accumulate acquisition mode if averaging
-        #is True else averaging is done software wise
+        """
+        Template to be used in order to write your own viewer modules
+        """
+        hardware_averaging = True  # will use the accumulate acquisition mode if averaging
+        # is True else averaging is done software wise
 
 
 .. note::
@@ -914,8 +920,8 @@ and call whatever module I need within (meaning there is a __init__.py file in t
 
 .. code-block:: python
 
-    #import controller wrapper
-    from pymodaq_plugins.hardware.andor import daq_AndorSDK2 #this import the module DAQ_AndorSDK2 containing classes, methods...
+    # import the controller wrapper from the hardware folder of the plugin package
+    from pymodaq_plugins_andor.hardware.andor import daq_AndorSDK2  # the module containing classes, methods...
     #and then use it as you see fit in your module
 
 
@@ -1108,6 +1114,8 @@ variables:
   * *limits*: the object should be a sequence listing the limits of the parameter (depends on the type of parameter)
   * *options*: the object is a dictionary defining the options to modify
   * *childAdded*: the object is a dictionary generated using SaveState of a given Parameter
+  * *childRemoved* (``update_settings`` only): the object is the name of the child to remove, and the path is the one
+    of its parent. The settings tree of a plugin sends it by itself when the plugin removes a parameter
 
 
 .. _daq_move_commands:
@@ -1134,6 +1142,12 @@ You can directly modify the printed current actuator's value using the
 ``emit_value(DataActuator(data=12.4, units='m'))`` method which is a shortcut
 of ``emit_status(ThreadCommand('get_actuator_value', DataActuator(data=12.4, units='m')))``.
 In that case the printed value would show ``12.4 m``.
+
+The position of an actuator can be an array (a waveform sent to an analog output, for instance). The UI then shows the
+mean of the data. To show another scalar (the amplitude of a sine, the index of a waveform in a list...), give it with
+the ``display_value`` extra attribute:
+``DataActuator('wave', data=[array], units='V', display_value=2.5)``
+(a number in the units of the data or a pint quantity, see :py:meth:`value_to_display<pymodaq.utils.data.DataActuator.value_to_display>`).
 
 You can also modify some SpinBox of the UI (the ones used to specify the absolute values) using the *set_allowed_values*
 command. In that case the attribute argument of the ThreadCommand should be a dictionary, see

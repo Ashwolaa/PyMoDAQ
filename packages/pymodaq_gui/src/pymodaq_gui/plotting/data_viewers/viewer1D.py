@@ -20,6 +20,7 @@ from pymodaq_utils import utils
 
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.plotting.data_viewers.viewer import ViewerBase
+from pymodaq_gui.plotting.utils import plot_utils
 from pymodaq_gui.plotting.utils.plot_utils import make_dashed_pens
 from pymodaq_gui.plotting.items.roi import RoiInfo
 from pymodaq_gui.plotting.items.roi import LinearROI, ROIDim
@@ -504,13 +505,22 @@ class View1D(ActionManager, QObject):
 
     def show_ROI_select(self):
         self.ROIselect.setVisible(self.is_action_checked('ROIselect'))
+        # center the selection on the current view and size it to a fraction of it
+        fraction = plot_utils.config('gui', 'viewer', 'roi_default_size_fraction')
+        xmin, xmax = self.plotitem.vb.viewRange()[0]
+        width = (xmax - xmin) * fraction
+        center = (xmin + xmax) / 2
+        self.ROIselect.setRegion((center - width / 2, center + width / 2))
 
     def setup_actions(self):
+        # same ordering/grouping as View2D: ROI / crosshair, then data display, then view
         self.add_action('roi', 'ROI', 'calculate', tip='Show/Hide ROI panel', checkable=True)
         self._actions['do_math'] = self.get_action('roi')  # for backcompatibility
+        self.add_action('ROIselect', 'ROI Select', 'select',
+                        tip='Show/Hide ROI selection area', checkable=True)
         self.add_action('crosshair', 'Crosshair', 'add_2', 'Show data cursor', checkable=True)
-        self.add_action('aspect_ratio', 'AspectRatio', 'aspect_ratio', 'Fix the aspect ratio',
-                        checkable=True)
+        self.toolbar.addSeparator()
+
         self.add_action('scatter', 'Scatter', 'scatter_plot', 'Switch between line or scatter plots',
                         checkable=True)
         self.add_action('xyplot', 'XYPlotting', 'function',
@@ -525,8 +535,10 @@ class View1D(ActionManager, QObject):
         self.add_action('sort', 'Sort Data', 'sort',
                         'Display data in a sorted fashion with respect to axis',
                         checkable=True)
-        self.add_action('ROIselect', 'ROI Select', 'select',
-                        tip='Show/Hide ROI selection area', checkable=True)
+        self.toolbar.addSeparator()
+
+        self.add_action('aspect_ratio', 'AspectRatio', 'aspect_ratio', 'Fix the aspect ratio',
+                        checkable=True)
         self.add_action('x_label', 'x:')
         self.add_action('y_label', 'y:')
 

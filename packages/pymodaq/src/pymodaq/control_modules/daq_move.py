@@ -91,6 +91,7 @@ class DAQ_Move(ParameterControlModule):
     _ini_hw_cmd = ControlToHardware.INI_HARDWARE
 
     move_done_signal = Signal(DataActuator)
+    move_failed_signal = Signal(str, str)  # title of the module and message of the exception raised by the plugin
     current_value_signal = Signal(DataActuator)
     bounds_signal = Signal(bool)
 
@@ -146,6 +147,9 @@ class DAQ_Move(ParameterControlModule):
             self.actuator = kwargs.get("actuator", ACTUATOR_NAMES[0])
 
         self._move_done_bool = True
+        # commands sent directly to the hardware (for instance by the ModulesManager during a scan) must also show
+        # that the actuator is moving
+        self.command_hardware.connect(self._show_move_started)
 
         self._current_value = DataActuator(title, units=self.units)
         self._target_value = DataActuator(title, units=self.units)
@@ -161,7 +165,7 @@ class DAQ_Move(ParameterControlModule):
     @property
     def current_value(self) -> DataActuator:
         if self._current_value.origin is None or self._current_value.origin == '':
-            self.current_value.origin = self.title
+            self._current_value.origin = self.title
         return self._current_value
 
     @property
@@ -387,6 +391,19 @@ class DAQ_Move(ParameterControlModule):
             self.move_rel(move_command.value)
         elif move_command.move_type == "home":
             self.move_home(move_command.value)
+
+    def _show_move_started(self, command: ThreadCommand) -> None:
+        """Slot of ``command_hardware``: the UI shows the actuator as moving as soon as a move order is sent
+
+        The move orders sent by :meth:`move_abs`, :meth:`move_rel` and :meth:`move_home` already do so, this
+        covers the ones emitted directly on ``command_hardware`` (the status LED then turns to running until the
+        move is done).
+        """
+        if command.command in (ControlToHardwareMove.MOVE_ABS, ControlToHardwareMove.MOVE_REL,
+                               ControlToHardwareMove.MOVE_HOME) and self._move_done_bool:
+            if self.ui is not None:
+                self.ui.move_done = False
+            self._move_done_bool = False
 
     def move_abs(self, value: Union[DataActuator, numbers.Number], send_to_leco=False):
         """Move the connected hardware to the absolute value
@@ -716,6 +733,7 @@ class DAQ_Move(ParameterControlModule):
             * **ini_stage**: obtains info from the initialization
             * **get_actuator_value**: update the UI current value
             * **move_done**: update the UI current value and emits the move_done signal
+            * **move_failed**: the plugin raised an exception while moving, emits the move_failed_signal signal
             * **outofbounds**: emits the bounds_signal signal with a True argument
             * **set_allowed_values**: used to change the behaviour of the spinbox controlling absolute values (see
               :meth:`DAQMoveUI.set_abs_spinbox_properties<pymodaq.control_modules.daq_move_ui.ui_base.DAQMoveUI.set_abs_spinbox_properties>`
@@ -782,6 +800,14 @@ class DAQ_Move(ParameterControlModule):
 
             if self.settings.child("main_settings", "leco", "leco_connected").value() and self._send_to_leco:
                 self._leco_commands_signal.emit(ThreadCommand(LECOMoveCommands.MOVE_DONE, data_act))
+
+        elif status.command == ThreadStatusMove.MOVE_FAILED:
+            self._move_done_bool = True  # nothing is moving anymore
+            if self.ui is not None:
+                self.ui.move_done = True  # the UI is not busy anymore, but this also clears its error...
+            self.update_status(f'Error: {status.attribute}', log=False)  # already logged by the worker
+            self._set_in_error(True, str(status.attribute))  # ...that the failed move sets (as the ERROR status)
+            self.move_failed_signal.emit(self.title, str(status.attribute))
 
         elif status.command == ThreadStatusMove.OUT_OF_BOUNDS:
             logger.warning(f"The Actuator {self.title} has reached its defined bounds")
@@ -1058,7 +1084,11 @@ class ActuatorWorker(HardwareWorkerBase):
             else:  # custom commands for particular plugins
                 self._dispatch_custom_command(command)
         except Exception as e:
-            self.report_error(e, str(command.command))
+            if command.command in (ControlToHardwareMove.MOVE_ABS, ControlToHardwareMove.MOVE_REL,
+                                   ControlToHardwareMove.MOVE_HOME):
+                self.report_error(e, str(command.command), status=ThreadStatusMove.MOVE_FAILED)
+            else:
+                self.report_error(e, str(command.command))
 
     def stop_motion(self):
         """Stop hardware motion."""

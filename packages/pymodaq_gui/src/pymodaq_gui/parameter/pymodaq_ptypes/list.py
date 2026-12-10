@@ -2,6 +2,8 @@ from qtpy import QtWidgets, QtGui, QtCore
 from pyqtgraph.parametertree.parameterTypes.list import ListParameter, ListParameterItem
 from pyqtgraph.parametertree.Parameter import ParameterItem
 
+from pymodaq_gui.utils.styling import create_icon
+
 
 class Combo_pb(QtWidgets.QWidget):
 
@@ -22,9 +24,7 @@ class Combo_pb(QtWidgets.QWidget):
         self.combo.addItems(self.items)
         self.add_pb = QtWidgets.QPushButton()
         self.add_pb.setText("")
-        icon3 = QtGui.QIcon()
-        icon3.addPixmap(QtGui.QPixmap("icons:Add2.png"), QtGui.QIcon.Normal, QtGui.QIcon.Off)
-        self.add_pb.setIcon(icon3)
+        self.add_pb.setIcon(create_icon('add'))
         self.hor_layout.addWidget(self.combo)
         self.hor_layout.addWidget(self.add_pb)
         self.hor_layout.setSpacing(0)
@@ -40,6 +40,15 @@ class Combo_pb(QtWidgets.QWidget):
         self.addItem = self.combo.addItem
         self.addItems = self.combo.addItems
         self.findText = self.combo.findText
+
+    def blockSignals(self, block: bool) -> bool:
+        """Also block the signals of the inner combo box: they are the ones that report a change of value.
+
+        A parameter blocks the signals of its widget while it rebuilds it (new limits): without this the inner combo
+        box tells the parameter that its value changed to nothing, then to the first item.
+        """
+        self.combo.blockSignals(block)
+        return super().blockSignals(block)
 
 
 class ListParameterItem(ListParameterItem):
