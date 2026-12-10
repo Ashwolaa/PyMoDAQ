@@ -1866,7 +1866,7 @@ class AxesManagerUniform(AxesManagerBase):
 
     def get_shape_from_index(self, index: IndexType) -> int:
         """Get the data shape at the given index"""
-        if index > len(self._data_shape) or index < 0:
+        if index >= len(self._data_shape) or index < 0:
             raise IndexError('The specified index does not correspond to any data dimension')
         return self._data_shape[index]
 
@@ -2042,7 +2042,7 @@ class AxesManagerSpread(AxesManagerBase):
 
     def get_shape_from_index(self, index: IndexType) -> int:
         """Get the data shape at the given index"""
-        if index > len(self._data_shape) or index < 0:
+        if index >= len(self._data_shape) or index < 0:
             raise IndexError('The specified index does not correspond to any data dimension')
         return self._data_shape[index]
 

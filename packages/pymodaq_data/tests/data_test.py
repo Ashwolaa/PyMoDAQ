@@ -730,6 +730,8 @@ class TestDataWithAxesUniform:
             data.axes_manager.get_shape_from_index(-1)
         with pytest.raises(IndexError):
             data.axes_manager.get_shape_from_index(2)
+        with pytest.raises(IndexError, match='does not correspond'):
+            data.axes_manager.get_shape_from_index(len(DATA2D.shape))
 
     def test_get_axis_from_dim(self):
 
@@ -1109,6 +1111,11 @@ class TestDataWithAxesSpread:
     def test_compute_shape(self, init_data_spread):
         data, data_array, sig_axis, nav_axis_0, nav_axis_1, Nspread = init_data_spread
         assert data.axes_manager.compute_shape_from_axes() == data_array.shape
+
+    def test_get_shape_from_index_out_of_range(self, init_data_spread):
+        data, data_array, sig_axis, nav_axis_0, nav_axis_1, Nspread = init_data_spread
+        with pytest.raises(IndexError, match='does not correspond'):
+            data.axes_manager.get_shape_from_index(len(data_array.shape))
 
     def test_repr(self, init_data_spread):
         data, data_array, sig_axis, nav_axis_0, nav_axis_1, Nspread = init_data_spread
