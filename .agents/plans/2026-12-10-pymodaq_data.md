@@ -24,7 +24,7 @@ Order: the four tasks touch different files (data.py, plotting/utils.py, saving.
 - finding: packages/pymodaq_data/src/pymodaq_data/data.py:DataUniform.get_shape_from_index
 - conditions: only the two comparisons change, plus an added `pytest.raises(IndexError, match='does not correspond')` for index == ndim (DataUniform and a DataSpread case, else record DataSpread coverage as unverified); existing -1 and 2 assertions untouched; show the new test fails on the old `>`; coverage not lower; no reformatting
 - verdicts: decider-compat-risk: approve — same exception type, only the message changes, 0 plugin users; decider-test-change: approve — test added only, conditions above
-- status: approved — owner, 2026-12-10
+- status: done — branch agent/pymodaq_data/hygiene/2026-12-10-get-shape-from, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_data-019 PlotColors.check_color: reject a wrong-length colour (warn first)
 - scope: pymodaq_data   specialty: hygiene   risk: medium
