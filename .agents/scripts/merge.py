@@ -112,6 +112,8 @@ def cmd_candidates(a):
 
 # ------------------------------------------------------------------ start / ci
 def cmd_start(a):
+    if gitx.branch() == "dev_agent":
+        commit_state("Registry sync before the merge step [skip ci]")  # 2026-12-10: the cycle sync left registry.jsonl dirty; start refused
     T.clean_on("dev_agent")
     T.script("budget.py", "check", "--kind", "merge")
     import os
