@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-10 10:30 by `scripts/status.py`
+# Consortium status — generated 2026-12-10 10:37 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `20f63f308`; 935 commits ahead of upstream/dev (125 files changed, 2680 insertions(+), 473 deletions(-))
-- today: runs 8/20, specialist_runs 3/10, prs_opened 3/6, reviews 4/10; outcomes: ok 8
-- last /usage reading: 2026-12-10T09:30:51.892000+00:00  session 40% (resets Dec 10, 12pm (Europe/Paris))  week 45% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_data-019 .agents/plans/2026-12-10-pymodaq_data.md`
+- `dev_agent` at `034480578`; 936 commits ahead of upstream/dev (125 files changed, 2680 insertions(+), 473 deletions(-))
+- today: runs 9/20, specialist_runs 4/10, prs_opened 3/6, reviews 4/10; outcomes: ok 9
+- last /usage reading: 2026-12-10T09:31:33.669000+00:00  session 40% (resets Dec 10, 12pm (Europe/Paris))  week 45% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -27,7 +27,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- T-pymodaq_data-019 PlotColors.check_color: reject a wrong-length colour (warn first) — approved — owner, 2026-12-10 (after decider-test-change round 2)
+- `agent/pymodaq_data/hygiene/2026-12-10-plotcolors-check-color` (T-pymodaq_data-019, risk medium): pushed, waiting for /optimize-merge
 - T-pymodaq_data-020 Int extended arrays: no NaN-to-int cast in add_array — approved — owner, 2026-12-10
 - T-pymodaq_data-021 argmean/argstd with a navigation axis — approved — owner, 2026-12-10
 
@@ -63,11 +63,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_data] get_axis_from_index (data.py:1674) uses `>` like get_shape_from_index; index == ndim returns (False, None) instead of raising; behaviour change, needs
 - [pymodaq_data] get_axis_from_index (data.py:1674) uses '>' like get_shape_from_index; behaviour change, needs own task and compat check
 - [pymodaq_data] same `index > len(self._data_shape)` off-by-one at data.py:1674: index == ndim is not rejected (harmless today, returns False, None; unverified whethe
+- [pymodaq_gui] PyQt6 segfault in theming_test test_viewer2d_histograms_follow (unverified vs base)
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-09-merge-T-pymodaq_data-007-r3 | optimize-merge | ok | 5.5 | 6049 | T-pymodaq_data-007: done — PR #78 open, awaiting the human: registry r |
 | 2026-12-09-run-T-pymodaq_data-013-r1 | optimize-run | ok | 3.5 | 5829 | rework r1: restored DataSizeWarning resize-path coverage |
 | 2026-12-10-merge-T-pymodaq_data-013-r2 | optimize-merge | ok | 7.6 | 7099 | T-pymodaq_data-013: done — PR #79 open, awaiting the human: touches te |
 | 2026-12-10-run-T-pymodaq_data-016 | optimize-run | ok | 2.0 | 4477 | register_exporter: per-module except + logger.exception, return after  |
@@ -77,6 +77,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | plan-pymodaq_data-2026-12-10 | optimize-plan | ok | 4.5 | 70325 |  |
 | 2026-12-10-run-T-pymodaq_data-018 | optimize-run | ok | 2.8 | 5686 | > to >= in both get_shape_from_index, tests added |
 | 2026-12-10-merge-T-pymodaq_data-018-r1 | optimize-merge | ok | 6.0 | 6471 | T-pymodaq_data-018: done — PR #81 open, awaiting the human: touches te |
+| 2026-12-10-run-T-pymodaq_data-019 | optimize-run | ok | 4.5 | 8264 | check_color warns on non-3 length; pymodaq_gui PyQt6 theming test segf |
 
 ## Done so far
-- tasks done: 85; PRs merged into dev_agent: 77
+- tasks done: 86; PRs merged into dev_agent: 77
