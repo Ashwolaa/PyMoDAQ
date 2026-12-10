@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-10 11:26 by `scripts/status.py`
+# Consortium status — generated 2026-12-10 11:34 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `93cffe7cf`; 957 commits ahead of upstream/dev (125 files changed, 2723 insertions(+), 476 deletions(-))
-- today: runs 15/20, specialist_runs 7/10, prs_opened 5/6, reviews 7/10; outcomes: ok 15
-- last /usage reading: 2026-12-10T10:26:19.768000+00:00  session 67% (resets Dec 10, 12pm (Europe/Paris))  week 48% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `merge`
+- `dev_agent` at `9c29928fe`; 958 commits ahead of upstream/dev (125 files changed, 2723 insertions(+), 476 deletions(-))
+- today: runs 16/20, specialist_runs 7/10, prs_opened 6/6, reviews 8/10; outcomes: ok 16
+- last /usage reading: 2026-12-10T10:27:02.308000+00:00  session 67% (resets Dec 10, 12pm (Europe/Paris))  week 48% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `idle`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -20,6 +20,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-pymodaq_data-017** FileCopier.copy: per-destination lock — proposed (`.agents/plans/2026-12-08-pymodaq_data-r2.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
+- **T-pymodaq_data-019** — done — PR #84 open, awaiting the human: registry risk is medium; plan risk is medium; a decider vetoed or blocked it in the plan; plan shows 1 approving decider(s), 2 needed; reviewer: public_api yes;
 - **T-pymodaq_data-021** — done — PR #83 open, awaiting the human: registry risk is medium; plan risk is medium; touches tests: packages/pymodaq_data/tests/processeor_test.py
 - blocked: **T-pymodaq-002** — blocked — vetoed by both: qtpy has no PyQt6 QtStateMachine; owner to confirm states.py as a hard-rule-6 exception
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
@@ -27,7 +28,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- `agent/pymodaq_data/hygiene/2026-12-10-plotcolors-check-color` (T-pymodaq_data-019, risk medium): pushed, waiting for /optimize-merge
+- nothing queued
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -65,11 +66,11 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - [pymodaq_data] config `dynamic` default 'as_is' would make `np.dtype(array_type)` raise when array_to_save is None and array_type is None (unverified whether reachab
 - [pymodaq_data] argstd does not forward distribution= to DataCalculated, unlike argmean/argmin/argmax
 - [pymodaq_data] argmean/argstd docstrings describe argmin "indexes of the minimum", copy-paste
+- [pymodaq_data] `PlotColors(<generator of colours>)` is iterated by check_colors and then again in __init__, so it ends up empty (read in code, not run; pre-existing,
 
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| plan-pymodaq_data-2026-12-10 | optimize-plan | ok | 4.5 | 70325 |  |
 | 2026-12-10-run-T-pymodaq_data-018 | optimize-run | ok | 2.8 | 5686 | > to >= in both get_shape_from_index, tests added |
 | 2026-12-10-merge-T-pymodaq_data-018-r1 | optimize-merge | ok | 6.0 | 6471 | T-pymodaq_data-018: done — PR #81 open, awaiting the human: touches te |
 | 2026-12-10-run-T-pymodaq_data-019 | optimize-run | ok | 4.5 | 8264 | check_color warns on non-3 length; pymodaq_gui PyQt6 theming test segf |
@@ -79,6 +80,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-10-run-T-pymodaq_data-021 | optimize-run | ok | 3.1 | 6958 | argmean/argstd nav axis fixed; test added, coverage 93->94% |
 | 2026-12-10-merge-T-pymodaq_data-021-r1 | optimize-merge | ok | 6.5 | 7768 | T-pymodaq_data-021: done — PR #83 open, awaiting the human: registry r |
 | 2026-12-10-run-T-pymodaq_data-019-r1 | optimize-run | ok | 2.6 | 4471 | rework r1: check_color no longer consumes one-shot iterators |
+| 2026-12-10-merge-T-pymodaq_data-019-r2 | optimize-merge | ok | 6.2 | 7656 | T-pymodaq_data-019: done — PR #84 open, awaiting the human: registry r |
 
 ## Done so far
 - tasks done: 88; PRs merged into dev_agent: 79
