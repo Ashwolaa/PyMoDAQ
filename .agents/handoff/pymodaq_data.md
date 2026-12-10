@@ -1,8 +1,7 @@
-# Handoff: pymodaq_data — 2026-12-10 (/optimize-run T-pymodaq_data-016)
+# Handoff: pymodaq_data — 2026-12-10 (/optimize-merge T-pymodaq_data-016)
 
 ## Done
-- T-016 (register_exporter): branch agent/pymodaq_data/hygiene/2026-12-10 pushed, lint/layering/merge_gate lint green,
-  pyqt6 and pyside6 726 passed 5 skipped. No PR yet: next `/optimize-merge T-pymodaq_data-016`.
+- T-016 (register_exporter): rebased, static checks green, pr-reviewer verdict `changes` (see Blocked). No PR opened.
 - PRs #72-#78 (T-008, T-009, T-010, T-011, T-012, T-015, T-007): merged by the human into dev_agent
   (open-PR list on the fork shows only #79).
 - T-013: rebased on dev_agent, static checks green (lint, layering, merge_gate lint), pr-reviewer r2 approve
@@ -11,7 +10,10 @@
   Report: .agents/reports/pymodaq_data/2026-12-10-pr-review-T-pymodaq_data-013-r2.md
 
 ## Blocked
-- Nothing.
+- T-016: review r1 `changes`: new test test_register_exporter_broken_module (exporter_test.py:28) also passes without the
+  fix (good.py is listed before bad.py). Needs a test that fails on the old code: assert the logged import error
+  (caplog / patch utils.logger) and/or force bad.py first via Path.iterdir. Then `/optimize-run T-pymodaq_data-016` again.
+  Report: .agents/reports/pymodaq_data/2026-12-10-pr-review-T-pymodaq_data-016-r1.md
 
 ## Open findings (ranked)
 0b. DataUniform.get_shape_from_index uses `index > len` where `>=` looks intended (seen 2x, still open)
@@ -23,5 +25,5 @@
 5. Other r2 findings: see plan 2026-12-08-pymodaq_data-r2.md
 
 ## Next step
-- Coordinator: `/optimize-merge T-pymodaq_data-016`.
+- Coordinator: `/optimize-run T-pymodaq_data-016` (rework the test), then `/optimize-merge T-pymodaq_data-016`.
 - Human: review PR #79 (test-only, touches data_test.py, so merge_gate leaves it to the human), then older PRs #46, #47, #48.
