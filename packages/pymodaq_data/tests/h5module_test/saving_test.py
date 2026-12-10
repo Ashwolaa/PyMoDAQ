@@ -4,6 +4,8 @@ Created the 21/11/2022
 
 @author: Sebastien Weber
 """
+import warnings
+
 import numpy as np
 import pytest
 from datetime import datetime
@@ -135,6 +137,33 @@ class TestH5SaverLowLevel:
                                   scan_shape=(3,), add_scan_dim=True,
                                   fill_value=np.nan)
         assert np.all(np.isnan(array.read()))
+
+    def test_add_array_nan_fill_int_dtype_is_zero(self, h5saver_lowlevel):
+        """A non-finite fill cannot be an integer: unfilled int cells are 0, without cast warning."""
+        h5saver = h5saver_lowlevel
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            array = h5saver.add_array(h5saver.raw_group, 'TestNanInt', saving.DataType['data'],
+                                      data_dimension=DataDim['Data0D'],
+                                      data_shape=(4,), array_type=np.int32,
+                                      scan_shape=(3,), add_scan_dim=True,
+                                      fill_value=np.nan)
+        data = array.read()
+        assert data.dtype == np.int32
+        assert np.all(data == 0)
+
+    def test_add_array_nan_fill_float_dtype_stays_nan(self, h5saver_lowlevel):
+        h5saver = h5saver_lowlevel
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            array = h5saver.add_array(h5saver.raw_group, 'TestNanFloat', saving.DataType['data'],
+                                      data_dimension=DataDim['Data0D'],
+                                      data_shape=(4,), array_type=np.float32,
+                                      scan_shape=(3,), add_scan_dim=True,
+                                      fill_value=np.nan)
+        data = array.read()
+        assert data.dtype == np.float32
+        assert np.all(np.isnan(data))
 
     def test_add_array_instance_fill_value_as_default(self, h5saver_lowlevel):
         """Setting h5saver.fill_value acts as the default for all subsequent add_array calls."""

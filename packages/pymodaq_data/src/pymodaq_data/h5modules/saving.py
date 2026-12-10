@@ -370,7 +370,11 @@ class H5SaverLowLevel(H5Backend):
                     shape.extend(data_shape)
                 if array_to_save is None:
                     fill_value = self.fill_value if fill_value is None else fill_value
-                    array_to_save = np.full(shape, fill_value, dtype=np.dtype(array_type))
+                    dtype = np.dtype(array_type)
+                    if (not np.issubdtype(dtype, np.inexact)
+                            and not np.isfinite(fill_value)):
+                        fill_value = 0  # nan/inf cannot be cast to an integer dtype
+                    array_to_save = np.full(shape, fill_value, dtype=dtype)
 
             array = self.create_carray(where, utils.capitalize(name), obj=array_to_save, title=title)
         self.set_attr(array, 'data_type', data_type.name)
