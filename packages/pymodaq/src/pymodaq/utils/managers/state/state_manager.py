@@ -17,19 +17,23 @@ from pymodaq_utils.config import GlobalConfig as Config, get_set_local_dir
 from pymodaq_gui.parameter import Parameter, ioxml
 from pymodaq_gui.parameter.ioxml import VALID_FOR_CONFIGURATION
 from pymodaq.utils.managers.experiment.devices import DEVICE_GROUP
+from pymodaq_gui.parameter.pymodaq_ptypes.list import Combo_pb
 from pymodaq_gui.parameter.utils import ParameterWithPath
 
 
 from pymodaq.control_modules.hardware.controller import OwnershipError
 from pymodaq.utils.managers.state.subentries import (
     STATE_OWNER,
-    ActuatorValueSubEntryHandler,
     SubEntryHandlerFactory,
     StateSubEntryHandler,
     SubEntryError,
     StateSubEntryHandlerTypes,
     StateSettingsEntryHandler,
     SubEntry)
+from pymodaq.utils.managers.state.state_runner import (
+    StateRunner, StateContent, subentries_from_state_data, parse_state_data, serialize_state_header,
+    read_state_content, moved_actuators)
+from pymodaq.utils.managers.state.concepts import StateConcept, ConceptKind, concept_providers
 from pymodaq.utils.managers.state.utils import (
     get_module_from_param
     )
@@ -41,7 +45,7 @@ from pymodaq.utils.dashboard_mixin import DashboardMixin
 from pymodaq.utils.config import get_set_state_path
 from pymodaq_gui.managers.manager_base import ManagerBase, ManagerActions
 from pymodaq.extensions import ExtensionEnum
-from pymodaq.launcher import HISTORY_FILE_NAME, HISTORY_FILE_PATH
+from pymodaq.launcher import HISTORY_FILE_NAME, HISTORY_FILE_PATH, load_history
 
 from datetime import datetime
 
@@ -90,6 +94,7 @@ class StateManager(DashboardMixin, SettingsManager):
     icon_name = 'discover_tune'
     settings_handler = StateSubEntryHandlerTypes.SETTINGS
     actuator_moved = QtCore.Signal(DataActuator)
+    concept_changed = QtCore.Signal(object)  # the StateConcept of the state, or None, once the user changed it
     own_modules_manager = False  # only looks modules up: the ones of the dashboard
     blocking_execution = True  # initial state of the 'blocking_execution' action
     _blocking_subentries = True  # whether the sub-entries wait for their modules, see execute_entry
@@ -97,12 +102,13 @@ class StateManager(DashboardMixin, SettingsManager):
     _shown_settings_signature: bytes | str | None = None  # settings of the modules the tree was built from
     _blocking_in_parallel = True  # value of the 'blocking_execution' action to restore in parallel mode
     _claim = None  # the controls held while a state is applied, see _claim_controls
+    _concept: StateConcept | None = None  # what the state is about, saved in its header
 
     def __init__(self,
                  dashboard: 'DashBoard' = None):
 
         self.subentry_handler: StateSubEntryHandler = None
-        self.subentry_handlers: list[StateSubEntryHandler] = []
+        self.runner: StateRunner | None = None  # applying the sub-entries of the state being executed
         self.config_model = SettingsManagerModel()
 
         self._own_experiment_manager = dashboard is None
@@ -113,7 +119,6 @@ class StateManager(DashboardMixin, SettingsManager):
         super().__init__(dashboard=dashboard,
                          handler_id=StateSettingsEntryHandler.handler_name)
 
-        self._processed_subentries = 0
         self._execution_pending = False
 
         self.history_file_path: str = HISTORY_FILE_PATH
@@ -146,6 +151,7 @@ class StateManager(DashboardMixin, SettingsManager):
         else:
             self.update_settings(self._experiment_manager_local.entry)
 
+        self.refresh_concepts()  # the vocabularies and the states of the experiment may have changed
         super().show()
 
     def get_entry_folder(self, **kwargs_to_entry_folder) -> Path:
@@ -191,7 +197,9 @@ class StateManager(DashboardMixin, SettingsManager):
             detectors=self.detectors,
             extensions=self.extensions,
             devices=self.devices,
-            dashboard=self.dashboard)
+            dashboard=self.dashboard,
+            entry_folder=self.get_entry_folder(),
+            state_stack=(self.entry,))
         self.subentry_handler.show_dialog()
 
     @staticmethod
@@ -316,8 +324,6 @@ class StateManager(DashboardMixin, SettingsManager):
         self._resolve_blocking()
         self.config_subentries = self._subentries_from_data(read_binary_and_deserialize(entry_path))
 
-        self.subentry_handlers: list[StateSubEntryHandler] = []
-
         if self.experiment_manager.applied_entry_name != self.experiment_filename:
             logger.warning(f'The current state is referring to the experiment: {self.experiment_filename} '
                            f'while the current applied experiment is: {self.experiment_manager.applied_entry_name}')
@@ -329,20 +335,21 @@ class StateManager(DashboardMixin, SettingsManager):
         if len(self.config_subentries) > 0:
             self.show_subentries(self.config_subentries, f'Loading State: {self.entry}')
 
-        self._ind_subentry = -1
-        self._processed_subentries = 0
         self._execution_pending = True
-
-        self._advance()
+        self.runner = self.create_runner(self.config_subentries)
+        self.runner.entry_executed.connect(self._on_executed)
+        self.runner.entry_failed.connect(self._on_execution_failed)
+        self.runner.finished.connect(self.finalize)
+        self.runner.write_ended.connect(self._release_controls)
+        self.runner.start()
         return None
 
     def _claim_controls(self) -> bool:
-        """Claim the controls the state moves, as ``State``, until they are all moved (see :meth:`_release_controls`).
+        """Claim the controls the state and the ones it includes move, as ``State``, until they are all moved (see :meth:`_release_controls`).
         Refused, nothing is applied: another owner (a scan...) drives one of them."""
         manager = self.dashboard.modules_manager
-        keys = list(dict.fromkeys(entry.module_name for entry in self.config_subentries
-                                  if entry.entry_type == StateSubEntryHandlerTypes.ACTUATOR_VALUE
-                                  and entry.module_name in manager.actuators_name))  # unknown ones fail alone
+        keys = [name for name in moved_actuators(self.config_subentries, self.get_entry_folder(), (self.entry,))
+                if name in manager.actuators_name]  # unknown ones fail alone
         if self._claim is not None:  # a move of the previous execution still under way: this one takes over
             self._claim.release()
             self._claim = None
@@ -359,82 +366,36 @@ class StateManager(DashboardMixin, SettingsManager):
         """Once the state is over and none of its moves is under way (a non-blocking one may outlast it)"""
         if self._claim is None or self._execution_pending:
             return
-        if any(getattr(handler, 'writing', False) for handler in self.subentry_handlers):
+        if self.runner is not None and self.runner.writing:
             return
         self._claim.release()
         self._claim = None
 
+    def create_runner(self, subentries: list[SubEntry]) -> StateRunner:
+        """ The runner applying the sub-entries of the current state, with the options of the manager"""
+        return StateRunner(subentries, handler_factory, self.config_model, self.settings,
+                           actuators=self.actuators, detectors=self.detectors, extensions=self.extensions,
+                           devices=self.devices, dashboard=self.dashboard, blocking=self._blocking_subentries,
+                           parallel=self.is_action_checked('parallel_execution'),
+                           state_name=self.entry, entry_folder=self.get_entry_folder())
+
     @staticmethod
     def _subentries_from_data(data: list) -> list:
         """ Drop the header of an entry file: parallel flag, then the blocking flag (absent in older files)"""
-        data = data[1:]
-        if data and isinstance(data[0], bool):
-            data = data[1:]
-        return data
+        return subentries_from_state_data(data)
 
-    def _advance(self):
-        self._ind_subentry += 1
-        if self._ind_subentry == len(self.config_subentries):
-            if not self.is_action_checked('parallel_execution') or len(self.config_subentries) == 0:
-                self.finalize()
-            return
+    def _on_execution_failed(self, ind_subentry: int, exception: Exception):
+        self.subentries_model.set_status(ind_subentry, False)
 
-        entry = self.config_subentries[self._ind_subentry]
-        self.subentry_handlers.append(handler_factory.get_subentry_handler(entry.entry_type)(
-            self.config_model,
-            self.settings,
-            actuators=self.actuators,
-            detectors=self.detectors,
-            devices=self.devices,
-            ind_subentry=self._ind_subentry, blocking=self._blocking_subentries))
-        if isinstance(self.subentry_handlers[-1], ActuatorValueSubEntryHandler):
-            self.subentry_handlers[-1].write_ended.connect(self._release_controls)
-        try:
-            self.subentry_handlers[-1].executed_signal.connect(self._on_executed)
-            self.subentry_handlers[-1].execution_failed.connect(self._on_execution_failed)
-            self.subentry_handlers[-1].execute_subentry(entry, dashboard=self.dashboard)
-
-            if self.is_action_checked('parallel_execution'):
-                self._advance()
-
-        except SubEntryError as e:
-            self._processed_subentries += 1
-            logger.exception(str(e))
-            self.subentries_model.set_status(self._ind_subentry, False)
-            self._advance()
-
-    def _on_execution_failed(self, exception: SubEntryError):
-        msg = exception.args[0]
-        ind_error = exception.args[1]
-
-        logger.warning(msg)
-        self.subentries_model.set_status(ind_error, False)
-        self._processed_subentries += 1
-
-        if not self.is_action_checked('parallel_execution'):
-            logger.debug(f'Index in loop {self._ind_subentry}\n'
-                         f'index from Signal: {ind_error}')
-            self._advance()
-        elif self._processed_subentries == len(self.config_subentries):
-            self.finalize()
-
-    def _on_executed(self, ind_subentry):
-        entry: SubEntry = self.config_subentries[ind_subentry]  # not the loop counter: all started in parallel mode
+    def _on_executed(self, ind_subentry: int):
+        entry: SubEntry = self.config_subentries[ind_subentry]
         if entry.entry_type == StateSubEntryHandlerTypes.ACTUATOR_VALUE:
-            handler = next((handler for handler in self.subentry_handlers
+            handler = next((handler for handler in self.runner.handlers
                             if handler._ind_subentry == ind_subentry), None)
             if getattr(handler, 'position', None) is not None:  # None: not waited for, still moving
                 self.actuator_moved.emit(handler.position)
 
-        self._processed_subentries += 1
         self.subentries_model.set_status(ind_subentry, True)
-        if not self.is_action_checked('parallel_execution'):
-            logger.debug(f'Index in loop {self._ind_subentry}\n'
-                         f'index from Signal: {ind_subentry}\n'
-                         f'Total calls {self._processed_subentries}')
-            self._advance()
-        elif self._processed_subentries == len(self.config_subentries):
-            self.finalize()
 
     def finalize(self):
         self._execution_pending = False
@@ -519,6 +480,8 @@ class StateManager(DashboardMixin, SettingsManager):
         super().connect_things()
 
         self.get_action('parallel_execution').toggled.connect(self._update_blocking_action)
+        self.concept_widget.combo.currentIndexChanged.connect(self._on_concept_picked)
+        self.concept_widget.add_pb.clicked.connect(self._add_free_text_concept)
         self._update_blocking_action(self.is_action_checked('parallel_execution'))
 
         if self.dashboard is None:
@@ -568,7 +531,7 @@ class StateManager(DashboardMixin, SettingsManager):
         entry = {date: {'experiment': self.experiment_manager.entry, 'state': self.entry}}
 
         try:
-            existing = toml.load(self.history_file_path)
+            existing = load_history(self.history_file_path)
         except (FileNotFoundError, PermissionError, OSError):
             existing = {}
 
@@ -580,28 +543,23 @@ class StateManager(DashboardMixin, SettingsManager):
                     }
         new_dict.update(entry)
 
-        with open(self.history_file_path, "w") as f:
+        with open(self.history_file_path, "w", encoding="utf-8") as f:
             toml.dump(new_dict, f)
 
     def _update_entry(self, entry: Union[str, Path] = None, **kwargs):
         # read binary file content and return a list of Serializables
-        data: list[SerializableBase] = read_binary_and_deserialize(Path(entry))
+        content: StateContent = parse_state_data(read_binary_and_deserialize(Path(entry)))
 
-        try:
-            checked = data.pop(0)
-        except IndexError:
-            checked = False
-        self.set_action_checked('parallel_execution', checked)
-        if checked:  # the waiting option is only stored for (and relevant to) a parallel execution
-            blocking = data.pop(0) if data and isinstance(data[0], bool) else True  # files written before had none
-            self._blocking_in_parallel = blocking
-            self.set_action_checked('blocking_execution', blocking)
-        elif data and isinstance(data[0], bool):
-            data.pop(0)
+        self.set_action_checked('parallel_execution', content.parallel)
+        if content.parallel:  # the waiting option is only stored for (and relevant to) a parallel execution
+            self._blocking_in_parallel = content.blocking
+            self.set_action_checked('blocking_execution', content.blocking)
+
+        self._concept = content.concept
+        self.refresh_concepts()
 
         #populate the Settings Table
-        self.config_model.load(data)
-
+        self.config_model.load(content.subentries)
 
     def save_entries(self, entry_path: Path = None):
         # first save the sequential or parallel execution
@@ -614,12 +572,113 @@ class StateManager(DashboardMixin, SettingsManager):
                     else self._blocking_in_parallel)
 
         with open(entry_path, mode='wb') as file:
-            file.write(ser_factory.get_apply_serializer(parallel_execution))
-            file.write(ser_factory.get_apply_serializer(blocking))
+            file.write(serialize_state_header(parallel_execution, blocking, self.concept))
 
         # then save the various settings about the states
         self.config_model.save(entry_path, mode='ab')
 
+    @property
+    def concept(self) -> StateConcept | None:
+        """ What the state is about: a concept of a vocabulary or a free text, None if not specified"""
+        return self._concept
+
+    def set_concept(self, concept: StateConcept | None):
+        """ Set the concept of the state (to be saved with it), as the user does with the concept widget"""
+        if concept == self._concept:
+            return
+        self._concept = concept
+        self.refresh_concepts()
+        self._announce_concept(concept)
+        self.concept_changed.emit(concept)
+
+    def available_concepts(self) -> list[StateConcept]:
+        """ The concepts that can be picked: the ones of the registered providers (see
+        :data:`~pymodaq.utils.managers.state.concepts.concept_providers`) and the free texts already used by the
+        states of the experiment, as well as the concept of the current state"""
+        concepts: dict[tuple[str, str], StateConcept] = {}
+        for concept in concept_providers.concepts():
+            concepts.setdefault((str(concept.kind), concept.value), concept)
+        for path in sorted(self.get_entry_folder().glob(f'*{self.entry_extension}')):
+            try:
+                concept = read_state_content(path).concept
+            except Exception:  # a file that cannot be read has nothing to propose
+                continue
+            if concept is not None and concept.kind == ConceptKind.TEXT:
+                concepts.setdefault((str(concept.kind), concept.value), concept)
+        if self._concept is not None:
+            concepts.setdefault((str(self._concept.kind), self._concept.value), self._concept)
+        return list(concepts.values())
+
+    def refresh_concepts(self):
+        """ Rebuild the list of the concepts of the widget (it is not saved anywhere) and show the current one"""
+        combo = self.concept_widget.combo
+        with QtCore.QSignalBlocker(combo):
+            combo.clear()
+            combo.addItem('', None)  # no concept
+            for concept in self.available_concepts():
+                combo.addItem(concept.display, concept)
+                if concept.kind == ConceptKind.CONCEPT:
+                    combo.setItemData(combo.count() - 1, concept.value, QtCore.Qt.ItemDataRole.ToolTipRole)
+            index = 0
+            for ind in range(combo.count()):
+                if combo.itemData(ind) == self._concept:
+                    index = ind
+            combo.setCurrentIndex(index)
+
+    def _on_concept_picked(self, index: int):
+        concept = self.concept_widget.combo.itemData(index)
+        if concept != self._concept:
+            self._concept = concept
+            self._announce_concept(concept)
+            self.concept_changed.emit(concept)
+
+    def _announce_concept(self, concept: StateConcept | None):
+        """ Tell in the message line what the concept of the state now is"""
+        if concept is None:
+            self.show_message('This state has no concept')
+        else:
+            what = 'concept' if concept.kind == ConceptKind.CONCEPT else 'free text'
+            self.show_message(f'Concept of this state ({what}): {concept.display}. Save the state to keep it.')
+
+    def _add_free_text_concept(self):
+        text, ok = QtWidgets.QInputDialog.getText(self.mainwindow, 'Concept of the state',
+                                                  'Describe what the state is about:')
+        text = text.strip()
+        if ok and text:
+            self.set_concept(StateConcept.text(text))
+
+    def show_message(self, message: str, warning: bool = False):
+        """ Show a message in the line under the toolbar. A warning is also logged and displayed in a popup
+
+        An empty message hides the line.
+        """
+        self.message_label.setText(message)
+        self.message_label.setVisible(bool(message))
+        self.message_label.setStyleSheet(f'color: {self.get_theme().red.name()};' if warning else '')
+        if message:
+            if warning:
+                logger.warning(message)
+                QtWidgets.QMessageBox.warning(self.mainwindow, 'State', message)
+            else:
+                logger.info(message)
+
+    def setup_menus_and_toolbars(self, menubar: QtWidgets.QMenuBar = None):
+        super().setup_menus_and_toolbars(menubar)
+        # from top to bottom: the toolbar, the concept of the state, the message line, the table of the sub-entries
+        self.concept_widget = Combo_pb()
+        self.concept_widget.combo.setMinimumWidth(220)
+        self.concept_widget.combo.setPlaceholderText('No concept')
+        self.concept_widget.setToolTip('What the state is about: a concept, or a free text')
+        self.concept_widget.add_pb.setToolTip('Describe what the state is about with a free text')
+        concept_row = QtWidgets.QHBoxLayout()
+        concept_row.addWidget(QtWidgets.QLabel('Concept:'))
+        concept_row.addWidget(self.concept_widget, 1)
+        self.vlayout_right.insertLayout(1, concept_row)
+
+        self.message_label = QtWidgets.QLabel()
+        self.message_label.setWordWrap(True)
+        self.message_label.setVisible(False)
+        self.vlayout_right.insertWidget(2, self.message_label)
 
 
 if __name__ == "__main__":

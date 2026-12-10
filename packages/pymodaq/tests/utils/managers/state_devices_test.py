@@ -159,3 +159,50 @@ def test_init_and_stop_list_devices_not_their_quantities(dashboard):
     handler = InitSubEntryHandler(state_manager.config_model, state_manager.settings, actuators=state_manager.actuators,
                                   detectors=state_manager.detectors, devices=state_manager.devices)
     assert handler.modules_and_devices == ['stage']
+
+
+@pytest.fixture
+def included_state(dashboard, monkeypatch, tmp_path):
+    """included_state(steps, parallel, blocking): save a state named 'inner', returns the step including it"""
+    from serializall import SerializableFactory
+    from pymodaq.utils.managers.state.state_runner import serialize_state_header
+    monkeypatch.setattr(dashboard.state_manager, 'get_entry_folder', lambda *args, **kwargs: tmp_path)
+
+    def save(steps: list[SubEntry], parallel: bool = False, blocking: bool = True) -> SubEntry:
+        content = serialize_state_header(parallel, blocking)
+        for entry in steps:
+            content += SerializableFactory().get_apply_serializer(entry)
+        (tmp_path / 'inner.state').write_bytes(content)
+        return SubEntry(StateSubEntryHandlerTypes.STATE, 'None', setting=ParameterWithPath(
+            parameter=Parameter.create(title='State', name='State', type='str', value='inner'), path=()))
+    return save
+
+
+def test_the_controls_of_an_included_state_are_claimed(dashboard, apply_state, included_state):
+    owners = []
+    controller = dashboard.devices[0].controller
+    controller.owner_changed.connect(lambda name, owner: owners.append((name, owner)))
+    assert apply_state([included_state([actuator_step('stage/x', 2.5, 'mm')])])
+    assert plugin(dashboard).writes == [('x', 2.5)]
+    assert ('x', STATE_OWNER) in owners and controller.owner_of('x') is None  # claimed, then released
+
+
+def test_a_state_is_refused_while_another_owner_drives_a_control_of_an_included_one(dashboard, apply_state,
+                                                                                     included_state):
+    controller = dashboard.devices[0].controller
+    with controller.claim(['x'], 'DAQ_Scan'):
+        assert not apply_state([actuator_step('stage/mode', 1), included_state([actuator_step('stage/x', 2.5, 'mm')])])
+        assert plugin(dashboard).writes == []  # nothing is applied, not even the state's own step
+
+
+def test_a_move_an_included_state_does_not_wait_for_is_released_at_its_end(dashboard, apply_state, included_state,
+                                                                           qtbot):
+    controller = dashboard.devices[0].controller
+    assert apply_state([included_state([actuator_step('stage/x', 4., 'mm')], parallel=True, blocking=False)])
+    qtbot.waitUntil(lambda: controller.owner_of('x') is None, timeout=3000)
+    assert plugin(dashboard).writes == [('x', 4.)]
+
+
+def test_an_included_state_opens_and_closes_a_device(dashboard, apply_state, included_state):
+    assert apply_state([included_state([step(StateSubEntryHandlerTypes.INIT, 'stage', False)])])
+    assert not dashboard.devices[0].initialized
