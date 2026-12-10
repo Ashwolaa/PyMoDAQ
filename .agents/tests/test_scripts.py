@@ -583,3 +583,22 @@ def test_commit_state_commits_agents_files_only_when_there_are_some(monkeypatch)
     calls.clear()
     monkeypatch.setattr(merge.gitx, "porcelain", lambda: [(" M", "packages/x.py")])
     assert merge.commit_state("msg") is False and calls == []
+
+
+def test_merge_start_commits_state_files_before_the_clean_check(monkeypatch):
+    import merge
+    order = []
+
+    class Stop(Exception):
+        pass
+
+    def clean_on(branch):
+        order.append("clean_on")
+        raise Stop
+
+    monkeypatch.setattr(merge.gitx, "branch", lambda: "dev_agent")
+    monkeypatch.setattr(merge, "commit_state", lambda msg: order.append("commit_state") or True)
+    monkeypatch.setattr(merge.T, "clean_on", clean_on)
+    with pytest.raises(Stop):
+        merge.cmd_start(None)
+    assert order == ["commit_state", "clean_on"]
