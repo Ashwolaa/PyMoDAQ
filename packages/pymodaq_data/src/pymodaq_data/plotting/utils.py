@@ -1,5 +1,6 @@
 import copy
 import warnings
+from collections.abc import Sized
 from typing import Iterable as IterableType, Iterable
 
 from pymodaq_utils.config import GlobalConfig
@@ -53,10 +54,11 @@ class PlotColors:
     def check_color(color: IterableType):
         if not isinstance(color, Iterable):
             raise TypeError('Colors should be a list of 3-tuple 8 bits integer (0-255)')
-        if len(tuple(color)) != 3:
+        # only Sized colours are checked: iterating a one-shot iterator would consume it
+        if isinstance(color, Sized) and len(color) != 3:
             # still accepted (RGBA colours work today); a later release may raise
             warnings.warn('Colors should be 3-tuple 8 bits integer (0-255), got a color of '
-                          f'length {len(tuple(color))}', UserWarning, stacklevel=2)
+                          f'length {len(color)}', UserWarning, stacklevel=2)
         # for col_val in color:
         #     if not (isinstance(col_val, int) and 0 <= col_val <= 255):
         #         raise TypeError('Colors should be a list of 3-tuple 8 bits integer (0-255)')

@@ -18,6 +18,10 @@ class TestPlotColor:
             pcolor = PlotColors([(0, 0, 0, 255)])
         assert pcolor[0] == (0, 0, 0, 255)
 
+    def test_generator_color_not_consumed(self):
+        pcolor = PlotColors([(x for x in (1, 2, 3))])
+        assert pcolor[0] == (1, 2, 3)
+
     def test_three_tuple_color_no_warning(self):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
