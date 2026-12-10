@@ -41,7 +41,7 @@ Order: the four tasks touch different files (data.py, plotting/utils.py, saving.
 - finding: packages/pymodaq_data/src/pymodaq_data/h5modules/data_saving.py:DataExtendedSaver|nan-fill-int-cast
 - conditions: fix inside the `np.full` branch of `H5SaverLowLevel.add_array` (module_saving.py:468,492 in pymodaq pass `fill_value=np.nan` explicitly); use 0 only when the dtype is not float/complex and the fill is non-finite, finite explicit fills and float/complex untouched; no signature or default change (saving.py:86, data_saving.py:769 stay); new tests: int array under `warnings.simplefilter('error')` reads back all 0 with int dtype, plus a float case still NaN, both backends and both Qt bindings; no existing test edited (`test_add_array_explicit_fill_value`, NaN tests, `TestDataToExportExtendedSaver::test_save`); show the new test fails on the old code; PR body notes that unfilled int cells equal a real 0 (config_template.toml:30 already says nan is float-only)
 - verdicts: decider-compat-risk: approve — conditional on the above; decider-test-change: approve — added test only
-- status: approved — owner, 2026-12-10
+- status: done — branch agent/pymodaq_data/hygiene/2026-12-10-int-extended-arrays, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_data-021 argmean/argstd with a navigation axis
 - scope: pymodaq_data   specialty: refactor   risk: medium

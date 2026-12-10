@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-10 10:42 by `scripts/status.py`
+# Consortium status — generated 2026-12-10 10:47 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `8f8ae04c8`; 940 commits ahead of upstream/dev (125 files changed, 2680 insertions(+), 473 deletions(-))
-- today: runs 10/20, specialist_runs 4/10, prs_opened 3/6, reviews 5/10; outcomes: ok 10
-- last /usage reading: 2026-12-10T09:42:46.032000+00:00  session 48% (resets Dec 10, 12pm (Europe/Paris))  week 46% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_data-020 .agents/plans/2026-12-10-pymodaq_data.md`
+- `dev_agent` at `950d05069`; 941 commits ahead of upstream/dev (125 files changed, 2680 insertions(+), 473 deletions(-))
+- today: runs 11/20, specialist_runs 5/10, prs_opened 3/6, reviews 5/10; outcomes: ok 11
+- last /usage reading: 2026-12-10T09:43:30.691000+00:00  session 48% (resets Dec 10, 12pm (Europe/Paris))  week 46% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -28,8 +28,8 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq_data-019** — blocked — review: PlotColors.check_color now raises an explicit TypeError for non-iterable colours and gives a UserWarning, while still accepting the colour, when a colour does n
 
 ## In flight
+- `agent/pymodaq_data/hygiene/2026-12-10-int-extended-arrays` (T-pymodaq_data-020, risk medium): pushed, waiting for /optimize-merge
 - T-pymodaq_data-019 PlotColors.check_color: reject a wrong-length colour (warn first) — blocked — review: PlotColors.check_color now raises an explicit TypeError for non-iterable colours and gives a UserWarning, while still accepting the colour, when a colour does n
-- T-pymodaq_data-020 Int extended arrays: no NaN-to-int cast in add_array — approved — owner, 2026-12-10
 - T-pymodaq_data-021 argmean/argstd with a navigation axis — approved — owner, 2026-12-10
 
 ## Open findings (go to the next /optimize-plan of their scope)
@@ -69,7 +69,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-10-merge-T-pymodaq_data-013-r2 | optimize-merge | ok | 7.6 | 7099 | T-pymodaq_data-013: done — PR #79 open, awaiting the human: touches te |
 | 2026-12-10-run-T-pymodaq_data-016 | optimize-run | ok | 2.0 | 4477 | register_exporter: per-module except + logger.exception, return after  |
 | 2026-12-10-merge-T-pymodaq_data-016-r1 | optimize-merge | ok | 1.9 | 6970 | T-pymodaq_data-016: blocked — review: Replace the `return` in `finally |
 | 2026-12-10-run-T-pymodaq_data-016-r1 | optimize-run | ok | 2.3 | 4420 | rework r1: broken-module test now fails on old code (order forced, log |
@@ -79,6 +78,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-10-merge-T-pymodaq_data-018-r1 | optimize-merge | ok | 6.0 | 6471 | T-pymodaq_data-018: done — PR #81 open, awaiting the human: touches te |
 | 2026-12-10-run-T-pymodaq_data-019 | optimize-run | ok | 4.5 | 8264 | check_color warns on non-3 length; pymodaq_gui PyQt6 theming test segf |
 | 2026-12-10-merge-T-pymodaq_data-019-r1 | optimize-merge | ok | 2.5 | 9496 | T-pymodaq_data-019: blocked — review: PlotColors.check_color now raise |
+| 2026-12-10-run-T-pymodaq_data-020 | optimize-run | ok | 3.0 | 6422 | int add_array: non-finite fill -> 0, 2 tests, both Qt bindings green |
 
 ## Done so far
-- tasks done: 85; PRs merged into dev_agent: 77
+- tasks done: 86; PRs merged into dev_agent: 77
