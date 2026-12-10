@@ -9,8 +9,11 @@ from collections import OrderedDict
 from pathlib import Path
 from importlib import import_module
 from pymodaq_utils.utils import get_entrypoints
+from pymodaq_utils.logger import set_logger, get_module_name
 
 # 3rd party imports
+
+logger = set_logger(get_module_name(__file__))
 
 
 def register_exporter(parent_module_name: str = 'pymodaq_data.h5modules'):
@@ -26,10 +29,14 @@ def register_exporter(parent_module_name: str = 'pymodaq_data.h5modules'):
                     exporters.append(import_module(f'.{file.stem}', exporter_module.__name__))
                 except ModuleNotFoundError:
                     pass
+                except Exception:
+                    logger.exception(f'Could not import the exporter module {file.stem} '
+                                     f'from {parent_module_name}')
     except ModuleNotFoundError:
         pass
-    finally:
-        return exporters
+    except Exception:
+        logger.exception(f'Could not register the exporters of {parent_module_name}')
+    return exporters
 
 
 def register_exporters() -> list:

@@ -25,6 +25,22 @@ def test_register_exporter():
     assert 'npy' in h5export.ExporterFactory.exporters_registry
 
 
+def test_register_exporter_broken_module(tmp_path, monkeypatch):
+    pkg = tmp_path / 'broken_exporter_pkg'
+    (pkg / 'exporters').mkdir(parents=True)
+    (pkg / '__init__.py').write_text('')
+    (pkg / 'exporters' / '__init__.py').write_text('')
+    (pkg / 'exporters' / 'bad.py').write_text('raise RuntimeError("broken plugin")\n')
+    (pkg / 'exporters' / 'good.py').write_text('X = 1\n')
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    modules = register_exporter('broken_exporter_pkg')
+
+    names = [m.__name__ for m in modules]
+    assert 'broken_exporter_pkg.exporters.good' in names
+    assert 'broken_exporter_pkg.exporters.bad' not in names
+
+
 def test_txt_exporter(h5saver_with_data, tmp_path):
 
     h5saver = h5saver_with_data
