@@ -8,6 +8,7 @@ from qtpy import QtWidgets
 
 from qtpy.QtCore import Property, Qt, Signal
 
+from pymodaq.control_modules import hardware_module
 from pymodaq.control_modules.hardware import controller
 from pymodaq.control_modules.hardware.capabilities import STORED, Action, control, measurement
 from pymodaq.control_modules.hardware_module import (
@@ -1223,3 +1224,142 @@ class TestWidgetSync:
 ])
 def test_the_viewer_follows_the_quantitys_dim(shape, viewer):
     assert _viewer_type(measurement(shape=shape)) is viewer
+class TestSettingBackedControl:
+    """A setting=-backed control's value lives in the Settings dock's own Parameter - a toolbar
+    write, a dock edit, or the plugin itself changing it must all keep the toolbar and the dock
+    in sync with each other, through whichever of the three actually happened."""
+
+    def test_the_toolbar_shows_the_real_value_on_connect(self, registry, qtbot):
+        """A setting=-backed control has no get=, so _sync_initial_value reads its settings entry
+        instead: the widget shows the entry's 'value': 42, not its construction default (0)."""
+        class Stage(Camera):
+            params = [{'name': 'setpoint', 'type': 'float', 'limits': [0, 100], 'value': 42.0}]
+            setpoint = control(setting='setpoint')
+
+        widget = make_module(registry, qtbot, Stage, 29, initialize=True)
+        qtbot.waitUntil(lambda: widget._value_widgets['setpoint'].value() == 42.0, timeout=2000)
+        widget.release()
+
+    def test_a_toolbar_write_reaches_the_dock(self, registry, qtbot):
+        class Stage(Camera):
+            params = [{'name': 'setpoint', 'type': 'float', 'limits': [0, 100], 'value': 0}]
+            setpoint = control(setting='setpoint')
+
+        widget = make_module(registry, qtbot, Stage, 30, initialize=True)
+        widget._value_widgets['setpoint'].setValue(42.0)
+        widget._value_widgets['setpoint'].editingFinished.emit()
+        qtbot.waitUntil(lambda: widget.controller.settings.child('setpoint').value() == 42.0, timeout=2000)
+        widget.release()
+
+    def test_a_dock_edit_reaches_the_toolbar(self, registry, qtbot):
+        class Stage(Camera):
+            params = [{'name': 'setpoint', 'type': 'float', 'limits': [0, 100], 'value': 0}]
+            setpoint = control(setting='setpoint')
+
+        widget = make_module(registry, qtbot, Stage, 31, initialize=True)
+        widget.controller.settings.child('setpoint').setValue(42.0)
+        qtbot.waitUntil(lambda: widget._value_widgets['setpoint'].value() == 42.0, timeout=2000)
+        widget.release()
+
+    def test_a_plugin_driven_change_reaches_the_toolbar_too(self, registry, qtbot):
+        class Stage(Camera):
+            params = [{'name': 'setpoint', 'type': 'float', 'limits': [0, 100], 'value': 0}]
+            setpoint = control(setting='setpoint')
+
+        widget = make_module(registry, qtbot, Stage, 32, initialize=True)
+        widget.controller.thread._plugin_settings.child('setpoint').setValue(42.0)  # as the plugin would, on its own
+        qtbot.waitUntil(lambda: widget._value_widgets['setpoint'].value() == 42.0, timeout=2000)
+        widget.release()
+
+    def test_a_plain_settings_dock_edit_is_unaffected(self, registry, qtbot):
+        """A 'value' change on a param that backs no declared quantity keeps going through the
+        plain update_settings/commit_settings path."""
+        class Stage(Camera):
+            params = [{'name': 'gain', 'type': 'float', 'value': 1.0}]
+
+            def __init__(self):
+                super().__init__()
+                self.committed = []
+
+            def commit_settings(self, param):
+                self.committed.append((param.name(), param.value()))
+
+        widget = make_module(registry, qtbot, Stage, 33, initialize=True)
+        widget.controller.settings.child('gain').setValue(3.0)
+        plugin = widget.controller.thread._plugin
+        qtbot.waitUntil(lambda: ('gain', 3.0) in plugin.committed, timeout=2000)
+        widget.release()
+
+    def test_a_discrete_control_selector_live_refreshes_from_the_plugins_own_limits(self, registry, qtbot):
+        class Stage(Camera):
+            params = [{'name': 'mode', 'type': 'list', 'limits': ['internal', 'external'], 'value': 'internal'}]
+            mode = control(setting='mode')
+
+        widget = make_module(registry, qtbot, Stage, 34, initialize=True)
+        widget.controller.thread._plugin_settings.child('mode').setLimits(['internal', 'external', 'burst'])
+        qtbot.waitUntil(
+            lambda: [widget._value_widgets['mode'].itemText(i)
+                     for i in range(widget._value_widgets['mode'].count())] ==
+                    ['internal', 'external', 'burst'],
+            timeout=2000)
+        widget.release()
+
+    def test_a_pid_shaped_setpoint_and_readback_settle_correctly(self, registry, qtbot):
+        """The PID scenario: a setpoint control and a temperature
+        measurement, both setting=-backed, living as siblings in one settings group. The
+        temperature measurement's plugin-side updates (simulating a real sensor loop) feed the
+        same settle-watch (_check_settled) any other readback would, unaffected by setting=/push=
+        underneath - a one-shot read, never a wait on anything. Named 'actual_temperature', not
+        'temperature' - Camera already declares a plain 'temperature' measurement, which would
+        otherwise collide with the readback name: an existing measurement of that name wins over
+        the settings entry, and this test covers the settings-entry case."""
+        class PidStage(Camera):
+            params = [{'name': 'group', 'type': 'group', 'children': [
+                {'name': 'setpoint', 'type': 'float', 'limits': [0, 100], 'value': 0},
+                {'name': 'actual_temperature', 'type': 'float', 'value': 0},
+            ]}]
+            setpoint = control(setting='setpoint', readback='actual_temperature', epsilon=0.5)
+
+        widget = make_module(registry, qtbot, PidStage, 35, initialize=True)
+        widget._value_widgets['setpoint'].setValue(50.0)
+        widget._value_widgets['setpoint'].editingFinished.emit()
+        qtbot.waitUntil(lambda: 'setpoint' in widget._pending, timeout=2000)  # pending until settled
+        widget.controller.thread._plugin_settings.child('group', 'actual_temperature').setValue(50.2)
+        qtbot.waitUntil(lambda: 'setpoint' not in widget._pending, timeout=SETTLE_POLL_MS * 5)
+        assert 'setpoint' not in widget._failed
+        widget.release()
+
+    def test_the_settle_target_is_the_confirmed_value_not_the_requested_one(self, registry, qtbot):
+        """An 'int' entry confirms 20 for a requested 20.7: a readback reaching 20 has arrived, it
+        must not wait for 20.7 until the settle timeout turns the row red."""
+        class IntStage(Camera):
+            params = [{'name': 'step', 'type': 'int', 'limits': [0, 100], 'value': 0},
+                      {'name': 'step_position', 'type': 'float', 'value': 0.0}]
+            step = control(setting='step', readback='step_position', epsilon=0.1)
+
+        widget = make_module(registry, qtbot, IntStage, 36, initialize=True)
+        widget._write('step', 20.7)  # straight through the GUI's write path, no spinbox rounding first
+        qtbot.waitUntil(lambda: widget.controller.step == 20, timeout=2000)  # confirmed, truncated
+        widget.controller.thread._plugin_settings.child('step_position').setValue(20.0)
+        qtbot.waitUntil(lambda: 'step' not in widget._pending, timeout=SETTLE_POLL_MS * 5)
+        assert 'step' not in widget._failed
+        widget.release()
+
+    def test_a_setpoint_the_plugin_changes_itself_settles_instead_of_failing(self, registry, qtbot, monkeypatch):
+        """The plugin moving its own setting=-backed setpoint emits written with no write request
+        behind it: the settle watch must compare against that value, not time out with no target."""
+        monkeypatch.setattr(hardware_module, 'SETTLE_TIMEOUT_S', 0.5)
+
+        class PidStage(Camera):
+            params = [{'name': 'setpoint', 'type': 'float', 'limits': [0, 100], 'value': 0.0},
+                      {'name': 'actual_temperature', 'type': 'float', 'value': 0.0}]
+            setpoint = control(setting='setpoint', readback='actual_temperature', epsilon=0.5)
+
+        widget = make_module(registry, qtbot, PidStage, 37, initialize=True)
+        settings = widget.controller.thread._plugin_settings
+        with qtbot.waitSignal(widget.controller.written, timeout=2000):
+            settings.child('setpoint').setValue(40.0)
+        settings.child('actual_temperature').setValue(40.2)
+        qtbot.wait(800)  # past the patched settle timeout
+        assert 'setpoint' not in widget._failed
+        widget.release()
