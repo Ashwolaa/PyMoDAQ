@@ -74,7 +74,7 @@ def test_argmax_argmin_return_signal_axis_values(processors, signals, name, func
 
 
 def test_argmean_argstd_on_1d_signal_without_navigation(processors):
-    # with a navigation axis argmean/argstd raise AxisError (np.average on 1D values, 2D weights)
+    # no navigation axis: 1D weights, result of shape (1,)
     x = np.linspace(-30, 30, 601)
     dat = np.exp(-(x - 3.) ** 2 / (2 * 2.0 ** 2))
     data = DataRaw('d1', data=[dat], axes=[Axis('x', data=x, index=0)])
@@ -82,3 +82,24 @@ def test_argmean_argstd_on_1d_signal_without_navigation(processors):
     std = processors.get('argstd').operate(data)
     np.testing.assert_allclose(mean.data[0], [3.], atol=1e-6)
     np.testing.assert_allclose(std.data[0], [2.0], atol=1e-3)
+
+
+@pytest.mark.parametrize('name', ['argmean', 'argstd'])
+def test_argmean_argstd_with_navigation_axis(processors, name):
+    x = np.linspace(-30, 30, 601)
+    centers = np.linspace(-5, 5, Nnav)
+    dat = np.array([np.exp(-(x - c) ** 2 / (2 * 2.0 ** 2)) for c in centers])
+    data = DataRaw('d1', data=[dat], nav_indexes=(0,),
+                   axes=[Axis('nav', data=np.arange(Nnav, dtype=float), index=0),
+                         Axis('x', data=x, index=1)])
+    new_data = processors.get(name).operate(data)
+    assert new_data.shape == (Nnav,)
+    assert new_data.nav_indexes == (0,)
+    assert new_data.data[0].shape == (Nnav,)
+    for ind in range(Nnav):
+        mean = np.average(x, weights=dat[ind])
+        if name == 'argmean':
+            expected = mean
+        else:
+            expected = np.sqrt(np.average((x - mean) ** 2, weights=dat[ind]))
+        np.testing.assert_allclose(new_data.data[0][ind], expected, rtol=1e-9, atol=1e-9)
