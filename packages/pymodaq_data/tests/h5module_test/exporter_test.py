@@ -1,6 +1,9 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
 
+from pymodaq_data.h5modules import utils as h5utils
 from pymodaq_data.h5modules.data_saving import DataSaverLoader, AxisSaverLoader
 from pymodaq_data.h5modules import exporter as h5export
 from pymodaq_data.h5modules.utils import register_exporter, register_exporters
@@ -34,11 +37,20 @@ def test_register_exporter_broken_module(tmp_path, monkeypatch):
     (pkg / 'exporters' / 'good.py').write_text('X = 1\n')
     monkeypatch.syspath_prepend(str(tmp_path))
 
+    # force bad.py to be visited first, whatever the filesystem order
+    real_iterdir = Path.iterdir
+    monkeypatch.setattr(Path, 'iterdir',
+                        lambda self: iter(sorted(real_iterdir(self), key=lambda p: p.name)))
+
+    logged = []
+    monkeypatch.setattr(h5utils.logger, 'exception', lambda msg, *a, **k: logged.append(str(msg)))
+
     modules = register_exporter('broken_exporter_pkg')
 
     names = [m.__name__ for m in modules]
     assert 'broken_exporter_pkg.exporters.good' in names
     assert 'broken_exporter_pkg.exporters.bad' not in names
+    assert len([m for m in logged if 'bad' in m]) == 1
 
 
 def test_txt_exporter(h5saver_with_data, tmp_path):
