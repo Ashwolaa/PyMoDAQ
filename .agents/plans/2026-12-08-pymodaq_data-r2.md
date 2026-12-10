@@ -80,7 +80,7 @@ Order rule (arbiter): T-014 before T-015, separate branches, never in parallel (
 - files: `packages/pymodaq_data/src/pymodaq_data/h5modules/utils.py:25-40`, test
 - conditions (redraft after veto of the plain removal): per module `except Exception` with `logger.exception`, then `return exporters` after the try; a broken third-party `pymodaq.h5exporters` plugin must not stop the import of pymodaq_data (register_exporters runs at import, `__init__.py:34`); `exporter_test.py:18` stays green; test with a failing module
 - verdicts: decider-compat-risk: veto as drafted, approve the redraft; decider-triage (2nd): needs-change, same redraft
-- status: approved — owner, 2026-12-10
+- status: done — branch agent/pymodaq_data/hygiene/2026-12-10, local checks green, CI on the PR, awaiting review
 
 ## T-pymodaq_data-017 FileCopier.copy: per-destination lock
 - scope: pymodaq_data   specialty: refactor   risk: medium

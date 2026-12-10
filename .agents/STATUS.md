@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-10 00:30 by `scripts/status.py`
+# Consortium status — generated 2026-12-10 09:38 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `278a8d692`; 909 commits ahead of upstream/dev (124 files changed, 2629 insertions(+), 463 deletions(-))
-- today: runs 1/20, specialist_runs 0/10, prs_opened 1/6, reviews 1/10; outcomes: ok 1
-- last /usage reading: 2026-12-09T23:30:50.952000+00:00  session 5% (resets Dec 10, 5:10am (Europe/Paris))  week 41% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `idle`
+- `dev_agent` at `7351555e8`; 911 commits ahead of upstream/dev (124 files changed, 2629 insertions(+), 463 deletions(-))
+- today: runs 2/20, specialist_runs 1/10, prs_opened 1/6, reviews 1/10; outcomes: ok 2
+- last /usage reading: 2026-12-10T08:35:35.968000+00:00  session 2% (resets Dec 10, 12pm (Europe/Paris))  week 42% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -17,7 +17,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - approve or drop **T-tool-C06** triage: route tool tasks to a tool command, not /optimize-run — proposed (`.agents/plans/2026-12-06-committee.md`)
 - approve or drop **T-tool-C07** ledger: add window-share field — proposed (`.agents/plans/2026-12-06-committee.md`)
 - approve or drop **T-tool-C08** Restrict advisor-performance to UI scopes (committee recommendation; human confirms) — proposed (`.agents/plans/2026-12-06-committee.md`)
-- approve or drop **T-pymodaq_data-016** register_exporter: stop `return` in `finally` swallowing everything — proposed (`.agents/plans/2026-12-08-pymodaq_data-r2.md`)
 - approve or drop **T-pymodaq_data-017** FileCopier.copy: per-destination lock — proposed (`.agents/plans/2026-12-08-pymodaq_data-r2.md`)
 - grill pending: **pymodaq-managers-entrypoint** (pymodaq) — answer with `/optimize-grill pymodaq-managers-entrypoint`
 - grill pending: **monaco-run-concurrency** (pymodaq_gui) — answer with `/optimize-grill monaco-run-concurrency`
@@ -28,7 +27,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
 
 ## In flight
-- nothing queued
+- `agent/pymodaq_data/hygiene/2026-12-10` (T-pymodaq_data-016, risk medium): pushed, waiting for /optimize-merge
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -71,7 +70,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-09-merge-T-pymodaq_data-012-r1 | optimize-merge | ok | 6.4 | 5354 | T-pymodaq_data-012: done — PR #76 open, awaiting the human: touches te |
 | 2026-12-09-run-T-pymodaq_data-013 | optimize-run | ok | 2.2 | 4008 | test_axis_index: each parameter drives its own case; 708 passed on pyq |
 | 2026-12-09-merge-T-pymodaq_data-013-r1 | optimize-merge | ok | 2.9 | 7663 | T-pymodaq_data-013: blocked — review: Splits test_axis_index so each p |
 | 2026-12-09-run-T-pymodaq_data-015 | optimize-run | ok | 3.9 | 7135 | mutable defaults to None sentinel, 3 tests |
@@ -81,6 +79,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-09-merge-T-pymodaq_data-007-r3 | optimize-merge | ok | 5.5 | 6049 | T-pymodaq_data-007: done — PR #78 open, awaiting the human: registry r |
 | 2026-12-09-run-T-pymodaq_data-013-r1 | optimize-run | ok | 3.5 | 5829 | rework r1: restored DataSizeWarning resize-path coverage |
 | 2026-12-10-merge-T-pymodaq_data-013-r2 | optimize-merge | ok | 7.6 | 7099 | T-pymodaq_data-013: done — PR #79 open, awaiting the human: touches te |
+| 2026-12-10-run-T-pymodaq_data-016 | optimize-run | ok | 2.0 | 4477 | register_exporter: per-module except + logger.exception, return after  |
 
 ## Done so far
-- tasks done: 83; PRs merged into dev_agent: 75
+- tasks done: 84; PRs merged into dev_agent: 75
