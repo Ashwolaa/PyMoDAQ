@@ -1,4 +1,4 @@
-# Handoff: pymodaq_data — 2026-12-10 (/optimize-merge T-021)
+# Handoff: pymodaq_data — 2026-12-10 (/optimize-run T-019 rework r1)
 
 ## Done
 - PRs #81 (T-018) and #82 (T-020) merged into dev_agent (seen by merge.py sync).
@@ -11,11 +11,10 @@
   Behaviour change: argmean/argstd no longer raise AxisError with nav axes; argmean now passes the distribution.
   Review: .agents/reports/pymodaq_data/2026-12-10-pr-review-T-pymodaq_data-021-r1.md
 
-## Blocked
-- T-019 (PlotColors.check_color): pr-reviewer verdict `changes`; branch agent/pymodaq_data/hygiene/2026-12-10-plotcolors-check-color.
-  Required fix (plotting/utils.py:56): `len(tuple(color))` exhausts one-shot iterators; check length only for
-  `collections.abc.Sized` colours and compute once. Optional `stacklevel=4`.
-  Report: .agents/reports/pymodaq_data/2026-12-10-pr-review-T-pymodaq_data-019-r1.md
+## Reworked, awaiting /optimize-merge
+- T-019 (PlotColors.check_color) rework r1 pushed (001c1f7d4): length checked only for Sized colours, computed once,
+  new test test_generator_color_not_consumed (fails on the r1 version). Checks green: flake8, layering, lint,
+  pyqt6 and pyside6 pymodaq_data 737 passed. pymodaq_gui theming tests not run in this rework.
 
 ## Watch
 - pymodaq_gui theming_test::test_viewer2d_histograms_follow segfaulted under PyQt6 on the T-019 branch (run finding filed).
@@ -28,4 +27,4 @@
 3. h5modules/utils.py unused stubs; hyperspy export without axes (unverified)
 
 ## Next step
-- Human: review PR #83. Then `/optimize-run T-pymodaq_data-019` (rework).
+- Human: review PR #83. Then `/optimize-merge T-pymodaq_data-019` (re-review of the rework).

@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-10 11:21 by `scripts/status.py`
+# Consortium status — generated 2026-12-10 11:25 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `59e84f693`; 955 commits ahead of upstream/dev (125 files changed, 2723 insertions(+), 476 deletions(-))
-- today: runs 14/20, specialist_runs 6/10, prs_opened 5/6, reviews 7/10; outcomes: ok 14
-- last /usage reading: 2026-12-10T10:21:40.032000+00:00  session 63% (resets Dec 10, 12pm (Europe/Paris))  week 47% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_data-019 .agents/plans/2026-12-10-pymodaq_data.md`
+- `dev_agent` at `17442ccf7`; 956 commits ahead of upstream/dev (125 files changed, 2723 insertions(+), 476 deletions(-))
+- today: runs 15/20, specialist_runs 7/10, prs_opened 5/6, reviews 7/10; outcomes: ok 15
+- last /usage reading: 2026-12-10T10:22:16.739000+00:00  session 63% (resets Dec 10, 12pm (Europe/Paris))  week 47% (resets Dec 13, 12am (Europe/Paris))
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -25,10 +25,9 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
-- blocked: **T-pymodaq_data-019** — blocked — review: PlotColors.check_color now raises an explicit TypeError for non-iterable colours and gives a UserWarning, while still accepting the colour, when a colour does n
 
 ## In flight
-- T-pymodaq_data-019 PlotColors.check_color: reject a wrong-length colour (warn first) — blocked — review: PlotColors.check_color now raises an explicit TypeError for non-iterable colours and gives a UserWarning, while still accepting the colour, when a colour does n
+- `agent/pymodaq_data/hygiene/2026-12-10-plotcolors-check-color` (T-pymodaq_data-019, risk medium): pushed, waiting for /optimize-merge
 
 ## Open findings (go to the next /optimize-plan of their scope)
 - [agents] A merge run that ends blocked before decide/gate cannot be closed (merge.py close: 'nothing decided yet'), so it gets no ledger line: both M12 runs on
@@ -70,7 +69,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-10-merge-T-pymodaq_data-016-r2 | optimize-merge | ok | 6.4 | 7197 | T-pymodaq_data-016: done — PR #80 open, awaiting the human: registry r |
 | plan-pymodaq_data-2026-12-10 | optimize-plan | ok | 4.5 | 70325 |  |
 | 2026-12-10-run-T-pymodaq_data-018 | optimize-run | ok | 2.8 | 5686 | > to >= in both get_shape_from_index, tests added |
 | 2026-12-10-merge-T-pymodaq_data-018-r1 | optimize-merge | ok | 6.0 | 6471 | T-pymodaq_data-018: done — PR #81 open, awaiting the human: touches te |
@@ -80,6 +78,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | 2026-12-10-merge-T-pymodaq_data-020-r1 | optimize-merge | ok | 6.3 | 6746 | T-pymodaq_data-020: done — PR #82 open, awaiting the human: registry r |
 | 2026-12-10-run-T-pymodaq_data-021 | optimize-run | ok | 3.1 | 6958 | argmean/argstd nav axis fixed; test added, coverage 93->94% |
 | 2026-12-10-merge-T-pymodaq_data-021-r1 | optimize-merge | ok | 6.5 | 7768 | T-pymodaq_data-021: done — PR #83 open, awaiting the human: registry r |
+| 2026-12-10-run-T-pymodaq_data-019-r1 | optimize-run | ok | 2.6 | 4471 | rework r1: check_color no longer consumes one-shot iterators |
 
 ## Done so far
-- tasks done: 87; PRs merged into dev_agent: 79
+- tasks done: 88; PRs merged into dev_agent: 79
