@@ -222,7 +222,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     @property
     def actuators_modules(self) -> list[DAQ_Move]:
-        return [mod for mod in self.modules_manager.actuators_all if not isinstance(mod, QuantityModule)]
+        return self.modules_manager.legacy_actuators_all
 
     @actuators_modules.setter
     def actuators_modules(self, modules: list[DAQ_Move]):
@@ -230,7 +230,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     @property
     def detector_modules(self) -> list[DAQ_Viewer]:
-        return [mod for mod in self.modules_manager.detectors_all if not isinstance(mod, QuantityModule)]
+        return self.modules_manager.legacy_detectors_all
 
     @detector_modules.setter
     def detector_modules(self, modules: list[DAQ_Viewer]):
@@ -735,13 +735,15 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     def remove_from_compact_manager(self, actuators: bool, toolbar: QtWidgets.QToolBar):
         """Take a row that is not a module's (a device's) out of a compact dock, closed once empty"""
-        attribute = 'compact_actuator_manager' if actuators else 'compact_detector_manager'
-        compact = getattr(self, attribute)
+        compact = self.compact_actuator_manager if actuators else self.compact_detector_manager
         if compact is None:
             return
         if compact.remove_widget(toolbar):
             compact.close()
-            setattr(self, attribute, None)
+            if actuators:
+                self.compact_actuator_manager = None
+            else:
+                self.compact_detector_manager = None
         toolbar.setParent(None)
 
     def create_compact_actuator_manager(self):

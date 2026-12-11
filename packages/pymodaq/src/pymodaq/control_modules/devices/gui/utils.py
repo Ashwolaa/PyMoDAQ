@@ -2,17 +2,18 @@
 from __future__ import annotations
 
 import numpy as np
-from qt_themes import get_theme
 from qtpy import QtWidgets
 from qtpy.QtGui import QColor, QFontMetrics
 
 from pymodaq_data.data import DataDim
 
 from pymodaq_gui.plotting.data_viewers.base import ViewersEnum
+from pymodaq_gui.utils.status_palette import Status, StatusPalette
+from pymodaq_gui.utils.styling import ThemeColor, create_color
 
 from pymodaq.control_modules.devices.capabilities import Access, Quantity, toolbar_widgets
 
-__all__ = ['caption_width', 'rows_of', 'row_action_count']
+__all__ = ['caption_width', 'row_action_count']
 
 INSTRUMENT_TOOLBAR = 'instrument'
 
@@ -25,32 +26,16 @@ CAPTION_LETTER_SPACING = 1  # px, a row's name
 SLOTS = ('display', 'value', 'slider')  # the fixed-width columns of a row, between its name and its actions
 
 
-class _FallbackColors:
-    """Used when no theme is applied to the application, e.g. in a bare script or a test."""
-
-    red = QColor('#d32f2f')
-    green = QColor('#388e3c')
-    blue = QColor('#1976d2')
-    magenta = QColor('#8e24aa')
-    orange = QColor('#f57c00')
-
-
-def _colors():
-    """The current theme, so that the icon colours follow the application's theme."""
-    theme = get_theme()
-    return theme if theme is not None else _FallbackColors
-
-
 def _led_states() -> list[tuple[str, str]]:
-    """The channel LED's five states, named for :meth:`HardwareModule._led_state`, coloured from
-    the current theme like everything else here."""
-    colors = _colors()
+    """The channel LED's five states, named for :meth:`QuantityRow.led_state`, in the colours of
+    :class:`StatusPalette`, which follow the theme."""
+    palette = dict(StatusPalette.as_states())
     return [
-        ('closed', '#9e9e9e'),
-        ('rejected', QColor(colors.red).name()),
-        ('pending', QColor(colors.orange).name()),
-        ('active', QColor(colors.blue).name()),
-        ('idle', QColor(colors.green).name()),
+        ('closed', palette[Status.OFF].name()),
+        ('rejected', palette[Status.CRITICAL].name()),
+        ('pending', palette[Status.ERROR].name()),
+        ('active', palette[Status.RUNNING].name()),
+        ('idle', palette[Status.IDLE].name()),
     ]
 
 
@@ -112,20 +97,6 @@ def _viewer_type(quantity: Quantity) -> ViewersEnum:
     return ViewersEnum[quantity.dim.name.replace('Data', 'Viewer')]
 
 
-def rows_of(capabilities) -> tuple[list[Quantity], dict[str, list[Quantity]]]:
-    """The quantities that get a row of their own, in declaration order (measurements first), and
-    the controls merged into each row (``merge_into``). A readback is shown in its control's row and
-    a merged control in its target's, so neither gets one."""
-    quantities = capabilities.measurements + capabilities.controls
-    merged_into: dict[str, list[Quantity]] = {}
-    for control in capabilities.controls:
-        if control.merge_into:
-            merged_into.setdefault(control.merge_into, []).append(control)
-    merged_names = {c.name for controls in merged_into.values() for c in controls}
-    linked = {q.readback for q in capabilities.controls if q.readback} | merged_names
-    return [q for q in quantities if q.name not in linked], merged_into
-
-
 def _row_widgets(quantity: Quantity, quantities: dict[str, Quantity]) -> list[str]:
     """The toolbar widgets of *quantity*'s row: its own, plus its readback's when it has one."""
     widgets = toolbar_widgets(quantity)
@@ -153,6 +124,5 @@ def row_action_count(quantity: Quantity, quantities: dict[str, Quantity], merged
 
 def _access_color(quantity: Quantity) -> str:
     """Measurements are blue and controls magenta, so the two kinds can be told apart at a glance."""
-    colors = _colors()
-    color = colors.blue if quantity.access is Access.MEASUREMENT else colors.magenta
+    color = create_color(ThemeColor.BLUE if quantity.access is Access.MEASUREMENT else ThemeColor.MAGENTA)
     return QColor(color).name()  # a hex string, which a style sheet accepts

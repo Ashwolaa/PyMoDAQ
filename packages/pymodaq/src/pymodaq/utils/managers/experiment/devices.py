@@ -49,8 +49,7 @@ class DeviceInfo:
 def row_heads(capabilities) -> list:
     """The quantities heading a row, in order: a readback is shown in its control's row, a merged control in its
     target's"""
-    from pymodaq.control_modules.devices.gui.utils import rows_of
-    return rows_of(capabilities)[0]
+    return capabilities.rows()[0]
 
 
 def default_in_use(capabilities) -> set[str]:

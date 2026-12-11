@@ -21,6 +21,7 @@ from qtpy.QtCore import Signal, QDateTime, QDate, QTime, QTimer
 
 from pymodaq_gui.managers.h5manager import FileAction
 from pymodaq.control_modules.enums import MoveType
+from pymodaq.control_modules.devices.controller import Owner, OwnershipError
 from pymodaq.utils.custom_ext import CustomExt
 from pymodaq_data.plotting.utils import PlotColors
 from pymodaq_gui.utils.styling import color_to_rgba, ThemeColor
@@ -1476,7 +1477,7 @@ class DAQScanAcquisition(ExtensionWorker):
         self._grab_timer.setSingleShot(True)
         self._grab_timer.timeout.connect(self.grab_data)
 
-    OWNER = 'DAQ_Scan'  # who drives the scanned channels during a scan
+    OWNER = Owner.SCAN  # who drives the scanned channels during a scan
 
     @property
     def app(self) -> DAQScan:
@@ -1523,7 +1524,7 @@ class DAQScanAcquisition(ExtensionWorker):
                                                   if manager.owner_of(key) in (None, self.OWNER)]
         try:
             self._claim = self.modules_manager.claim(keys, self.OWNER)
-        except Exception as e:  # OwnershipError: driven by someone else
+        except (OwnershipError, KeyError) as e:  # driven by someone else, or a channel gone
             self.stop(msg=f'Scan not started: {e}')
             return False
         self.modules_manager.ownership_lost.connect(self._on_ownership_lost)

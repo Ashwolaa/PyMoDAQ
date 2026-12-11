@@ -27,11 +27,10 @@ from qtpy import QtCore, QtGui, QtWidgets
 from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.utils.status_palette import Status
-from pymodaq_gui.utils.styling import create_icon
+from pymodaq_gui.utils.styling import ThemeColor, create_icon
 from pymodaq_utils.enums import StrEnum
 
 from pymodaq.control_modules.enums import ActionIconNames
-from pymodaq.control_modules.devices.gui.utils import _colors as theme_colors  # as HardwareModule does
 from pymodaq.utils.managers.instruments.model import (
     DeviceInstrument, Instrument, InstrumentsModel, Item, Placement, Role, quantity_key)
 from pymodaq.utils.managers.instruments.panel_items import INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE, InstrumentParameter
@@ -116,10 +115,9 @@ class InstrumentsPanel(ParameterManager):
             group.addAction(action)
         self.by_device_action.setChecked(True)
         self.toolbar.addSeparator()
-        colors = theme_colors()  # Ini.'s colours: green open, red closed
-        self.init_all_action = self.toolbar.addAction(create_icon(ActionIconNames.INI, colors.green), 'Open all')
+        self.init_all_action = self.toolbar.addAction(create_icon(ActionIconNames.INI, ThemeColor.GREEN), 'Open all')
         self.init_all_action.setToolTip('Open every instrument')
-        self.close_all_action = self.toolbar.addAction(create_icon(ActionIconNames.INI, colors.red), 'Close all')
+        self.close_all_action = self.toolbar.addAction(create_icon(ActionIconNames.INI, ThemeColor.RED), 'Close all')
         self.close_all_action.setToolTip('Close every instrument')
         self.toolbar.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 

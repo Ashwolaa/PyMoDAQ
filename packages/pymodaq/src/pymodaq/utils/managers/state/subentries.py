@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pymodaq.control_modules.enums import MoveType
+from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.control_modules.move_utility_classes import HW_SETTINGS_KEY as ACTUATOR_SETTINGS_KEY
 import time
 from typing import Callable, TYPE_CHECKING, Union, Tuple
@@ -22,7 +23,6 @@ from pymodaq_gui.parameter.utils import Parameter, ParameterWithPath
 from pymodaq.utils.data import DataActuator, DataToActuators
 
 from pymodaq.utils.managers.modules.modules_manager import ModuleType
-from pymodaq.utils.managers.modules.quantity_modules import QuantityModule
 from pymodaq.utils.managers.state.utils import is_device_path
 from pymodaq_utils.enums import StrEnum
 from pymodaq.utils.managers.modules_manager import ModuleType
@@ -45,7 +45,7 @@ ser_factory = SerializableFactory()
 config = GlobalConfig()
 logger = set_logger(get_module_name(__file__))
 
-STATE_OWNER = 'State'  # who moves the controls of a state while it is applied
+STATE_OWNER = Owner.STATE  # who moves the controls of a state while it is applied
 
 
 def device_of(dashboard: 'DashBoard', title: str) -> 'DeviceInstrument | None':
@@ -171,9 +171,7 @@ class ActuatorValueSubEntryHandler(StateSubEntryHandler):
     def get_units_from_module_name(self, actuator_name: str):
 
         module = self.dashboard.modules_manager.get_mod_from_name(actuator_name, ModuleType.Actuator)
-        if isinstance(module, QuantityModule):
-            units = module.units
-        elif module is not None:
+        if module is not None:
             units = module.get_unit_to_display(module.units)
         else:
             mods_settings = [group.child('name').value() for

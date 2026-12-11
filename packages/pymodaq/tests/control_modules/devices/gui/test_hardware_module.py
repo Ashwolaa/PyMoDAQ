@@ -12,10 +12,16 @@ from pymodaq.control_modules.devices import controller
 from pymodaq.control_modules.devices.capabilities import STORED, Action, control, measurement
 from pymodaq.control_modules.devices.controller import SETTLE_POLL_MS
 from pymodaq.control_modules.devices.gui.hardware_module import (
-    HardwareModule, SLIDER_WIDTH, DEFAULT_GRAB_PERIOD_MS, _colors, _viewer_type)
+    HardwareModule, SLIDER_WIDTH, DEFAULT_GRAB_PERIOD_MS, _viewer_type)
+from pymodaq.control_modules.devices.gui.utils import _led_states
 from pymodaq_data.data import DataDim
 from pymodaq_gui.plotting.data_viewers.base import ViewersEnum
 from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
+
+
+def led_color(state: str) -> str:
+    """The LED colour of a state, in the theme applied now"""
+    return dict(_led_states())[state]
 
 
 class _Reading:
@@ -519,19 +525,19 @@ class TestChannelLeds:
         return module._led_color(name).name()
 
     def test_leds_are_grey_while_the_device_is_closed(self, module):
-        assert self.led(module, 'temperature') == '#9e9e9e'
+        assert self.led(module, 'temperature') == led_color('closed')
 
     def test_leds_are_green_when_the_device_is_open(self, module, qtbot):
         module.initialize()
         qtbot.waitUntil(lambda: module.controller.connected, timeout=2000)
-        assert self.led(module, 'temperature') == module._led_color('temperature').name() != '#9e9e9e'
-        assert self.led(module, 'exposure') == _colors().green.name()
+        assert self.led(module, 'temperature') == module._led_color('temperature').name() != led_color('closed')
+        assert self.led(module, 'exposure') == led_color('idle')
 
     def test_a_grabbed_channel_is_blue(self, module, qtbot):
         module.initialize()
         qtbot.waitUntil(lambda: module.controller.connected, timeout=2000)
         module.get_action('temperature_grab').trigger()
-        assert self.led(module, 'temperature') == _colors().blue.name()
+        assert self.led(module, 'temperature') == led_color('active')
 
     def test_a_rejected_write_turns_the_led_red_until_the_next_good_write(self, registry, qtbot):
         class Faulty(Camera):
@@ -544,11 +550,11 @@ class TestChannelLeds:
         combo = widget._value_widgets['trigger']
         combo.setCurrentIndex(1)
         combo.activated.emit(1)  # 'external' is rejected
-        qtbot.waitUntil(lambda: self.led(widget, 'trigger') == _colors().red.name(), timeout=2000)
+        qtbot.waitUntil(lambda: self.led(widget, 'trigger') == led_color('rejected'), timeout=2000)
         assert 'link down' in widget.status_label.text()
         combo.setCurrentIndex(0)
         combo.activated.emit(0)  # 'internal' is accepted
-        qtbot.waitUntil(lambda: self.led(widget, 'trigger') == _colors().green.name(), timeout=2000)
+        qtbot.waitUntil(lambda: self.led(widget, 'trigger') == led_color('idle'), timeout=2000)
         widget.release()
 
 
@@ -764,7 +770,7 @@ class TestReadbackRows:
 
     def test_the_led_of_the_row_turns_blue_when_the_readback_is_grabbed(self, axis):
         axis.get_action('temperature_grab').trigger()
-        assert axis._led_color('x').name() == _colors().blue.name()
+        assert axis._led_color('x').name() == led_color('active')
 
     def test_the_led_widget_itself_refreshes_not_just_the_colour_lookup(self, axis):
         # _refresh_led is called with the readback's own name here, not the row: it must still
@@ -858,7 +864,7 @@ class TestSettle:
         spin = module._value_widgets['exposure']
         spin.setValue(20.0)
         spin.editingFinished.emit()
-        qtbot.waitUntil(lambda: module._led_color('exposure').name() == _colors().green.name(), timeout=2000)
+        qtbot.waitUntil(lambda: module._led_color('exposure').name() == led_color('idle'), timeout=2000)
 
     def test_led_stays_orange_after_write_done_until_the_readback_settles(self, stage, qtbot):
         plugin = stage.controller.thread._plugin
@@ -866,9 +872,9 @@ class TestSettle:
         spin.setValue(20.0)
         spin.editingFinished.emit()
         qtbot.waitUntil(lambda: plugin.target == 20.0, timeout=2000)  # the write reached the plugin
-        assert stage._led_color('z').name() == _colors().orange.name()  # but the readback hasn't moved
+        assert stage._led_color('z').name() == led_color('pending')  # but the readback hasn't moved
         plugin.advance()  # now it has
-        qtbot.waitUntil(lambda: stage._led_color('z').name() == _colors().green.name(), timeout=3000)
+        qtbot.waitUntil(lambda: stage._led_color('z').name() == led_color('idle'), timeout=3000)
 
     def test_a_rejected_write_cancels_the_settle_watch(self, registry, qtbot):
         class Faulty(SettlingStage):
@@ -879,7 +885,7 @@ class TestSettle:
         spin = widget._value_widgets['z']
         spin.setValue(20.0)
         spin.editingFinished.emit()
-        qtbot.waitUntil(lambda: widget._led_color('z').name() == _colors().red.name(), timeout=2000)
+        qtbot.waitUntil(lambda: widget._led_color('z').name() == led_color('rejected'), timeout=2000)
         assert 'z' not in widget.controller._settle_timers
         widget.release()
 
@@ -897,7 +903,7 @@ class TestSettle:
         assert 'z' not in widget._failed
         widget.controller.thread.ini_hardware()
         qtbot.waitUntil(lambda: widget.controller.connected, timeout=2000)
-        assert widget._led_color('z').name() == _colors().green.name()  # idle again, not stuck
+        assert widget._led_color('z').name() == led_color('idle')  # idle again, not stuck
         widget.release()
 
 
@@ -920,7 +926,7 @@ class TestOwnedByAnotherOwner:
         spin.setValue(50.0)
         spin.editingFinished.emit()
         assert 'driven by Scan' in camera.status_label.text()
-        assert camera._led_color('exposure').name() == _colors().red.name()
+        assert camera._led_color('exposure').name() == led_color('rejected')
         assert spin.value() == 20.0  # back to the confirmed value
         qtbot.wait(100)
         assert camera.controller.thread._plugin.written == [('exposure', 20.0)]
@@ -988,7 +994,7 @@ class TestWriteTimeout:
         spin.editingFinished.emit()
         qtbot.waitUntil(lambda: 'exposure' in widget._failed, timeout=2000)
         assert 'exposure' not in widget._pending
-        assert widget._led_color('exposure').name() == _colors().red.name()
+        assert widget._led_color('exposure').name() == led_color('rejected')
         widget.release()
 
 
@@ -1001,7 +1007,7 @@ class TestReadFailure:
         plugin.read = lambda names=None, fresh=True: (_ for _ in ()).throw(RuntimeError('bus error'))
         module.get_action('temperature_read').trigger()
         qtbot.waitUntil(lambda: 'temperature' in module._failed, timeout=2000)
-        assert module._led_color('temperature').name() == _colors().red.name()
+        assert module._led_color('temperature').name() == led_color('rejected')
 
     def test_a_recovered_read_clears_the_rejected_state(self, module, qtbot):
         module.initialize()
@@ -1014,7 +1020,7 @@ class TestReadFailure:
         plugin.read = good_read
         module.get_action('temperature_read').trigger()
         qtbot.waitUntil(lambda: 'temperature' not in module._failed, timeout=2000)
-        assert module._led_color('temperature').name() == _colors().green.name()
+        assert module._led_color('temperature').name() == led_color('idle')
 
 
 class StoppableAxis(Camera):
@@ -1073,7 +1079,7 @@ class TestStopConfirmation:
         widget.get_action('z_stop').trigger()
         qtbot.wait(300)  # give the (failing) stop every chance to run and report back
         assert 'z' in widget._pending  # the callback raised: must not look like a successful stop
-        assert widget._led_color('z').name() != _colors().green.name()
+        assert widget._led_color('z').name() != led_color('idle')
         widget.release()
 
     def test_a_successful_stop_clears_the_pending_state_once_confirmed(self, registry, qtbot):
@@ -1086,7 +1092,7 @@ class TestStopConfirmation:
         plugin._position = 7.0  # the axis is partway there when stop is pressed
         widget.get_action('z_stop').trigger()
         qtbot.waitUntil(lambda: 'z' not in widget._pending, timeout=2000)
-        assert widget._led_color('z').name() == _colors().green.name()
+        assert widget._led_color('z').name() == led_color('idle')
 
     def test_a_successful_stop_updates_the_spinbox_to_the_frozen_position(self, registry, qtbot):
         widget = make_module(registry, qtbot, StoppableSettlingStage, 30, initialize=True)
@@ -1221,7 +1227,7 @@ class TestMergedActionFailure:
     def test_a_rejected_merged_write_turns_the_hosts_row_red(self, registry, qtbot):
         widget = make_module(registry, qtbot, StageWithFailingEnable, 20, initialize=True)
         widget.get_action('x_enable_merged').trigger()
-        qtbot.waitUntil(lambda: widget._led_color('x').name() == _colors().red.name(), timeout=2000)
+        qtbot.waitUntil(lambda: widget._led_color('x').name() == led_color('rejected'), timeout=2000)
         widget.release()
 
 

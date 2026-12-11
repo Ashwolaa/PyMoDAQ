@@ -13,6 +13,7 @@ from pymodaq_data.data import DataWithAxes
 
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.parameter.utils import get_param_from_name
+from pymodaq_gui.utils.styling import ThemeColor
 from pymodaq_gui.utils.widget_sync import SyncMode, ValueSync, make_property_getter, make_property_setter
 from pymodaq_gui.utils.widgets.multistate_led import MultistateLED
 
@@ -23,7 +24,7 @@ from pymodaq.control_modules.devices.gui.representations import (
     RepresentationFactory, RepresentationRule, representation_of)
 from pymodaq.control_modules.devices.gui.utils import (
     CAPTION_LETTER_SPACING, DISPLAY_WIDTH, SLIDER_STEPS, SLIDER_WIDTH, SLOTS, VALUE_WIDTH, _access_color, _caption,
-    _colors, _format, _led_states, _range_of, _row_widgets, _viewer_type)
+    _format, _led_states, _range_of, _row_widgets, _viewer_type)
 
 __all__ = ['QuantityRow']
 
@@ -194,10 +195,9 @@ class QuantityRow(QObject, ActionManager):
         self.connect_action(f'{channel}_read', lambda *_, channel=channel: self._read(channel))
 
     def _add_grab_action(self, channel: str) -> None:
-        theme = _colors()
         self.add_action(f'{channel}_grab', 'Grab', ActionIconNames.GRAB, 'Follow the value continuously',
                         checkable=True, icon_checked=ActionIconNames.GRAB_STOP,
-                        icon_checked_color=theme.green, toolbar=self.name)
+                        icon_checked_color=ThemeColor.GREEN, toolbar=self.name)
         self.connect_action(f'{channel}_grab', lambda *_, channel=channel: self._set_grabbing(
             channel, self.get_action(f'{channel}_grab').isChecked()))
 
@@ -224,10 +224,9 @@ class QuantityRow(QObject, ActionManager):
     def _add_merged_action(self, quantity: Quantity) -> None:
         """A binary control (``merge_into``) as a checkable action in this row, e.g. an axis's enable
         button, right next to its move controls instead of in a row of its own."""
-        theme = _colors()
         label = _caption(quantity)
         self.add_action(f'{quantity.name}_merged', label, '', f'Toggle {label.lower()}', checkable=True,
-                        icon_checked_color=theme.green, toolbar=self.name)
+                        icon_checked_color=ThemeColor.GREEN, toolbar=self.name)
         self.connect_action(f'{quantity.name}_merged', lambda *_, quantity=quantity: self._write(
             quantity.name, quantity.values[1] if self.get_action(f'{quantity.name}_merged').isChecked()
             else quantity.values[0]))
@@ -238,7 +237,7 @@ class QuantityRow(QObject, ActionManager):
 
     def _add_show_graph_action(self, channel: str) -> None:
         self.add_action(f'{channel}_show_graph', 'Show Graph', 'bid_landscape', 'Show or hide the graph',
-                        checkable=True, icon_checked='bid_landscape', icon_checked_color=_colors().green,
+                        checkable=True, icon_checked='bid_landscape', icon_checked_color=ThemeColor.GREEN,
                         toolbar=self.name)
         self.connect_action(f'{channel}_show_graph', lambda *_, channel=channel: self.show_graph_toggled.emit(
             channel, self.get_action(f'{channel}_show_graph').isChecked()))

@@ -21,7 +21,6 @@ from pymodaq_gui.utils.styling import ThemeColor, create_icon
 from pymodaq_gui.utils.widgets import MultistateLED
 
 from pymodaq.control_modules.enums import ActionIconNames
-from pymodaq.control_modules.devices.gui.utils import _colors as theme_colors  # as HardwareModule does
 
 __all__ = ['INSTRUMENT_TYPE', 'SHOW_TOGGLE_TYPE', 'InstrumentParameter', 'ShowToggleParameter']
 
@@ -45,15 +44,14 @@ class InstrumentHeader(QtWidgets.QWidget):
 
     def __init__(self, limits) -> None:
         super().__init__()
-        colors = theme_colors()
         layout = QtWidgets.QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
         ini_button, self.ini = _checkable_button(
-            create_icon(ActionIconNames.INI, colors.red, colors.green), 'Ini.',
+            create_icon(ActionIconNames.INI, ThemeColor.RED, ThemeColor.GREEN), 'Ini.',
             'Open the instrument (uncheck to close it)')
         settings_button, self.settings = _checkable_button(
-            create_icon('settings', icon_checked_color=colors.green), 'Settings',
+            create_icon('settings', icon_checked_color=ThemeColor.GREEN), 'Settings',
             "Show or hide its settings in the Dashboard's Settings dock")
         self.led = MultistateLED(states=resolve_limits(limits), readonly=True)
         self.led.setToolTip('Its status')
@@ -146,7 +144,7 @@ class ShowToggleItem(WidgetParameterItem):
     """A checkable show action: the ``visibility`` icon, green while checked"""
 
     def makeWidget(self) -> QtWidgets.QToolButton:
-        button, action = _checkable_button(create_icon('visibility', icon_checked_color=theme_colors().green),
+        button, action = _checkable_button(create_icon('visibility', icon_checked_color=ThemeColor.GREEN),
                                            'Show', self.param.opts.get('tip', 'Show its toolbar'))
         button.sigChanged = action.toggled
         button.value = action.isChecked

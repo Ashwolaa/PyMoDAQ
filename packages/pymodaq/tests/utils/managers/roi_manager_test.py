@@ -40,6 +40,7 @@ def roi_manager(qtbot, viewer, tmp_path, monkeypatch):
     detector = SimpleNamespace(title='Det', viewers=[viewer])
     modules_manager = MagicMock()
     modules_manager.detectors_all = [detector]
+    modules_manager.legacy_detectors_all = [detector]  # the control modules among them
     modules_manager.get_mod_from_name.side_effect = lambda name: detector if name == 'Det' else None
     dashboard = SimpleNamespace(modules_manager=modules_manager, experiment_manager=None)
 

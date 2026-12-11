@@ -337,8 +337,10 @@ class Quantity:
         self.name = name
 
     def __get__(self, instance: Any, owner: type | None = None) -> Any:
-        """Makes every quantity a live attribute: ``plugin.position`` reads/writes storage owned
-        here, not by the plugin. Class-level access (``Plugin.position``) returns the declaration
+        """Makes every quantity an attribute of the plugin: ``plugin.position`` is the last value written
+        (by :func:`apply_write`, before the hardware confirms it) or pushed.
+        It is not read from the hardware: ``get=STORED`` answers a read with it, for a device that cannot
+        read a value back. Class-level access (``Plugin.position``) returns the declaration
         itself, which is what ``Capabilities.from_device`` collects.
 
         Unconditional, for every quantity: a never-written ``plugin.<name>`` returns ``None``, never
@@ -839,6 +841,18 @@ class Capabilities:
 
     def has_controls(self) -> bool:
         return bool(self.controls)
+
+    def rows(self) -> tuple[list[Quantity], dict[str, list[Quantity]]]:
+        """The quantities that get a row of their own, in declaration order (measurements first), and
+        the controls merged into each row (``merge_into``). A readback is shown in its control's row and
+        a merged control in its target's, so neither gets one."""
+        merged_into: dict[str, list[Quantity]] = {}
+        for control in self.controls:
+            if control.merge_into:
+                merged_into.setdefault(control.merge_into, []).append(control)
+        merged_names = {c.name for controls in merged_into.values() for c in controls}
+        linked = {q.readback for q in self.controls if q.readback} | merged_names
+        return [q for q in self.measurements + self.controls if q.name not in linked], merged_into
 
     def control(self, name: str) -> Quantity | None:
         """The declared control named *name*, or ``None``."""

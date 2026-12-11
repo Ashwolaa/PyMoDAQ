@@ -16,6 +16,7 @@ import numpy as np
 from qtpy.QtCore import QObject, QTimer, Qt, Signal
 
 from pymodaq_utils.config import GlobalConfig as Config
+from pymodaq_utils.enums import StrEnum
 from pymodaq_utils.logger import set_logger, get_module_name
 
 from pymodaq_gui.parameter.utils import apply_param_change, get_param_from_name, serialize_child_added
@@ -23,7 +24,7 @@ from pymodaq_gui.parameter.utils import apply_param_change, get_param_from_name,
 from pymodaq.control_modules.devices.capabilities import Access, Capabilities, Quantity, quantity_for_setting
 from pymodaq.control_modules.devices.subscription import Subscription
 
-__all__ = ['Controller', 'controller_class', 'Listener', 'Ownership', 'OwnershipError']
+__all__ = ['Controller', 'controller_class', 'Listener', 'Owner', 'Ownership', 'OwnershipError']
 
 logger = set_logger(get_module_name(__file__))
 config = Config()
@@ -43,6 +44,14 @@ def settles(quantity: Quantity) -> bool:
     done as soon as the plugin confirmed it.
     """
     return bool(quantity.readback) and quantity.epsilon > 0
+
+
+class Owner(StrEnum):
+    """The owners PyMoDAQ itself names. An owner is any string, so a third-party extension uses its own name;
+    these members are plain strings too (``Owner.SCAN == 'DAQ_Scan'``)."""
+    SCAN = 'DAQ_Scan'  # a scan drives its scanned channels
+    STATE = 'State'  # a state moves its controls while it is applied
+    USER = 'user'  # a takeover from the Instruments panel
 
 
 class OwnershipError(RuntimeError):
@@ -480,7 +489,7 @@ class Controller(QObject):
 
     # ── Ownership: one trigger owner per quantity ──────────────────────────────
     #
-    # An owner is any name (an extension's, 'user' for a panel takeover). While a quantity is
+    # An owner is any name (an extension's, Owner.USER for a panel takeover). While a quantity is
     # claimed, a write, read, poll, stop_poll or non-interrupting action on it from anyone else
     # (owner=None included) raises OwnershipError. An interrupting action (stop=) is always allowed.
     # Unclaimed quantities are free to anyone, which is every quantity until something claims it.
