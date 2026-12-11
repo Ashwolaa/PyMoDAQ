@@ -274,7 +274,7 @@ or simply not wanting to tie the plugin's own lifecycle to the driver's): compos
 bridge method per quantity:**
 
 ```python
-from pymodaq.control_modules.devices.capabilities import control, instr_get, instr_set
+from pymodaq.devices import control, instr_get, instr_set
 
 class MySpectrometer:
     controller: MyInstr  # type hint only, for IDE autocompletion on self.controller.<method> -
