@@ -1,4 +1,5 @@
 import random
+import warnings
 
 import numpy as np
 import pytest
@@ -11,6 +12,25 @@ class TestPlotColor:
     def test_iterable(self):
         with pytest.raises(TypeError):
             pcolor = PlotColors((0, 0, 0))
+
+    def test_wrong_length_color_warns(self):
+        with pytest.warns(UserWarning, match='length 4'):
+            pcolor = PlotColors([(0, 0, 0, 255)])
+        assert pcolor[0] == (0, 0, 0, 255)
+
+    def test_generator_color_not_consumed(self):
+        pcolor = PlotColors([(x for x in (1, 2, 3))])
+        assert pcolor[0] == (1, 2, 3)
+
+    def test_three_tuple_color_no_warning(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            PlotColors([(0, 0, 0), (255, 255, 255)])
+
+    def test_default_colors_no_warning(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            PlotColors()
 
     def test_get_item(self):
         pcolor = PlotColors()
