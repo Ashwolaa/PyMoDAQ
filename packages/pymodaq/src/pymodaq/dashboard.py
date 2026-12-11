@@ -61,6 +61,7 @@ from pymodaq.utils.managers.experiment.devices import DeviceInfo
 from pymodaq_gui.utils.styling import ThemeColor
 from pymodaq.utils.managers.instruments.host import DashboardCommonDocks, DeviceHost
 from pymodaq.utils.managers.instruments.model import DeviceInstrument, InstrumentsModel
+from pymodaq.utils.managers.experiment.experiment_bar import ExperimentBar
 from pymodaq.utils.managers.instruments.panel import InstrumentsPanel
 from pymodaq.utils.managers.modules.quantity_modules import (
     QuantityActuator, QuantityDetector, QuantityModule, quantity_modules)
@@ -252,6 +253,11 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.experiment_manager.update_entry()
         self.experiment_manager.entry = 'default'
         self.experiment_manager.applied_entry.connect(self.do_things_after_experiment_set)
+        # the Experiment dock: the loaded experiment and the one to load, above the instruments
+        self.experiment_bar = ExperimentBar(self.experiment_manager)
+        self.instruments_panel.widget.layout().insertWidget(0, self.experiment_bar.toolbar)
+        self.experiment_manager.loaded_changed.connect(self.show_loaded_experiment)
+        self.show_loaded_experiment()
         self.state_manager = StateManager(dashboard=self)
         self.experiment_manager.get_external_toolbar_menu(toolbar=self.get_toolbar('experiment'),
                                                           menu=self.get_menu('experiment'))
@@ -453,10 +459,11 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
         self.add_action("state", "State", auto_toolbar=False)
 
-        # the Instruments panel shown or hidden by a click, the arrow adds an instrument
+        # the Experiment dock shown or hidden by a click, named after the loaded experiment; the arrow adds an
+        # instrument
         self.instruments_button = self.add_action_group(
-            'show_instruments', 'Instruments', 'construction',
-            'Show or hide the Instruments panel. The arrow adds a device, an actuator or a detector',
+            'show_instruments', 'Experiment', 'construction',
+            'Show or hide the Experiment dock. The arrow adds a device, an actuator or a detector',
             checkable=True, checked=True, icon_checked_color=ThemeColor.GREEN, toolbar='experiment')
         self.get_menu(MenuToolbarNames.VIEW).addAction(self.get_action('show_instruments'))
         self._add_device_menu = self._build_add_device_menu()
@@ -526,7 +533,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
     #     self.remote_widget.closeEvent = lambda event: self.set_action_checked('show_remote', False)
 
     def show_instruments(self, show: bool = True):
-        """Show or hide the Instruments panel"""
+        """Show or hide the Experiment dock (the Instruments panel, under the experiment's bar)"""
         self.instruments_dock.setVisible(show)
         self.set_action_checked('show_instruments', show)
 
@@ -570,6 +577,17 @@ class DashBoard(CustomApp, LECOComponentMixin):
         """Remove *device*, as the user asked from the Instruments panel: removed from the loaded experiment too"""
         self.experiment_manager.remove_device_entry(device.title)
         self.remove_devices([device])
+
+    def show_loaded_experiment(self, *_args) -> None:
+        """Name the loaded experiment, marked ``*`` while it has unsaved changes, on the Experiment button and in
+        the window's title"""
+        manager = self.experiment_manager
+        if manager is None or manager.loaded is None:
+            self.get_action('show_instruments').setText('Experiment')
+            return
+        text = self.experiment_bar.loaded_label.text()
+        self.get_action('show_instruments').setText(text)
+        self.mainwindow.setWindowTitle(f'PyMoDAQ Dashboard: {text}')
 
     def show_log_widget(self, show=True):
         self.logger_widget.setVisible(show)
@@ -1282,7 +1300,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.controls_dock.setVisible(False)
 
         self.instruments_panel = InstrumentsPanel(self.instruments_model)
-        self.instruments_dock = Dock('Instruments', size=INSTRUMENTS_DOCK_SIZE)
+        self.instruments_dock = Dock('Instruments', size=INSTRUMENTS_DOCK_SIZE)  # the name layout files know
+        self.instruments_dock.setTitle('Experiment')
         self.instruments_dock.addWidget(self.instruments_panel.widget)
         self.dockarea.addDock(self.instruments_dock, position='left')
         self.device_host = DeviceHost(self.instruments_model, DashboardCommonDocks(self), self.dockarea,

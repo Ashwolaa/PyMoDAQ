@@ -365,3 +365,30 @@ def test_the_device_settings_in_the_dashboard_leave_the_connection_out(qtbot, da
     [port_item] = [item for item in device.controller.settings.child('port').items
                    if item.treeWidget() is bar.settings_tree]
     assert port_item.isHidden()
+
+
+def test_the_experiment_dock_and_button_show_the_loaded_experiment(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    button = dashboard.get_action('show_instruments')
+    assert dashboard.instruments_dock.title() == 'Experiment'
+    assert button.text() == 'Experiment'  # nothing loaded
+    load(qtbot, dashboard, LOADED)
+    assert dashboard.experiment_bar.loaded_label.text() == LOADED
+    assert button.text() == LOADED and dashboard.mainwindow.windowTitle() == f'PyMoDAQ Dashboard: {LOADED}'
+    dashboard.add_device('thermometer')
+    assert button.text() == f'{LOADED} *' and dashboard.mainwindow.windowTitle().endswith(f'{LOADED} *')
+    manager.save_loaded()
+    assert button.text() == LOADED
+
+
+def test_saving_an_unnamed_experiment_names_the_dashboard_s(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    dashboard.add_device('thermometer')  # nothing loaded: an unnamed experiment
+    assert dashboard.get_action('show_instruments').text() == 'Unnamed experiment *'
+    manager.ask_name = lambda: OTHER + '_named'
+    try:
+        manager.save_loaded()
+        assert dashboard.experiment_name == OTHER + '_named'
+        assert dashboard.mainwindow.windowTitle() == f'PyMoDAQ Dashboard: {OTHER}_named'
+    finally:
+        manager.entry_path_from_name(OTHER + '_named').unlink(missing_ok=True)

@@ -44,7 +44,7 @@ experiment_path = get_set_experiment_path()
 
 
 def _ask_name() -> str | None:
-    name, ok = QtWidgets.QInputDialog.getText(None, 'Save the experiment', 'Experiment name:',
+    name, ok = QtWidgets.QInputDialog.getText(None, 'Experiment', 'Experiment name:',
                                               QtWidgets.QLineEdit.EchoMode.Normal)
     return name if ok and name else None
 
@@ -241,6 +241,8 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             if not name:
                 return False
         new = name not in self.entries
+        if self._loaded_name is None:  # named now: the Dashboard's experiment (its layouts, its states) is this one
+            self._applied_entry_name = name
         self._loaded_name = name
         self.save_entries(self.entry_path_from_name(name), settings=self._loaded)  # updates _saved
         if new:

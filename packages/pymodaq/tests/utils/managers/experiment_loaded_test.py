@@ -133,7 +133,7 @@ def test_saving_an_unnamed_experiment_asks_its_name(manager):
 
     manager.ask_name = lambda: NAMED
     assert manager.save_loaded()
-    assert manager.loaded_name == NAMED
+    assert manager.loaded_name == NAMED and manager.applied_entry_name == NAMED
     assert NAMED in manager.entries
     assert not manager.has_unsaved_loaded()
 
