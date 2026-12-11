@@ -8,12 +8,11 @@ from qtpy import QtWidgets
 
 from qtpy.QtCore import Property, Qt, Signal
 
-from pymodaq.control_modules import hardware_module
 from pymodaq.control_modules.hardware import controller
 from pymodaq.control_modules.hardware.capabilities import STORED, Action, control, measurement
+from pymodaq.control_modules.hardware.controller import SETTLE_POLL_MS
 from pymodaq.control_modules.hardware_module import (
-    HardwareModule, SLIDER_WIDTH, DEFAULT_GRAB_PERIOD_MS, SETTLE_POLL_MS, SETTLE_TIMEOUT_S, _colors,
-    _viewer_type)
+    HardwareModule, SLIDER_WIDTH, DEFAULT_GRAB_PERIOD_MS, _colors, _viewer_type)
 from pymodaq_data.data import DataDim
 from pymodaq_gui.plotting.data_viewers.base import ViewersEnum
 from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
@@ -408,19 +407,9 @@ class TestGrab:
 
 
 class TestConfigDefaults:
-    """SETTLE_POLL_MS/SETTLE_TIMEOUT_S/DEFAULT_GRAB_PERIOD_MS come from config_template.toml's
-    [hardware_module] section, not a hardcoded literal - but stay plain module globals so this
-    file's other tests can keep monkeypatching them directly, as before this moved to config."""
-
-    def test_settle_poll_comes_from_config(self):
-        from pymodaq_utils.config import GlobalConfig as Config
-        config = Config()
-        assert SETTLE_POLL_MS == config('pymodaq', 'hardware_module', 'settle_poll_ms')
-
-    def test_settle_timeout_comes_from_config(self):
-        from pymodaq_utils.config import GlobalConfig as Config
-        config = Config()
-        assert SETTLE_TIMEOUT_S == config('pymodaq', 'hardware_module', 'settle_timeout_s')
+    """DEFAULT_GRAB_PERIOD_MS comes from config_template.toml's [hardware_module] section, not a
+    hardcoded literal - but stays a plain module global so this file's other tests can keep
+    monkeypatching it directly. The settle settings are Controller's (test_controller.py)."""
 
     def test_grab_period_comes_from_config(self):
         from pymodaq_utils.config import GlobalConfig as Config
@@ -854,7 +843,7 @@ class TestSettle:
 
     def test_a_plain_write_without_readback_and_epsilon_clears_at_once(self, module, qtbot):
         # Camera.exposure has no readback: nothing to settle towards, so write_done is enough (unchanged
-        # behaviour, kept here so a regression in _settles() shows up in both directions).
+        # behaviour, kept here so a regression in controller.settles() shows up in both directions).
         module.initialize()
         qtbot.waitUntil(lambda: module.controller.connected, timeout=2000)
         spin = module._value_widgets['exposure']
@@ -882,7 +871,7 @@ class TestSettle:
         spin.setValue(20.0)
         spin.editingFinished.emit()
         qtbot.waitUntil(lambda: widget._led_color('z').name() == _colors().red.name(), timeout=2000)
-        assert 'z' not in widget._settle_timers
+        assert 'z' not in widget.controller._settle_timers
         widget.release()
 
     def test_a_pending_settle_does_not_survive_a_disconnect(self, registry, qtbot):
@@ -901,6 +890,76 @@ class TestSettle:
         qtbot.waitUntil(lambda: widget.controller.connected, timeout=2000)
         assert widget._led_color('z').name() == _colors().green.name()  # idle again, not stuck
         widget.release()
+
+
+class TestOwnedByAnotherOwner:
+    """While an extension drives a quantity, the window's own edits/reads/grabs on it are refused:
+    the row turns rejected, the status line names the owner, nothing reaches the plugin."""
+
+    @pytest.fixture
+    def camera(self, registry, qtbot):
+        widget = make_module(registry, qtbot, Camera, 60, initialize=True)
+        yield widget
+        widget.release()
+
+    def test_an_edit_of_a_claimed_control_is_refused_and_undone(self, camera, qtbot):
+        spin = camera._value_widgets['exposure']
+        spin.setValue(20.0)
+        spin.editingFinished.emit()
+        qtbot.waitUntil(lambda: camera.controller.exposure == 20.0, timeout=2000)
+        camera.controller.claim(['exposure'], 'Scan')
+        spin.setValue(50.0)
+        spin.editingFinished.emit()
+        assert 'driven by Scan' in camera.status_label.text()
+        assert camera._led_color('exposure').name() == _colors().red.name()
+        assert spin.value() == 20.0  # back to the confirmed value
+        qtbot.wait(100)
+        assert camera.controller.thread._plugin.written == [('exposure', 20.0)]
+
+    def test_a_read_of_a_claimed_measurement_is_refused(self, camera):
+        camera.controller.claim(['temperature'], 'Scan')
+        camera.get_action('temperature_read').trigger()
+        assert 'driven by Scan' in camera.status_label.text()
+        assert 'temperature' not in camera._reading
+
+    def test_a_grab_of_a_claimed_measurement_is_refused_and_unchecked(self, camera):
+        camera.controller.claim(['temperature'], 'Scan')
+        camera.get_action('temperature_grab').trigger()
+        assert 'driven by Scan' in camera.status_label.text()
+        assert not camera.get_action('temperature_grab').isChecked()
+        assert 'temperature' not in camera._grabbing
+        assert 'temperature' not in camera.controller._polled
+
+    def test_a_running_grab_blocks_a_claim(self, camera):
+        camera.get_action('temperature_grab').trigger()
+        with pytest.raises(controller.OwnershipError, match='acquired'):
+            camera.controller.claim(['temperature'], 'Scan')
+        assert camera.get_action('temperature_grab').isChecked()
+
+    def test_a_grab_claimed_while_the_device_was_closed_stays_unchecked_on_reopen(self, camera, qtbot):
+        camera.get_action('temperature_grab').trigger()
+        camera.get_action('ini').trigger()  # close
+        qtbot.waitUntil(lambda: not camera.controller.connected, timeout=2000)
+        camera.controller.claim(['temperature'], 'Scan')  # a run claims it meanwhile
+        camera.get_action('ini').trigger()  # open again: the grab cannot resume
+        qtbot.waitUntil(lambda: camera.controller.connected, timeout=2000)
+        assert not camera.get_action('temperature_grab').isChecked()
+        assert 'temperature' not in camera._grabbing
+        assert 'driven by Scan' in camera.status_label.text()
+
+    def test_a_forced_claim_stops_the_grab_and_unchecks_it(self, camera):
+        camera.get_action('temperature_grab').trigger()
+        camera.controller.claim(['temperature'], 'Scan', force=True)
+        assert not camera.get_action('temperature_grab').isChecked()
+        assert 'temperature' not in camera._grabbing
+
+    def test_released_quantities_work_again(self, camera, qtbot):
+        with camera.controller.claim(['exposure'], 'Scan'):
+            pass
+        spin = camera._value_widgets['exposure']
+        spin.setValue(30.0)
+        spin.editingFinished.emit()
+        qtbot.waitUntil(lambda: camera.controller.exposure == 30.0, timeout=2000)
 
 
 class TestWriteTimeout:
@@ -1308,7 +1367,7 @@ class TestSettingBackedControl:
         """The PID scenario: a setpoint control and a temperature
         measurement, both setting=-backed, living as siblings in one settings group. The
         temperature measurement's plugin-side updates (simulating a real sensor loop) feed the
-        same settle-watch (_check_settled) any other readback would, unaffected by setting=/push=
+        same settle watch (Controller's) any other readback would, unaffected by setting=/push=
         underneath - a one-shot read, never a wait on anything. Named 'actual_temperature', not
         'temperature' - Camera already declares a plain 'temperature' measurement, which would
         otherwise collide with the readback name: an existing measurement of that name wins over
@@ -1348,7 +1407,7 @@ class TestSettingBackedControl:
     def test_a_setpoint_the_plugin_changes_itself_settles_instead_of_failing(self, registry, qtbot, monkeypatch):
         """The plugin moving its own setting=-backed setpoint emits written with no write request
         behind it: the settle watch must compare against that value, not time out with no target."""
-        monkeypatch.setattr(hardware_module, 'SETTLE_TIMEOUT_S', 0.5)
+        monkeypatch.setattr(controller, 'SETTLE_TIMEOUT_S', 0.5)
 
         class PidStage(Camera):
             params = [{'name': 'setpoint', 'type': 'float', 'limits': [0, 100], 'value': 0.0},

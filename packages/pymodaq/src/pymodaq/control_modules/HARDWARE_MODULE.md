@@ -48,10 +48,10 @@ registry, `Controller` itself).
 
 - Enables the channel dock.
 - Re-starts Grab for any channel still in `_grabbing` (a disconnect clears pending/failed/reading
-  state and stops every settle watch, but Grab itself restarts automatically on reconnect, since
-  `close_hardware` releases every subscription when the device closes), and checks its Grab
-  button again: closing with **Ini.** unchecks every Grab button while the device is closed, and
-  the grab resumes once it is open again.
+  state, and `Controller` ends every settle watch, but Grab itself restarts automatically on
+  reconnect, since `close_hardware` releases every subscription when the device closes), and
+  checks its Grab button again: closing with **Ini.** unchecks every Grab button while the
+  device is closed, and the grab resumes once it is open again.
 - Calls `_sync_initial_value` for every control: one with its own `get=` gets a cheap one-shot
   read whose result goes straight into the widget - unlike a plain Read, which never touches
   widget sync (only a confirmed write does, via `_on_written`). A control declaring no `get=` has
@@ -61,11 +61,15 @@ registry, `Controller` itself).
 
 ## 3. Writing a value, and settling
 
-A control with both `readback=` and a non-zero `epsilon` (e.g. a motor axis) stays **pending**
-(orange) after a confirmed write until its readback polls within tolerance of the *confirmed*
-value (not the requested one: a `setting=` entry may change it, and a plugin changing its own
-`setting=`-backed setpoint confirms a value nobody requested) - what replaces a separate "move
-done" signal. A control with neither just resolves the moment the write itself is confirmed.
+A row stays **pending** (orange) from the moment a value is committed until `Controller` emits
+`settled` for it. When a write is done is decided by `Controller`, not by this window, so a
+script or a scan gets the same answer (see `hardware/README.md` section 7, Actions and timeouts):
+
+- a control with both `readback=` and a non-zero `epsilon` (e.g. a motor axis) settles once its
+  readback is within `epsilon` of the *confirmed* value (not the requested one: a `setting=` entry
+  may change it, and a plugin changing its own `setting=`-backed setpoint confirms a value nobody
+  requested) - what replaces a separate "move done" signal;
+- a control with neither settles the moment the write itself is confirmed.
 
 ```mermaid
 sequenceDiagram
@@ -77,38 +81,48 @@ sequenceDiagram
 
     W->>M: editingFinished - user commits a value
     Note over M: LED -> pending (orange)
-    Note over M: starts the write timeout watchdog
     M->>C: setattr controller, name, value
+    Note over C: ends the previous write's settle watch, starts the write watchdog
     C->>T: write_requested - queued across the thread boundary
     Note over T,P: pre_set, if declared, runs first - raise to reject
     Note over T,P: then set(), or write(), or neither
     Note over T: plugin.name = value - always, on success
     Note over T,P: post_set, if declared, runs after storage
-    T->>C: write_done name, value
-    C->>M: written name, value
-    Note over M: stops the write watchdog
-    Note over M: starts the settle watch - readback + epsilon
+    T->>C: write_done name, confirmed value
+    Note over C: stops the write watchdog
+    C->>M: written - widgets show the confirmed value
 
-    loop every SETTLE_POLL_MS, up to SETTLE_TIMEOUT_S
-        M->>C: read readback_name
-        C->>T: one-shot read request
-        T->>P: read names equals readback
-        P->>T: value
-        T->>C: reading
-        C->>M: reading
-        Note over M: within epsilon -> LED idle (green), stop watch
-        Note over M: still short, not timed out -> keep polling
-        Note over M: timeout exceeded -> LED rejected (red), stop watch
+    alt no readback, or epsilon is 0
+        C->>M: settled - LED idle (green)
+    else readback and epsilon
+        loop every SETTLE_POLL_MS, up to SETTLE_TIMEOUT_S
+            C->>T: one-shot read of the readback
+            T->>P: read names equals readback
+            P->>T: value
+            T->>C: reading
+            Note over C: within epsilon of the confirmed value -> settled, watch ends
+            Note over C: timeout exceeded -> write_failed "did not settle", watch ends
+        end
+        C->>M: settled (LED idle) or write_failed (LED rejected, red)
     end
 ```
 
-Every write also gets its own `WRITE_TIMEOUT_S` watchdog, independent of settling: a write that
-never gets `write_done`/`write_failed` within the window is marked rejected the same way a real
+The `WRITE_TIMEOUT_S` watchdog is independent of settling: a write that never gets
+`write_done`/`write_failed` within the window is reported as `write_failed` the same way a real
 failure would be - this covers "nobody ever heard back at all," which the settle watch alone
 never did (it only starts once `write_done` has already arrived). `stop=`, or any
-`interrupts=True` action, resolves both the write watchdog and the settle watch the same way a
-real `write_done` would - a control that's mid-move has nothing left to settle towards once
-stopped.
+`interrupts=True` action, ends both the write watchdog and the settle watch: a control that's
+mid-move has nothing left to settle towards once stopped. `Controller` then emits neither
+`settled` nor `write_failed`; `action_done` is the answer, and this window clears the row's
+pending state on it.
+
+While another owner drives a quantity (an extension's run holding a `Controller.claim` on it, see
+`hardware/README.md` section 7), the window's own write, Read/Snap, Grab or non-interrupting action
+on it is refused: the row turns rejected, the status line names the owner, nothing reaches the
+plugin, an edited value widget goes back to the confirmed value and a Grab button unchecks itself.
+Stop is never refused. The other way round, a Grab running in this window is an acquisition: a
+claim of that quantity is refused while it runs, and a forced one stops it and unchecks the Grab
+button (`Controller.poll_stopped`).
 
 ## 4. The channel LED's priority cascade
 
@@ -120,22 +134,24 @@ cascade's effect *is* a state machine from the outside.
 stateDiagram-v2
     [*] --> closed
     closed --> idle : device opens
-    idle --> pending : write sent, or settling starts
+    idle --> pending : write sent
+    pending --> idle : settled, or an interrupting action done
+    pending --> rejected : write_failed - rejected, timed out, or never settled
     idle --> active : Read / Snap / Grab in flight
-    pending --> idle : write_done, nothing to settle
-    pending --> active : write_done, settle watch polling
-    active --> idle : read/settle confirmed within epsilon
-    active --> rejected : write_failed / read_failed / settle timeout
+    active --> idle : reading arrived
+    active --> rejected : read_failed
     rejected --> pending : a new write is retried
+    rejected --> idle : a later read succeeds
     idle --> closed : device closes
     pending --> closed : device closes
     active --> closed : device closes
     rejected --> closed : device closes
 ```
 
-A disconnect (`_on_status(False)`) clears `_pending`/`_failed`/`_reading` outright and stops every
-active settle watch - a write, settle, or one-shot read in flight when the device drops has no
-watcher left to ever confirm or fail it, so the row goes back to idle rather than staying stuck.
+A disconnect (`_on_status(False)`) clears `_pending`/`_failed`/`_reading` outright, and
+`Controller` ends every settle watch without emitting anything - a write, settle, or one-shot read
+in flight when the device drops has no watcher left to ever confirm or fail it, so the row goes
+back to idle rather than staying stuck.
 
 ## 5. Reading: poll, grab, one-shot
 

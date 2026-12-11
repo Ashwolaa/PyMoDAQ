@@ -224,6 +224,589 @@ class TestReadTimeout:
         assert blocker.args == ['exposure', 'bus error']
 
 
+class _Values:
+    def __init__(self, arrays):
+        self._arrays = arrays
+
+    def get_data_from_name(self, name):
+        return self._arrays[name]
+
+
+class SettlingStage(Spectrometer):
+    """z accepts a write at once, but its readback only reaches the target when advance() is called."""
+
+    z = control(units='mm', lo=0, hi=50, epsilon=0.5, readback=True,
+                stop=lambda plugin: plugin.stop_calls.append(True))
+
+    def __init__(self):
+        super().__init__()
+        self.position = 0.0
+        self.target = None
+        self.stop_calls = []
+
+    def write(self, name, value):
+        super().write(name, value)
+        if name == 'z':
+            self.target = value
+
+    def read(self, names=None, fresh=True):
+        return _Values({name: np.array([self.position]) if name == 'z_readback' else np.arange(4.0) + 1
+                        for name in names})
+
+    def advance(self, position=None):
+        self.position = self.target if position is None else position
+
+
+class TestSettle:
+    """``settled`` is when a write has arrived, decided here and not in a GUI, so a script, a scan
+    and a HardwareModule all get the same answer."""
+
+    @pytest.fixture(autouse=True)
+    def fast_settle(self, monkeypatch):
+        monkeypatch.setattr(controller_module, 'SETTLE_POLL_MS', 10)
+        monkeypatch.setattr(controller_module, 'SETTLE_TIMEOUT_S', 2.0)
+
+    @staticmethod
+    def record(signal):
+        received = []
+        signal.connect(lambda *args: received.append(args))
+        return received
+
+    def test_a_control_without_a_readback_settles_with_its_written_value(self, registry, qtbot):
+        key, ctrl = attach(registry)
+        ctrl.thread.ini_hardware()
+        with qtbot.waitSignal(ctrl.settled, timeout=2000) as blocker:
+            ctrl.exposure = 20.0
+        assert blocker.args == ['exposure', 20.0]
+
+    def test_a_control_with_a_readback_settles_only_once_the_readback_arrives(self, registry, qtbot):
+        key, ctrl = attach(registry, SettlingStage, 40)
+        ctrl.thread.ini_hardware()
+        settled = self.record(ctrl.settled)
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.z = 20.0
+        qtbot.wait(100)  # several settle polls: the readback is still at 0
+        assert settled == []
+        ctrl.thread._plugin.advance(19.8)  # within epsilon=0.5
+        qtbot.waitUntil(lambda: bool(settled), timeout=2000)
+        name, value = settled[0]
+        assert name == 'z'
+        assert float(np.asarray(value).ravel()[0]) == pytest.approx(19.8)  # the readback, where it really is
+
+    def test_a_readback_that_never_arrives_fails_the_write(self, registry, qtbot, monkeypatch):
+        monkeypatch.setattr(controller_module, 'SETTLE_TIMEOUT_S', 0.1)
+        key, ctrl = attach(registry, SettlingStage, 41)
+        ctrl.thread.ini_hardware()
+        settled = self.record(ctrl.settled)
+        with qtbot.waitSignal(ctrl.write_failed, timeout=2000) as blocker:
+            ctrl.z = 20.0
+        assert blocker.args[0] == 'z'
+        assert 'did not settle' in blocker.args[1]
+        assert settled == []
+
+    def test_a_rejected_write_never_settles(self, registry, qtbot):
+        class Refusing(SettlingStage):
+            def write(self, name, value):
+                raise RuntimeError('stalled')
+
+        key, ctrl = attach(registry, Refusing, 42)
+        ctrl.thread.ini_hardware()
+        settled = self.record(ctrl.settled)
+        with qtbot.waitSignal(ctrl.write_failed, timeout=2000):
+            ctrl.z = 20.0
+        qtbot.wait(100)
+        assert settled == []
+
+    def test_a_new_write_ends_the_previous_watch(self, registry, qtbot):
+        """Reaching the *old* target while a newer write is in flight must not report the newer one settled."""
+        key, ctrl = attach(registry, SettlingStage, 43)
+        ctrl.thread.ini_hardware()
+        settled = self.record(ctrl.settled)
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.z = 20.0
+        ctrl.write_requested.disconnect(ctrl.thread.request_write)  # the second write is never answered
+        ctrl.z = 30.0
+        ctrl.thread._plugin.advance(20.0)
+        qtbot.wait(100)
+        assert settled == []
+
+    def test_an_interrupting_action_ends_the_watch_silently(self, registry, qtbot, monkeypatch):
+        monkeypatch.setattr(controller_module, 'SETTLE_TIMEOUT_S', 0.1)
+        key, ctrl = attach(registry, SettlingStage, 44)
+        ctrl.thread.ini_hardware()
+        settled, failed = self.record(ctrl.settled), self.record(ctrl.write_failed)
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.z = 20.0
+        with qtbot.waitSignal(ctrl.action_done, timeout=2000):
+            ctrl.stop('z')
+        qtbot.wait(250)  # past the patched settle timeout: nothing is left to time out
+        assert settled == [] and failed == []
+
+    def test_a_disconnect_ends_the_watch_silently(self, registry, qtbot, monkeypatch):
+        monkeypatch.setattr(controller_module, 'SETTLE_TIMEOUT_S', 0.1)
+        key, ctrl = attach(registry, SettlingStage, 45)
+        ctrl.thread.ini_hardware()
+        settled, failed = self.record(ctrl.settled), self.record(ctrl.write_failed)
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.z = 20.0
+        ctrl.thread.close_hardware()
+        qtbot.wait(250)
+        assert settled == [] and failed == []
+
+    def test_the_target_is_the_confirmed_value_not_the_requested_one(self, registry, qtbot):
+        """An 'int' settings entry confirms 20 for a requested 20.7: the readback reaching 20 is arrived."""
+        class IntStage(Spectrometer):
+            params = [{'name': 'step', 'type': 'int', 'limits': [0, 100], 'value': 0},
+                      {'name': 'step_position', 'type': 'float', 'value': 0.0}]
+            step = control(setting='step', readback='step_position', epsilon=0.1)
+
+        key, ctrl = attach(registry, IntStage, 46)
+        ctrl.thread.ini_hardware()
+        settled = self.record(ctrl.settled)
+        with qtbot.waitSignal(ctrl.written, timeout=2000) as blocker:
+            ctrl.step = 20.7
+        assert blocker.args == ['step', 20]
+        ctrl.thread._plugin_settings.child('step_position').setValue(20.0)
+        qtbot.waitUntil(lambda: bool(settled), timeout=2000)
+
+    def test_a_setpoint_the_plugin_changes_itself_settles_too(self, registry, qtbot):
+        """The plugin moving its own setting=-backed setpoint emits written, and settles like a write would."""
+        class PidStage(Spectrometer):
+            params = [{'name': 'setpoint', 'type': 'float', 'limits': [0, 100], 'value': 0.0},
+                      {'name': 'actual_temperature', 'type': 'float', 'value': 0.0}]
+            setpoint = control(setting='setpoint', readback='actual_temperature', epsilon=0.5)
+
+        key, ctrl = attach(registry, PidStage, 47)
+        ctrl.thread.ini_hardware()
+        settled, failed = self.record(ctrl.settled), self.record(ctrl.write_failed)
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.thread._plugin_settings.child('setpoint').setValue(40.0)
+        ctrl.thread._plugin_settings.child('actual_temperature').setValue(40.2)
+        qtbot.waitUntil(lambda: bool(settled), timeout=2000)
+        assert failed == []
+
+
+class TestSettleConfig:
+
+    def test_settle_settings_come_from_config(self):
+        from pymodaq_utils.config import GlobalConfig as Config
+        config = Config()
+        assert controller_module.SETTLE_POLL_MS == config('pymodaq', 'hardware_module', 'settle_poll_ms')
+        assert controller_module.SETTLE_TIMEOUT_S == config('pymodaq', 'hardware_module', 'settle_timeout_s')
+
+
+class TestOwnership:
+    """One trigger owner per quantity: while an owner holds a quantity, anyone else's write, read,
+    poll or (non-interrupting) action on it is refused with an error naming the owner."""
+
+    @pytest.fixture
+    def ctrl(self, registry):
+        key, ctrl = attach(registry, Stoppable, 50)
+        ctrl.thread.ini_hardware()
+        return ctrl
+
+    def test_an_unclaimed_quantity_is_free_to_anyone(self, ctrl):
+        assert ctrl.owner_of('axis') is None
+        ctrl.axis = 1.0  # no OwnershipError
+
+    def test_a_claimed_control_refuses_anyone_elses_write(self, ctrl):
+        ctrl.claim(['axis'], 'Scan')
+        with pytest.raises(controller_module.OwnershipError, match="'axis' is driven by Scan"):
+            ctrl.axis = 1.0
+        with pytest.raises(controller_module.OwnershipError):
+            ctrl.write('axis', 1.0, owner='Ramping')
+
+    def test_the_owner_writes_through_write(self, ctrl, qtbot):
+        ctrl.claim(['axis'], 'Scan')
+        with qtbot.waitSignal(ctrl.written, timeout=2000) as blocker:
+            ctrl.write('axis', 3.0, owner='Scan')
+        assert blocker.args == ['axis', 3.0]
+
+    def test_a_claimed_quantity_refuses_anyone_elses_read_and_poll(self, ctrl):
+        ctrl.claim(['spectrum'], 'Scan')
+        with pytest.raises(controller_module.OwnershipError):
+            ctrl.read('spectrum', lambda data: None)
+        with pytest.raises(controller_module.OwnershipError):
+            ctrl.read_blocking('spectrum')
+        with pytest.raises(controller_module.OwnershipError):
+            ctrl.poll('spectrum', 100)
+
+    def test_the_owner_reads_and_polls(self, ctrl, qtbot):
+        ctrl.claim(['spectrum'], 'Scan')
+        received = []
+        ctrl.read('spectrum', received.append, owner='Scan')
+        qtbot.waitUntil(lambda: bool(received), timeout=2000)
+        ctrl.poll('spectrum', 50, owner='Scan')
+        with pytest.raises(controller_module.OwnershipError):
+            ctrl.stop_poll('spectrum')  # nobody else changes the owner's acquisition
+        ctrl.stop_poll('spectrum', owner='Scan')
+
+    def test_a_claimed_control_refuses_anyone_elses_non_interrupting_action(self, ctrl):
+        ctrl.claim(['axis'], 'Scan')
+        with pytest.raises(controller_module.OwnershipError):
+            ctrl.run_action('axis', 'home')
+
+    def test_stop_is_always_allowed(self, ctrl, qtbot):
+        """Stopping a stage mid-scan must never be refused: an interrupting action bypasses ownership."""
+        ctrl.claim(['axis'], 'Scan')
+        with qtbot.waitSignal(ctrl.action_done, timeout=2000):
+            ctrl.stop('axis')
+        assert ctrl.thread._plugin.stop_calls == [True]
+
+    def test_a_second_owner_is_refused_and_nothing_is_claimed(self, ctrl):
+        ctrl.claim(['axis'], 'Scan')
+        with pytest.raises(controller_module.OwnershipError, match='Scan'):
+            ctrl.claim(['exposure', 'axis'], 'Ramping')
+        assert ctrl.owner_of('exposure') is None  # all or nothing
+        assert ctrl.owner_of('axis') == 'Scan'
+
+    def test_claiming_again_by_the_same_owner_is_harmless(self, ctrl):
+        ctrl.claim(['axis'], 'Scan')
+        ctrl.claim(['axis', 'exposure'], 'Scan')
+        assert ctrl.owner_of('axis') == ctrl.owner_of('exposure') == 'Scan'
+
+    def test_claiming_an_undeclared_name_raises(self, ctrl):
+        with pytest.raises(ValueError, match='nope'):
+            ctrl.claim(['nope'], 'Scan')
+
+    def test_release_frees_the_quantity(self, ctrl):
+        ctrl.claim(['axis'], 'Scan')
+        ctrl.release(['axis'], 'Scan')
+        assert ctrl.owner_of('axis') is None
+        ctrl.axis = 1.0
+
+    def test_release_by_someone_else_changes_nothing(self, ctrl):
+        ctrl.claim(['axis'], 'Scan')
+        ctrl.release(['axis'], 'Ramping')
+        assert ctrl.owner_of('axis') == 'Scan'
+
+    def test_the_handle_releases_even_when_the_run_raises(self, ctrl):
+        with pytest.raises(RuntimeError, match='scan crashed'):
+            with ctrl.claim(['axis'], 'Scan'):
+                raise RuntimeError('scan crashed')
+        assert ctrl.owner_of('axis') is None
+
+    def test_a_forced_takeover_notifies_the_previous_owner(self, ctrl, qtbot):
+        ctrl.claim(['axis', 'exposure'], 'Scan')
+        with qtbot.waitSignal(ctrl.ownership_lost, timeout=1000) as blocker:
+            ctrl.claim(['axis'], 'user', force=True)
+        assert blocker.args == [['axis'], 'Scan', 'user']
+        assert ctrl.owner_of('axis') == 'user'
+        assert ctrl.owner_of('exposure') == 'Scan'  # only what was taken over changes hands
+
+    def test_after_a_takeover_the_previous_owner_is_refused_and_cannot_release_it(self, ctrl):
+        handle = ctrl.claim(['axis'], 'Scan')
+        ctrl.claim(['axis'], 'user', force=True)
+        with pytest.raises(controller_module.OwnershipError, match='driven by user'):
+            ctrl.write('axis', 1.0, owner='Scan')
+        handle.release()  # the aborting scan's own cleanup
+        assert ctrl.owner_of('axis') == 'user'
+
+    def test_owner_changed_reports_every_change(self, ctrl):
+        changes = []
+        ctrl.owner_changed.connect(lambda name, owner: changes.append((name, owner)))
+        ctrl.claim(['axis'], 'Scan')
+        ctrl.claim(['axis'], 'user', force=True)
+        ctrl.release(['axis'], 'user')
+        assert changes == [('axis', 'Scan'), ('axis', 'user'), ('axis', None)]
+
+    def test_the_owners_write_still_settles(self, registry, qtbot, monkeypatch):
+        """The settle watch reads the readback for whoever wrote: it is not refused as someone else's read."""
+        monkeypatch.setattr(controller_module, 'SETTLE_POLL_MS', 10)
+        key, ctrl = attach(registry, SettlingStage, 51)
+        ctrl.thread.ini_hardware()
+        ctrl.claim(['z', 'z_readback'], 'Scan')
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.write('z', 20.0, owner='Scan')
+        ctrl.thread._plugin.advance()
+        with qtbot.waitSignal(ctrl.settled, timeout=2000):
+            pass
+
+    def test_a_dock_edit_of_a_claimed_setting_control_is_refused_and_undone(self, registry, qtbot):
+        class Tunable(Spectrometer):
+            params = [{'name': 'gain', 'type': 'float', 'limits': [0, 10], 'value': 1.0}]
+            gain = control(setting='gain')
+
+        key, ctrl = attach(registry, Tunable, 52)
+        ctrl.thread.ini_hardware()
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.gain = 2.0
+        ctrl.claim(['gain'], 'Scan')
+        with qtbot.waitSignal(ctrl.write_failed, timeout=1000) as blocker:
+            ctrl.settings.child('gain').setValue(5.0)  # the user editing the Settings dock
+        assert blocker.args[0] == 'gain' and 'driven by Scan' in blocker.args[1]
+        assert ctrl.settings['gain'] == 2.0  # the dock shows the real value again
+        qtbot.wait(100)
+        assert ctrl.thread._plugin_settings['gain'] == 2.0  # nothing reached the plugin
+
+
+class TestAcquisitionOwner:
+    """A poll is the quantity's one acquisition, and it has an owner (None: started without one).
+    Nobody else polls it, stops it or claims the quantity while it runs."""
+
+    @pytest.fixture
+    def ctrl(self, registry):
+        key, ctrl = attach(registry, Stoppable, 60)
+        ctrl.thread.ini_hardware()
+        return ctrl
+
+    @staticmethod
+    def record(signal):
+        received = []
+        signal.connect(lambda *args: received.append(args))
+        return received
+
+    def test_two_callers_without_an_owner_share_one_poll(self, ctrl):
+        """Two windows on one device both grabbing: unchanged behaviour."""
+        assert ctrl.poll('spectrum', 20.0) is ctrl.poll('spectrum', 20.0)
+
+    def test_an_owner_cannot_poll_what_someone_else_acquires(self, ctrl):
+        ctrl.poll('spectrum', 20.0)
+        with pytest.raises(controller_module.OwnershipError, match="'spectrum' is acquired by a poll without an owner"):
+            ctrl.poll('spectrum', 20.0, owner='Ramping')
+
+    def test_nobody_else_stops_an_owners_poll(self, ctrl):
+        ctrl.poll('spectrum', 20.0, owner='Ramping')
+        with pytest.raises(controller_module.OwnershipError, match='acquired by Ramping'):
+            ctrl.stop_poll('spectrum')
+        ctrl.stop_poll('spectrum', owner='Ramping')
+        assert 'spectrum' not in ctrl._polled
+
+    def test_a_claim_is_refused_while_someone_else_acquires_and_claims_nothing(self, ctrl):
+        ctrl.poll('spectrum', 20.0)  # e.g. a Grab started from a window
+        with pytest.raises(controller_module.OwnershipError, match="'spectrum' is acquired"):
+            ctrl.claim(['axis', 'spectrum'], 'Scan')
+        assert ctrl.owner_of('axis') is None
+        assert 'spectrum' in ctrl._polled
+
+    def test_a_forced_claim_stops_the_other_acquisition(self, ctrl):
+        stopped = self.record(ctrl.poll_stopped)
+        ctrl.poll('spectrum', 20.0)
+        ctrl.claim(['spectrum'], 'Scan', force=True)
+        assert 'spectrum' not in ctrl._polled
+        assert stopped == [('spectrum',)]
+        assert ctrl.owner_of('spectrum') == 'Scan'
+
+    def test_the_owners_own_poll_does_not_block_its_claim(self, ctrl):
+        ctrl.poll('spectrum', 20.0, owner='Ramping')
+        ctrl.claim(['spectrum'], 'Ramping')
+        assert 'spectrum' in ctrl._polled
+
+    def test_release_stops_the_owners_acquisitions(self, ctrl):
+        stopped = self.record(ctrl.poll_stopped)
+        with ctrl.claim(['spectrum'], 'Ramping'):
+            ctrl.poll('spectrum', 20.0, owner='Ramping')
+        assert 'spectrum' not in ctrl._polled
+        assert stopped == [('spectrum',)]
+
+    def test_a_takeover_stops_the_previous_owners_acquisitions(self, ctrl):
+        ctrl.claim(['spectrum'], 'Ramping')
+        ctrl.poll('spectrum', 20.0, owner='Ramping')
+        ctrl.claim(['spectrum'], 'user', force=True)
+        assert 'spectrum' not in ctrl._polled
+        ctrl.poll('spectrum', 50.0, owner='user')  # the new owner starts its own
+
+    def test_a_disconnect_does_not_report_polls_as_stopped(self, ctrl):
+        """A window restarts its grabs on reconnect; poll_stopped would make it give them up."""
+        stopped = self.record(ctrl.poll_stopped)
+        ctrl.poll('spectrum', 20.0)
+        ctrl.thread.close_hardware()
+        assert stopped == []
+
+
+class TestListen:
+    """A listener receives every reading of a quantity that reaches the Controller and never triggers one."""
+
+    @pytest.fixture
+    def ctrl(self, registry):
+        key, ctrl = attach(registry, Spectrometer, 61)
+        ctrl.thread.ini_hardware()
+        return ctrl
+
+    def test_a_listener_gets_poll_readings_with_their_read_time(self, ctrl, qtbot):
+        received = []
+        ctrl.listen('spectrum', lambda data, read_time: received.append((data, read_time)), policy='all')
+        ctrl.poll('spectrum', 20.0)
+        qtbot.waitUntil(lambda: len(received) >= 2, timeout=2000)
+        data, read_time = received[0]
+        assert list(data) == [1.0, 2.0, 3.0, 4.0]
+        assert read_time > 0
+
+    def test_a_listener_gets_one_shot_reads_too(self, ctrl, qtbot):
+        received = []
+        ctrl.listen('spectrum', lambda data, read_time: received.append(data), policy='all')
+        ctrl.read('spectrum', lambda data: None)
+        qtbot.waitUntil(lambda: bool(received), timeout=2000)
+
+    def test_listening_triggers_nothing(self, ctrl, qtbot):
+        requests = self.record_requests(ctrl)
+        ctrl.listen('spectrum', lambda data, read_time: None)
+        qtbot.wait(50)
+        assert requests == []
+
+    @staticmethod
+    def record_requests(ctrl):
+        requests = []
+        ctrl.subscribe_requested.connect(requests.append)
+        return requests
+
+    def test_a_latest_listener_gets_only_the_last_of_a_burst(self, ctrl, qtbot):
+        received = []
+        ctrl.listen('spectrum', lambda data, read_time: received.append(data), policy='latest')
+        for value in (1, 2, 3):
+            ctrl._publish('spectrum', value, 0.0)
+        assert received == []  # delivered once the event loop runs, not while the burst arrives
+        qtbot.waitUntil(lambda: bool(received), timeout=1000)
+        qtbot.wait(20)
+        assert received == [3]
+
+    def test_an_all_listener_gets_every_reading_of_a_burst(self, ctrl):
+        received = []
+        ctrl.listen('spectrum', lambda data, read_time: received.append(data), policy='all')
+        for value in (1, 2, 3):
+            ctrl._publish('spectrum', value, 0.0)
+        assert received == [1, 2, 3]
+
+    def test_a_closed_listener_gets_nothing_more(self, ctrl):
+        received = []
+        listener = ctrl.listen('spectrum', lambda data, read_time: received.append(data), policy='all')
+        listener.close()
+        ctrl._publish('spectrum', 1, 0.0)
+        assert received == []
+
+    def test_listening_to_an_undeclared_name_raises(self, ctrl):
+        with pytest.raises(ValueError, match='nope'):
+            ctrl.listen('nope', lambda data, read_time: None)
+
+    def test_listening_works_while_another_owner_drives_the_quantity(self, ctrl, qtbot):
+        """Passive: a viewer keeps showing what a scan acquires."""
+        ctrl.claim(['spectrum'], 'Scan')
+        received = []
+        ctrl.listen('spectrum', lambda data, read_time: received.append(data), policy='all')
+        ctrl.read('spectrum', lambda data: None, owner='Scan')
+        qtbot.waitUntil(lambda: bool(received), timeout=2000)
+
+
+class TwoChannels(Spectrometer):
+    """Two batched measurements, recording every read() call, and one failing get=."""
+    power = measurement(units='W')
+    broken = measurement(get=lambda plugin: (_ for _ in ()).throw(RuntimeError('sensor unplugged')))
+
+    def __init__(self):
+        super().__init__()
+        self.read_calls = []
+
+    def read(self, names=None, fresh=True):
+        self.read_calls.append(list(names))
+        return super().read(names, fresh)
+
+
+class TestReadStep:
+    """A step: several quantities of the device read once, in one hardware request, completed once
+    under its own token - a late reply can never complete a later step."""
+
+    @pytest.fixture
+    def ctrl(self, registry):
+        key, ctrl = attach(registry, TwoChannels, 70)
+        ctrl.thread.ini_hardware()
+        return ctrl
+
+    @staticmethod
+    def collect(ctrl):
+        done = []
+        ctrl.step_done.connect(lambda token, readings, missing: done.append((token, readings, missing)))
+        return done
+
+    def test_one_request_reads_every_quantity_in_one_plugin_read(self, ctrl, qtbot):
+        results = []
+        token = ctrl.read_step(['spectrum', 'power'], lambda readings, missing: results.append((readings, missing)))
+        qtbot.waitUntil(lambda: bool(results), timeout=2000)
+        readings, missing = results[0]
+        assert sorted(readings) == ['power', 'spectrum'] and missing == []
+        assert ctrl.thread._plugin.read_calls == [['spectrum', 'power']]
+        assert isinstance(token, int)
+
+    def test_step_done_carries_the_token(self, ctrl, qtbot):
+        done = self.collect(ctrl)
+        token = ctrl.read_step(['spectrum'])
+        qtbot.waitUntil(lambda: bool(done), timeout=2000)
+        assert done[0][0] == token
+
+    def test_tokens_are_never_reused(self, ctrl):
+        assert len({ctrl.read_step(['spectrum']) for _ in range(5)}) == 5
+
+    def test_a_failing_quantity_is_missing_and_reported_the_rest_arrive(self, ctrl, qtbot):
+        failed = []
+        ctrl.read_failed.connect(lambda name, message: failed.append((name, message)))
+        done = self.collect(ctrl)
+        ctrl.read_step(['spectrum', 'broken'])
+        qtbot.waitUntil(lambda: bool(done), timeout=2000)
+        _, readings, missing = done[0]
+        assert list(readings) == ['spectrum'] and missing == ['broken']
+        assert failed == [('broken', 'sensor unplugged')]
+
+    def test_step_readings_update_the_property_and_reach_listeners(self, ctrl, qtbot):
+        heard = []
+        ctrl.listen('power', lambda data, read_time: heard.append(read_time), policy='all')
+        done = self.collect(ctrl)
+        ctrl.read_step(['power'])
+        qtbot.waitUntil(lambda: bool(done), timeout=2000)
+        assert ctrl.power is not None
+        assert len(heard) == 1 and heard[0] > 0
+
+    def test_a_step_with_no_answer_times_out_with_everything_missing(self, ctrl, qtbot, monkeypatch):
+        monkeypatch.setattr(controller_module, 'READ_TIMEOUT_S', 0.05)
+        ctrl.step_requested.disconnect(ctrl.thread.read_step)  # the request never reaches the thread
+        done = self.collect(ctrl)
+        token = ctrl.read_step(['spectrum', 'power'])
+        qtbot.waitUntil(lambda: bool(done), timeout=2000)
+        assert done[0] == (token, {}, ['spectrum', 'power'])
+
+    def test_a_late_reply_completes_nothing(self, ctrl, qtbot, monkeypatch):
+        """Review bug 2: the answer to a timed-out step must not complete the next one."""
+        monkeypatch.setattr(controller_module, 'READ_TIMEOUT_S', 0.05)
+        ctrl.step_requested.disconnect(ctrl.thread.read_step)
+        done = self.collect(ctrl)
+        first = ctrl.read_step(['spectrum'])
+        qtbot.waitUntil(lambda: len(done) == 1, timeout=2000)  # timed out
+        monkeypatch.setattr(controller_module, 'READ_TIMEOUT_S', 10.0)
+        second = ctrl.read_step(['spectrum'])
+        ctrl._on_step_read_done(first, {'spectrum': 'stale'}, {}, 1.0)  # the first step's answer, late
+        assert len(done) == 1  # neither completed again nor taken as the second one's
+        ctrl._on_step_read_done(second, {'spectrum': 'fresh'}, {}, 2.0)
+        assert done[1] == (second, {'spectrum': 'fresh'}, [])
+
+    def test_closing_completes_a_pending_step_with_everything_missing(self, ctrl):
+        ctrl.step_requested.disconnect(ctrl.thread.read_step)
+        done = self.collect(ctrl)
+        token = ctrl.read_step(['spectrum'])
+        ctrl.close()
+        assert done == [(token, {}, ['spectrum'])]
+
+    def test_a_disconnect_completes_a_pending_step_with_everything_missing(self, ctrl):
+        ctrl.step_requested.disconnect(ctrl.thread.read_step)
+        done = self.collect(ctrl)
+        token = ctrl.read_step(['spectrum'])
+        ctrl.thread.close_hardware()
+        assert done == [(token, {}, ['spectrum'])]
+
+    def test_a_step_respects_ownership(self, ctrl, qtbot):
+        ctrl.claim(['spectrum'], 'Scan')
+        with pytest.raises(controller_module.OwnershipError, match='driven by Scan'):
+            ctrl.read_step(['power', 'spectrum'])
+        done = self.collect(ctrl)
+        ctrl.read_step(['spectrum'], owner='Scan')
+        qtbot.waitUntil(lambda: bool(done), timeout=2000)
+
+    def test_a_step_before_open_or_of_an_undeclared_name_raises(self, registry):
+        key, ctrl = attach(registry, TwoChannels, 71)
+        with pytest.raises(RuntimeError, match='not open'):
+            ctrl.read_step(['spectrum'])
+        ctrl.thread.ini_hardware()
+        with pytest.raises(ValueError, match='nope'):
+            ctrl.read_step(['nope'])
+
+
 class TestStop:
 
     def test_stop_calls_the_declared_callback(self, registry, qtbot):

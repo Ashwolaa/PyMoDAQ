@@ -25,7 +25,7 @@ flowchart LR
     subgraph GUI["GUI / script thread"]
         direction TB
         Reg["HardwareRegistry<br/><i>attach / detach, ref-counts devices,<br/>one Controller shared per device</i>"]
-        Ctrl["Controller<br/><i>one property per quantity,<br/>poll / read / read_blocking / run_action,<br/>write &amp; read timeouts</i>"]
+        Ctrl["Controller<br/><i>one property per quantity,<br/>poll / read / read_blocking / run_action,<br/>write &amp; read timeouts, settling,<br/>trigger ownership</i>"]
         HM["(HardwareModule - see<br/>HARDWARE_MODULE.md)"]
         Reg -. "builds &amp; returns" .-> Ctrl
         Ctrl -. "used by" .-> HM
@@ -80,6 +80,7 @@ Wired once, in `Controller.__init__`:
 | `action_requested(name, action_name, checked)` → `request_action` | `action_done(name, action_name, result)` → `action_done`; `action_failed(name, action_name, msg)` → `action_failed` |
 | `subscribe_requested(sub)` → `subscribe` | a poll's reading arrives on `sub.data_ready` directly, not relayed through `Controller`'s own signals |
 | `unsubscribe_requested(sub)` → `unsubscribe` | - |
+| `step_requested(token, names)` → `read_step` | `step_read_done(token, readings, errors, read_time)` → completes that step only (`step_done`) |
 | - | `hardware_status(connected, info)` → `device_status`; `error(msg)` → `device_error`; `capabilities(caps)` → stored for introspection, not re-emitted; `settings_changed(path, data, change)` → applied in place to `self.settings` |
 
 Every one of these crosses the thread boundary as a queued Qt signal/slot call - never a direct
@@ -336,8 +337,54 @@ control with no settling lag needs no readback at all.
 - **Actions** (`run_action(channel, action_name, checked)`): any number of named callbacks per
   channel, not only `stop=`. `action_done(channel, action_name, result)` /
   `action_failed(channel, action_name, msg)` mirror the write done/failed shape. `interrupts=True`
-  on an `Action` (what `stop=` sets automatically) resolves whatever write timeout is pending on
-  that control, the same way a real `write_done` would.
+  on an `Action` (what `stop=` sets automatically) resolves whatever write timeout and settle watch
+  are pending on that control; neither `settled` nor `write_failed` follows, `action_done` is the
+  answer.
+- **Settling: when a write is done.** `Controller.settled(name, value)` is the one "done" signal,
+  for a GUI, a script or a scan alike. A control with a readback and a non-zero `epsilon` settles
+  once its readback is within `epsilon` of the *confirmed* value carried by `written` (not the
+  requested one: a `setting=` entry may change it, and a plugin changing its own `setting=`-backed
+  setpoint emits `written` with no request at all); `value` is then the readback's reading.
+  `Controller` re-reads the readback every `SETTLE_POLL_MS` and gives up after `SETTLE_TIMEOUT_S`
+  (both in the `[hardware_module]` config section) with `write_failed(name, 'did not settle within
+  ... s')`. Any other control settles right after `written`, with the confirmed value. A newer
+  write request, an interrupting action or a disconnect ends the watch without emitting anything.
+- **Ownership: one trigger owner per quantity.** `claim(names, owner)` makes *owner* (any name: an
+  extension's, `'user'` for a takeover from a panel) the only one allowed to trigger those
+  quantities until `release(names, owner)`; it returns an `Ownership` handle whose `release()` (or
+  use as a context manager) frees them, even when the run raises. While a quantity is claimed,
+  `write`, `read`, `read_blocking`, `poll`, `stop_poll` and `run_action` from anyone else - including
+  the plain `controller.<name> = value`, a dock edit of a `setting=` control, and every call without
+  `owner=` - raise `OwnershipError` naming the owner (a refused dock edit emits `write_failed` and
+  puts the entry back to the confirmed value instead). An `interrupts=True` action (`stop=`) is
+  always allowed. A claim is all or nothing: if another owner holds one of the names, it raises and
+  claims none, unless `force=True`, which takes them over and emits `ownership_lost(names, previous
+  owner, new owner)`; the previous owner's later `release` leaves the new owner's claim alone.
+  `owner_changed(name, owner or None)` reports every change, `owner_of(name)` the current owner.
+- **One acquisition per quantity.** A `poll(name, period_ms, owner=...)` is the quantity's
+  acquisition, recorded with who started it (`None` for no owner; callers without an owner share
+  one poll, as two windows on one device do). Nobody else polls it or stops it, and a `claim` of it
+  by anyone else is refused while it runs - `force=True` stops it. `release` stops the releasing
+  owner's own polls of the released names, so nothing keeps acquiring once a run has ended, and a
+  takeover stops the previous owner's. Each of these ends emits `poll_stopped(name)`; a disconnect,
+  which a window recovers from by restarting its grabs, does not.
+- **Listeners are passive.** `listen(name, callback, policy)` returns a `Listener` receiving every
+  reading of *name* that reaches the `Controller` - polls, one-shot reads (the settle watch's
+  included) - as `callback(data, read_time)`, whoever triggered it; listening triggers nothing and
+  works while another owner drives the quantity. `policy='all'` calls back on every reading;
+  `'latest'` delivers from the event loop, only the last of a burst. `read_blocking` answers on the
+  caller's own thread and is not relayed; step reads are. **Stream mode** is an owner's `poll(..., policy='all')`
+  plus an `'all'` listener: every reading, each with the wall-clock time the plugin's read returned
+  (taken on the hardware thread), nothing waiting on any other quantity.
+- **Step mode: `read_step(names, on_done, owner)`.** Reads several quantities of the device once,
+  in one request to the hardware thread, where the channels without their own `get=`/`setting=`
+  share one plugin `read` call (`HardwareThread._read_channels`, the periodic read's own helper).
+  Returns a token; the step completes exactly once, with `step_done(token, readings, missing)` and
+  `on_done(readings, missing)`, on the answer, on `READ_TIMEOUT_S` (everything missing), or when the
+  device closes or disconnects. Each missing name is also reported by `read_failed`. An answer
+  whose token is no longer pending is dropped, so the reply to a step that timed out can never
+  complete a later one. Ownership applies as to `read`. Synchronizing steps across several devices
+  is the caller's job (one token per device).
 - **Timeouts, both directions:** every write and every single read has its own timer, owned by
   `Controller` (`WRITE_TIMEOUT_S`/`READ_TIMEOUT_S`, `pymodaq_utils.config`'s `[hardware_module]`
   section - not hardcoded). A write that never gets `write_done`/`write_failed` within the window
@@ -396,7 +443,7 @@ waiting on a slow-to-stop thread instead of always waiting unconditionally.
 ## See also
 
 - `control_modules/HARDWARE_MODULE.md`: `HardwareModule`, the GUI built entirely on top of
-  `Controller`'s API above - toolbars, LEDs, settle-watch polling, views.
+  `Controller`'s API above - toolbars, LEDs, views.
 - `packages/pymodaq/examples/hardware_module_minimal_example.py` and the catalog/spectrometer/stage
   examples alongside it: every dispatch and `get=`/`set=`/`pre_set=`/`post_set=` combination above,
   each isolated in its own row.

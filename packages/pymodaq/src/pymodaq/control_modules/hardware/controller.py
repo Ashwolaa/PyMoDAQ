@@ -8,8 +8,11 @@ property: a control's setter queues a write, and a getter returns the latest val
 from __future__ import annotations
 
 import functools
+import itertools
 import threading
+import time
 
+import numpy as np
 from qtpy.QtCore import QObject, QTimer, Qt, Signal
 
 from pymodaq_utils.config import GlobalConfig as Config
@@ -20,7 +23,7 @@ from pymodaq_gui.parameter.utils import apply_param_change, get_param_from_name,
 from pymodaq.control_modules.hardware.capabilities import Access, Capabilities, Quantity, quantity_for_setting
 from pymodaq.control_modules.hardware.subscription import Subscription
 
-__all__ = ['Controller', 'controller_class']
+__all__ = ['Controller', 'controller_class', 'Listener', 'Ownership', 'OwnershipError']
 
 logger = set_logger(get_module_name(__file__))
 config = Config()
@@ -29,6 +32,89 @@ config = Config()
 # globals (not inlined where used) so a test can still monkeypatch them directly, as before.
 WRITE_TIMEOUT_S = config('pymodaq', 'hardware_module', 'write_timeout_s')
 READ_TIMEOUT_S = config('pymodaq', 'hardware_module', 'read_timeout_s')
+SETTLE_POLL_MS = config('pymodaq', 'hardware_module', 'settle_poll_ms')
+SETTLE_TIMEOUT_S = config('pymodaq', 'hardware_module', 'settle_timeout_s')
+
+
+def settles(quantity: Quantity) -> bool:
+    """Whether a write of *quantity* is only done once its readback is within ``epsilon`` of the target.
+
+    Without both a readback and a non-zero epsilon there is nothing to compare against: the write is
+    done as soon as the plugin confirmed it.
+    """
+    return bool(quantity.readback) and quantity.epsilon > 0
+
+
+class OwnershipError(RuntimeError):
+    """A write, read, poll or action was refused: the quantity is driven by another owner."""
+
+
+class Ownership:
+    """The claim *owner* holds on *names*, returned by :meth:`Controller.claim`.
+
+    Call :meth:`release` when the run that claimed them ends or aborts, or use it as a context
+    manager, which releases even when the run raises. Releasing after a forced takeover is harmless:
+    only what *owner* still holds is released.
+    """
+
+    def __init__(self, controller: 'Controller', names: list[str], owner: str) -> None:
+        self._controller = controller
+        self.names = names
+        self.owner = owner
+
+    def release(self) -> None:
+        self._controller.release(self.names, self.owner)
+
+    def __enter__(self) -> 'Ownership':
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.release()
+
+
+class Listener(QObject):
+    """A passive consumer of one quantity's readings, returned by :meth:`Controller.listen`.
+
+    Receives every reading of the quantity that reaches its :class:`Controller` - polls, one-shot
+    reads, step reads - as ``callback(data, read_time)``, whoever triggered it, and never triggers
+    one itself. ``policy='all'`` calls back once per reading, as it arrives; ``'latest'`` delivers
+    from the event loop and only the last of a burst, for a display that cannot keep up.
+    :meth:`close` stops the deliveries.
+    """
+
+    POLICIES = ('all', 'latest')
+
+    def __init__(self, controller: 'Controller', name: str, callback, policy: str) -> None:
+        super().__init__(controller)
+        if policy not in self.POLICIES:
+            raise ValueError(f'policy must be one of {self.POLICIES}, got {policy!r}')
+        self._controller = controller
+        self.name = name
+        self.policy = policy
+        self._callback = callback
+        self._latest: tuple[object, float] | None = None
+        self._open = True
+
+    def _receive(self, data: object, read_time: float) -> None:
+        if not self._open:
+            return
+        if self.policy == 'all':
+            self._callback(data, read_time)
+            return
+        scheduled = self._latest is not None
+        self._latest = (data, read_time)
+        if not scheduled:
+            QTimer.singleShot(0, self._flush)
+
+    def _flush(self) -> None:
+        latest, self._latest = self._latest, None
+        if self._open and latest is not None:
+            self._callback(*latest)
+
+    def close(self) -> None:
+        if self._open:
+            self._open = False
+            self._controller._forget_listener(self)
 
 
 def _quantity_property(quantity: Quantity) -> property:
@@ -39,8 +125,7 @@ def _quantity_property(quantity: Quantity) -> property:
 
     if quantity.access is Access.CONTROL:
         def setter(self: Controller, value):
-            self._require_open(name)
-            self.write_requested.emit(name, value)
+            self.write(name, value)
 
         return property(getter, setter, doc=quantity.docs)
     return property(getter, doc=quantity.docs)
@@ -66,6 +151,13 @@ class Controller(QObject):
     action_failed = Signal(str, str, str)      # ← thread.action_failed: (name, action name, message)
     read_failed = Signal(str, str)             # ← thread.read_failed, or a read() that timed out
     new_reading = Signal(str, object, float)   # ← a poll's reading: (name, data, wall-clock read time)
+    settled = Signal(str, object)              # a write arrived: (name, readback reading), or (name,
+    #                                            confirmed value) right after written if nothing settles
+    owner_changed = Signal(str, object)        # (name, owner or None): who drives the quantity now
+    ownership_lost = Signal(list, str, str)    # (names, previous owner, new owner): a forced takeover
+    poll_stopped = Signal(str)                 # a poll ended: stop_poll, a release, a takeover (not a disconnect)
+    step_requested = Signal(int, list)         # → thread.read_step: (token, names)
+    step_done = Signal(int, dict, list)        # a read_step completed: (token, readings by name, missing names)
 
     def __init__(self, thread, settings, capabilities: Capabilities, parent: QObject | None = None):
         super().__init__(parent)
@@ -83,6 +175,19 @@ class Controller(QObject):
         # answer arrives first. Lives here, not in a GUI, so a script gets the same guarantee a widget
         # does - on timeout, write_failed/read_failed fire same as a real rejection would.
         self._timers: dict[tuple[str, str], QTimer] = {}
+        # Settle watches, one per control whose last confirmed write has not arrived yet: its target,
+        # its deadline, and the timer re-reading its readback every SETTLE_POLL_MS.
+        self._settle_targets: dict[str, float] = {}
+        self._settle_deadlines: dict[str, float] = {}
+        self._settle_timers: dict[str, QTimer] = {}
+        self._owners: dict[str, str] = {}  # a claimed quantity's trigger owner, see claim()
+        self._poll_owners: dict[str, str | None] = {}  # who started each poll in _polled (None: no owner)
+        self._listeners: dict[str, list[Listener]] = {}
+        self._steps: dict[int, tuple[list[str], object]] = {}  # pending read_step: token -> (names, on_done)
+        self._step_tokens = itertools.count(1)
+        self.step_requested.connect(thread.read_step)
+        thread.step_read_done.connect(self._on_step_read_done)
+        self.write_requested.connect(self._end_settle_watch)  # a newer write: the old target no longer matters
         self.write_requested.connect(thread.request_write)
         self.write_requested.connect(self._start_write_timeout)
         self.action_requested.connect(thread.request_action)
@@ -95,7 +200,9 @@ class Controller(QObject):
         thread.write_done.connect(self.written)
         self.written.connect(self._remember_written_value)
         self.written.connect(self._sync_setting_backed_control_to_dock)
+        self.written.connect(self._start_settle_watch)
         thread.write_done.connect(self._stop_write_timeout)
+        thread.write_failed.connect(self._end_settle_watch)  # a rejected write has nothing to settle towards
         thread.write_failed.connect(self.write_failed)
         thread.write_failed.connect(self._stop_write_timeout)
         thread.action_done.connect(self.action_done)
@@ -172,6 +279,11 @@ class Controller(QObject):
                 if quantity is not None:
                     try:
                         self._require_open(quantity.name)
+                        self._require_trigger(quantity.name, None)  # a dock edit is the user's
+                    except OwnershipError as exc:
+                        self.write_failed.emit(quantity.name, str(exc))
+                        self._restore_dock_value(param, quantity.name)
+                        continue
                     except RuntimeError as exc:
                         self.write_failed.emit(quantity.name, str(exc))
                         continue
@@ -182,6 +294,17 @@ class Controller(QObject):
             path = self.settings.childPath(param)
             if path is not None:
                 self.settings_update_requested.emit(path, data, change)
+
+    def _restore_dock_value(self, param, name: str) -> None:
+        """Put a refused dock edit back to *name*'s last confirmed value. Runs inside the tree's own
+        change handler; pyqtgraph emits the restore synchronously, so the flag stops it re-entering."""
+        if name not in self._last_values:
+            return
+        self._syncing_from_device = True
+        try:
+            param.setValue(self._last_values[name])
+        finally:
+            self._syncing_from_device = False
 
     def _remember_written_value(self, name: str, value: object) -> None:
         """Keep a confirmed write in ``_last_values`` too, so the property getter - documented as
@@ -217,16 +340,22 @@ class Controller(QObject):
         self._connected = connected
         if not connected:
             self._polled.clear()  # the thread released these subscriptions when it closed the device
+            self._poll_owners.clear()  # no poll_stopped: a window restarts its own grabs on reconnect
             for kind, name in list(self._timers):
                 self._stop_timeout(kind, name)
+            self._end_all_settle_watches()  # a watch reads the device, which closed from under it
+            self._complete_all_steps('the device was closed')  # a scan step must not hang on it
         self.device_status.emit(connected, info)
 
     def _on_action_done(self, name: str, action_name: str, result: object) -> None:
-        """An ``interrupts=True`` action resolves whatever write was in flight too."""
+        """An ``interrupts=True`` action resolves whatever write was in flight too, settling included:
+        a control stopped mid-move has nothing left to arrive at. Neither ``settled`` nor
+        ``write_failed`` is emitted for it; ``action_done`` is the answer."""
         quantity = self._quantity_named(name)
         action = quantity.actions.get(action_name) if quantity is not None else None
         if action is not None and action.interrupts:
             self._stop_write_timeout(name)
+            self._end_settle_watch(name)
 
     def _quantity_named(self, name: str) -> Quantity | None:
         """The declared quantity called *name*, looked up fresh (capabilities can be replaced)."""
@@ -269,6 +398,8 @@ class Controller(QObject):
         self._stop_timeout(kind, name)
         if kind == 'write':
             self.write_failed.emit(name, f'no response within {WRITE_TIMEOUT_S:.0f} s')
+        elif kind == 'step':
+            self._complete_step(int(name), {}, f'no response within {READ_TIMEOUT_S:.0f} s')
         else:
             self.read_failed.emit(name, f'no response within {READ_TIMEOUT_S:.0f} s')
 
@@ -277,6 +408,65 @@ class Controller(QObject):
 
     def _stop_write_timeout(self, name: str, _value: object = None) -> None:
         self._stop_timeout('write', name)
+
+    # ── Settling: a confirmed write is done once its readback is within epsilon of the target ──
+    #
+    # The target is the *confirmed* value carried by ``written``, not the one requested: a
+    # ``setting=`` entry may change it (an 'int' entry truncates a float), and a plugin changing its
+    # own setting=-backed setpoint emits ``written`` with no request at all. Same no-lambda timer
+    # pattern as the timeouts above, for the same reason.
+
+    def _start_settle_watch(self, name: str, value: object) -> None:
+        quantity = self._quantity_named(name)
+        if quantity is None or quantity.access is not Access.CONTROL:
+            return
+        self._end_settle_watch(name)
+        values = np.asarray(value).ravel()
+        if not settles(quantity) or values.size != 1:
+            self.settled.emit(name, value)  # nothing to compare a readback against: confirmed is arrived
+            return
+        self._settle_targets[name] = float(values[0])
+        self._settle_deadlines[name] = time.monotonic() + SETTLE_TIMEOUT_S
+        timer = QTimer(self)
+        timer.setInterval(int(SETTLE_POLL_MS))
+        timer.setProperty('name', name)
+        timer.timeout.connect(self._on_settle_tick)
+        self._settle_timers[name] = timer
+        timer.start()
+
+    def _on_settle_tick(self) -> None:
+        name = self.sender().property('name')
+        if name not in self._settle_timers:
+            return
+        if time.monotonic() > self._settle_deadlines[name]:
+            self._end_settle_watch(name)
+            self.write_failed.emit(name, f'did not settle within {SETTLE_TIMEOUT_S:.0f} s')
+            return
+        if self._connected:  # on behalf of whoever wrote: never refused as someone else's read
+            self._read(self._quantity_named(name).readback, functools.partial(self._on_settle_reading, name))
+
+    def _on_settle_reading(self, name: str, data: object) -> None:
+        if name not in self._settle_timers:
+            return  # a newer write, a stop or a disconnect ended this watch: a late reply changes nothing
+        values = np.asarray(data).ravel()
+        if values.size != 1:
+            return
+        if abs(float(values[0]) - self._settle_targets[name]) <= self._quantity_named(name).epsilon:
+            self._end_settle_watch(name)
+            self.settled.emit(name, data)
+
+    def _end_settle_watch(self, name: str, *_args) -> None:
+        """End *name*'s watch, if any, without emitting anything."""
+        self._settle_targets.pop(name, None)
+        self._settle_deadlines.pop(name, None)
+        timer = self._settle_timers.pop(name, None)
+        if timer is not None:
+            timer.stop()
+            timer.deleteLater()
+
+    def _end_all_settle_watches(self) -> None:
+        for name in list(self._settle_timers):
+            self._end_settle_watch(name)
 
     def _start_read_timeout(self, name: str) -> None:
         self._start_timeout('read', name, READ_TIMEOUT_S)
@@ -288,17 +478,105 @@ class Controller(QObject):
         if not self._connected:
             raise RuntimeError(f'cannot access {name!r}: the device is not open')
 
-    def poll(self, name: str, period_ms: float, policy: str = 'latest') -> Subscription:
-        """Read *name* every *period_ms* so that its property stays up to date.
+    # ── Ownership: one trigger owner per quantity ──────────────────────────────
+    #
+    # An owner is any name (an extension's, 'user' for a panel takeover). While a quantity is
+    # claimed, a write, read, poll, stop_poll or non-interrupting action on it from anyone else
+    # (owner=None included) raises OwnershipError. An interrupting action (stop=) is always allowed.
+    # Unclaimed quantities are free to anyone, which is every quantity until something claims it.
+
+    def owner_of(self, name: str) -> str | None:
+        """The owner currently driving *name*, or None."""
+        return self._owners.get(name)
+
+    def claim(self, names, owner: str, force: bool = False) -> Ownership:
+        """Make *owner* the only one allowed to trigger *names*, for the duration of a run.
+
+        All or nothing: if another owner holds any of them, raises :class:`OwnershipError` naming it
+        and claims none - unless *force*, which takes them over and emits ``ownership_lost(names,
+        previous owner, owner)`` once per previous owner, after the takeover. Claiming again what
+        *owner* already holds is harmless. Raises ValueError for a name the device doesn't declare.
+        """
+        names = list(names)
+        self._require_declared(names)
+        taken = {name: self._owners[name] for name in names if self._owners.get(name) not in (None, owner)}
+        acquired = [name for name in names if name in self._polled and self._poll_owners[name] != owner]
+        if not force:
+            if taken:
+                name = next(iter(taken))
+                raise OwnershipError(self._driven_by(name, taken[name]))
+            if acquired:
+                raise OwnershipError(self._acquired_by(acquired[0]))
+        for name in names:
+            if self._owners.get(name) != owner:
+                self._owners[name] = owner
+                self.owner_changed.emit(name, owner)
+        for name in acquired:  # someone else's acquisition: the new owner starts its own
+            self._stop_poll(name)
+        for previous in dict.fromkeys(taken.values()):
+            self.ownership_lost.emit([n for n, p in taken.items() if p == previous], previous, owner)
+        return Ownership(self, names, owner)
+
+    def release(self, names, owner: str) -> None:
+        """Release what *owner* still holds among *names*, and stop *owner*'s polls of them, so nothing
+        keeps acquiring once a run has ended. Anything held by someone else is left alone."""
+        for name in names:
+            if self._owners.get(name) == owner:
+                del self._owners[name]
+                self.owner_changed.emit(name, None)
+            if name in self._polled and self._poll_owners[name] == owner:
+                self._stop_poll(name)
+
+    def _require_declared(self, names) -> None:
+        unknown = [name for name in names if self._quantity_named(name) is None]
+        if unknown:
+            raise ValueError(f'{unknown} are not quantities of this device')
+
+    @staticmethod
+    def _driven_by(name: str, owner: str) -> str:
+        return f'{name!r} is driven by {owner}'
+
+    def _acquired_by(self, name: str) -> str:
+        owner = self._poll_owners[name]
+        return f"{name!r} is acquired by {owner if owner is not None else 'a poll without an owner'}"
+
+    def _require_acquirer(self, name: str, owner: str | None) -> None:
+        """Nobody but the one who started *name*'s poll changes it (callers without an owner share)."""
+        if name in self._polled and self._poll_owners[name] != owner:
+            raise OwnershipError(self._acquired_by(name))
+
+    def _require_trigger(self, name: str, owner: str | None) -> None:
+        holder = self._owners.get(name)
+        if holder is not None and holder != owner:
+            raise OwnershipError(self._driven_by(name, holder))
+
+    def write(self, name: str, value: object, owner: str | None = None) -> None:
+        """Write *value* to the control *name*; ``controller.<name> = value`` is this with no owner.
+
+        Raises RuntimeError if the device is not open, OwnershipError if another owner drives *name*.
+        """
+        self._require_open(name)
+        self._require_trigger(name, owner)
+        self.write_requested.emit(name, value)
+
+    def poll(self, name: str, period_ms: float, policy: str = 'latest',
+             owner: str | None = None) -> Subscription:
+        """Read *name* every *period_ms*: the quantity's one acquisition, started by *owner*.
 
         *policy* is :class:`Subscription`'s own: ``'latest'`` (the default - a slow consumer
         skips readings instead of queuing them, right for a display) or ``'all'`` (no reading is
         ever dropped, right for lossless recording - see ``Subscription``'s own docstring).
-        Polling a name again with the same period and policy returns the same subscription;
+        Polling a name again with the same owner, period and policy returns the same subscription;
         a different period or policy raises, since one physical poll can only honor one policy.
-        Raises RuntimeError if the device is not open.
+        Every reading updates the property and reaches :meth:`listen`'s listeners. With
+        ``policy='all'`` and an ``'all'`` listener, this is stream mode: every reading, each with
+        the wall-clock time the plugin's read returned, nothing waiting on any other quantity.
+        Raises RuntimeError if the device is not open, OwnershipError if another owner drives *name*
+        or already acquires it.
         """
         self._require_open(name)
+        self._require_trigger(name, owner)
+        self._require_acquirer(name, owner)
         if name in self._polled:
             existing = self._polled[name]
             if existing.period_ms != period_ms:
@@ -309,22 +587,65 @@ class Controller(QObject):
         sub = Subscription(name, period_ms, policy=policy)
         sub.on_data = lambda data, read_time: self._on_reading(name, data, read_time, sub)
         self._polled[name] = sub
+        self._poll_owners[name] = owner
         self.subscribe_requested.emit(sub)
         return sub
 
-    def stop_poll(self, name: str) -> None:
-        """Stop polling *name*. Its property keeps the last value received."""
+    def stop_poll(self, name: str, owner: str | None = None) -> None:
+        """Stop polling *name*. Its property keeps the last value received.
+
+        Raises OwnershipError if another owner drives *name*, or if the poll is someone else's:
+        nobody else changes its acquisition.
+        """
+        self._require_trigger(name, owner)
+        self._require_acquirer(name, owner)
+        self._stop_poll(name)
+
+    def _stop_poll(self, name: str) -> None:
         sub = self._polled.pop(name, None)
+        self._poll_owners.pop(name, None)
         if sub is not None:
             self.unsubscribe_requested.emit(sub)
+            self.poll_stopped.emit(name)
 
-    def run_action(self, name: str, action_name: str, checked: bool | None = None) -> None:
+    # ── Listeners: passive consumers of every reading ─────────────────────────
+
+    def listen(self, name: str, callback, policy: str = 'latest') -> Listener:
+        """Receive every reading of *name* reaching this Controller as ``callback(data, read_time)``.
+
+        Passive: it triggers nothing, and works whoever drives *name* - a viewer keeps showing what a
+        scan acquires. Readings are those of polls, one-shot reads and step reads (not
+        ``read_blocking``'s, answered on the caller's own thread). See :class:`Listener` for
+        *policy*. Raises ValueError for a name the device doesn't declare.
+        """
+        self._require_declared([name])
+        listener = Listener(self, name, callback, policy)
+        self._listeners.setdefault(name, []).append(listener)
+        return listener
+
+    def _forget_listener(self, listener: Listener) -> None:
+        listeners = self._listeners.get(listener.name, [])
+        if listener in listeners:
+            listeners.remove(listener)
+
+    def _publish(self, name: str, data: object, read_time: float) -> None:
+        for listener in list(self._listeners.get(name, [])):
+            listener._receive(data, read_time)
+
+    def run_action(self, name: str, action_name: str, checked: bool | None = None,
+                   owner: str | None = None) -> None:
         """Call *name*'s declared *action_name* callback. A no-op if it has none. Raises if closed.
 
         *checked* is the button's new state for a ``checkable`` action, forwarded to the callback as
-        its second argument; leave it ``None`` for a plain, non-checkable action.
+        its second argument; leave it ``None`` for a plain, non-checkable action. An ``interrupts=True``
+        action (``stop=``) is always allowed; any other raises OwnershipError if another owner drives
+        *name*.
         """
         self._require_open(name)
+        quantity = self._quantity_named(name)
+        action = quantity.actions.get(action_name) if quantity is not None else None
+        if action is None or not action.interrupts:
+            self._require_trigger(name, owner)
         self.action_requested.emit(name, action_name, checked)
 
     def stop(self, name: str) -> None:
@@ -343,26 +664,40 @@ class Controller(QObject):
         self._pending_reads.add(sub)
         sub.released.connect(functools.partial(self._pending_reads.discard, sub))
 
-    def read(self, name: str, on_value) -> Subscription:
-        """Read *name* once, asynchronously: *on_value(data)* is called when the reading arrives."""
+    def read(self, name: str, on_value, owner: str | None = None) -> Subscription:
+        """Read *name* once, asynchronously: *on_value(data)* is called when the reading arrives.
+
+        Raises RuntimeError if the device is not open, OwnershipError if another owner drives *name*.
+        """
+        self._require_open(name)
+        self._require_trigger(name, owner)
+        return self._read(name, on_value)
+
+    def _read(self, name: str, on_value) -> Subscription:
+        """:meth:`read` without the ownership check, for reads made on an owner's behalf (settling)."""
         self._require_open(name)
         self._start_read_timeout(name)
         sub = Subscription(name, None)
 
-        def _on_value(data, _read_time):
+        def _on_value(data, read_time):
             self._stop_read_timeout(name)
             on_value(data)
+            self._publish(name, data, read_time)
 
         sub.on_data = _on_value
         self._track_until_released(sub)
         self.subscribe_requested.emit(sub)
         return sub
 
-    def read_blocking(self, name: str, timeout: float = 5.0):
-        """Read *name* once and wait for the value. For scripts only: never call it from the hardware thread."""
+    def read_blocking(self, name: str, timeout: float = 5.0, owner: str | None = None):
+        """Read *name* once and wait for the value. For scripts only: never call it from the hardware thread.
+
+        Raises OwnershipError if another owner drives *name*.
+        """
+        self._require_open(name)
+        self._require_trigger(name, owner)
         if self.thread.is_device_thread():
             raise RuntimeError('read_blocking would wait on the hardware thread that must answer it')
-        self._require_open(name)
         done = threading.Event()
         result: dict[str, object] = {}
 
@@ -380,8 +715,65 @@ class Controller(QObject):
             raise TimeoutError(f'no reading of {name!r} within {timeout} s')
         return result['value']
 
+    # ── Step reads: several quantities at once, matched to their request by a token ──
+
+    def read_step(self, names, on_done=None, owner: str | None = None) -> int:
+        """Read *names* once, together, in one request to the hardware thread: the channels without
+        their own ``get=``/``setting=`` share one plugin ``read`` call. Returns the step's token.
+
+        The step completes exactly once, with ``step_done(token, readings, missing)`` and
+        ``on_done(readings, missing)``: *readings* maps each name that answered to its reading,
+        *missing* lists the others (each also reported by ``read_failed``). It completes on the
+        hardware thread's answer, on ``READ_TIMEOUT_S`` with every name missing, or when the device
+        closes. An answer whose token is no longer pending - a step that already timed out - is
+        dropped, so it can never complete a later step. Readings update the properties and reach
+        :meth:`listen`'s listeners.
+
+        Raises RuntimeError if the device is not open, ValueError for an undeclared name,
+        OwnershipError if another owner drives or acquires one of them.
+        """
+        names = list(names)
+        self._require_open(names[0] if names else '')
+        self._require_declared(names)
+        for name in names:
+            self._require_trigger(name, owner)
+            self._require_acquirer(name, owner)
+        token = next(self._step_tokens)
+        self._steps[token] = (names, on_done)
+        self._start_timeout('step', str(token), READ_TIMEOUT_S)
+        self.step_requested.emit(token, names)
+        return token
+
+    def _on_step_read_done(self, token: int, readings: dict, errors: dict, read_time: float) -> None:
+        if token not in self._steps:
+            return  # timed out or closed already: a late answer completes nothing
+        self._stop_timeout('step', str(token))
+        for name, data in readings.items():
+            self._last_values[name] = data
+            self._publish(name, data, read_time)
+        for name, message in errors.items():
+            self.read_failed.emit(name, message)
+        self._complete_step(token, readings)
+
+    def _complete_step(self, token: int, readings: dict, failure: str | None = None) -> None:
+        """Complete step *token* once: with *readings*, the rest missing (each failed with *failure* if given)."""
+        names, on_done = self._steps.pop(token, ((), None))
+        self._stop_timeout('step', str(token))
+        missing = [name for name in names if name not in readings]
+        if failure is not None:
+            for name in missing:
+                self.read_failed.emit(name, failure)
+        self.step_done.emit(token, dict(readings), missing)
+        if on_done is not None:
+            on_done(dict(readings), missing)
+
+    def _complete_all_steps(self, failure: str) -> None:
+        for token in list(self._steps):
+            self._complete_step(token, {}, failure)
+
     def close(self) -> None:
-        """Stop every poll, fail any read still in flight, and stop any outstanding write/read-timeout wait.
+        """Stop every poll, fail any read or step still in flight, stop any outstanding
+        write/read-timeout wait and end every settle watch.
 
         A read()/read_blocking() already queued on the hardware thread when this runs may still be
         answered - closing does not reach back to cancel it - but nothing here waits for that: a
@@ -390,15 +782,19 @@ class Controller(QObject):
         for sub in self._polled.values():
             self.unsubscribe_requested.emit(sub)
         self._polled.clear()
+        self._poll_owners.clear()
         for sub in list(self._pending_reads):
             self.read_failed.emit(sub.channel, 'the device was closed')
         self._pending_reads.clear()
+        self._complete_all_steps('the device was closed')
         for kind, name in list(self._timers):
             self._stop_timeout(kind, name)
+        self._end_all_settle_watches()
 
     def _on_reading(self, name: str, data: object, read_time: float, sub: Subscription) -> None:
         self._last_values[name] = data
         self.new_reading.emit(name, data, read_time)
+        self._publish(name, data, read_time)
 
 
 @functools.lru_cache(maxsize=None)
