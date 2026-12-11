@@ -21,6 +21,7 @@ from qtpy.QtCore import Signal, QDateTime, QDate, QTime, QTimer
 
 from pymodaq_gui.managers.h5manager import FileAction
 from pymodaq.control_modules.enums import MoveType
+from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.utils.custom_ext import CustomExt
 from pymodaq_data.plotting.utils import PlotColors
 from pymodaq_gui.utils.styling import color_to_rgba, ThemeColor
@@ -1476,7 +1477,7 @@ class DAQScanAcquisition(ExtensionWorker):
         self._grab_timer.setSingleShot(True)
         self._grab_timer.timeout.connect(self.grab_data)
 
-    OWNER = 'DAQ_Scan'  # who drives the scanned channels during a scan
+    OWNER = Owner.SCAN  # who drives the scanned channels during a scan
 
     @property
     def app(self) -> DAQScan:

@@ -25,7 +25,7 @@ from pymodaq_utils.enums import StrEnum
 from pymodaq_utils.logger import get_module_name, set_logger
 
 from pymodaq.control_modules.devices.capabilities import Access
-from pymodaq.control_modules.devices.controller import Controller
+from pymodaq.control_modules.devices.controller import Controller, Owner
 
 if TYPE_CHECKING:
     from pymodaq.control_modules.daq_move import DAQ_Move
@@ -45,7 +45,7 @@ class Placement(StrEnum):
     DEVICE = 'device'  # in its device's own dock
 
 
-TAKE_OVER_OWNER = 'user'  # the owner named to the one losing a quantity taken over from the panel
+TAKE_OVER_OWNER = Owner.USER  # the owner named to the one losing a quantity taken over from the panel
 
 
 def quantity_key(device: str, quantity: str) -> str:

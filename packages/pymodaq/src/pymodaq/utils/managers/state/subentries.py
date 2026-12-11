@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pymodaq.control_modules.enums import MoveType
+from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.control_modules.move_utility_classes import HW_SETTINGS_KEY as ACTUATOR_SETTINGS_KEY
 import time
 from typing import Callable, TYPE_CHECKING, Union, Tuple
@@ -45,7 +46,7 @@ ser_factory = SerializableFactory()
 config = GlobalConfig()
 logger = set_logger(get_module_name(__file__))
 
-STATE_OWNER = 'State'  # who moves the controls of a state while it is applied
+STATE_OWNER = Owner.STATE  # who moves the controls of a state while it is applied
 
 
 def device_of(dashboard: 'DashBoard', title: str) -> 'DeviceInstrument | None':
