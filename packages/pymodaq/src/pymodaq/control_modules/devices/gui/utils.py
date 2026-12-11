@@ -12,7 +12,7 @@ from pymodaq_gui.plotting.data_viewers.base import ViewersEnum
 
 from pymodaq.control_modules.devices.capabilities import Access, Quantity, toolbar_widgets
 
-__all__ = ['caption_width', 'rows_of', 'row_action_count']
+__all__ = ['caption_width', 'row_action_count']
 
 INSTRUMENT_TOOLBAR = 'instrument'
 
@@ -110,20 +110,6 @@ def _viewer_type(quantity: Quantity) -> ViewersEnum:
             f'only Viewer0D/Viewer1D/Viewer2D are wired up so far, so a plain scalar, a '
             f'1D array or a 2D image - nothing higher yet')
     return ViewersEnum[quantity.dim.name.replace('Data', 'Viewer')]
-
-
-def rows_of(capabilities) -> tuple[list[Quantity], dict[str, list[Quantity]]]:
-    """The quantities that get a row of their own, in declaration order (measurements first), and
-    the controls merged into each row (``merge_into``). A readback is shown in its control's row and
-    a merged control in its target's, so neither gets one."""
-    quantities = capabilities.measurements + capabilities.controls
-    merged_into: dict[str, list[Quantity]] = {}
-    for control in capabilities.controls:
-        if control.merge_into:
-            merged_into.setdefault(control.merge_into, []).append(control)
-    merged_names = {c.name for controls in merged_into.values() for c in controls}
-    linked = {q.readback for q in capabilities.controls if q.readback} | merged_names
-    return [q for q in quantities if q.name not in linked], merged_into
 
 
 def _row_widgets(quantity: Quantity, quantities: dict[str, Quantity]) -> list[str]:

@@ -520,7 +520,7 @@ per row into its channel dock, and one `QuantityViewer` per view dock. Its `get_
   or a control's own readback), a value widget (spinbox/selector/toggle, picked by
   `representations.py` from the quantity's access/domain), any declared actions, and **Show
   Graph** if it has one. Built once, from the **class-level** declared `Capabilities`
-  (`_build_channels`, in `__init__`; `rows_of` decides which quantities get a row) - before the
+  (`_build_channels`, in `__init__`; `Capabilities.rows()` decides which quantities get a row) - before the
   device is even opened, and disabled (each row's own toolbar, and `channels_dock` here) until it
   actually connects, so a click can never silently reach a hardware thread that's not running yet.
 - **Views** (right): one dock per quantity with **Show Graph** open, each holding a

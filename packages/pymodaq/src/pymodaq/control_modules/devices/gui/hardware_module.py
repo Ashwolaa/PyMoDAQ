@@ -35,7 +35,7 @@ from pymodaq.control_modules.devices.gui.quantity_row import QuantityRow
 from pymodaq.control_modules.devices.gui.quantity_viewer import QuantityViewer
 from pymodaq.control_modules.devices.gui.utils import (  # noqa: F401 - SLIDER_WIDTH, _colors, _viewer_type
     ACTION_WIDTH, DISPLAY_WIDTH, INSTRUMENT_TOOLBAR, SLIDER_WIDTH, VALUE_WIDTH, _caption, _colors, caption_width,
-    _viewer_type, row_action_count, rows_of)  # are imported from here by tests and examples
+    _viewer_type, row_action_count)  # are imported from here by tests and examples
 
 __all__ = ['HardwareModule']
 
@@ -140,7 +140,7 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         layout.setSpacing(8)
         for quantity in caps.measurements + caps.controls:
             self._quantities[quantity.name] = quantity
-        rows, merged_into = rows_of(caps)
+        rows, merged_into = caps.rows()
         name_width = caption_width(_caption(q) for q in rows)
         # a whole row fits without the toolbar's overflow arrow: name, display, value, its buttons, separators
         max_actions = max((row_action_count(q, self._quantities, merged_into.get(q.name, [])) for q in rows),

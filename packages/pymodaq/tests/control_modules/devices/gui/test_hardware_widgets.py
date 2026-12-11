@@ -7,7 +7,6 @@ import pytest
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
 from pymodaq.control_modules.devices.gui import InstrumentBar, QuantityRow, QuantityViewer
-from pymodaq.control_modules.devices.gui.utils import rows_of
 
 
 class _Reading:
@@ -109,7 +108,7 @@ class TestInstrumentBar:
 
 def make_row(ctrl, name):
     quantities = {q.name: q for q in ctrl.capabilities.measurements + ctrl.capabilities.controls}
-    rows, merged = rows_of(ctrl.capabilities)
+    rows, merged = ctrl.capabilities.rows()
     quantity = next(q for q in rows if q.name == name)
     return QuantityRow(ctrl, quantity, quantities, merged.get(name, []))
 

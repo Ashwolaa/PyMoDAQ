@@ -840,6 +840,18 @@ class Capabilities:
     def has_controls(self) -> bool:
         return bool(self.controls)
 
+    def rows(self) -> tuple[list[Quantity], dict[str, list[Quantity]]]:
+        """The quantities that get a row of their own, in declaration order (measurements first), and
+        the controls merged into each row (``merge_into``). A readback is shown in its control's row and
+        a merged control in its target's, so neither gets one."""
+        merged_into: dict[str, list[Quantity]] = {}
+        for control in self.controls:
+            if control.merge_into:
+                merged_into.setdefault(control.merge_into, []).append(control)
+        merged_names = {c.name for controls in merged_into.values() for c in controls}
+        linked = {q.readback for q in self.controls if q.readback} | merged_names
+        return [q for q in self.measurements + self.controls if q.name not in linked], merged_into
+
     def control(self, name: str) -> Quantity | None:
         """The declared control named *name*, or ``None``."""
         return next((q for q in self.controls if q.name == name), None)
