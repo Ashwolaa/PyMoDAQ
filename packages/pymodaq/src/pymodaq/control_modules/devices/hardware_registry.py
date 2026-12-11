@@ -68,8 +68,7 @@ class HardwareRegistry:
         with cls._global_lock:
             if cls._global is None:
                 cls._global = cls()
-                import qtpy.QtWidgets as QtWidgets
-                app = QtWidgets.QApplication.instance()
+                app = QtCore.QCoreApplication.instance()
                 if app is not None:
                     app.aboutToQuit.connect(cls._global.close_all)
             return cls._global
