@@ -9,9 +9,9 @@ from qtpy import QtWidgets
 
 from pymodaq_gui.utils import DockArea
 
-from pymodaq.control_modules.hardware import discovery
-from pymodaq.control_modules.hardware.capabilities import control, measurement
-from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices import discovery
+from pymodaq.control_modules.devices.capabilities import control, measurement
+from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
 from pymodaq.utils.managers.experiment.devices import DeviceInfo
 from pymodaq.utils.managers.instruments.host import DeviceHost
 from pymodaq.utils.managers.instruments.model import (

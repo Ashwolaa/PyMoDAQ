@@ -531,7 +531,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     def _build_add_device_menu(self) -> QtWidgets.QMenu:
         """One entry per installed device (listed without importing them)"""
-        from pymodaq.control_modules.hardware import discovery
+        from pymodaq.control_modules.devices import discovery
         menu = QtWidgets.QMenu('Add device', self.mainwindow)
         names = discovery.get_device_names()
         for name in names:
@@ -1097,8 +1097,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         skipped. A quantity in use in the experiment that the device no longer declares is dropped with a
         warning; one it declares but the experiment does not know is left unticked.
         """
-        from pymodaq.control_modules.hardware.discovery import load_device_class
-        from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
+        from pymodaq.control_modules.devices.discovery import load_device_class
+        from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
 
         added = []
         for info in devices:
@@ -1134,7 +1134,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
     def remove_devices(self, devices: list[DeviceInstrument] = None):
         """Remove these devices (all of them by default): their rows and viewers go, and each lets go of its
         hardware thread (the last one closes the device)"""
-        from pymodaq.control_modules.hardware.hardware_registry import HardwareRegistry
+        from pymodaq.control_modules.devices.hardware_registry import HardwareRegistry
 
         for instrument in list(self.devices if devices is None else devices):
             self.instruments_model.remove(instrument)

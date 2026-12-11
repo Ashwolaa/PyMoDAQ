@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Iterable
 
 if TYPE_CHECKING:
-    from pymodaq.control_modules.hardware.capabilities import Quantity
+    from pymodaq.control_modules.devices.capabilities import Quantity
 
 __all__ = ['find_param_entry', 'derive_setting_domain', 'in_domain', 'param_resolves_a_domain',
            'quantity_for_setting']

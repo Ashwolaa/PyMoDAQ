@@ -8,8 +8,8 @@ from pymodaq.utils.config import get_set_experiment_path
 from pymodaq_utils.config import GlobalConfig
 from pytest import fixture, raises
 from pymodaq.dashboard import create_load_dashboard
-from pymodaq.control_modules.hardware import discovery
-from pymodaq.control_modules.hardware.capabilities import measurement
+from pymodaq.control_modules.devices import discovery
+from pymodaq.control_modules.devices.capabilities import measurement
 from qtpy import QtWidgets
 
 import qt_themes
@@ -181,7 +181,7 @@ class TestInstrumentsButton:
         assert dashboard.get_action('show_instruments').isChecked()
 
     def test_the_instruments_panel_removes_a_device(self, dashboard, monkeypatch):
-        from pymodaq.control_modules.hardware.hardware_registry import HardwareRegistry
+        from pymodaq.control_modules.devices.hardware_registry import HardwareRegistry
         device = dashboard.add_device('thermometer')
         key = dashboard._device_keys['thermometer']
         assert 'thermometer/temperature' in dashboard.modules_manager.detectors_name

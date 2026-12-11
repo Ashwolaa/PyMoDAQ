@@ -3,8 +3,8 @@ import pytest
 
 from pymodaq_gui.parameter import Parameter, ioxml
 
-from pymodaq.control_modules.hardware import discovery
-from pymodaq.control_modules.hardware.capabilities import Capabilities, control, measurement
+from pymodaq.control_modules.devices import discovery
+from pymodaq.control_modules.devices.capabilities import Capabilities, control, measurement
 from pymodaq.utils.managers.experiment import devices as devices_module
 from pymodaq.utils.managers.experiment.devices import (
     DEVICE_GROUP, DeviceInfo, default_in_use, device_entry, devices_from_experiment, ensure_device_group)

@@ -438,8 +438,8 @@ def check_plugin_module(plugin_module: PluginModule) -> CheckResult:
 
 def check_device_class_declarations(klass: type) -> list[str]:
     """Checks on a Capabilities device class: what PyMoDAQ would refuse when the device is opened"""
-    from pymodaq.control_modules.hardware.capabilities import Capabilities, check_device_class
-    from pymodaq.control_modules.hardware.controller import controller_class
+    from pymodaq.control_modules.devices.capabilities import Capabilities, check_device_class
+    from pymodaq.control_modules.devices.controller import controller_class
     try:
         caps = Capabilities.from_device(klass)
     except Exception as e:

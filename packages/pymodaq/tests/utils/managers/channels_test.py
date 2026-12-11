@@ -14,7 +14,7 @@ from qtpy.QtCore import QObject, QTimer, Signal
 from pymodaq_utils.utils import ThreadCommand
 from pymodaq_data.data import DataRaw
 
-from pymodaq.control_modules.hardware.controller import OwnershipError
+from pymodaq.control_modules.devices.controller import OwnershipError
 from pymodaq.control_modules.thread_commands import ControlToHardwareMove, ControlToHardwareViewer
 from pymodaq.utils.data import DataActuator, DataToExport
 from pymodaq.utils.managers.modules.channel_hub import ChannelHub

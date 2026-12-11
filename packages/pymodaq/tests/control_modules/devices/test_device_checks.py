@@ -22,7 +22,7 @@ instruments = false
 '''
 
 DEVICES_CODE = '''
-from pymodaq.control_modules.hardware.capabilities import control, measurement
+from pymodaq.control_modules.devices.capabilities import control, measurement
 
 
 class Stage:

@@ -1,7 +1,7 @@
 """GUI-side handle to one device.
 
 A :class:`Controller` is created by the registry for each device. It talks to the device's
-:class:`~pymodaq.control_modules.hardware.hardware_thread.HardwareThread` through signals only, so the
+:class:`~pymodaq.control_modules.devices.hardware_thread.HardwareThread` through signals only, so the
 plugin is only ever called on the hardware thread. Each declared measurement or control becomes a
 property: a control's setter queues a write, and a getter returns the latest value received.
 """
@@ -20,8 +20,8 @@ from pymodaq_utils.logger import set_logger, get_module_name
 
 from pymodaq_gui.parameter.utils import apply_param_change, get_param_from_name, serialize_child_added
 
-from pymodaq.control_modules.hardware.capabilities import Access, Capabilities, Quantity, quantity_for_setting
-from pymodaq.control_modules.hardware.subscription import Subscription
+from pymodaq.control_modules.devices.capabilities import Access, Capabilities, Quantity, quantity_for_setting
+from pymodaq.control_modules.devices.subscription import Subscription
 
 __all__ = ['Controller', 'controller_class', 'Listener', 'Ownership', 'OwnershipError']
 

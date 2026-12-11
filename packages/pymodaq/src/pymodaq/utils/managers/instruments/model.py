@@ -24,9 +24,9 @@ from pymodaq_gui.utils.status_palette import Status
 from pymodaq_utils.enums import StrEnum
 from pymodaq_utils.logger import get_module_name, set_logger
 
-from pymodaq.control_modules.hardware.capabilities import Access
-from pymodaq.control_modules.hardware.controller import Controller
-from pymodaq.control_modules.hardware_widgets import rows_of
+from pymodaq.control_modules.devices.capabilities import Access
+from pymodaq.control_modules.devices.controller import Controller
+from pymodaq.control_modules.devices.gui.utils import rows_of
 
 if TYPE_CHECKING:
     from pymodaq.control_modules.daq_move import DAQ_Move

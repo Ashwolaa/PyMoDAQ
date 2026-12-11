@@ -4,10 +4,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pymodaq.control_modules.hardware import controller as controller_module
-from pymodaq.control_modules.hardware.capabilities import control, measurement
-from pymodaq.control_modules.hardware.data_device import DISCRETE_VALUES, DataDevice
-from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices import controller as controller_module
+from pymodaq.control_modules.devices.capabilities import control, measurement
+from pymodaq.control_modules.devices.data_device import DISCRETE_VALUES, DataDevice
+from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
 from pymodaq.utils.data import DataActuator
 
 

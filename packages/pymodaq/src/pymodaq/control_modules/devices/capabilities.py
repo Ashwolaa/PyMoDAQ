@@ -28,7 +28,7 @@ from enum import Enum
 from typing import Any, Callable
 
 from pymodaq_data.data import DataDim
-from pymodaq.control_modules.hardware.setting_domain import (
+from pymodaq.control_modules.devices.setting_domain import (
     derive_setting_domain, in_domain, param_resolves_a_domain, quantity_for_setting)
 
 
@@ -528,16 +528,16 @@ def control(
     ``ui_add``/``ui_remove`` below, which are for additive companion widgets, never the representation
     itself.
 
-    ``widget_class`` substitutes the Qt class :mod:`~pymodaq.control_modules.hardware_module` builds for
+    ``widget_class`` substitutes the Qt class :mod:`~pymodaq.control_modules.devices.gui.hardware_module` builds for
     this control's representation (the ``value`` spinbox, or the ``selector``/``toggle`` a discrete
     control gets) - e.g. a styled ``QDoubleSpinBox`` subclass, or a custom-painted slider-like widget
     for a two-valued control. Not checked here: this module stays Qt-free on purpose (see
-    :mod:`~pymodaq.control_modules.hardware.controller`'s own "no GUI" boundary), and a Qt *property*'s name
+    :mod:`~pymodaq.control_modules.devices.controller`'s own "no GUI" boundary), and a Qt *property*'s name
     doesn't always match its Python getter method (``QPushButton``'s ``checked`` property reads through
     ``isChecked()``, not ``checked()``), so there's nothing reliable to check without an actual Qt
     instance in hand. The real compatibility check - does the class actually expose the property and
     signal the representation needs - happens where Qt is already in scope, when
-    :mod:`~pymodaq.control_modules.hardware_module` builds the widget. Not serialized (a live class
+    :mod:`~pymodaq.control_modules.devices.gui.hardware_module` builds the widget. Not serialized (a live class
     reference, same as ``get``/``set``/``actions``). A ``slider`` companion widget (``ui_add=('slider',)``)
     isn't covered by this yet - it's a different slot from the representation, an easy follow-up with
     the same mechanism once something needs it.
@@ -599,14 +599,14 @@ def control(
     button for it. ``stop=`` is shorthand for a conventionally-iconed ``'stop'`` entry in ``actions``;
     both may be given together. With ``readback`` and ``epsilon`` set, a write's pending state also
     waits for the readback to settle, so ``stop`` has something meaningful to interrupt - see
-    ``control_modules/HARDWARE_MODULE.md`` (sections 3 and 6) for the full
+    ``control_modules/devices/README.md`` (sections 13 and 16) for the full
     action/settle/LED interaction and why only ``stop`` clears a pending row.
 
     ``merge_into`` folds this control into another quantity's own row (a control's or a measurement's)
     as a checkable action, instead of giving it a row of its own - e.g. an axis's enable button next to
     its move controls. Needs exactly two ``values``, the same requirement as ``widget='toggle'`` above;
     still dispatches through the normal write path, only where it is drawn changes. See
-    ``control_modules/HARDWARE_MODULE.md`` (section 7, ``merge_into``) for the rendering details.
+    ``control_modules/devices/README.md`` (section 17, ``merge_into``) for the rendering details.
     """
     if setting is not None:
         if get is not None or set is not None or pre_set is not None or post_set is not None:
@@ -683,7 +683,7 @@ def _readback_of(control: Quantity, params: list) -> Quantity:
 
     Only auto-created when nothing of that name was declared already (see the loop that calls
     this). If *params* has a settings entry named ``control.readback`` that
-    :func:`~pymodaq.control_modules.hardware.setting_domain.param_resolves_a_domain` can use, it's
+    :func:`~pymodaq.control_modules.devices.setting_domain.param_resolves_a_domain` can use, it's
     backed by that entry (``setting=``). Otherwise the plugin answers it through ``read()``.
 
     Never copies the control's own ``get``: with ``get=STORED`` that would make the readback the

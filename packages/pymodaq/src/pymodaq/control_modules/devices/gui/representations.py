@@ -1,5 +1,5 @@
 """The Qt widget built for a control's own representation ('value'/'selector'/'toggle'), and the
-registry of what each one needs - kept separate from :mod:`~pymodaq.control_modules.hardware_module`
+registry of what each one needs - kept separate from :mod:`~pymodaq.control_modules.devices.gui.hardware_module`
 itself, the same way :mod:`pymodaq_gui.plotting.data_viewers.viewer`'s ``ViewerFactory`` keeps its own
 builders apart from whatever widget ends up consuming a viewer.
 
@@ -17,7 +17,7 @@ from qtpy import QtWidgets
 
 from pymodaq_utils.factory import ObjectFactory
 
-from pymodaq.control_modules.hardware.capabilities import Quantity
+from pymodaq.control_modules.devices.capabilities import Quantity
 
 __all__ = ['RepresentationRule', 'RepresentationFactory', 'representation_of']
 
@@ -40,9 +40,9 @@ class RepresentationRule:
     a plain float passthrough ('value'). ``extra_setter``, when given, runs after the property setter
     for anything the property alone doesn't cover (a toggle's own button text).
 
-    ``widget_class=`` (see :func:`~pymodaq.control_modules.hardware.capabilities.control`) substitutes
+    ``widget_class=`` (see :func:`~pymodaq.control_modules.devices.capabilities.control`) substitutes
     ``default_class`` with any class exposing the same property and signal - checked in
-    :mod:`~pymodaq.control_modules.hardware_module`, not in ``capabilities.py``, since that module
+    :mod:`~pymodaq.control_modules.devices.gui.hardware_module`, not in ``capabilities.py``, since that module
     stays Qt-free and a Qt property's name doesn't always match its Python getter
     (``QPushButton.checked`` reads through ``isChecked()``, not ``checked()``), so there is nothing
     reliable to check without an actual instance.
@@ -86,7 +86,7 @@ def _toggle_representation(**_ignored) -> RepresentationRule:
 
 def representation_of(quantity: Quantity) -> str:
     """Which single widget this control's value is shown/edited through - the same choice
-    :func:`~pymodaq.control_modules.hardware.capabilities.toolbar_widgets` already makes: 'value' for a
+    :func:`~pymodaq.control_modules.devices.capabilities.toolbar_widgets` already makes: 'value' for a
     continuous control, 'selector' for a discrete one, or 'toggle' when ``widget='toggle'`` asked
     for the two-valued override."""
     if not quantity.values:

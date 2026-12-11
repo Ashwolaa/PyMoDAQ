@@ -2,7 +2,7 @@
 
 A control is a :class:`QuantityActuator`, listed among the actuators; a measurement (a readback included) is a
 :class:`QuantityDetector`, listed among the detectors. Each is a thin object over the device's
-:class:`~pymodaq.control_modules.hardware.controller.Controller`, titled with its key ``device/quantity``, and offers
+:class:`~pymodaq.control_modules.devices.controller.Controller`, titled with its key ``device/quantity``, and offers
 what extensions use of a ``DAQ_Move`` / ``DAQ_Viewer``: ``title``, ``units``, ``initialized_state``, ``init_signal``,
 ``move_done_signal`` (a settled write), ``move_failed_signal``, ``current_value_signal``, ``grab_done_signal``,
 ``move_abs``/``move_rel``, ``grab_data``, ``stop``.
@@ -14,10 +14,10 @@ Their data is named as the device's data is everywhere: ``origin`` the device, `
 full name (``DataWithAxes.get_full_name()``) is the module's title. A discrete quantity (``values=``) is handled by
 index into its ``values`` (:attr:`QuantityModule.values` holds the labels): moved to an index, read as one, its data
 carrying the labels - so it is scanned and saved like any other. The conversions are the device's
-:class:`~pymodaq.control_modules.hardware.data_device.DataDevice`'s, as for the extensions' sources.
+:class:`~pymodaq.control_modules.devices.data_device.DataDevice`'s, as for the extensions' sources.
 
 The :class:`ModulesManager` batches its grabs: the detectors of one device are read in one
-:meth:`Controller.read_step <pymodaq.control_modules.hardware.controller.Controller.read_step>`, each answering with
+:meth:`Controller.read_step <pymodaq.control_modules.devices.controller.Controller.read_step>`, each answering with
 :meth:`QuantityDetector.deliver`.
 """
 from __future__ import annotations
@@ -30,12 +30,12 @@ from pymodaq_utils.logger import get_module_name, set_logger
 
 from pymodaq_data.data import DataToExport, DataWithAxes
 
-from pymodaq.control_modules.hardware.capabilities import Quantity
+from pymodaq.control_modules.devices.capabilities import Quantity
 from pymodaq.utils.data import DataActuator
-from pymodaq.control_modules.hardware.data_device import DataDevice, is_discrete, scalar_of
+from pymodaq.control_modules.devices.data_device import DataDevice, is_discrete, scalar_of
 
 if TYPE_CHECKING:
-    from pymodaq.control_modules.hardware.controller import Controller
+    from pymodaq.control_modules.devices.controller import Controller
 
 __all__ = ['QuantityActuator', 'QuantityDetector', 'QuantityModule', 'quantity_modules', 'scalar_of']
 

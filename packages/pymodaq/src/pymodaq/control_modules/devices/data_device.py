@@ -1,6 +1,6 @@
 """A Capabilities device in PyMoDAQ's data terms
 
-A :class:`~pymodaq.control_modules.hardware.controller.Controller` speaks the device's raw values, by bare quantity
+A :class:`~pymodaq.control_modules.devices.controller.Controller` speaks the device's raw values, by bare quantity
 name: a float in the quantity's units, a discrete control's label, whatever the plugin's ``read`` returns.
 :class:`DataDevice` puts PyMoDAQ data on top of it, once, for everything that drives a device from outside its own
 widgets (the extensions' sources, the modules of the compatibility shim, a script):
@@ -23,11 +23,11 @@ import numpy as np
 
 from pymodaq_data.data import DataRaw, DataWithAxes
 
-from pymodaq.control_modules.hardware.capabilities import Domain, Quantity
+from pymodaq.control_modules.devices.capabilities import Domain, Quantity
 from pymodaq.utils.data import DataActuator
 
 if TYPE_CHECKING:
-    from pymodaq.control_modules.hardware.controller import Controller
+    from pymodaq.control_modules.devices.controller import Controller
 
 __all__ = ['DISCRETE_VALUES', 'DataDevice', 'is_discrete', 'label_at', 'quantity_data', 'quantity_value',
            'reading_to_data', 'scalar_of', 'value_in_units']

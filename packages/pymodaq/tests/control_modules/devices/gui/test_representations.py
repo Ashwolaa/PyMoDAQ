@@ -3,8 +3,8 @@ representation ('value'/'selector'/'toggle'), independent of HardwareModule itse
 import pytest
 from qtpy import QtWidgets
 
-from pymodaq.control_modules.hardware.capabilities import control
-from pymodaq.control_modules.representations import (
+from pymodaq.control_modules.devices.capabilities import control
+from pymodaq.control_modules.devices.gui.representations import (
     RepresentationFactory,
     RepresentationRule,
     representation_of,

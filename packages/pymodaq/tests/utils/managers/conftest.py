@@ -7,8 +7,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pymodaq.control_modules.hardware.capabilities import control, measurement
-from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices.capabilities import control, measurement
+from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
 from pymodaq.utils.managers.instruments.model import DeviceInstrument
 
 

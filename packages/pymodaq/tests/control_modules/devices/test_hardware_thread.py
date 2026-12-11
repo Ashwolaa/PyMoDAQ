@@ -15,9 +15,9 @@ import time
 
 import pytest
 
-from pymodaq.control_modules.hardware.capabilities import Action, control, measurement
-from pymodaq.control_modules.hardware.hardware_thread import HardwareThread
-from pymodaq.control_modules.hardware.subscription import Subscription
+from pymodaq.control_modules.devices.capabilities import Action, control, measurement
+from pymodaq.control_modules.devices.hardware_thread import HardwareThread
+from pymodaq.control_modules.devices.subscription import Subscription
 
 
 # ---------------------------------------------------------------------------
@@ -1074,7 +1074,7 @@ class TestSettingBackedDispatch:
         applies under a QSignalBlocker to stop a *control*'s edit looping back as if the plugin
         had changed it itself - but that must not also silence a *measurement*'s own fan-out:
         without it, editing a setting=-backed measurement in the Settings dock would leave every
-        subscriber/toolbar display silently stale (see HARDWARE_MODULE.md, section 9)."""
+        subscriber/toolbar display silently stale (see devices/README.md, section 19)."""
         thread_obj, plugin = self._thread()
         sub = Subscription('temperature', 1000.0)
         got = Collector()

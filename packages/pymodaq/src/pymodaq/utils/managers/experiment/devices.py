@@ -2,7 +2,7 @@
 
 Next to ``groupmove`` (Actuators) and ``groupdet`` (Detectors), a ``groupdevice`` group lists the devices
 declared through the ``pymodaq.devices`` entry points (see
-:mod:`pymodaq.control_modules.hardware.discovery`). One entry holds:
+:mod:`pymodaq.control_modules.devices.discovery`). One entry holds:
 
 - ``name``: the device's title, unique in the experiment. It is the ``origin`` of its data and the first half
   of its quantities' keys (``f'{title}/{quantity}'``), so it cannot hold a ``/``.
@@ -39,7 +39,7 @@ class DeviceInfo:
     """One device of an experiment, as the Dashboard needs it to load the device"""
 
     title: str
-    device: str  # its discovery name, see pymodaq.control_modules.hardware.discovery
+    device: str  # its discovery name, see pymodaq.control_modules.devices.discovery
     controller_id: int = 0
     do_init: bool = True
     settings_state: dict | None = None  # for HardwareRegistry.attach's params_state
@@ -49,7 +49,7 @@ class DeviceInfo:
 def row_heads(capabilities) -> list:
     """The quantities heading a row, in order: a readback is shown in its control's row, a merged control in its
     target's"""
-    from pymodaq.control_modules.hardware_widgets import rows_of
+    from pymodaq.control_modules.devices.gui.utils import rows_of
     return rows_of(capabilities)[0]
 
 
@@ -59,7 +59,7 @@ def default_in_use(capabilities) -> set[str]:
     A discrete control (declared with ``values=``) with a row of its own is left unticked: a selector or a
     switch, it is rarely what a scan or a viewer is about.
     """
-    from pymodaq.control_modules.hardware.capabilities import Access
+    from pymodaq.control_modules.devices.capabilities import Access
     return {q.name for q in row_heads(capabilities) if q.access is Access.MEASUREMENT or not q.values}
 
 
@@ -79,8 +79,8 @@ def device_entry(device: str, title: str, name: str, controller_id: int = 0, dev
     device_class : type, optional
         The class, if already imported; by default it is loaded from its entry point.
     """
-    from pymodaq.control_modules.hardware.capabilities import Capabilities
-    from pymodaq.control_modules.hardware.discovery import load_device_class
+    from pymodaq.control_modules.devices.capabilities import Capabilities
+    from pymodaq.control_modules.devices.discovery import load_device_class
     from pymodaq.utils.managers.instruments.model import quantity_label
 
     klass = load_device_class(device) if device_class is None else device_class
@@ -107,7 +107,7 @@ class ExperimentScalableGroupDevice(GroupParameter):
     """The Devices group of an experiment: its Add menu lists the installed devices"""
 
     def __init__(self, **opts):
-        from pymodaq.control_modules.hardware.discovery import get_device_names
+        from pymodaq.control_modules.devices.discovery import get_device_names
 
         opts['type'] = 'groupdevice'
         opts['addText'] = 'Add'

@@ -2,7 +2,7 @@
 
 - ``'instrument_group'`` (:class:`InstrumentParameter`): an instrument's group, its **Ini.**, **Settings** and
   status LED on its title line, so that they are there with the group collapsed. The two buttons are those of a
-  device's :class:`~pymodaq.control_modules.hardware_widgets.InstrumentBar`: same icons, same colours.
+  device's :class:`~pymodaq.control_modules.devices.gui.instrument_bar.InstrumentBar`: same icons, same colours.
 - ``'show_toggle'`` (:class:`ShowToggleParameter`): a row's show action, checked while its toolbar is shown.
 
 A click only asks: :attr:`InstrumentParameter.sig_ini_requested` and :attr:`~InstrumentParameter.sig_settings_requested`
@@ -21,7 +21,7 @@ from pymodaq_gui.utils.styling import ThemeColor, create_icon
 from pymodaq_gui.utils.widgets import MultistateLED
 
 from pymodaq.control_modules.enums import ActionIconNames
-from pymodaq.control_modules.hardware_widgets import _colors as theme_colors  # as HardwareModule does
+from pymodaq.control_modules.devices.gui.utils import _colors as theme_colors  # as HardwareModule does
 
 __all__ = ['INSTRUMENT_TYPE', 'SHOW_TOGGLE_TYPE', 'InstrumentParameter', 'ShowToggleParameter']
 
