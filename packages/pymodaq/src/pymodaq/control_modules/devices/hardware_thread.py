@@ -1,7 +1,7 @@
 """HardwareThread owns one plugin and serialises all access to it.
 
 One ``HardwareThread`` lives in a dedicated ``QThread`` (see
-:class:`~pymodaq.control_modules.hardware.hardware_registry.HardwareRegistry`).
+:class:`~pymodaq.control_modules.devices.hardware_registry.HardwareRegistry`).
 Requests from GUI subscribers arrive as queued slot calls, so the plugin is never
 called from two threads at once.
 
@@ -21,8 +21,8 @@ import threading
 import time
 from typing import Any, Callable
 
-from pymodaq.control_modules.hardware.capabilities import Capabilities, apply_write
-from pymodaq.control_modules.hardware.subscription import Subscription
+from pymodaq.control_modules.devices.capabilities import Capabilities, apply_write
+from pymodaq.control_modules.devices.subscription import Subscription
 from pymodaq_gui.parameter.utils import apply_param_change, get_param_from_name, serialize_child_added
 from pymodaq_utils.logger import set_logger, get_module_name
 from qtpy.QtCore import QObject, QSignalBlocker, QTimer, Signal, Slot
@@ -294,7 +294,7 @@ class HardwareThread(QObject):
         *checked* is a ``checkable`` action's new button state, passed to the callback as a second
         argument (``callback(plugin, checked)``); ``None`` for a plain action.
 
-        See ``control_modules/HARDWARE_MODULE.md`` (section 6) for how the GUI side uses ``action_done`` /
+        See ``control_modules/devices/gui/README.md`` (section 6) for how the GUI side uses ``action_done`` /
         ``action_failed`` (e.g. why only ``stop`` clears a row's pending state).
         """
         action = self._actions_of.get(channel, {}).get(action_name)

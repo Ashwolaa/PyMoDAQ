@@ -1,16 +1,16 @@
 """GUI side of one device: a window with an instrument toolbar and one toolbar per quantity.
 
 A :class:`HardwareModule` attaches to the registry for its device and drives the returned
-:class:`~pymodaq.control_modules.hardware.controller.Controller`. It never touches the plugin or the
+:class:`~pymodaq.control_modules.devices.controller.Controller`. It never touches the plugin or the
 hardware thread directly.
 
 Layout: the instrument toolbar sits on top (Ini., status, Settings). A channel dock on the left holds
 one ``QToolBar`` per declared quantity, built from
-:func:`~pymodaq.control_modules.hardware.capabilities.toolbar_widgets`. Views (plots) open on the right.
+:func:`~pymodaq.control_modules.devices.capabilities.toolbar_widgets`. Views (plots) open on the right.
 
 The device is only polled while a channel is grabbed: ``Grab`` polls continuously, ``Snap`` and
 ``Read`` read once. ``Show Graph`` never polls: a shown view is a
-:class:`~pymodaq.control_modules.hardware_widgets.QuantityViewer`, listening to whatever readings
+:class:`~pymodaq.control_modules.devices.gui.hardware_widgets.QuantityViewer`, listening to whatever readings
 reach the controller, until hidden.
 
 Only the widgets handled in :meth:`HardwareModule._fill_channel_toolbar` are built; other default
@@ -27,10 +27,10 @@ from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.plotting.data_viewers.base import ViewerBase
 
-from pymodaq.control_modules.hardware.capabilities import Quantity
-from pymodaq.control_modules.hardware.controller import Controller
-from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
-from pymodaq.control_modules.hardware_widgets import (  # noqa: F401 - SLIDER_WIDTH, _colors, _viewer_type
+from pymodaq.control_modules.devices.capabilities import Quantity
+from pymodaq.control_modules.devices.controller import Controller
+from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices.gui.hardware_widgets import (  # noqa: F401 - SLIDER_WIDTH, _colors, _viewer_type
     ACTION_WIDTH, DISPLAY_WIDTH, INSTRUMENT_TOOLBAR, SLIDER_WIDTH, VALUE_WIDTH, InstrumentBar, QuantityRow,
     QuantityViewer, _caption, _colors, caption_width,
     _viewer_type, row_action_count, rows_of)  # are imported from here by tests and examples

@@ -8,8 +8,8 @@ from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.parameter.utils import ParameterWithPath
 from pymodaq_gui.managers.settings.subentries import SubEntry
 
-from pymodaq.control_modules.hardware import discovery
-from pymodaq.control_modules.hardware.capabilities import control, measurement
+from pymodaq.control_modules.devices import discovery
+from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.utils.managers.experiment.devices import DeviceInfo
 from pymodaq.utils.managers.state import state_manager as state_manager_module
 from pymodaq.utils.managers.state.state_manager import StateManager

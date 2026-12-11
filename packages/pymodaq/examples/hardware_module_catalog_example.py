@@ -101,9 +101,9 @@ from pymodaq_gui.qt_utils import mkQApp
 from pymodaq_gui.utils.shared_ui import SharedUI
 from qtpy.QtCore import QTimer
 
-from pymodaq.control_modules.hardware.capabilities import STORED, control, instr_get, instr_set, measurement
-from pymodaq.control_modules.hardware_module import HardwareModule
-from pymodaq.control_modules.hardware.hardware_registry import HardwareKey
+from pymodaq.control_modules.devices.capabilities import STORED, control, instr_get, instr_set, measurement
+from pymodaq.control_modules.devices.gui.hardware_module import HardwareModule
+from pymodaq.control_modules.devices.hardware_registry import HardwareKey
 
 
 class _Reading:

@@ -4,7 +4,7 @@ import json
 import pytest
 from pymodaq_data.data import DataDim
 
-from pymodaq.control_modules.hardware.capabilities import (
+from pymodaq.control_modules.devices.capabilities import (
     Access,
     Action,
     Capabilities,
@@ -1090,7 +1090,7 @@ class TestApplyWriteToASetting:
             self.committed.append((param.name(), param.value()))
 
     def _open(self):
-        from pymodaq.control_modules.hardware.hardware_thread import make_plugin_settings
+        from pymodaq.control_modules.devices.hardware_thread import make_plugin_settings
         settings = make_plugin_settings(self.Device)
         return self.Device(), Capabilities.from_device(self.Device), settings
 

@@ -1,6 +1,6 @@
 """The pieces a device's GUI is built from, each driven by its device's :class:`Controller` only.
 
-:class:`~pymodaq.control_modules.hardware_module.HardwareModule` puts them together in one window;
+:class:`~pymodaq.control_modules.devices.gui.hardware_module.HardwareModule` puts them together in one window;
 a host such as the Dashboard can place the same pieces wherever it wants instead. None of them
 touches the plugin or the hardware thread.
 
@@ -31,9 +31,9 @@ from pymodaq_gui.utils.widget_sync import SyncMode, ValueSync, make_property_get
 from pymodaq_gui.utils.widgets.multistate_led import MultistateLED
 
 from pymodaq.control_modules.enums import ActionIconNames
-from pymodaq.control_modules.hardware.capabilities import Access, Quantity, toolbar_widgets
-from pymodaq.control_modules.hardware.controller import Controller, Listener, OwnershipError
-from pymodaq.control_modules.representations import RepresentationFactory, RepresentationRule, representation_of
+from pymodaq.control_modules.devices.capabilities import Access, Quantity, toolbar_widgets
+from pymodaq.control_modules.devices.controller import Controller, Listener, OwnershipError
+from pymodaq.control_modules.devices.gui.representations import RepresentationFactory, RepresentationRule, representation_of
 
 __all__ = ['InstrumentBar', 'QuantityRow', 'QuantityViewer', 'caption_width', 'rows_of']
 
@@ -450,7 +450,7 @@ class QuantityRow(QObject, ActionManager):
 
     def _add_action_button(self, action_name: str) -> None:
         """The row control's one declared action as a button, its look taken from the declared
-        :class:`~pymodaq.control_modules.hardware.capabilities.Action` (icon and label).
+        :class:`~pymodaq.control_modules.devices.capabilities.Action` (icon and label).
 
         A ``checkable`` one (e.g. a hardware dark-reference toggle) stays pressed between clicks
         instead of firing once; its new checked state is read off the button itself and passed along,
@@ -500,10 +500,10 @@ class QuantityRow(QObject, ActionManager):
 
     def _add_representation(self, quantity: Quantity) -> None:
         """The one widget showing/editing this control's value - a spinbox, selector or toggle,
-        picked by :func:`~pymodaq.control_modules.representations.representation_of` and built from
-        the matching :class:`~pymodaq.control_modules.representations.RepresentationRule`, or
+        picked by :func:`~pymodaq.control_modules.devices.gui.representations.representation_of` and built from
+        the matching :class:`~pymodaq.control_modules.devices.gui.representations.RepresentationRule`, or
         ``quantity.widget_class`` in its place when one was declared (see
-        :func:`~pymodaq.control_modules.hardware.capabilities.control`)."""
+        :func:`~pymodaq.control_modules.devices.capabilities.control`)."""
         kind = representation_of(quantity)
         rule = RepresentationFactory.create(kind)
         widget = (quantity.widget_class or rule.default_class)()
@@ -842,7 +842,7 @@ class QuantityRow(QObject, ActionManager):
         control's own widget sync (a read alone never does that - only a confirmed write does, see
         ``_on_written``), which is the whole point here. A control declaring neither has no way to
         be known from here at all - nothing above the hardware thread can read the plugin directly
-        (see ``HARDWARE_MODULE.md``) - so its widget just keeps its construction default.
+        (see ``devices/gui/README.md``) - so its widget just keeps its construction default.
         """
         name = quantity.name
         if quantity.setting:

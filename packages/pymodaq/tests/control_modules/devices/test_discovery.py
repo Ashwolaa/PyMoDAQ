@@ -6,15 +6,15 @@ from importlib.metadata import EntryPoint
 
 import pytest
 
-from pymodaq.control_modules.hardware import discovery
-from pymodaq.control_modules.hardware.capabilities import Capabilities
+from pymodaq.control_modules.devices import discovery
+from pymodaq.control_modules.devices.capabilities import Capabilities
 from pymodaq.utils import daq_utils
 
 GROUP = 'pymodaq.devices'
 PACKAGE = 'pymodaq_plugins_discovered'
 
 DEVICES_CODE = '''
-from pymodaq.control_modules.hardware.capabilities import control
+from pymodaq.control_modules.devices.capabilities import control
 
 
 class Stage:

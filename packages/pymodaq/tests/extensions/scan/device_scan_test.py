@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 
 from pymodaq.control_modules.enums import DAQTypesEnum
-from pymodaq.control_modules.hardware import discovery
-from pymodaq.control_modules.hardware.capabilities import control, measurement
+from pymodaq.control_modules.devices import discovery
+from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.extensions.scan.daq_scan import DAQScan
 from pymodaq.utils.managers.experiment.devices import DeviceInfo
 from pymodaq.utils.plugin_testing import loaded_extension

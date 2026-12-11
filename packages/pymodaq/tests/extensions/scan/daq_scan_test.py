@@ -11,7 +11,7 @@ from pymodaq_data.data import Axis, DataRaw, DataToExport
 from pymodaq_gui.parameter import Parameter
 
 from pymodaq.extensions.scan.daq_scan import DAQScan, DAQScanAcquisition
-from pymodaq.control_modules.hardware.controller import OwnershipError
+from pymodaq.control_modules.devices.controller import OwnershipError
 from pymodaq.utils.managers.modules import ModulesManager
 from pymodaq.utils.managers.modules.modules_manager import NO_ANSWER
 from pymodaq_utils.utils import ThreadCommand

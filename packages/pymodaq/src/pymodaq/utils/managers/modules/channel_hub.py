@@ -1,7 +1,7 @@
 """The ChannelHub: every channel's readings, whoever triggered them, shared by everyone in the process
 
 One hub per process (:meth:`ChannelHub.get`, like the
-:class:`~pymodaq.control_modules.hardware.hardware_registry.HardwareRegistry`); a :class:`ModulesManager` uses it unless
+:class:`~pymodaq.control_modules.devices.hardware_registry.HardwareRegistry`); a :class:`ModulesManager` uses it unless
 given another one (tests). It holds the :mod:`sources <.sources>`, one per device or legacy module, shared by every
 manager - the Dashboard's, each extension's, a script's - and, for each channel key:
 

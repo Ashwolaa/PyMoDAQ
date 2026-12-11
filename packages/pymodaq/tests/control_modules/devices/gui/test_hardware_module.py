@@ -8,14 +8,14 @@ from qtpy import QtWidgets
 
 from qtpy.QtCore import Property, Qt, Signal
 
-from pymodaq.control_modules.hardware import controller
-from pymodaq.control_modules.hardware.capabilities import STORED, Action, control, measurement
-from pymodaq.control_modules.hardware.controller import SETTLE_POLL_MS
-from pymodaq.control_modules.hardware_module import (
+from pymodaq.control_modules.devices import controller
+from pymodaq.control_modules.devices.capabilities import STORED, Action, control, measurement
+from pymodaq.control_modules.devices.controller import SETTLE_POLL_MS
+from pymodaq.control_modules.devices.gui.hardware_module import (
     HardwareModule, SLIDER_WIDTH, DEFAULT_GRAB_PERIOD_MS, _colors, _viewer_type)
 from pymodaq_data.data import DataDim
 from pymodaq_gui.plotting.data_viewers.base import ViewersEnum
-from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
 
 
 class _Reading:

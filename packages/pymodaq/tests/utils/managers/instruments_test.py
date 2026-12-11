@@ -7,8 +7,8 @@ from qtpy.QtCore import QObject, Signal
 
 from pymodaq_gui.utils.status_palette import Status
 
-from pymodaq.control_modules.hardware.capabilities import control, measurement
-from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices.capabilities import control, measurement
+from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
 from pymodaq.utils.managers.instruments import model as model_module
 from pymodaq.utils.managers.instruments.model import (
     TAKE_OVER_OWNER, DeviceInstrument, InstrumentsModel, LegacyInstrument, Placement, Role, group_legacy_modules)

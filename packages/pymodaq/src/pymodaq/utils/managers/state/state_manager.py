@@ -21,7 +21,7 @@ from pymodaq_gui.parameter.pymodaq_ptypes.list import Combo_pb
 from pymodaq_gui.parameter.utils import ParameterWithPath
 
 
-from pymodaq.control_modules.hardware.controller import OwnershipError
+from pymodaq.control_modules.devices.controller import OwnershipError
 from pymodaq.utils.managers.state.subentries import (
     STATE_OWNER,
     SubEntryHandlerFactory,

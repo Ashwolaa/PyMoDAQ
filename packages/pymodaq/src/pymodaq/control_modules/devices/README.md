@@ -5,7 +5,7 @@
 thread/controller plumbing that runs them - plus `discovery.py`, finding the devices of the
 installed plugin packages (section 9). `HardwareModule`, the
 `QMainWindow` built on top of `Controller`, has its own doc -
-`control_modules/HARDWARE_MODULE.md` - and is only mentioned here, dashed in the diagram below,
+`control_modules/devices/gui/README.md` - and is only mentioned here, dashed in the diagram below,
 to show where this layer's own API surface gets used next.
 
 ## 1. Layers and the thread boundary
@@ -27,7 +27,7 @@ flowchart LR
         direction TB
         Reg["HardwareRegistry<br/><i>attach / detach, ref-counts devices,<br/>one Controller shared per device</i>"]
         Ctrl["Controller<br/><i>one property per quantity,<br/>poll / read / read_blocking / run_action,<br/>write &amp; read timeouts, settling,<br/>trigger ownership</i>"]
-        HM["(HardwareModule - see<br/>HARDWARE_MODULE.md)"]
+        HM["(HardwareModule - see<br/>gui/README.md)"]
         Reg -. "builds &amp; returns" .-> Ctrl
         Ctrl -. "used by" .-> HM
     end
@@ -274,7 +274,7 @@ or simply not wanting to tie the plugin's own lifecycle to the driver's): compos
 bridge method per quantity:**
 
 ```python
-from pymodaq.control_modules.hardware.capabilities import control, instr_get, instr_set
+from pymodaq.control_modules.devices.capabilities import control, instr_get, instr_set
 
 class MySpectrometer:
     controller: MyInstr  # type hint only, for IDE autocompletion on self.controller.<method> -
@@ -475,7 +475,7 @@ fake_stage = "pymodaq_plugins_mock.devices.stage:FakeStage"
 
 ## See also
 
-- `control_modules/HARDWARE_MODULE.md`: `HardwareModule`, the GUI built entirely on top of
+- `control_modules/devices/gui/README.md`: `HardwareModule`, the GUI built entirely on top of
   `Controller`'s API above - toolbars, LEDs, views.
 - `packages/pymodaq/examples/hardware_module_minimal_example.py` and the catalog/spectrometer/stage
   examples alongside it: every dispatch and `get=`/`set=`/`pre_set=`/`post_set=` combination above,

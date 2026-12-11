@@ -3,7 +3,7 @@
 **Scope of this file:** `hardware_module.py`, `hardware_widgets.py` and `representations.py` - the
 GUI layer, a `QMainWindow` built entirely from a device's declared `Capabilities`, talking to the
 device only through `Controller` - never calling the plugin directly, never touching the hardware
-thread. See `control_modules/hardware/README.md` for that layer (declarations, the device thread,
+thread. See `control_modules/devices/README.md` for that layer (declarations, the device thread,
 the registry, `Controller` itself).
 
 **The window is assembled from pieces** (`hardware_widgets.py`), each driven by the `Controller`
@@ -269,7 +269,7 @@ so its toolbar display, any open graph and any poll subscriber all stay live too
 
 ## See also
 
-- `control_modules/hardware/README.md`: the layer underneath this one - declarations, the device
+- `control_modules/devices/README.md`: the layer underneath this one - declarations, the device
   thread, the registry, `Controller`.
 - `examples/hardware_module_minimal_example.py`, `hardware_module_example.py` (spectrometer),
   `hardware_module_stage_example.py`, `hardware_module_catalog_example.py`, and the companion

@@ -8,7 +8,7 @@ A *channel* is something an extension scans (a control) or records (a measuremen
   data arriving named ``title/data name``.
 
 A *source* is one device (:class:`DeviceSource`, over its
-:class:`~pymodaq.control_modules.hardware.controller.Controller`) or one legacy module (:class:`LegacyMoveSource`,
+:class:`~pymodaq.control_modules.devices.controller.Controller`) or one legacy module (:class:`LegacyMoveSource`,
 :class:`LegacyViewerSource`). All offer the same operations, in the new model's terms:
 
 - :meth:`Source.read_step`: read some of its channels once, together, answering once with the readings and the
@@ -39,8 +39,8 @@ from pymodaq_utils.utils import ThreadCommand
 from pymodaq_data.data import DataToExport
 
 from pymodaq.control_modules.enums import MoveType
-from pymodaq.control_modules.hardware.capabilities import Quantity
-from pymodaq.control_modules.hardware.data_device import (  # re-exported: these used to live here
+from pymodaq.control_modules.devices.capabilities import Quantity
+from pymodaq.control_modules.devices.data_device import (  # re-exported: these used to live here
     DISCRETE_VALUES, DataDevice, is_discrete, label_at, quantity_data, quantity_value, reading_to_data, scalar_of,
     value_in_units)
 from pymodaq.control_modules.thread_commands import ControlToHardwareMove, ControlToHardwareViewer
@@ -49,7 +49,7 @@ from pymodaq.utils.data import DataActuator
 if TYPE_CHECKING:
     from pymodaq.control_modules.daq_move import DAQ_Move
     from pymodaq.control_modules.daq_viewer import DAQ_Viewer
-    from pymodaq.control_modules.hardware.controller import Controller, Listener
+    from pymodaq.control_modules.devices.controller import Controller, Listener
     from pymodaq.utils.managers.modules.channel_hub import ChannelHub
 
 __all__ = ['DISCRETE_VALUES', 'DeviceSource', 'LegacyMoveSource', 'LegacyViewerSource', 'Source', 'is_discrete',
@@ -111,7 +111,7 @@ class Source(QObject):
 class DeviceSource(Source):
     """A Capabilities device, through its :class:`Controller`
 
-    The device's data side is its :class:`~pymodaq.control_modules.hardware.data_device.DataDevice`: the source only
+    The device's data side is its :class:`~pymodaq.control_modules.devices.data_device.DataDevice`: the source only
     turns the device's quantity names into keys (``device/quantity``) and back, and publishes every reading to the hub.
 
     Parameters
