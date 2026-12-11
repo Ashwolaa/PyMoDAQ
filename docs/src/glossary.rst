@@ -63,6 +63,11 @@ Here are some definitions of the specific terms used in the PyMoDAQ documentatio
     or the system-wide libraries. Thus, we can create multiple virtual environments with different Python versions,
     plus different libraries or the same libraries in different versions.
 
+  IRI
+    Internationalized Resource Identifier: a global, unique name for a concept, generally written as a web address (for
+    instance ``http://example.org/spectro#ReferenceMeasurement``). Ontologies use IRIs to name their concepts, and a
+    State can point to one (see :ref:`state_concept`).
+
   mamba
     *mamba* is a command line tool part of the
     `Miniforge <https://github.com/conda-forge/miniforge/>`_ distribution, that is recommended as part of
@@ -116,7 +121,7 @@ Here are some definitions of the specific terms used in the PyMoDAQ documentatio
 .. glossary::
 
   Plugin Manager
-    The :ref:`Plugin Manager <section_installation>` is a module of PyMoDAQ that ease the installation
+    The :ref:`Plugin Manager <plugin_manager>` is a module of PyMoDAQ that ease the installation
     of plugins. It implements a simple graphical interface for the user to easily manage the plugins that are installed
     in his environment. The Plugin Manager uses a parser on the PyPI forge to propose any Python packages whose
     name starts by *pymodaq_plugins_...*.

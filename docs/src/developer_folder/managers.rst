@@ -32,7 +32,7 @@ To use the ActionManager, create a class that inherits from it and implement the
 
 .. code-block:: python
 
-    from pymodaq.utils.managers.action_manager import ActionManager
+    from pymodaq_gui.managers.action_manager import ActionManager
     from qtpy import QtWidgets
     
     class MyWidget(QtWidgets.QWidget, ActionManager):
@@ -400,7 +400,7 @@ Here's a complete example showing a simple image viewer application:
 
 .. code-block:: python
 
-    from pymodaq.utils.managers.action_manager import ActionManager
+    from pymodaq_gui.managers.action_manager import ActionManager
     from qtpy import QtWidgets, QtCore
     
     class ImageViewer(QtWidgets.QMainWindow, ActionManager):
@@ -673,13 +673,13 @@ Use pyqtgraph's standard Parameter methods to access and modify values:
 
 .. code-block:: python
 
-    # Access nested parameters using child()
-    value = settings.settings.child('settings', 'value').value()
-    value = manager.settings['settings', 'value']
+    # Access nested parameters using child(), or with a tuple of names
+    value = settings.settings.child('general', 'value').value()
+    value = settings.settings['general', 'value']
 
     # Set value
-    manager.settings.child('settings', 'timeout').setValue(2000)
-    manager.settings['settings', 'timeout'] = 2000
+    settings.settings.child('general', 'value').setValue(2000)
+    settings.settings['general', 'value'] = 2000
 
     # Access parameter objects
     param = settings.settings.child('general', 'name')
@@ -1349,3 +1349,33 @@ Rules:
   saving.
 * ROIs are saved by viewer title, so renaming a detector or a viewer makes its saved ROIs unusable.
 
+
+
+
+.. _state_concept:
+
+The concept of a State
+~~~~~~~~~~~~~~~~~~~~~~
+
+The :class:`~pymodaq.utils.managers.state.state_manager.StateManager` lets a State state what it is about, through a
+:class:`~pymodaq.utils.managers.state.concepts.StateConcept`: a *concept* (a ``value``, generally an :term:`IRI`, and a
+``label`` to display) or a free *text*. It is stored in the header of the ``.state`` file, after the *parallel* and
+*blocking* flags and before the sub-entries, and only when set: files without a concept are unchanged. It is read with
+:func:`~pymodaq.utils.managers.state.state_runner.read_state_content`.
+
+Plugins, in particular DashBoard extensions, propose concepts by registering a provider, a callable returning a list
+of ``StateConcept``:
+
+.. code-block:: python
+
+    from pymodaq.utils.managers.state.concepts import StateConcept, concept_providers
+
+    def my_concepts():
+        return [StateConcept.term('http://example.org/spectro#ReferenceMeasurement', 'Reference measurement')]
+
+    concept_providers.register('my_plugin', my_concepts)
+
+A provider that raises is logged and ignored. The manager emits ``concept_changed`` when the concept changes (picked by
+the user, loaded with a State or set with ``set_concept``), ``updated_entry`` after a State is loaded, and
+``show_message(message, warning=False)`` displays a line under its toolbar (a warning is also logged and shown in a
+popup). The ontology manager is reachable from a plugin with ``dashboard.extra_managers['ontology']``.

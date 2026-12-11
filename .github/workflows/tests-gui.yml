@@ -11,7 +11,7 @@ on:
       - 'packages/pymodaq_gui/**'
       - '.github/workflows/tests-gui.yml'
     branches:
-    - '*'
+    - '**'
     - '!badges' # to exclude execution if someone PR on this branch (shouldn't happen)
   push:
     paths:
