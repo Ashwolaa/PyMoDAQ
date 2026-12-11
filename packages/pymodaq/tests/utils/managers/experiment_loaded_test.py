@@ -1,4 +1,6 @@
 """The loaded experiment of the experiment manager: its own tree, where the Dashboard writes its changes back"""
+import os
+
 import pytest
 
 from pymodaq_gui.parameter import Parameter, ioxml
@@ -9,8 +11,10 @@ from pymodaq.utils.config import get_set_experiment_path
 from pymodaq.utils.managers.experiment.devices import DEVICE_GROUP, devices_from_experiment
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
 
-FIRST = 'experiment_loaded_test_first'
-SECOND = 'experiment_loaded_test_second'
+# one name per process: test workers running in parallel share the experiment folder
+FIRST = f'experiment_loaded_test_first_{os.getpid()}'
+SECOND = f'experiment_loaded_test_second_{os.getpid()}'
+NAMED = f'experiment_loaded_test_named_{os.getpid()}'
 
 
 class Probe:
@@ -52,7 +56,7 @@ def manager(qtbot, probe_installed):
     manager.update_entry(FIRST)
     yield manager
     manager.quit_fun()
-    for name in (FIRST, SECOND, 'experiment_loaded_test_named'):
+    for name in (FIRST, SECOND, NAMED):
         (folder / f'{name}.xml').unlink(missing_ok=True)
 
 
@@ -122,10 +126,10 @@ def test_saving_an_unnamed_experiment_asks_its_name(manager):
     assert not manager.save_loaded()
     assert manager.loaded_name is None
 
-    manager.ask_name = lambda: 'experiment_loaded_test_named'
+    manager.ask_name = lambda: NAMED
     assert manager.save_loaded()
-    assert manager.loaded_name == 'experiment_loaded_test_named'
-    assert 'experiment_loaded_test_named' in manager.entries
+    assert manager.loaded_name == NAMED
+    assert NAMED in manager.entries
     assert not manager.has_unsaved_loaded()
 
 
