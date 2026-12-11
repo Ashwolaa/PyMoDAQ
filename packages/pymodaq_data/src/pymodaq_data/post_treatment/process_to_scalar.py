@@ -212,9 +212,11 @@ class ArgMeanProcessor(DataProcessorBase):
         values = sub_data.get_axis_from_index(sub_data.sig_indexes[0])[0].get_data()
         for dat in flattened_arrays:
             weights = dat
-            new_data_arrays.append(np.atleast_1d(np.average(values, axis=len(new_shape) - 1, weights=weights)))
+            values_b = np.broadcast_to(values, dat.shape)
+            new_data_arrays.append(np.atleast_1d(np.average(values_b, axis=-1, weights=weights)))
         return DataCalculated('processed_data', data=new_data_arrays, nav_indexes=sub_data.nav_indexes,
-                              axes=[axis for axis in sub_data.axes if axis.index in sub_data.nav_indexes])
+                              axes=[axis for axis in sub_data.axes if axis.index in sub_data.nav_indexes],
+                              distribution=sub_data.distribution)
 
 
 @DataProcessorFactory.register('argstd')
@@ -239,10 +241,11 @@ class ArgStdProcessor(DataProcessorBase):
         values = sub_data.get_axis_from_index(sub_data.sig_indexes[0])[0].get_data()
         for dat in flattened_arrays:
             weights = dat
-            w_avg = np.atleast_1d(np.average(values, axis=len(new_shape) - 1, weights=weights))
+            values_b = np.broadcast_to(values, dat.shape)
+            w_avg = np.asarray(np.average(values_b, axis=-1, weights=weights))
             new_data_arrays.append(np.atleast_1d(np.sqrt(
-                np.sum(weights * (values - w_avg) ** 2, axis=len(new_shape) - 1) /
-                np.sum(weights, axis=len(new_shape) - 1))))
+                np.sum(weights * (values_b - w_avg[..., np.newaxis]) ** 2, axis=-1) /
+                np.sum(weights, axis=-1))))
         return DataCalculated('processed_data', data=new_data_arrays, nav_indexes=sub_data.nav_indexes,
                               axes=[axis for axis in sub_data.axes if axis.index in sub_data.nav_indexes])
 
