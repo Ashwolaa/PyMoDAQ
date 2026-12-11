@@ -25,6 +25,10 @@ ALLOWED = {
         LAZY + ' (checks of the plugins need their base classes)',
     ('pymodaq_utils/plugin_tools/checks.py', 'pymodaq.control_modules.viewer_utility_classes'):
         LAZY + ' (checks of the plugins need their base classes)',
+    ('pymodaq_utils/plugin_tools/checks.py', 'pymodaq.control_modules.hardware.capabilities'):
+        LAZY + ' (checks of the devices run the checks of HardwareRegistry.attach)',
+    ('pymodaq_utils/plugin_tools/checks.py', 'pymodaq.control_modules.hardware.controller'):
+        LAZY + ' (checks of the devices run the checks of HardwareRegistry.attach)',
     ('pymodaq_utils/plugin_tools/rules.py', 'pymodaq_data'): LAZY + ' (rules about data)',
     ('pymodaq_utils/serialize/serializer_legacy.py', 'pymodaq_data.data'): TYPING,
     ('pymodaq_gui/utils/app_worker.py', 'pymodaq.utils.managers.modules'): TYPING,

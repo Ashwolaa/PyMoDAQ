@@ -1,6 +1,7 @@
 from pathlib import Path
 import toml
 
+from pymodaq_utils.plugin_tools.devices import DEVICE_ENTRYPOINT_GROUP, declared_devices, entry_problems
 from pymodaq_utils.plugin_tools.platforms import dynamic_classifiers
 from pymodaq_utils.logger import set_logger, get_module_name
 
@@ -38,6 +39,13 @@ def update_metadata_from_toml(metadata: dict, here: Path) -> None:
             entrypoints['pymodaq.scanners'] = {SHORT_PLUGIN_NAME: PLUGIN_NAME}
     else:
         entrypoints['pymodaq.instruments'] = {SHORT_PLUGIN_NAME: PLUGIN_NAME}
+
+    devices = declared_devices(src_dict)
+    problems = [p for name, value in devices.items() for p in entry_problems(name, value, PLUGIN_NAME)]
+    if problems:  # a broken entry point would only show when PyMoDAQ tries to load the device
+        raise ValueError('[tool.pymodaq.devices] in pyproject.toml: ' + '; '.join(problems))
+    if devices:
+        entrypoints[DEVICE_ENTRYPOINT_GROUP] = devices
 
     entrypoints['pymodaq.plugins'] = {SHORT_PLUGIN_NAME: PLUGIN_NAME}
     # generic plugin, usefull for the plugin manager

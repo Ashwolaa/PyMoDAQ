@@ -73,7 +73,9 @@ initialization.
 
 **Plugins are external.** Hardware support lives in separate `pymodaq_plugins_*` distributions discovered through
 importlib entry points (groups `pymodaq.plugins`, `pymodaq.instruments`, `pymodaq.extensions`, `pymodaq.scanners`,
-`pymodaq.models`, `pymodaq.pid_models`). `pymodaq_plugins_mock` is a hard dependency and is what tests use.
+`pymodaq.models`, `pymodaq.pid_models`, and `pymodaq.devices` for Capabilities device classes, written from the plugin's
+`[tool.pymodaq.devices]` table, see `control_modules/hardware/README.md` section 9). `pymodaq_plugins_mock` is a hard
+dependency and is what tests use.
 
 **Control modules** (`pymodaq/control_modules/`): `DAQ_Move` (actuator) and `DAQ_Viewer` (detector) both derive from
 `ControlModule` (`utils.py`). Each module owns a UI (built by a factory in `daq_move_ui/` / `daq_viewer_ui/`), and

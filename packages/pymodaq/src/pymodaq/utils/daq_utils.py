@@ -33,7 +33,7 @@ def copy_experiment():                          # pragma: no cover
 
 # entry point groups declared by plugin packages (see pymodaq_utils.resources.hatch_build_plugins)
 PLUGIN_ENTRYPOINT_GROUPS = ('pymodaq.plugins', 'pymodaq.instruments', 'pymodaq.extensions', 'pymodaq.models',
-                            'pymodaq.pid_models', 'pymodaq.h5exporters', 'pymodaq.scanners')
+                            'pymodaq.pid_models', 'pymodaq.h5exporters', 'pymodaq.scanners', 'pymodaq.devices')
 
 
 def get_plugin_packages() -> list[str]:
@@ -41,7 +41,8 @@ def get_plugin_packages() -> list[str]:
     packages = []
     for group in PLUGIN_ENTRYPOINT_GROUPS:
         for entrypoint in get_entrypoints(group=group):
-            package = entrypoint.value.split(':')[0]
+            # most groups point to the package itself, pymodaq.devices to 'package.module:Class'
+            package = entrypoint.value.split(':')[0].split('.')[0]
             if package not in packages:
                 packages.append(package)
     return packages
