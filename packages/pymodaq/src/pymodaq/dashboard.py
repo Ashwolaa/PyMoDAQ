@@ -222,7 +222,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     @property
     def actuators_modules(self) -> list[DAQ_Move]:
-        return [mod for mod in self.modules_manager.actuators_all if not isinstance(mod, QuantityModule)]
+        return self.modules_manager.legacy_actuators_all
 
     @actuators_modules.setter
     def actuators_modules(self, modules: list[DAQ_Move]):
@@ -230,7 +230,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     @property
     def detector_modules(self) -> list[DAQ_Viewer]:
-        return [mod for mod in self.modules_manager.detectors_all if not isinstance(mod, QuantityModule)]
+        return self.modules_manager.legacy_detectors_all
 
     @detector_modules.setter
     def detector_modules(self, modules: list[DAQ_Viewer]):

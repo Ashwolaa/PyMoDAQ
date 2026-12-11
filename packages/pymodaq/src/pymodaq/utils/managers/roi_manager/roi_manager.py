@@ -18,7 +18,6 @@ from pymodaq_utils.config import GlobalConfig
 from pymodaq_gui.parameter import Parameter, ParameterTree
 from pymodaq_gui.managers.manager_base import ManagerBase
 from pymodaq.utils.dashboard_mixin import DashboardMixin
-from pymodaq.utils.managers.modules.quantity_modules import QuantityModule
 from pymodaq_gui.parameter.utils import ParameterWithPath
 from pymodaq_utils.utils import find_objects_in_list_from_attr_name_val
 
@@ -241,9 +240,8 @@ class ROIManager(DashboardMixin, ManagerBase):
 
     def update_viewer_list_from_dashboard(self):
         viewers_name = []
-        for detector in self.modules_manager.detectors_all:
-            if isinstance(detector, QuantityModule):
-                continue  # a device's quantity: its ROIs come with the device viewers (design doc, parity stage)
+        # a device's quantities are left out: their ROIs come with the device viewers (design doc, parity stage)
+        for detector in self.modules_manager.legacy_detectors_all:
             for viewer in detector.viewers:
                 viewers_name.append(f'{detector.title}/{viewer.title}')
         self.settings.child('viewers').setValue({'all_items': viewers_name,

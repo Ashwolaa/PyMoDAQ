@@ -84,6 +84,11 @@ class QuantityModule(QObject):
     def units(self) -> str:
         return self.quantity.units
 
+    @staticmethod
+    def get_unit_to_display(unit: str) -> str:
+        """As DAQ_Move's: a device shows the units it declares"""
+        return unit
+
     @property
     def values(self) -> Optional[list[str]]:
         """A discrete quantity's labels, its positions being their indices; None for a continuous one"""

@@ -907,6 +907,16 @@ class ModulesManager(QObject, ParameterManager):
             return full_name
         return dwa.origin
 
+    @property
+    def legacy_actuators_all(self) -> list:
+        """The control modules (DAQ_Move) among the actuators, a device's quantities left out"""
+        return [mod for mod in self.actuators_all if not isinstance(mod, QuantityModule)]
+
+    @property
+    def legacy_detectors_all(self) -> list:
+        """The control modules (DAQ_Viewer) among the detectors, a device's quantities left out"""
+        return [mod for mod in self.detectors_all if not isinstance(mod, QuantityModule)]
+
     def _quantity_titles(self) -> set[str]:
         return {mod.title for mod in self.modules_all if isinstance(mod, (QuantityActuator, QuantityDetector))}
 
