@@ -94,7 +94,6 @@ class ROIManager(DashboardMixin, ManagerBase):
         super().do_things_after_experiment_set(experiment_name, show_dashboard)
         self.update_viewer_list_from_dashboard()
 
-        experiment_name = self.dashboard.experiment_name
         if experiment_name not in self.entries:
             self.create_entry(experiment_name, bypass_dialog=True)
         self.update_entry(experiment_name)

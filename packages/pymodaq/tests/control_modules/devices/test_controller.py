@@ -84,6 +84,49 @@ class TestDeviceState:
         assert ctrl.capabilities.controls[0].name == 'exposure'
 
 
+class Serial:
+    """Opens on the port its settings hold"""
+    params = [{'title': 'Port:', 'name': 'port', 'type': 'str', 'value': 'COM1'},
+              {'title': 'Gain:', 'name': 'gain', 'type': 'int', 'value': 1}]
+    signal = measurement(units='V')
+    opened_with: list = []
+
+    def open(self, settings):
+        Serial.opened_with.append((settings['port'], settings['gain']))
+
+    def close(self):
+        pass
+
+    def read(self, names=None, fresh=True):
+        return None
+
+
+class TestOpen:
+    """Opening starts from the settings as they are in the GUI, not as they were when the device was attached"""
+
+    @pytest.fixture(autouse=True)
+    def forget_openings(self):
+        Serial.opened_with = []
+
+    def test_a_setting_changed_while_closed_is_used_at_opening(self, registry, qtbot):
+        key, ctrl = attach(registry, Serial)
+        ctrl.settings.child('port').setValue('COM3')
+        ctrl.open_device()
+        qtbot.waitUntil(lambda: ctrl.connected, timeout=2000)
+        assert Serial.opened_with == [('COM3', 1)]
+
+    def test_settings_tuned_while_open_are_kept_at_the_next_opening(self, registry, qtbot):
+        key, ctrl = attach(registry, Serial)
+        ctrl.open_device()
+        qtbot.waitUntil(lambda: ctrl.connected, timeout=2000)
+        ctrl.settings.child('gain').setValue(5)
+        ctrl.close_device()
+        qtbot.waitUntil(lambda: not ctrl.connected, timeout=2000)
+        ctrl.open_device()
+        qtbot.waitUntil(lambda: ctrl.connected, timeout=2000)
+        assert Serial.opened_with == [('COM1', 1), ('COM1', 5)]
+
+
 class TestWrite:
 
     def test_setting_a_control_writes_it_on_the_device(self, registry, qtbot):

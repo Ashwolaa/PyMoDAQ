@@ -28,6 +28,7 @@ from pymodaq_utils import utils
 from pymodaq_utils.utils import ThreadCommand
 from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_utils.enums import BaseEnum
+from pymodaq_utils.warnings import deprecation_msg
 
 from pymodaq_gui.parameter import ParameterTree, Parameter
 from pymodaq_gui.utils import DockArea, Dock
@@ -61,6 +62,7 @@ from pymodaq.utils.managers.experiment.devices import DeviceInfo
 from pymodaq_gui.utils.styling import ThemeColor
 from pymodaq.utils.managers.instruments.host import DashboardCommonDocks, DeviceHost
 from pymodaq.utils.managers.instruments.model import DeviceInstrument, InstrumentsModel
+from pymodaq.utils.managers.experiment.experiment_bar import ExperimentBar
 from pymodaq.utils.managers.instruments.panel import InstrumentsPanel
 from pymodaq.utils.managers.modules.quantity_modules import (
     QuantityActuator, QuantityDetector, QuantityModule, quantity_modules)
@@ -202,6 +204,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.instruments_model = InstrumentsModel()  # every instrument, shown in the Instruments panel
         self._device_keys: dict[str, object] = {}  # a device's registry key, by title
         self._quantity_modules: dict[str, list[QuantityModule]] = {}  # a device's quantity modules, by title
+        self._connection_slots: dict[str, tuple] = {}  # (settings, slot) writing a device's connection back
         self._applying_layout = False
         self.modules_manager.modules_added_signal.connect(self.update_instruments)
 
@@ -251,6 +254,11 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.experiment_manager.update_entry()
         self.experiment_manager.entry = 'default'
         self.experiment_manager.applied_entry.connect(self.do_things_after_experiment_set)
+        # the Experiment dock: the loaded experiment and the one to load, above the instruments
+        self.experiment_bar = ExperimentBar(self.experiment_manager)
+        self.instruments_panel.widget.layout().insertWidget(0, self.experiment_bar.toolbar)
+        self.experiment_manager.loaded_changed.connect(self.show_loaded_experiment)
+        self.show_loaded_experiment()
         self.state_manager = StateManager(dashboard=self)
         self.experiment_manager.get_external_toolbar_menu(toolbar=self.get_toolbar('experiment'),
                                                           menu=self.get_menu('experiment'))
@@ -358,7 +366,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
             else:
                 self._scripted_experiment_load = True
                 self.experiment_manager.entry = experiment
-                self.experiment_manager.execute_entry(self.experiment_manager.entry_filepath)
+                self.experiment_manager.execute_entry(self.experiment_manager.entry_filepath, interactive=False)
 
     def add_status(self, txt):
         """
@@ -452,10 +460,11 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
         self.add_action("state", "State", auto_toolbar=False)
 
-        # the Instruments panel shown or hidden by a click, the arrow adds an instrument
+        # the Experiment dock shown or hidden by a click, named after the loaded experiment; the arrow adds an
+        # instrument
         self.instruments_button = self.add_action_group(
-            'show_instruments', 'Instruments', 'construction',
-            'Show or hide the Instruments panel. The arrow adds a device, an actuator or a detector',
+            'show_instruments', 'Experiment', 'construction',
+            'Show or hide the Experiment dock. The arrow adds a device, an actuator or a detector',
             checkable=True, checked=True, icon_checked_color=ThemeColor.GREEN, toolbar='experiment')
         self.get_menu(MenuToolbarNames.VIEW).addAction(self.get_action('show_instruments'))
         self._add_device_menu = self._build_add_device_menu()
@@ -469,7 +478,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.connect_action("save_layout", self.save_layout_state)
         self.connect_action("show_log_widget", self.show_log_widget)
         self.connect_action('show_instruments', self.show_instruments)
-        self.instruments_model.remove_requested.connect(lambda device: self.remove_devices([device]))
+        self.instruments_model.remove_requested.connect(self.remove_device_by_user)
         self.modules_manager.modules_added_signal.connect(self._update_add_module_menus)
 
         # self.connect_action('show_remote', self.show_remote)
@@ -525,7 +534,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
     #     self.remote_widget.closeEvent = lambda event: self.set_action_checked('show_remote', False)
 
     def show_instruments(self, show: bool = True):
-        """Show or hide the Instruments panel"""
+        """Show or hide the Experiment dock (the Instruments panel, under the experiment's bar)"""
         self.instruments_dock.setVisible(show)
         self.set_action_checked('show_instruments', show)
 
@@ -560,8 +569,26 @@ class DashBoard(CustomApp, LECOComponentMixin):
         used |= {key.controller_id for key in self._device_keys.values()}
         controller_id = next(i for i in range(1, len(used) + 2) if i not in used)
         added = self.load_devices([DeviceInfo(title=title, device=name, controller_id=controller_id, do_init=True)])
+        if added:  # an unsaved change of the loaded experiment (a new unnamed one if nothing is loaded)
+            self.experiment_manager.add_device_entry(name, title=title, controller_id=controller_id)
         self.show_instruments(True)
         return added[0] if added else None
+
+    def remove_device_by_user(self, device: DeviceInstrument):
+        """Remove *device*, as the user asked from the Instruments panel: removed from the loaded experiment too"""
+        self.experiment_manager.remove_device_entry(device.title)
+        self.remove_devices([device])
+
+    def show_loaded_experiment(self, *_args) -> None:
+        """Name the loaded experiment, marked ``*`` while it has unsaved changes, on the Experiment button and in
+        the window's title"""
+        manager = self.experiment_manager
+        if manager is None or manager.loaded is None:
+            self.get_action('show_instruments').setText('Experiment')
+            return
+        text = self.experiment_bar.loaded_label.text()
+        self.get_action('show_instruments').setText(text)
+        self.mainwindow.setWindowTitle(f'PyMoDAQ Dashboard: {text}')
 
     def show_log_widget(self, show=True):
         self.logger_widget.setVisible(show)
@@ -588,6 +615,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         --------
         quit_fun
         """
+        if self.experiment_manager is not None and self.experiment_manager.settle_unsaved_loaded('quitting') == 'cancel':
+            return False
         try:
             for extension in list(self.extensions.values()):  # a list as quitting unregisters the extension
                 if hasattr(extension, "quit_fun"):
@@ -680,9 +709,9 @@ class DashBoard(CustomApp, LECOComponentMixin):
     def restore_device_placements(self):
         """Place the device rows as the experiment's layout file says, if it has one (the docks' arrangement
         itself is only applied by Load Layout)"""
-        if self.experiment_file is None:
+        if self.loaded_file is None:
             return
-        path = get_set_layout_path().joinpath(self.experiment_file.stem + ".dock")
+        path = get_set_layout_path().joinpath(self.loaded_file.stem + ".dock")
         if not path.is_file():
             return
         try:
@@ -714,8 +743,9 @@ class DashBoard(CustomApp, LECOComponentMixin):
     def save_layout_state_auto(self, *_args):
         if self._applying_layout:
             return
-        if self.experiment_file is not None:
-            path = get_set_layout_path().joinpath(self.experiment_file.stem + ".dock")
+        # loading an experiment moves docks too: its saved layout should not be replaced by the default one
+        if self.experiment_manager is not None and self.experiment_manager.is_loaded and self.loaded_file is not None:
+            path = get_set_layout_path().joinpath(self.loaded_file.stem + ".dock")
             self.save_layout_state(path)
 
     def compact_manager(self, actuators: bool) -> ActuatorCompactDock | DetectorCompactDock:
@@ -1056,12 +1086,39 @@ class DashBoard(CustomApp, LECOComponentMixin):
         return self.actuators_modules
 
     @property
+    def selected_name(self) -> str:
+        """The experiment selected in the lists (the Experiment dock's, the manager's): selecting one does not
+        load it, see :attr:`loaded_name`"""
+        return self.experiment_manager.entry
+
+    @property
+    def loaded_name(self) -> str | None:
+        """The experiment loaded in the Dashboard; None until one is (an unnamed one, once saved)
+
+        Its layouts, states and ROIs are named after it.
+        """
+        return self.experiment_manager.applied_entry_name
+
+    @property
+    def loaded_file(self) -> Path | None:
+        """The file of the experiment loaded in the Dashboard (:attr:`loaded_name`); None until one is"""
+        name = self.loaded_name
+        return None if name is None else self.experiment_manager.entry_path_from_name(name)
+
+    @property
     def experiment_file(self) -> Path:
-        return self.experiment_manager.entry_filepath
+        """Deprecated: :attr:`loaded_file`, or the selected experiment's file until one is loaded"""
+        deprecation_msg('Dashboard.experiment_file is deprecated: use loaded_file (the loaded experiment)')
+        return self.experiment_manager.entry_path_from_name(self.loaded_name or self.selected_name)
 
     @property
     def experiment_name(self) -> str:
-        return self.experiment_manager.entry
+        """Deprecated: :attr:`loaded_name`, or :attr:`selected_name` until one is loaded"""
+        if self.loaded_name is None:
+            deprecation_msg('Dashboard.experiment_name is deprecated: nothing is loaded, this is selected_name')
+            return self.selected_name
+        deprecation_msg('Dashboard.experiment_name is deprecated: use loaded_name (the loaded experiment)')
+        return self.loaded_name
 
     def _update_init_tree_for(self, modules, settings_key):
         for mod in modules:
@@ -1084,21 +1141,28 @@ class DashBoard(CustomApp, LECOComponentMixin):
     # ── Capabilities devices and the Instruments panel ───────────────────────
 
     def update_instruments(self):
-        """Show the current legacy modules in the Instruments panel, grouped by controller"""
-        self.instruments_model.set_legacy_modules(self.actuators_modules + self.detector_modules)
+        """Show the current legacy modules in the Instruments panel, grouped by controller, with what the loaded
+        experiment says of them"""
+        from pymodaq.utils.managers.experiment.experiment_manager import legacy_details
+
+        loaded = self.experiment_manager.loaded if self.experiment_manager is not None else None
+        self.instruments_model.set_legacy_modules(
+            self.actuators_modules + self.detector_modules,
+            details_of=lambda module: legacy_details(loaded, module.title) if loaded is not None else [])
 
     @property
     def devices(self) -> list[DeviceInstrument]:
         """The Capabilities devices of the Dashboard"""
         return self.instruments_model.devices
 
-    def load_devices(self, devices: list[DeviceInfo]) -> list[DeviceInstrument]:
-        """Add the devices of an experiment, and open the ones to open at load
+    def load_devices(self, devices: list[DeviceInfo], open_devices: bool = True) -> list[DeviceInstrument]:
+        """Add the devices of an experiment, and open the ones to open at load (none if not *open_devices*)
 
         A device that cannot be loaded (its class is not installed any more, it fails its checks) is reported and
         skipped. A quantity in use in the experiment that the device no longer declares is dropped with a
         warning; one it declares but the experiment does not know is left unticked.
         """
+        from pymodaq.control_modules.devices.connection import connection_state
         from pymodaq.control_modules.devices.discovery import load_device_class
         from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
 
@@ -1113,25 +1177,71 @@ class DashBoard(CustomApp, LECOComponentMixin):
                 klass = load_device_class(info.device)
                 key = HardwareKey(hardware_class=getattr(klass, 'hardware_class', None) or klass,
                                   controller_id=info.controller_id)
-                controller = HardwareRegistry.get().attach(key, klass, info.settings_state)
+                # the experiment gives the connection settings only: an older entry holds the others too
+                state = connection_state(getattr(klass, 'params', []), info.settings_state)
+                shared = HardwareRegistry.get().is_known(key)
+                controller = HardwareRegistry.get().attach(key, klass, state)
             except Exception as e:
                 logger.exception(f'The device {info.title} ({info.device}) could not be loaded: {e}')
                 self.update_status(f'The device {info.title} ({info.device}) could not be loaded: {e}',
                                    log_type='log')
                 continue
-            instrument = DeviceInstrument(controller, info.title)
+            if shared:
+                self._warn_other_connection(info.title, controller, state)
+            instrument = DeviceInstrument(controller, info.title, controller_id=info.controller_id,
+                                          open_at_load=info.do_init)
             names = {item.name for item in instrument.items}
             vanished = sorted(info.in_use - names)
             if vanished:
                 logger.warning(f'{info.title} no longer declares {vanished}: dropped from the quantities in use')
             self._device_keys[info.title] = key
+            self._write_back_connection(info.title, controller)
             self.instruments_model.add(instrument, in_use=info.in_use & names)  # the title is free: checked above
             self._quantity_modules[info.title] = quantity_modules(controller, info.title)
             self.modules_manager.add_modules(self._quantity_modules[info.title])
-            if info.do_init:
+            if info.do_init and open_devices:
                 instrument.initialize(True)
             added.append(instrument)
         return added
+
+    def _write_back_connection(self, title: str, controller) -> None:
+        """Write the connection settings of the device *title* in the loaded experiment when they change
+
+        Devices sharing a controller share its settings tree: each writes its own entry, so they stay equal.
+        """
+        from pymodaq.control_modules.devices.connection import is_connection
+
+        def slot(_param, changes, title=title, settings=controller.settings):
+            for param, change, data in changes:
+                if change == 'value' and is_connection(param):
+                    self.experiment_manager.set_device_setting(title, tuple(settings.childPath(param)), data)
+
+        controller.settings.sigTreeStateChanged.connect(slot)
+        self._connection_slots[title] = (controller.settings, slot)
+
+    def _warn_other_connection(self, title: str, controller, state: dict | None) -> None:
+        """Warn when the device *title* shares a controller already attached but has other connection settings:
+        the first device's are used"""
+        from pymodaq.control_modules.devices.connection import is_connection, state_values
+
+        if state is None:
+            return
+        used = {}
+        stack = list(controller.settings.children())
+        while stack:
+            param = stack.pop()
+            stack.extend(param.children())
+            if is_connection(param):
+                used[tuple(controller.settings.childPath(param))] = param.value()
+        different = {path: (value, used[path]) for path, value in state_values(state).items()
+                     if path in used and value != used[path]}
+        if different:
+            details = ', '.join(f"{'/'.join(path)}: {value!r}, {kept!r} used"
+                                for path, (value, kept) in different.items())
+            message = (f'The device {title} shares its hardware with a device loaded before it, whose connection '
+                       f'settings are used ({details})')
+            logger.warning(message)
+            self.update_status(message, log_type='log')
 
     def remove_devices(self, devices: list[DeviceInstrument] = None):
         """Remove these devices (all of them by default): their rows and viewers go, and each lets go of its
@@ -1140,6 +1250,9 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
         for instrument in list(self.devices if devices is None else devices):
             self.instruments_model.remove(instrument)
+            settings, slot = self._connection_slots.pop(instrument.title, (None, None))
+            if settings is not None:
+                settings.sigTreeStateChanged.disconnect(slot)
             modules = self._quantity_modules.pop(instrument.title, [])
             self.modules_manager.remove_modules(modules)
             for module in modules:
@@ -1211,7 +1324,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.controls_dock.setVisible(False)
 
         self.instruments_panel = InstrumentsPanel(self.instruments_model)
-        self.instruments_dock = Dock('Instruments', size=INSTRUMENTS_DOCK_SIZE)
+        self.instruments_dock = Dock('Instruments', size=INSTRUMENTS_DOCK_SIZE)  # the name layout files know
+        self.instruments_dock.setTitle('Experiment')
         self.instruments_dock.addWidget(self.instruments_panel.widget)
         self.dockarea.addDock(self.instruments_dock, position='left')
         self.device_host = DeviceHost(self.instruments_model, DashboardCommonDocks(self), self.dockarea,
@@ -1220,6 +1334,9 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.instruments_model.placement_changed.connect(self.save_layout_state_auto)
         self.instruments_model.in_use_changed.connect(
             lambda key, used: self.experiment_manager.set_device_in_use(key, used)
+            if self.experiment_manager is not None else None)
+        self.instruments_model.open_at_load_changed.connect(
+            lambda title, value: self.experiment_manager.set_device_info(title, 'init', value)
             if self.experiment_manager is not None else None)
 
     def value_changed(self, param: Parameter):
@@ -1374,7 +1491,7 @@ def load_dashboard_with_experiment(experiment_name: str,
             state_name = configuration_name
         if state_name is not None:
             dashboard.state_manager.entry = state_name
-        dashboard.experiment_manager.execute_entry(experiment_path)
+        dashboard.experiment_manager.execute_entry(experiment_path, interactive=False)
 
         if extension_name in ExtensionEnum.names():
             extension = dashboard.extension_manager.load_extension(ExtensionEnum[extension_name])

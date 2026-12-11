@@ -144,16 +144,26 @@ class DeviceInstrument(Instrument):
         The device's controller, from :meth:`HardwareRegistry.attach`.
     title : str
         The device's title in the Dashboard, the first half of its quantities' keys.
+    controller_id : int
+        Tells apart two devices of the same class, as in its experiment entry.
+    open_at_load : bool
+        Whether its experiment opens it at load (its entry's ``Init?``); changed through
+        :meth:`InstrumentsModel.set_open_at_load`.
     """
 
     about_to_close = Signal()
 
-    def __init__(self, controller: Controller, title: str, parent: QObject | None = None) -> None:
+    def __init__(self, controller: Controller, title: str, controller_id: int = 0, open_at_load: bool = True,
+                 parent: QObject | None = None) -> None:
         super().__init__(title, parent)
         self.controller = controller
+        self.controller_id = controller_id
+        self.open_at_load = open_at_load
         self.settings_shown = False
         self.settings_requested = None  # the host's callable(show: bool), see show_settings
         self._device_error = False
+        self._opening = False  # an opening asked, its result not come yet
+        self._open_failed = False  # the last opening failed
         self._failed: set[str] = set()
         caps = controller.capabilities
         heads, merged_into = caps.rows()
@@ -184,11 +194,12 @@ class DeviceInstrument(Instrument):
         return self.controller.connected
 
     def initialize(self, do_init: bool = True) -> None:
-        from qtpy.QtCore import QMetaObject, Qt
-        if not do_init:
+        self._opening = do_init
+        if do_init:
+            self.controller.open_device()
+        else:
             self.about_to_close.emit()
-        method = 'ini_hardware' if do_init else 'close_hardware'
-        QMetaObject.invokeMethod(self.controller.thread, method, Qt.ConnectionType.QueuedConnection)
+            self.controller.close_device()
 
     def show_settings(self, show: bool = True) -> None:
         changed = show != self.settings_shown
@@ -241,11 +252,13 @@ class DeviceInstrument(Instrument):
         for item in self.items:
             self._refresh(item.name)
         if not self.controller.connected:
-            self._set_status(Status.OFF)
+            self._set_status(Status.ERROR if self._open_failed else Status.OFF)
         else:
             self._set_status(Status.ERROR if self._device_error else Status.IDLE)
 
     def _on_status(self, connected: bool, _info: str) -> None:
+        self._open_failed = self._opening and not connected  # shown until the next opening or closing
+        self._opening = False
         self._device_error = False
         self._failed.clear()
         self._refresh_all()
@@ -281,11 +294,20 @@ class LegacyInstrument(Instrument):
     Driven through the modules' public API only; their own toolbars keep working as before. **Ini.** opens the
     master first and the slaves once it is open (they use its controller), and closes them the other way
     round. **Settings** shows the master's; each module's own Settings button stays in its toolbar.
+
+    Parameters
+    ----------
+    modules : list
+        The master, then its slaves.
+    details : dict, optional
+        What its experiment says of each module, by module title: ``[(title, value), ...]`` (shown read-only).
     """
 
-    def __init__(self, modules: list['DAQ_Move | DAQ_Viewer'], parent: QObject | None = None) -> None:
+    def __init__(self, modules: list['DAQ_Move | DAQ_Viewer'], details: dict[str, list] | None = None,
+                 parent: QObject | None = None) -> None:
         super().__init__(modules[0].title, parent)
         self.modules = list(modules)
+        self.details: dict[str, list] = {title: shown for title, shown in (details or {}).items() if shown}
         self._pending_slaves = False
         for module in self.modules:
             self.items.append(Item(key=module.title, name=module.title, label=module.title,
@@ -413,6 +435,8 @@ class InstrumentsModel(QObject):
     item_changed = Signal(object)  # an Item whose status or owner changed
     in_use_changed = Signal(str, bool)  # (quantity key, in use)
     placement_changed = Signal(str, str)  # (row key, Placement)
+    details_changed = Signal(object)  # a LegacyInstrument whose details changed
+    open_at_load_changed = Signal(str, bool)  # (device title, open at load)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -481,8 +505,16 @@ class InstrumentsModel(QObject):
         the host's, which then calls :meth:`remove`"""
         self.remove_requested.emit(device)
 
-    def set_legacy_modules(self, modules: Iterable) -> None:
-        """Show these legacy modules, grouped by controller, in place of the ones shown so far"""
+    def set_legacy_modules(self, modules: Iterable, details_of=None) -> None:
+        """Show these legacy modules, grouped by controller, in place of the ones shown so far
+
+        *details_of* (``callable(module) -> [(title, value), ...]``) gives what the experiment says of a module.
+        """
+        def details(group) -> dict[str, list]:
+            if details_of is None:
+                return {}
+            return {module.title: shown for module in group if (shown := list(details_of(module)))}
+
         groups = group_legacy_modules(modules)
         current = {tuple(id(m) for m in instrument.modules): instrument for instrument in self.legacy}
         wanted = {tuple(id(m) for m in group): group for group in groups}
@@ -490,12 +522,17 @@ class InstrumentsModel(QObject):
             if ids not in wanted:
                 self.remove(instrument)
         for ids, group in wanted.items():
-            if ids not in current:
-                if self.has_title(group[0].title):
-                    logger.warning(f'{group[0].title} is not shown in the Instruments panel: a device has the '
-                                   f'same title')
-                    continue
-                self.add(LegacyInstrument(group))
+            if ids in current:
+                kept = current[ids]
+                if kept.details != details(group):  # another experiment says something else of it
+                    kept.details = details(group)
+                    self.details_changed.emit(kept)
+                continue
+            if self.has_title(group[0].title):
+                logger.warning(f'{group[0].title} is not shown in the Instruments panel: a device has the '
+                               f'same title')
+                continue
+            self.add(LegacyInstrument(group, details=details(group)))
 
     # ── In use ───────────────────────────────────────────────────────────────
 
@@ -516,6 +553,12 @@ class InstrumentsModel(QObject):
             self._in_use[key] = used
             self.in_use_changed.emit(key, used)
 
+    def set_open_at_load(self, device: DeviceInstrument, value: bool) -> None:
+        """Whether *device* opens when its experiment loads: for the experiment, at the next load"""
+        if device.open_at_load != value:
+            device.open_at_load = value
+            self.open_at_load_changed.emit(device.title, value)
+
     # ── Placement ────────────────────────────────────────────────────────────
 
     def placement(self, row_key: str) -> Placement:
@@ -532,6 +575,11 @@ class InstrumentsModel(QObject):
         if self._placement[row_key] != placement:
             self._placement[row_key] = placement
             self.placement_changed.emit(row_key, str(placement))
+
+    def device_placement(self, device: DeviceInstrument) -> Placement:
+        """In its own dock if all of *device*'s rows are; with their roles otherwise (an old layout may mix them)"""
+        placements = {self._placement[quantity_key(device.title, head)] for head in device.row_heads}
+        return Placement.DEVICE if placements == {Placement.DEVICE} else Placement.COMMON
 
     def set_device_placement(self, device: DeviceInstrument, placement: Placement | str) -> None:
         """The per-device shortcut: place every row of *device* at once"""

@@ -4,14 +4,17 @@ from pymodaq.control_modules.enums import DAQTypesEnum
 
 from pathlib import Path
 import shutil
+import tempfile
 import sys
 
-from qtpy import QtWidgets
+from qtpy import QtCore, QtGui, QtWidgets
 
 from pymodaq_gui.parameter.utils import iter_children_params
 from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils.warnings import deprecation_msg
 from pymodaq_gui.messenger import dialog
+from pymodaq_gui.utils.styling import ThemeColor, create_color
+from pymodaq_utils.enums import StrEnum
 
 from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.parameter import ioxml
@@ -27,8 +30,9 @@ from pymodaq.utils.managers.modules.loader import PluginInfo, ModuleLoader
 from pymodaq.control_modules.utils import ControllerStatus
 from pymodaq.utils.daq_utils import copy_experiment
 from pymodaq.utils.managers.experiment import utils  # noqa , to register groupemove and groupdet Parameters
-from pymodaq.utils.managers.experiment.devices import (DEVICE_GROUP, DEVICE_GROUP_PARAM, device_entry_of,
-                                                      devices_from_experiment, ensure_device_group)
+from pymodaq.utils.managers.experiment.devices import (DEVICE_GROUP, DEVICE_GROUP_PARAM, add_device_entry,
+                                                      device_entry_of, devices_from_experiment,
+                                                      ensure_device_group)
 from pymodaq.control_modules.daq_move import DAQ_Move
 from pymodaq.control_modules.daq_viewer import DAQ_Viewer
 if TYPE_CHECKING:
@@ -37,11 +41,103 @@ if TYPE_CHECKING:
 
 logger = set_logger(get_module_name(__file__))
 
+
+class EntryState(StrEnum):
+    """How an experiment of the lists differs from its file (shown for the loaded one, and the one edited in the
+    manager's window)"""
+    SAVED = 'saved'  # as in its file
+    SETTINGS = 'settings'  # changed, the same instruments: loading its file would open the same ones
+    INSTRUMENTS = 'instruments'  # instruments added, removed or swapped: its file would load others
+
+
+# no red, orange or yellow: a change is not a fault. Magenta, as the Load/Execute button: its file would load others
+ENTRY_LOOKS = {EntryState.SAVED: (ThemeColor.GREEN, 'as in its file'),
+               EntryState.SETTINGS: (ThemeColor.BLUE, 'unsaved changes of settings'),
+               EntryState.INSTRUMENTS: (ThemeColor.MAGENTA, 'unsaved changes: instruments added or removed')}
+
+
+def legacy_details(settings: Parameter, title: str) -> list[tuple[str, object]]:
+    """What the experiment *settings* says of the legacy module titled *title*: ``(title, value)`` of each leaf of
+    its entry's Info and Controller groups (an axis by its name); none if it has no entry"""
+    names = [child.name() for child in settings.children()]
+    for group in (ModuleType.Actuator.value, ModuleType.Detector.value):
+        if group not in names:
+            continue
+        for entry in settings.child(group).children():
+            if entry['name'] != title:
+                continue
+            shown = []
+            for part in ('info', 'controller'):
+                if part not in [child.name() for child in entry.children()]:
+                    continue
+                for leaf in iter_children_params(entry.child(part), []):
+                    if leaf.hasChildren() or leaf.type() == 'group':
+                        continue
+                    value = leaf.value()
+                    limits = leaf.opts.get('limits')
+                    if isinstance(limits, dict):  # an axis: its name, not its index
+                        value = next((name for name, index in limits.items() if index == value), value)
+                    shown.append((leaf.title(), value))
+            return shown
+    return []
+
+
+def _instruments(settings: Parameter) -> list[tuple]:
+    """The instruments of an experiment, in order: (group, name, type) of each module and device"""
+    found = []
+    names = [child.name() for child in settings.children()]
+    for group in (ModuleType.Actuator.value, ModuleType.Detector.value, DEVICE_GROUP):
+        if group not in names:
+            continue
+        for child in settings.child(group).children():
+            try:
+                found.append((group, child['name'], child['info', 'type']))
+            except Exception:  # not an instrument entry
+                found.append((group, child.name(), None))
+    return found
+
 # check if experiment directory exists on the drive
 experiment_path = get_set_experiment_path()
 
 
+def _ask_name() -> str | None:
+    name, ok = QtWidgets.QInputDialog.getText(None, 'Experiment', 'Experiment name:',
+                                              QtWidgets.QLineEdit.EchoMode.Normal)
+    return name if ok and name else None
+
+
+def _ask_unsaved_loaded(name: str | None, action: str) -> str:
+    """Save / Discard / Cancel the unsaved changes of the loaded experiment *name* before *action*"""
+    buttons = QtWidgets.QMessageBox.StandardButton
+    answer = QtWidgets.QMessageBox.question(
+        None, 'Unsaved experiment',
+        f'The experiment {name or "(not named yet)"} has unsaved changes.\nSave them before {action}?',
+        buttons.Save | buttons.Discard | buttons.Cancel, buttons.Save)
+    return {buttons.Save: 'save', buttons.Discard: 'discard'}.get(answer, 'cancel')
+
+
 class ExperimentManager(DashboardMixin, ManagerBase):
+    """The experiments: the one selected in its list, shown in its window, and the one loaded in the Dashboard
+
+    The loaded experiment (:attr:`loaded`) is a tree of its own, where the Dashboard writes back what the user
+    changes (ticks, devices added or removed). It is saved with :meth:`save_loaded` only. Selecting it in the list
+    shows that same tree: the window and the Dashboard never edit two copies of it.
+    """
+
+    loaded_changed = QtCore.Signal()  # the loaded experiment was replaced, changed or saved
+
+    # class defaults: the base class's __init__ already selects an entry (see _update_entry)
+    _loaded: Parameter | None = None
+    _loaded_name: str | None = None
+    _loading: Parameter | None = None  # the tree being loaded, the loaded one once the loading is done
+    _reading_file = False  # a loading reads its file, even for the loaded experiment
+    _saved: bytes | None = None  # the loaded experiment's file, as this manager writes it once read
+    ask_name = staticmethod(_ask_name)  # callable() -> name or None, replaceable (tests)
+    # callable(name, action) -> 'save', 'discard' or 'cancel', replaceable (tests)
+    ask_unsaved_loaded = staticmethod(_ask_unsaved_loaded)
+    _open_instruments = True  # False for a loading without opening the instruments
+    _painted: list | None = None  # the lists synced to this manager, painted after the experiments' states
+    _watched: Parameter | None = None  # the selected tree, not the loaded one: its edits are painted
 
     params_act = [{'title': 'Actuators:', 'name': ModuleType.Actuator.value, 'type': 'groupmove'}]
     params_det = [{'title': 'Detectors:', 'name': ModuleType.Detector.value, 'type': 'groupdet'}]
@@ -58,9 +154,12 @@ class ExperimentManager(DashboardMixin, ManagerBase):
                  dashboard: 'DashBoard' = None):
 
         super().__init__(dashboard=dashboard)
+        self.loaded_changed.connect(self._paint_entries)
+        self._paint_entries()
         self.actuators_modules: list[DAQ_Move] = []
         self.detector_modules: list[DAQ_Viewer] = []
         self.loader: ModuleLoader = None
+        self.is_loaded = False  # False as well during a loading and after a failed one
 
     ### Reimplemented Methods ####################################################
     def list_managed_entries_path(self, **kwargs_to_entry_folder) -> list[Path]:
@@ -78,32 +177,314 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             self.update_entry()
         return [path for path in entry_path.iterdir() if path.suffix == self.entry_extension]
 
-    def do_things_for_new_creation(self):
-        for child in self.settings.child(ModuleType.Actuator.value).children():
-            child.remove()
-        for child in self.settings.child(ModuleType.Detector.value).children():
-            child.remove()
-        for child in self.settings.child(DEVICE_GROUP).children():
-            child.remove()
+    @staticmethod
+    def _empty_experiment() -> Parameter:
+        return Parameter.create(title='Experiment', name='Preset', type='group', children=ExperimentManager.params)
 
-    def save_entries(self, entry_path: Path = None):
+    def do_things_for_new_creation(self):
+        # a new tree, not the current one emptied: the current one may be the loaded experiment
+        self.settings = self._empty_experiment()
+
+    def save_entries(self, entry_path: Path = None, settings: Parameter | None = None):
         """ Particular implementation to save entries for this inherited Manager
 
         An empty Devices group is left out of the file: an experiment without devices is saved as before they
         existed, so it does not look modified once loaded (see :func:`ensure_device_group`).
+
+        Parameters
+        ----------
+        entry_path : Path, optional
+            The file; by default the selected experiment's.
+        settings : Parameter, optional
+            The experiment to save; by default the selected one.
         """
 
         if entry_path is None:
             entry_path = self.entry_filepath
 
-        xml_elt = ioxml.walk_parameters_to_xml(param=self.settings)
+        settings = self.settings if settings is None else settings
+        xml_elt = ioxml.walk_parameters_to_xml(param=settings)
         devices = xml_elt.find(DEVICE_GROUP)
         if devices is not None and len(devices) == 0:
             xml_elt.remove(devices)
         ioxml.element_to_xml_file(xml_elt, entry_path)
+        if (settings is self._loaded and self._loaded_name is not None
+                and Path(entry_path) == self.entry_path_from_name(self._loaded_name)):
+            self._saved = Path(entry_path).read_bytes()  # saved from the window too: the same tree
+            self.loaded_changed.emit()
+
+    def _as_written(self, settings: Parameter) -> bytes:
+        """*settings* as :meth:`save_entries` writes them"""
+        with tempfile.TemporaryDirectory() as folder:
+            snapshot = Path(folder).joinpath(f'snapshot{self.entry_extension}')
+            self.save_entries(snapshot, settings=settings)
+            return snapshot.read_bytes()
+
+    def _file_as_written(self, name: str) -> bytes | None:
+        """The file of the experiment *name*, read and written again: a file written by another version (or by
+        hand) is not a change"""
+        path = self.entry_path_from_name(name)
+        if not path.is_file():
+            return None
+        settings = self.create_parameter(path)
+        ensure_device_group(settings)
+        return self._as_written(settings)
+
+    # ── The loaded experiment ────────────────────────────────────────────────
+
+    @property
+    def loaded(self) -> Parameter | None:
+        """The experiment loaded in the Dashboard, with its unsaved changes; None before any loading"""
+        return self._loaded
+
+    @property
+    def loaded_name(self) -> str | None:
+        """The name of the loaded experiment; None if nothing is loaded or it has not been named yet"""
+        return self._loaded_name
+
+    def set_loaded(self, settings: Parameter | None, name: str | None) -> None:
+        """Make *settings* the loaded experiment, named *name* (None: not named yet)"""
+        if self._loaded is not None:
+            try:
+                self._loaded.sigTreeStateChanged.disconnect(self._emit_loaded_changed)
+            except (TypeError, RuntimeError):
+                pass
+        self._loaded = settings
+        self._loaded_name = name if settings is not None else None
+        self._saved = self._file_as_written(name) if settings is not None and name is not None else None
+        if settings is not None:
+            ensure_device_group(settings)
+            settings.sigTreeStateChanged.connect(self._emit_loaded_changed)
+        self.loaded_changed.emit()
+
+    def set_settings(self, settings) -> None:
+        """As the base class, but the loaded experiment is shown as is, not copied: one tree, two views"""
+        self._set_settings(settings)
+        if self._watched is not None:
+            try:
+                self._watched.sigTreeStateChanged.disconnect(self._paint_entries)
+            except (TypeError, RuntimeError):
+                pass
+        self._watched = self._settings if self._settings is not self._loaded else None
+        if self._watched is not None:  # the loaded one is painted through loaded_changed
+            self._watched.sigTreeStateChanged.connect(self._paint_entries)
+        self._paint_entries()
+
+    def _set_settings(self, settings) -> None:
+        if settings is None or settings is not self._loaded:
+            super().set_settings(settings)
+            return
+        if self._settings is not None:
+            try:
+                self.disconnect_tree()
+            except TypeError:
+                pass
+        self._settings = settings
+        with self.tree_batch_update():
+            self.tree.setParameters(self._settings, showTop=False)
+        self.connect_tree()
+
+    # ── The lists: the state of each experiment ──────────────────────────────
+
+    def entry_state(self, name: str) -> EntryState | None:
+        """How the experiment *name* differs from its file: shown for the loaded one, and for the selected one
+        while edited in the window; None for the others (and the selected one unchanged)"""
+        if self._loaded is not None and name == self._loaded_name:
+            tree, saved = self._loaded, self._saved
+        elif name == self.entry and self._settings is not None and self._settings is not self._loaded:
+            tree, saved = self._settings, self._file_as_written(name)
+        else:
+            return None
+        if saved is not None and self._as_written(tree) == saved:
+            return EntryState.SAVED if tree is self._loaded else None
+        path = self.entry_path_from_name(name)
+        if not path.is_file():
+            return EntryState.INSTRUMENTS
+        written = self.create_parameter(path)
+        ensure_device_group(written)
+        return EntryState.INSTRUMENTS if _instruments(tree) != _instruments(written) else EntryState.SETTINGS
+
+    def sync_entries_with(self, combo) -> None:
+        """As the base class, and the experiments in *combo* are painted after their states"""
+        super().sync_entries_with(combo)
+        if self._painted is None:
+            self._painted = []
+        self._painted.append(combo)
+        combo.items_changed.connect(lambda *_args, combo=combo: self._paint(combo))
+        combo.currentIndexChanged.connect(lambda *_args, combo=combo: self._paint_current(combo))
+        self._paint(combo)
+
+    def _paint_entries(self, *_args) -> None:
+        for combo in list(self._painted or []):
+            try:
+                self._paint(combo)
+            except RuntimeError:  # its widget is gone
+                self._painted.remove(combo)
+
+    def _paint(self, combo) -> None:
+        """The loaded experiment in bold; its text coloured for an experiment differing from its file, or the
+        loaded one as in its file (see :class:`EntryState`), in the list and in the closed box"""
+        try:
+            loaded = self._loaded_name if self._loaded is not None else None
+            states = {name: self.entry_state(name) for name in {loaded, self.entry} if name is not None}
+        except Exception:  # still being built
+            return
+        roles = QtCore.Qt.ItemDataRole
+        for index in range(combo.count()):
+            name = combo.itemText(index)
+            state = states.get(name)
+            if name == loaded:
+                font = QtGui.QFont(combo.font())
+                font.setBold(True)
+                combo.setItemData(index, font, roles.FontRole)
+            else:
+                combo.setItemData(index, None, roles.FontRole)
+            if state is None:
+                combo.setItemData(index, None, roles.ForegroundRole)
+                combo.setItemData(index, 'Loaded in the Dashboard' if name == loaded else None, roles.ToolTipRole)
+                continue
+            color, text = ENTRY_LOOKS[state]
+            combo.setItemData(index, QtGui.QBrush(create_color(color)), roles.ForegroundRole)
+            where = 'Loaded in the Dashboard' if name == loaded else 'Edited in the window'
+            combo.setItemData(index, f'{where}: {text}', roles.ToolTipRole)
+        self._paint_current(combo)
+
+    @staticmethod
+    def _paint_current(combo) -> None:
+        """The closed box shows its current experiment as the list does; the list keeps the theme's own"""
+        roles = QtCore.Qt.ItemDataRole
+        view = combo.view()
+        plain = QtWidgets.QApplication.palette(view)
+        for role in (QtGui.QPalette.ColorRole.ButtonText, QtGui.QPalette.ColorRole.Text):
+            plain.setColor(role, plain.color(role))  # set, not inherited from the box: unmarked names stay plain
+        view.setPalette(plain)
+        view.setFont(QtWidgets.QApplication.font(view))
+        index = combo.currentIndex()
+        brush = combo.itemData(index, roles.ForegroundRole) if index >= 0 else None
+        font = combo.itemData(index, roles.FontRole) if index >= 0 else None
+        palette = QtWidgets.QApplication.palette(combo)
+        if brush is not None:
+            for role in (QtGui.QPalette.ColorRole.ButtonText, QtGui.QPalette.ColorRole.Text):
+                palette.setColor(role, brush.color())
+        combo.setPalette(palette)
+        combo.setFont(font if font is not None else QtWidgets.QApplication.font(combo))
+
+    def _emit_loaded_changed(self, *_args) -> None:
+        self.loaded_changed.emit()
+
+    def _start_unnamed(self) -> Parameter:
+        """The loaded experiment, a new unnamed one if nothing is loaded"""
+        if self._loaded is None:
+            self.set_loaded(self._empty_experiment(), None)
+        return self._loaded
+
+    def has_unsaved_loaded(self) -> bool:
+        """Whether the loaded experiment differs from its file (an unnamed one always does)"""
+        if self._loaded is None:
+            return False
+        if self._loaded_name is None or self._saved is None:
+            return True
+        return self._as_written(self._loaded) != self._saved
+
+    def save_loaded(self) -> bool:
+        """Save the loaded experiment in its file, asking its name if it has none
+
+        Returns False if nothing is loaded or no name was given.
+        """
+        if self._loaded is None:
+            return False
+        name = self._loaded_name
+        if name is None:
+            name = self.ask_name()
+            if not name:
+                return False
+        new = name not in self.entries
+        if self._loaded_name is None:  # named now: the Dashboard's experiment (its layouts, its states) is this one
+            self._applied_entry_name = name
+        self._loaded_name = name
+        self.save_entries(self.entry_path_from_name(name), settings=self._loaded)  # updates _saved
+        if new:
+            self.entries_sync.append_to_list('items', name)
+            self.update_action_list()
+        return True
+
+    def settle_unsaved_loaded(self, action: str, interactive: bool = True) -> str:
+        """What to do with the unsaved changes of the loaded experiment before *action* (a loading, quitting)
+
+        Asks Save / Discard / Cancel. Not *interactive* (a scripted or remote loading): discards, and logs it.
+
+        Returns
+        -------
+        str
+            ``'none'``: nothing unsaved; ``'saved'`` or ``'discarded'``; ``'cancel'``: *action* is not to be done
+            (cancelled, or the save was).
+        """
+        if not self.has_unsaved_loaded():
+            return 'none'
+        if not interactive:
+            logger.warning(f'The unsaved changes of the experiment {self._loaded_name} were discarded ({action})')
+            return 'discarded'
+        answer = self.ask_unsaved_loaded(self._loaded_name, action)
+        if answer == 'save':
+            return 'saved' if self.save_loaded() else 'cancel'
+        return 'discarded' if answer == 'discard' else 'cancel'
+
+    def add_device_entry(self, device: str, title: str, controller_id: int) -> None:
+        """Write a device the user added in the loaded experiment (a new unnamed one if nothing is loaded)
+
+        Parameters
+        ----------
+        device : str
+            Its discovery name.
+        title : str
+            Its title, unique in the experiment.
+        controller_id : int
+            Tells apart two devices of the same class.
+        """
+        add_device_entry(self._start_unnamed().child(DEVICE_GROUP), device, title, controller_id)
+
+    def remove_device_entry(self, title: str) -> None:
+        """Remove the device titled *title* from the loaded experiment, if it is there"""
+        if self._loaded is None:
+            return
+        entry = device_entry_of(self._loaded, title)
+        if entry is not None:
+            entry.remove()
+
+    def set_device_setting(self, title: str, path: tuple[str, ...], value) -> None:
+        """Write a connection setting of the device titled *title* in the loaded experiment, as unsaved changes
+
+        Parameters
+        ----------
+        title : str
+            The device's title.
+        path : tuple of str
+            The setting's path from the device's settings root.
+        value
+            Its new value.
+        """
+        if self._loaded is None:
+            return
+        entry = device_entry_of(self._loaded, title)
+        if entry is None:
+            return
+        try:
+            setting = entry.child('settings', *path)
+        except KeyError:
+            return
+        setting.setValue(value)
+
+    def set_device_info(self, title: str, name: str, value) -> None:
+        """Write an ``info`` field (``init``...) of the device titled *title* in the loaded experiment, as unsaved
+        changes"""
+        if self._loaded is None:
+            return
+        entry = device_entry_of(self._loaded, title)
+        if entry is not None:
+            entry.child('info', name).setValue(value)
 
     def set_device_in_use(self, key: str, in_use: bool):
-        """Write a tick of the Instruments panel in the experiment, as unsaved changes (saved with the experiment)
+        """Write a tick of the Instruments panel in the loaded experiment, as unsaved changes
 
         Parameters
         ----------
@@ -113,8 +494,10 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             Whether the row is shown
         """
         from pymodaq.utils.managers.instruments.model import split_key
+        if self._loaded is None:
+            return
         title, name = split_key(key)
-        entry = device_entry_of(self.settings, title)
+        entry = device_entry_of(self._loaded, title)
         if entry is None or name not in [child.name() for child in entry.child('quantities').children()]:
             return
         entry.child('quantities', name).setValue(in_use)
@@ -126,20 +509,32 @@ class ExperimentManager(DashboardMixin, ManagerBase):
     def can_execute_entry(self) -> bool:
         return self.is_dashboard_available
 
-    def _execute_entry(self, entry: Path = None, **kwargs) -> bool:
+    def _execute_entry(self, entry: Path = None, interactive: bool = True, open_instruments: bool = True,
+                       asked: bool = False, **kwargs) -> bool:
         """ Execute the selected entry file to the dashboard and adds Control Modules specified in it
 
         Returns True if the entry has been applied otherwise False
 
         Should not be called directly, use :attr:`execute_entry` instead.
+
+        Parameters
+        ----------
+        interactive : bool
+            False for a scripted or remote loading: no question.
+        open_instruments : bool
+            False to load the instruments closed, whatever the experiment says.
+        asked : bool
+            The user was already asked about unsaved changes: one question, not two.
         """
         try:
             if (len(self.dashboard.actuators_modules) != 0 or len(self.dashboard.detector_modules) != 0 or
                     len(self.dashboard.devices) != 0):
-                ret = dialog(title=f'Warning!',
-                             message=f'Are you sure you want '
-                                     f'to load a new {self.entry_type.capitalize()}: {entry.stem}? \n')
+                ret = (asked or not interactive or
+                       dialog(title=f'Warning!',
+                              message=f'Are you sure you want '
+                                      f'to load a new {self.entry_type.capitalize()}: {entry.stem}? \n'))
                 if ret:
+                    self.set_loaded(None, None)  # nothing is written back while the instruments go
                     self.dashboard.remove_actuators(self.dashboard.actuators_modules)
                     self.dashboard.remove_detectors(self.dashboard.detector_modules)
                     self.dashboard.remove_devices()
@@ -148,7 +543,15 @@ class ExperimentManager(DashboardMixin, ManagerBase):
                 else:
                     return False
 
+            self.is_loaded = False
+            self.set_loaded(None, None)
+            self._loading = self.settings
+            self._open_instruments = open_instruments
             plugins_sorted, plugin_list_message = self.list_control_modules_from_experiment()
+            if not open_instruments:
+                for group in plugins_sorted:
+                    for plugin in group:
+                        plugin.do_init = False
 
             self.show_subentries(plugin_list_message, title=f'Loading Experiment: {self.entry}')
 
@@ -166,19 +569,25 @@ class ExperimentManager(DashboardMixin, ManagerBase):
 
     def finalize_execute(self, modules: list[DAQ_Viewer | DAQ_Move] = None):
         self.close_subentries_display()
-        self.dashboard.title = self.entry
+        name = self._executing_entry_name or self.entry
+        if self._loading is not None:  # before the devices: their ticks are written back in it
+            self.set_loaded(self._loading, name)
+            self._loading = None
+        self.dashboard.title = name
         self.dashboard.mainwindow.setWindowTitle(f"PyMoDAQ Dashboard: {self.dashboard.title}")
 
 
 
         self.dashboard.update_status(
-            f"{self.entry_type.capitalize()} ({self.entry_filepath.name}) has been loaded",
+            f"{self.entry_type.capitalize()} ({name}) has been loaded",
             log_type="log",
         )
 
         self.dashboard.modules_manager.add_modules(modules)  # trigger an update of the master list
         try:
-            self.dashboard.load_devices(devices_from_experiment(self.settings))
+            devices = devices_from_experiment(self.settings)
+            open_devices, self._open_instruments = self._open_instruments, True
+            self.dashboard.load_devices(devices, open_devices=open_devices)
         except ValueError as e:  # two devices with one title...: the experiment has to be fixed
             logger.error(f'The devices of {self.entry} were not loaded: {e}')
             self.dashboard.update_status(f'The devices of {self.entry} were not loaded: {e}', log_type='log')
@@ -190,25 +599,51 @@ class ExperimentManager(DashboardMixin, ManagerBase):
 
         self.dashboard.update_init_tree()
 
-        logger.info(f"{self.entry_type.capitalize()} file: {self.entry_filepath} has been loaded")
+        logger.info(f"{self.entry_type.capitalize()} file: {self.entry_path_from_name(name)} has been loaded")
+        self.is_loaded = True
         self.set_entry_applied(True)
 
     def _on_load_failed(self, message: str):
+        self._loading = None
         self.close_subentries_display()
         self.dashboard.mainwindow.setVisible(True)
         for area in self.dashboard.dockarea.tempAreas:
             area.window().setVisible(True)
         logger.info(message)
 
+    def _execute_from_path(self, entry_path: Path, reload: bool, interactive: bool = True, **kwargs):
+        # before the file is read: saving the loaded experiment may change it
+        settled = self.settle_unsaved_loaded(f'loading {Path(entry_path).stem}', interactive=interactive)
+        if settled == 'cancel':
+            return
+        self._reading_file = reload
+        try:
+            super()._execute_from_path(entry_path, reload, interactive=interactive,
+                                       asked=settled in ('saved', 'discarded') and interactive, **kwargs)
+        finally:
+            self._reading_file = False
+
+    def execute_current_entry(self):
+        """Load the selected experiment from its file, as the Experiment dock's Load does
+
+        Not the selected tree as it is in memory, as the other managers do: the loaded experiment's unsaved changes
+        are settled by one question first (see :meth:`settle_unsaved_loaded`), and a Discard must not load them.
+        """
+        self.execute_entry(self.entry_path_from_name(self.entry))
+
     def _update_entry(self, entry: Union[str, Path] = None, **kwargs):
-        """ Update the Manager UI after a given entry as been selected/updated """
-        if entry.exists():
+        """ Update the Manager UI after a given entry as been selected/updated
+
+        The loaded experiment selected shows its own tree, except for a loading, which reads the file.
+        """
+        if self._loaded is not None and entry.stem == self._loaded_name and not self._reading_file:
+            self.settings = self._loaded
+        elif entry.exists():
             self.settings = entry
             ensure_device_group(self.settings)
         else:
 
-            self.settings = Parameter.create(title='Experiment', name='Preset', type='group',
-                                             children=self.params)
+            self.settings = self._empty_experiment()
 
     def setup_actions(self):
         #  nothing more than the base actions from the base class

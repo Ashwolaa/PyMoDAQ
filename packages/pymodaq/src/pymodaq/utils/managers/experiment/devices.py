@@ -8,7 +8,9 @@ declared through the ``pymodaq.devices`` entry points (see
   of its quantities' keys (``f'{title}/{quantity}'``), so it cannot hold a ``/``.
 - ``info``: ``type`` (the device's discovery name), ``init`` (open it when the experiment loads) and
   ``controller_ID`` (tells apart two devices of the same class, as for actuators and detectors).
-- ``settings``: the device class's ``params``, as the user left them.
+- ``settings``: the device class's **connection settings** (its params marked ``'connection': True``, see
+  :mod:`pymodaq.control_modules.devices.connection`): what reaches the hardware. The other settings belong to
+  the states. An older entry holding them all still loads: the Dashboard keeps the connection settings only.
 - ``quantities``: one checkbox per row of the device (a measurement, or a control with its readback and the
   controls merged into it), ticked when its toolbar is shown in the Dashboard (see :func:`default_in_use`). The
   Instruments panel's ticks are written back here.
@@ -79,6 +81,7 @@ def device_entry(device: str, title: str, name: str, controller_id: int = 0, dev
         The class, if already imported; by default it is loaded from its entry point.
     """
     from pymodaq.control_modules.devices.capabilities import Capabilities
+    from pymodaq.control_modules.devices.connection import connection_params
     from pymodaq.control_modules.devices.discovery import load_device_class
     from pymodaq.utils.managers.instruments.model import quantity_label
 
@@ -95,11 +98,18 @@ def device_entry(device: str, title: str, name: str, controller_id: int = 0, dev
                 {'title': 'Controller ID:', 'name': 'controller_ID', 'type': 'int', 'value': controller_id},
             ]},
             {'title': 'Settings:', 'name': 'settings', 'type': 'group', 'expanded': False,
-             'children': list(getattr(klass, 'params', []))},
+             'children': connection_params(getattr(klass, 'params', []))},
             {'title': 'Rows shown:', 'name': 'quantities', 'type': 'group', 'children': [
                 {'title': quantity_label(q), 'name': q.name, 'type': 'bool', 'value': q.name in in_use}
                 for q in row_heads(capabilities)]},
         ]}
+
+
+def add_device_entry(group: Parameter, device: str, title: str, controller_id: int) -> Parameter:
+    """Add an entry to the Devices group *group* of an experiment, for the device class named *device*"""
+    index = find_last_index(group.children(), DEVICE_GROUP, format_string='02.0f')
+    return group.addChild(device_entry(device, title=title, name=f'{DEVICE_GROUP}{index}',
+                                       controller_id=controller_id))
 
 
 class ExperimentScalableGroupDevice(GroupParameter):
@@ -118,8 +128,7 @@ class ExperimentScalableGroupDevice(GroupParameter):
         index = find_last_index(self.children(), DEVICE_GROUP, format_string='02.0f')
         taken = [child['info', 'controller_ID'] for child in self.children()
                  if child['info', 'type'] == device]
-        self.addChild(device_entry(device, title=f'{device}_{index}', name=f'{DEVICE_GROUP}{index}',
-                                   controller_id=max(taken, default=-1) + 1))
+        add_device_entry(self, device, title=f'{device}_{index}', controller_id=max(taken, default=-1) + 1)
 
 
 registerParameterType('groupdevice', ExperimentScalableGroupDevice, override=True)

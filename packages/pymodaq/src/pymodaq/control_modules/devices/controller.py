@@ -152,6 +152,8 @@ class Controller(QObject):
     subscribe_requested = Signal(object)       # → thread.subscribe
     unsubscribe_requested = Signal(object)     # → thread.unsubscribe
     settings_update_requested = Signal(list, object, str)  # → thread.update_settings: (path, data, change)
+    open_requested = Signal(object)            # → thread.open_with: the settings state to open with
+    close_requested = Signal()                 # → thread.close_hardware
     device_status = Signal(bool, str)          # ← thread.hardware_status
     device_error = Signal(str)                 # ← thread.error: an operation failed, the device is still open
     written = Signal(str, object)              # ← thread.write_done: (name, value) after a write succeeded
@@ -203,6 +205,8 @@ class Controller(QObject):
         self.subscribe_requested.connect(thread.subscribe)
         self.unsubscribe_requested.connect(thread.unsubscribe)
         self.settings_update_requested.connect(thread.update_settings)
+        self.open_requested.connect(thread.open_with)
+        self.close_requested.connect(thread.close_hardware)
         self.settings.sigTreeStateChanged.connect(self._relay_settings_change)
         thread.hardware_status.connect(self._on_status)
         thread.error.connect(self.device_error)
@@ -225,6 +229,20 @@ class Controller(QObject):
     @property
     def connected(self) -> bool:
         return self._connected
+
+    def open_device(self) -> None:
+        """Open the device on its hardware thread, with the settings as they are now in :attr:`settings`
+
+        Edits made while the device is closed only change this tree: the thread takes them at opening, as well as
+        those made while it was open, which a closing would otherwise lose. The result comes as
+        :attr:`device_status`.
+        """
+        self.open_requested.emit({'children': self.settings.saveState(filter='user').get('children', {})})
+
+    def close_device(self) -> None:
+        """Close the device on its hardware thread. The result comes as :attr:`device_status`; :meth:`close` is the
+        GUI side's own cleanup, when the device goes."""
+        self.close_requested.emit()
 
     def _on_instance_capabilities(self, capabilities: Capabilities) -> None:
         """Keep the capabilities the plugin reported after open, for introspection. Attributes stay class-level."""

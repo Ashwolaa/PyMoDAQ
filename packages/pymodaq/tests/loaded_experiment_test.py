@@ -1,0 +1,432 @@
+"""The loaded experiment is not always the one selected in the list of the experiment manager"""
+import os
+import shutil
+
+import pytest
+import qt_themes
+
+import pymodaq.dashboard as dashboard_module
+import pymodaq.utils.managers.experiment.experiment_manager as experiment_manager_module
+from pymodaq.dashboard import create_load_dashboard
+from pymodaq.utils.config import get_set_experiment_path
+from pymodaq.control_modules.devices import discovery
+from pymodaq.control_modules.devices.capabilities import measurement
+from pymodaq.utils.managers.experiment.devices import DeviceInfo, devices_from_experiment
+from pymodaq_utils.config import GlobalConfig
+
+config = GlobalConfig()
+
+# one name per process: test workers running in parallel share the experiment folder
+LOADED = f'loaded_experiment_test_loaded_{os.getpid()}'
+OTHER = f'loaded_experiment_test_other_{os.getpid()}'
+
+
+@pytest.fixture
+def dashboard(qtbot, tmp_path, monkeypatch):
+    """A Dashboard with two more experiments, copies of the default one, and its layouts in tmp_path"""
+    qt_themes.set_theme(theme=config('gui', 'style', 'theme')[0], style=config('gui', 'style', 'style')[0])
+    monkeypatch.setattr(dashboard_module, 'get_set_layout_path', lambda *args, **kwargs: tmp_path)
+    monkeypatch.setattr(experiment_manager_module, 'dialog', lambda **kwargs: True)  # yes, load the new one
+    folder = get_set_experiment_path()
+    copies = [folder / f'{name}.xml' for name in (LOADED, OTHER)]
+    shared_ui, dashboard = create_load_dashboard()  # makes the default experiment if needed
+    qtbot.addWidget(shared_ui.mainwindow)
+    for copy in copies:
+        shutil.copy(folder / 'default.xml', copy)
+    dashboard.experiment_manager.update_action_list()
+    yield dashboard
+    # whatever a test answered to the unsaved changes question: quitting must not be cancelled, or the devices
+    # stay attached to the process-wide registry, open, for the next tests
+    monkeypatch.setattr(experiment_manager_module.ExperimentManager, 'ask_unsaved_loaded',
+                        staticmethod(lambda name, action: 'discard'))
+    shared_ui.quit_fun()
+    for copy in copies:
+        copy.unlink(missing_ok=True)
+        dashboard.experiment_manager.remove_experiment_related_files(copy.stem)  # states, ROIs...
+
+
+def load(qtbot, dashboard, name):
+    manager = dashboard.experiment_manager
+    with qtbot.waitSignal(manager.applied_entry, timeout=30000) as applied:
+        manager.execute_entry(manager.entry_path_from_name(name))
+    return applied.args[0]
+
+
+def move_a_dock(dashboard):
+    dashboard.dockarea.moveDock(dashboard.docks_viewer[0], 'top', None)
+
+
+def test_names_of_the_loaded_experiment(qtbot, dashboard):
+    assert dashboard.loaded_name is None and dashboard.loaded_file is None  # nothing loaded
+    assert dashboard.selected_name == dashboard.experiment_manager.entry
+    load(qtbot, dashboard, LOADED)
+    dashboard.experiment_manager.entry = OTHER  # selected, not loaded
+    assert (dashboard.loaded_name, dashboard.selected_name) == (LOADED, OTHER)
+    assert dashboard.loaded_file == dashboard.experiment_manager.entry_path_from_name(LOADED)
+
+
+def test_the_old_names_still_work_with_a_warning(qtbot, dashboard):
+    with pytest.warns(DeprecationWarning, match='selected_name'):
+        assert dashboard.experiment_name == dashboard.selected_name  # nothing loaded: the selected one
+    load(qtbot, dashboard, LOADED)
+    dashboard.experiment_manager.entry = OTHER
+    with pytest.warns(DeprecationWarning, match='loaded_name'):
+        assert dashboard.experiment_name == LOADED
+    with pytest.warns(DeprecationWarning, match='loaded_file'):
+        assert dashboard.experiment_file.stem == LOADED
+
+
+def test_layout_saved_for_the_loaded_experiment(qtbot, dashboard, tmp_path):
+    load(qtbot, dashboard, LOADED)
+    dashboard.experiment_manager.entry = OTHER
+    move_a_dock(dashboard)
+    assert [path.name for path in tmp_path.iterdir()] == [f'{LOADED}.dock']
+
+
+def test_loading_keeps_the_saved_layouts(qtbot, dashboard, tmp_path):
+    layouts = [tmp_path / f'{name}.dock' for name in (LOADED, OTHER)]
+    for layout in layouts:
+        layout.write_text('saved before')
+    load(qtbot, dashboard, LOADED)
+    load(qtbot, dashboard, OTHER)
+    assert [layout.read_text() for layout in layouts] == ['saved before'] * 2
+
+
+def test_layout_not_saved_after_a_failed_loading(qtbot, dashboard, tmp_path):
+    load(qtbot, dashboard, LOADED)
+    manager = dashboard.experiment_manager
+    manager.load_control_modules = lambda plugins: manager._on_load_failed('a module cannot be created')
+    manager.execute_entry(manager.entry_path_from_name(OTHER))
+    dashboard.dockarea.moveDock(dashboard.settings_dock, 'left', None)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_selection_changed_while_loading(qtbot, dashboard):
+    manager = dashboard.experiment_manager
+    with qtbot.waitSignal(manager.applied_entry, timeout=30000) as applied:
+        manager.execute_entry(manager.entry_path_from_name(LOADED))
+        manager.entry = OTHER
+    assert applied.args == [LOADED]
+    assert manager.applied_entry_name == LOADED
+    assert dashboard.title == LOADED
+
+
+def test_extension_opened_with_another_experiment_selected(qtbot, dashboard):
+    load(qtbot, dashboard, LOADED)
+    dashboard.experiment_manager.entry = OTHER
+    names = []
+    dashboard.roi_manager.do_things_after_experiment_set = lambda name, *args: names.append(name)
+    dashboard.roi_manager.apply_current_experiment()
+    assert names == [LOADED]
+
+
+class Thermometer:
+    params: list = []
+    temperature = measurement(units='K')
+
+    def open(self, settings):
+        pass
+
+    def close(self):
+        pass
+
+    def read(self, names=None, fresh=True):
+        raise NotImplementedError
+
+
+class Serial(Thermometer):
+    params = [{'title': 'Port:', 'name': 'port', 'type': 'str', 'value': 'COM1', 'connection': True},
+              {'title': 'Gain:', 'name': 'gain', 'type': 'int', 'value': 1}]
+
+
+@pytest.fixture
+def thermometer(monkeypatch):
+    monkeypatch.setattr(discovery, 'get_device_names', lambda: ['thermometer', 'serial'])
+    monkeypatch.setattr(discovery, 'load_device_class',
+                        lambda name: {'thermometer': Thermometer, 'serial': Serial}[name])
+
+
+def device_titles(settings):
+    return [device.title for device in devices_from_experiment(settings)]
+
+
+def test_the_loaded_experiment_is_kept_apart(qtbot, dashboard):
+    manager = dashboard.experiment_manager
+    assert manager.loaded is None
+    load(qtbot, dashboard, LOADED)
+    assert manager.loaded_name == LOADED and manager.is_loaded
+    assert not manager.has_unsaved_loaded()
+
+
+def test_a_device_added_or_removed_is_written_in_the_loaded_experiment(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    manager.entry = OTHER
+    device = dashboard.add_device('thermometer')
+    assert device_titles(manager.loaded) == ['thermometer']
+    assert device_titles(manager.settings) == []  # OTHER, selected
+    assert manager.has_unsaved_loaded()
+
+    dashboard.instruments_panel.confirm_remove = lambda title: True
+    dashboard.instruments_model.request_remove(device)
+    assert device_titles(manager.loaded) == []
+    assert dashboard.devices == []
+
+
+def test_loading_reads_the_file_not_the_unsaved_changes(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    load(qtbot, dashboard, LOADED)
+    assert device_titles(manager.loaded) == [] and dashboard.devices == []
+    assert not manager.has_unsaved_loaded()
+
+
+def test_clearing_the_dashboard_for_a_loading_writes_nothing_back(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    assert manager.save_loaded()
+    load(qtbot, dashboard, OTHER)  # the thermometer goes: not removed from LOADED
+    manager.entry = LOADED
+    assert device_titles(manager.settings) == ['thermometer']
+
+
+def test_a_cancelled_loading_keeps_the_loaded_experiment(qtbot, dashboard, thermometer, monkeypatch):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    manager.save_loaded()  # nothing unsaved: the plain confirmation is asked
+    monkeypatch.setattr(experiment_manager_module, 'dialog', lambda **kwargs: False)  # no, keep this one
+    manager.execute_entry(manager.entry_path_from_name(OTHER))
+    assert manager.loaded_name == LOADED and device_titles(manager.loaded) == ['thermometer']
+
+
+def test_nothing_is_loaded_after_a_failed_loading(qtbot, dashboard):
+    load(qtbot, dashboard, LOADED)
+    manager = dashboard.experiment_manager
+    manager.load_control_modules = lambda plugins: manager._on_load_failed('a module cannot be created')
+    manager.execute_entry(manager.entry_path_from_name(OTHER))
+    assert manager.loaded is None
+
+
+def test_an_older_entry_gives_its_connection_settings_only(qtbot, dashboard, thermometer):
+    [serial] = dashboard.load_devices([DeviceInfo(
+        title='serial', device='serial', controller_id=41, do_init=False,
+        settings_state={'children': {'port': {'value': 'COM3'}, 'gain': {'value': 5}}})])
+    assert (serial.controller.settings['port'], serial.controller.settings['gain']) == ('COM3', 1)
+
+
+def test_a_connection_setting_changed_is_written_in_the_loaded_experiment(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    device = dashboard.add_device('serial')
+    manager.save_loaded()
+    device.controller.settings.child('gain').setValue(5)  # tuning: for the states
+    assert not manager.has_unsaved_loaded()
+    device.controller.settings.child('port').setValue('COM7')
+    assert manager.has_unsaved_loaded()
+    [entry] = manager.loaded.child('device').children()
+    assert entry['settings', 'port'] == 'COM7'
+
+
+def test_devices_sharing_a_controller_share_their_connection_settings(qtbot, dashboard, thermometer, caplog):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    for title, port in (('first', 'COM3'), ('second', 'COM4')):  # two titles, one hardware: they disagree
+        manager.add_device_entry('serial', title=title, controller_id=42)
+        dashboard.load_devices([DeviceInfo(title=title, device='serial', controller_id=42, do_init=False,
+                                           settings_state={'children': {'port': {'value': port}}})])
+    first, second = dashboard.devices
+    assert first.controller is second.controller
+    assert first.controller.settings['port'] == 'COM3'  # the first one wins
+    assert 'second' in caplog.text and 'COM3' in caplog.text
+
+    first.controller.settings.child('port').setValue('COM9')
+    entries = {entry['name']: entry['settings', 'port'] for entry in manager.loaded.child('device').children()}
+    assert entries == {'first': 'COM9', 'second': 'COM9'}
+
+
+
+@pytest.fixture
+def answer(monkeypatch):
+    """answer(reply): the Save / Discard / Cancel question gets *reply*; the questions asked are returned"""
+    def set_answer(reply):
+        asked = []
+        monkeypatch.setattr(experiment_manager_module.ExperimentManager, 'ask_unsaved_loaded',
+                            staticmethod(lambda name, action: asked.append((name, action)) or reply))
+        return asked
+    return set_answer
+
+
+@pytest.fixture
+def confirmations(monkeypatch):
+    """The plain confirmations asked before a loading that closes instruments (answered yes)"""
+    asked = []
+    monkeypatch.setattr(experiment_manager_module, 'dialog', lambda **kwargs: asked.append(kwargs) or True)
+    return asked
+
+
+def test_cancel_keeps_the_loaded_experiment_and_its_changes(qtbot, dashboard, thermometer, answer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    asked = answer('cancel')
+    manager.execute_entry(manager.entry_path_from_name(OTHER))
+    assert asked == [(LOADED, f'loading {OTHER}')]
+    assert manager.loaded_name == LOADED and device_titles(manager.loaded) == ['thermometer']
+    assert [device.title for device in dashboard.devices] == ['thermometer']
+
+
+def test_save_then_load_asks_one_question_only(qtbot, dashboard, thermometer, answer, confirmations):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    confirmations.clear()
+    dashboard.add_device('thermometer')
+    answer('save')
+    load(qtbot, dashboard, OTHER)
+    assert confirmations == []  # the plain confirmation is not asked on top
+    manager.entry = LOADED
+    assert device_titles(manager.settings) == ['thermometer']  # saved in its file
+
+
+def test_discard_then_load(qtbot, dashboard, thermometer, answer, confirmations):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    answer('discard')
+    load(qtbot, dashboard, OTHER)
+    manager.entry = LOADED
+    assert device_titles(manager.settings) == []
+
+
+def test_reloading_after_save_loads_what_was_saved(qtbot, dashboard, thermometer, answer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    answer('save')
+    load(qtbot, dashboard, LOADED)
+    assert device_titles(manager.loaded) == ['thermometer']
+    assert [device.title for device in dashboard.devices] == ['thermometer']
+
+
+def test_nothing_unsaved_asks_the_plain_confirmation_only(qtbot, dashboard, answer, confirmations):
+    load(qtbot, dashboard, LOADED)
+    confirmations.clear()
+    asked = answer('cancel')
+    load(qtbot, dashboard, OTHER)
+    assert asked == [] and len(confirmations) == 1
+
+
+def test_a_scripted_loading_asks_nothing_and_discards(qtbot, dashboard, thermometer, answer, confirmations,
+                                                      caplog):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    confirmations.clear()
+    dashboard.add_device('thermometer')
+    asked = answer('cancel')
+    with qtbot.waitSignal(manager.applied_entry, timeout=30000):
+        manager.execute_entry(manager.entry_path_from_name(OTHER), interactive=False)
+    assert asked == [] and confirmations == []
+    assert manager.loaded_name == OTHER
+    assert 'discarded' in caplog.text
+
+
+def test_loading_without_opening(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    manager.save_loaded()
+    with qtbot.waitSignal(manager.applied_entry, timeout=30000):
+        manager.execute_entry(manager.entry_path_from_name(LOADED), open_instruments=False)
+    assert dashboard.actuators_modules and not any(module.initialized_state for module in
+                                                   dashboard.actuators_modules + dashboard.detector_modules)
+    assert [device.initialized for device in dashboard.devices] == [False]
+    details = dashboard.instruments_panel.instrument_param(dashboard.devices[0]).child('details')
+    assert details['open_at_load']  # the experiment's, unchanged by this loading
+
+
+def test_quitting_asks_about_unsaved_changes(qtbot, dashboard, thermometer, answer):
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    asked = answer('cancel')
+    assert dashboard.quit_fun() is False
+    assert asked == [(LOADED, 'quitting')]
+    answer('discard')  # the fixture's teardown quits
+
+
+def test_the_details_write_in_the_loaded_experiment(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    device = dashboard.add_device('serial')
+    device.initialize(False)
+    qtbot.waitUntil(lambda: not device.initialized, timeout=5000)
+    manager.save_loaded()
+    details = dashboard.instruments_panel.instrument_param(device).child('details')
+    assert details['controller_id'] == device.controller_id
+    details.child('connection__port').setValue('COM5')
+    details.child('open_at_load').setValue(False)
+    [entry] = manager.loaded.child('device').children()
+    assert (entry['settings', 'port'], entry['info', 'init']) == ('COM5', False)
+    assert manager.has_unsaved_loaded()
+
+
+def test_the_device_settings_in_the_dashboard_leave_the_connection_out(qtbot, dashboard, thermometer):
+    device = dashboard.add_device('serial')
+    bar = dashboard.device_host.device(device.title).bar
+    [port_item] = [item for item in device.controller.settings.child('port').items
+                   if item.treeWidget() is bar.settings_tree]
+    assert port_item.isHidden()
+
+
+def test_the_experiment_dock_and_button_show_the_loaded_experiment(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    button = dashboard.get_action('show_instruments')
+    assert dashboard.instruments_dock.title() == 'Experiment'
+    assert button.text() == 'Experiment'  # nothing loaded
+    load(qtbot, dashboard, LOADED)
+    assert dashboard.experiment_bar.loaded_label.text() == LOADED
+    assert button.text() == LOADED and dashboard.mainwindow.windowTitle() == f'PyMoDAQ Dashboard: {LOADED}'
+    dashboard.add_device('thermometer')
+    assert button.text() == f'{LOADED} *' and dashboard.mainwindow.windowTitle().endswith(f'{LOADED} *')
+    manager.save_loaded()
+    assert button.text() == LOADED
+
+
+def test_saving_an_unnamed_experiment_names_the_dashboard_s(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    dashboard.add_device('thermometer')  # nothing loaded: an unnamed experiment
+    assert dashboard.get_action('show_instruments').text() == 'Unnamed experiment *'
+    manager.ask_name = lambda: OTHER + '_named'
+    try:
+        manager.save_loaded()
+        assert dashboard.loaded_name == OTHER + '_named'
+        assert dashboard.mainwindow.windowTitle() == f'PyMoDAQ Dashboard: {OTHER}_named'
+    finally:
+        manager.entry_path_from_name(OTHER + '_named').unlink(missing_ok=True)
+
+
+def test_execute_loads_the_file_after_one_question(qtbot, dashboard, thermometer, answer, monkeypatch):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    manager.entry = LOADED  # the loaded one selected: the window shows its tree, unsaved changes included
+    dashboard.add_device('thermometer')
+    monkeypatch.setattr(type(manager), 'ask_before_executing_unsaved', property(lambda self: True))
+    monkeypatch.setattr(type(manager), '_ask_unsaved_changes',
+                        lambda self: pytest.fail('a second question about unsaved changes'))
+    asked = answer('discard')
+    with qtbot.waitSignal(manager.applied_entry, timeout=30000):
+        manager.execute_current_entry()  # the toolbar's Execute
+    assert asked == [(LOADED, f'loading {LOADED}')]
+    assert device_titles(manager.loaded) == [] and dashboard.devices == []  # discarded: not loaded
+
+
+def test_legacy_modules_show_their_experiment_entry_read_only(qtbot, dashboard):
+    load(qtbot, dashboard, LOADED)
+    module = dashboard.actuators_modules[0]
+    group = dashboard.instruments_panel.instrument_param(dashboard.instruments_model.instrument(module.title))
+    details = group.child('details')
+    shown = details.child(module.title) if module.title in [c.name() for c in details.children()] else details
+    titles = [leaf.title() for leaf in shown.children()]
+    assert 'Init?:' in titles and 'Controller ID:' in titles
+    assert all(leaf.opts['readonly'] for leaf in shown.children())

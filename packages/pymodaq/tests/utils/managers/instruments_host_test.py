@@ -27,7 +27,8 @@ class _Reading:
 
 
 class Stage:
-    params = [{'title': 'Speed:', 'name': 'speed', 'type': 'float', 'value': 10.0}]
+    params = [{'title': 'Port:', 'name': 'port', 'type': 'str', 'value': 'COM1', 'connection': True},
+              {'title': 'Speed:', 'name': 'speed', 'type': 'float', 'value': 10.0}]
     enable = control(values=['disabled', 'enabled'], merge_into='x')
     x = control(units='mm', lo=0, hi=10, readback=True, label='X')
     gain = control(lo=0, hi=5, ui_add=('show_graph',))  # no readback: Show Graph plots its own value
@@ -288,10 +289,12 @@ def dashboard(qtbot, monkeypatch):
 
 def test_the_dashboard_loads_places_and_removes_devices(dashboard, qtbot, tmp_path):
     [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=41,
-                                                 settings_state={'children': {'speed': {'value': 3.0}}},
+                                                 settings_state={'children': {'port': {'value': 'COM3'},
+                                                                              'speed': {'value': 3.0}}},
                                                  in_use={'x', 'power', 'vanished'})])
     qtbot.waitUntil(lambda: stage.initialized, timeout=3000)
-    assert stage.controller.settings['speed'] == 3.0
+    assert stage.controller.settings['port'] == 'COM3'  # the experiment's connection setting
+    assert stage.controller.settings['speed'] == 10.0  # the tuning is the states'
     assert dashboard.devices == [stage]
     assert dashboard.instruments_model.in_use(stage) == ['stage/power', 'stage/x']
     assert dashboard.compact_actuator_manager is not None and dashboard.compact_detector_manager is not None

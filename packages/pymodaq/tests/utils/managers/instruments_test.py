@@ -1,4 +1,4 @@
-"""The Instruments panel: its model (devices and legacy controllers, ticks, placement) and its two views"""
+"""The Instruments panel: its model (devices and legacy controllers, ticks, placement) and its tree, by device"""
 from __future__ import annotations
 
 import numpy as np
@@ -12,7 +12,7 @@ from pymodaq.control_modules.devices.hardware_registry import HardwareKey, Hardw
 from pymodaq.utils.managers.instruments import model as model_module
 from pymodaq.utils.managers.instruments.model import (
     TAKE_OVER_OWNER, DeviceInstrument, InstrumentsModel, LegacyInstrument, Placement, Role, group_legacy_modules)
-from pymodaq.utils.managers.instruments.panel import TAKE_OVER, InstrumentsPanel, ViewMode
+from pymodaq.utils.managers.instruments.panel import TAKE_OVER, InstrumentsPanel
 from pymodaq.utils.managers.instruments.panel_items import INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE
 
 
@@ -186,8 +186,10 @@ def test_ticks_and_placements_of_a_device(stage):
     assert model.placements() == {'stage/power': 'common', 'stage/x': 'common'}
     model.set_device_placement(stage, Placement.DEVICE)
     assert placements == [('stage/power', 'device'), ('stage/x', 'device')]
+    assert model.device_placement(stage) == Placement.DEVICE
     model.restore_placements({'stage/x': 'common', 'stage/gone': 'device', 'stage/power': 'nowhere'})
     assert model.placements() == {'stage/power': 'device', 'stage/x': 'common'}
+    assert model.device_placement(stage) == Placement.COMMON  # not all of its rows in its own dock
     with pytest.raises(KeyError):
         model.set_placement('stage/x_readback', Placement.DEVICE)  # shown in x's row, never placed alone
 
@@ -316,7 +318,7 @@ def tree(param):
 
 def test_by_device_an_instrument_is_a_collapsed_group(panel):
     assert tree(panel.settings) == {
-        'stage': {'Placement': {}, 'power': {},
+        'stage': {'Details': {'Controller ID:': {}, 'Open at load:': {}}, 'power': {},
                   'X': {'X readback': {}, 'enable': {}}},  # one entry per toolbar, what it shows under it
         'move': {'move': {}, 'cam': {}}}
     stage = panel.instrument_param(panel.model.instrument('stage'))
@@ -326,20 +328,9 @@ def test_by_device_an_instrument_is_a_collapsed_group(panel):
     assert panel.item_param('cam').type() == 'led'  # a legacy module: its status, no tick
 
 
-def test_by_role(panel):
-    panel.by_role_action.trigger()
-    assert panel.view_mode == ViewMode.BY_ROLE
-    assert tree(panel.settings) == {'Controls': {'stage/X': {'X readback': {}, 'enable': {}}, 'move': {}},
-                                    'Measurements': {'stage/power': {}, 'cam': {}}}
-    panel.set_view(ViewMode.BY_DEVICE)
-    assert panel.by_device_action.isChecked() and 'stage' in tree(panel.settings)
-
-
-def test_a_tick_in_one_view_is_a_tick_in_the_other(panel):
+def test_a_tick_from_the_model_shows_in_the_tree(panel):
     panel.item_param('stage/power').setValue(False)
     assert not panel.model.is_in_use('stage/power')
-    panel.set_view(ViewMode.BY_ROLE)
-    assert not panel.item_param('stage/power').value()
     panel.model.set_in_use('stage/power', True)
     assert panel.item_param('stage/power').value()
 
@@ -389,6 +380,39 @@ def test_ini_opens_and_shows_the_status(panel, qtbot):
     assert group.opts['status'] == Status.OFF and not group.opts['initialized']
 
 
+class Unplugged(Stage):
+    """Opens only once plugged"""
+    plugged = False
+
+    def open(self, settings):
+        if not Unplugged.plugged:
+            raise ConnectionError('nothing on this port')
+
+
+def test_the_ini_button_turns_on_only_once_the_device_is_open(registry, qtbot):
+    Unplugged.plugged = False
+    device = DeviceInstrument(registry.attach(HardwareKey(hardware_class=Unplugged, controller_id=0), Unplugged),
+                              'unplugged')
+    model = InstrumentsModel()
+    model.add(device)
+    panel = InstrumentsPanel(model)
+    qtbot.addWidget(panel.widget)
+    try:
+        group = panel.instrument_param(device)
+        ini = header_of(group).ini
+        with qtbot.waitSignal(device.controller.device_status, timeout=2000):
+            ini.trigger()  # a click: the device fails to open
+        assert not ini.isChecked() and not group.opts['initialized']
+        assert device.status == Status.ERROR and group.opts['status'] == Status.ERROR  # the failure shows
+
+        Unplugged.plugged = True
+        ini.trigger()
+        qtbot.waitUntil(lambda: ini.isChecked(), timeout=2000)
+        assert device.status == Status.IDLE
+    finally:
+        panel.stop_following()
+
+
 def test_settings_follow_both_ways(panel):
     stage = panel.model.instrument('stage')
     shown = []
@@ -418,15 +442,29 @@ def test_the_owner_is_in_the_title(panel):
     assert panel.item_param('stage/x').title() == 'X'
 
 
-def test_placement_from_the_context_menus(panel):
+def test_the_own_dock_button_places_all_the_rows_of_a_device(panel):
     stage = panel.model.instrument('stage')
     group = panel.instrument_param(stage)
-    assert group['placement'] == 'with its role'
-    group.child('placement').contextMenu('device')  # all its rows
+    own_dock = header_of(group).own_dock
+    assert not own_dock.isChecked() and not group.opts['own_dock']
+    own_dock.trigger()  # a click
     assert panel.model.placements() == {'stage/power': 'device', 'stage/x': 'device'}
-    assert group['placement'] == 'own dock'
-    panel.item_param('stage/x_readback').parent().contextMenu('common')  # a row
-    assert panel.model.placement('stage/x') == Placement.COMMON and group['placement'] == 'mixed'
+    assert own_dock.isChecked() and group.opts['own_dock']
+    panel.model.set_placement('stage/x', Placement.COMMON)  # one row back with its role (an old layout file)
+    assert not own_dock.isChecked()  # not all in its own dock
+    own_dock.trigger()
+    assert set(panel.model.placements().values()) == {'device'}
+    own_dock.trigger()
+    assert set(panel.model.placements().values()) == {'common'}
+
+
+def test_a_legacy_instrument_has_no_own_dock_button(panel):
+    group = panel.instrument_param(panel.model.instrument('move'))
+    assert not header_of(group).own_dock_button.isVisibleTo(header_of(group))
+
+
+def test_a_row_menu_only_takes_over(panel):
+    assert panel.item_param('stage/x').opts['context'] == {}
 
 
 def test_removing_an_instrument_removes_its_group(panel):
@@ -500,3 +538,98 @@ def test_a_device_something_launches_is_not_removed(panel):
         header_of(panel.instrument_param(stage)).remove.trigger()
     assert requested == []
     assert told == ['stage is not removed: Scan launches X. Stop it, or take X over, first.']
+
+
+# ── Details: what the experiment says of a device ────────────────────────────
+
+
+class Serial(Stage):
+    params = [{'title': 'Port:', 'name': 'port', 'type': 'list', 'limits': ['COM1', 'COM2'], 'value': 'COM1',
+               'connection': True},
+              {'title': 'Gain:', 'name': 'gain', 'type': 'int', 'value': 1}]
+
+
+@pytest.fixture
+def serial_panel(registry, qtbot):
+    controller = registry.attach(HardwareKey(hardware_class=Serial, controller_id=4), Serial)
+    model = InstrumentsModel()
+    model.add(DeviceInstrument(controller, 'serial', controller_id=4, open_at_load=False))
+    panel = InstrumentsPanel(model)
+    qtbot.addWidget(panel.widget)
+    yield panel
+    panel.stop_following()
+
+
+def details_of(panel, title):
+    return panel.instrument_param(panel.model.instrument(title)).child('details')
+
+
+def test_the_details_of_a_device(serial_panel):
+    details = details_of(serial_panel, 'serial')
+    assert not details.opts['expanded']
+    assert [child.title() for child in details.children()] == ['Controller ID:', 'Open at load:', 'Port:']
+    assert details['controller_id'] == 4 and details.child('controller_id').opts['readonly']
+    assert not details['open_at_load']
+    port = details.child('connection__port')
+    assert port.value() == 'COM1' and port.opts['limits'] == ['COM1', 'COM2'] and not port.opts['readonly']
+
+
+def test_a_connection_setting_edited_in_the_details_is_the_device_s(serial_panel):
+    serial = serial_panel.model.instrument('serial')
+    port = details_of(serial_panel, 'serial').child('connection__port')
+    port.setValue('COM2')
+    assert serial.controller.settings['port'] == 'COM2'
+    serial.controller.settings.child('port').setValue('COM1')  # changed elsewhere: the details follow
+    assert port.value() == 'COM1'
+
+
+def test_the_connection_settings_are_read_only_while_the_device_is_open(serial_panel, qtbot):
+    serial = serial_panel.model.instrument('serial')
+    port = details_of(serial_panel, 'serial').child('connection__port')
+    serial.initialize(True)
+    qtbot.waitUntil(lambda: port.opts['readonly'], timeout=2000)
+    serial.initialize(False)
+    qtbot.waitUntil(lambda: not port.opts['readonly'], timeout=2000)
+
+
+def test_open_at_load_is_asked_to_the_model(serial_panel):
+    serial = serial_panel.model.instrument('serial')
+    changes = []
+    serial_panel.model.open_at_load_changed.connect(lambda title, value: changes.append((title, value)))
+    details_of(serial_panel, 'serial').child('open_at_load').setValue(True)
+    assert serial.open_at_load and changes == [('serial', True)]
+
+
+def test_a_legacy_instrument_without_an_experiment_entry_has_no_details(panel):
+    assert 'details' not in [child.name() for child in panel.instrument_param(panel.model.instrument('move'))]
+
+
+def test_a_legacy_instrument_shows_its_details_read_only(qtbot):
+    move, slave = FakeModule('move', id=7), FakeModule('cam', master=False, id=7, actuator=False)
+    details = {'move': [('Type:', 'Mock'), ('Init?:', True)], 'cam': [('Type:', 'MockCam')]}
+    model = InstrumentsModel()
+    model.set_legacy_modules([move, slave], details_of=lambda module: details.get(module.title, []))
+    panel = InstrumentsPanel(model)
+    qtbot.addWidget(panel.widget)
+    try:
+        group = details_of(panel, 'move')
+        assert tree(group) == {'move': {'Type:': {}, 'Init?:': {}}, 'cam': {'Type:': {}}}
+        assert group['move', 'detail0'] == 'Mock' and group['move', 'detail1'] is True
+        assert all(leaf.opts['readonly'] for module in group.children() for leaf in module.children())
+    finally:
+        panel.stop_following()
+
+
+def test_the_details_follow_the_experiment_for_modules_kept(qtbot):
+    move = FakeModule('move', id=7)
+    said = {'move': [('Init?:', True)]}
+    model = InstrumentsModel()
+    model.set_legacy_modules([move], details_of=lambda module: said[module.title])
+    panel = InstrumentsPanel(model)
+    qtbot.addWidget(panel.widget)
+    try:
+        said['move'] = [('Init?:', False)]  # another experiment loaded, the same module kept
+        model.set_legacy_modules([move], details_of=lambda module: said[module.title])
+        assert details_of(panel, 'move')['detail0'] is False
+    finally:
+        panel.stop_following()

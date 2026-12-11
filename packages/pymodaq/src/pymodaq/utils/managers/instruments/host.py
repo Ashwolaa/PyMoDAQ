@@ -137,6 +137,7 @@ class _Device:
         caps = instrument.controller.capabilities
         self.quantities: dict[str, Quantity] = {q.name: q for q in caps.measurements + caps.controls}
         self.bar = InstrumentBar(instrument.controller, instrument.title)  # the device dock's header
+        self.bar.hide_connection_settings()  # shown in the Instruments panel's Details: the experiment's
         self.blocks: dict[Role, _Block] = {}  # its rows in the common docks, by role
         self.rows: dict[str, QuantityRow] = {}  # by head
         self.open_viewers: dict[str, _Viewer] = {}  # by channel
