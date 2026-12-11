@@ -49,6 +49,16 @@ def _ask_name() -> str | None:
     return name if ok and name else None
 
 
+def _ask_unsaved_loaded(name: str | None, action: str) -> str:
+    """Save / Discard / Cancel the unsaved changes of the loaded experiment *name* before *action*"""
+    buttons = QtWidgets.QMessageBox.StandardButton
+    answer = QtWidgets.QMessageBox.question(
+        None, 'Unsaved experiment',
+        f'The experiment {name or "(not named yet)"} has unsaved changes.\nSave them before {action}?',
+        buttons.Save | buttons.Discard | buttons.Cancel, buttons.Save)
+    return {buttons.Save: 'save', buttons.Discard: 'discard'}.get(answer, 'cancel')
+
+
 class ExperimentManager(DashboardMixin, ManagerBase):
     """The experiments: the one selected in its list, shown in its window, and the one loaded in the Dashboard
 
@@ -66,6 +76,9 @@ class ExperimentManager(DashboardMixin, ManagerBase):
     _reading_file = False  # a loading reads its file, even for the loaded experiment
     _saved: bytes | None = None  # the loaded experiment's file, as this manager writes it once read
     ask_name = staticmethod(_ask_name)  # callable() -> name or None, replaceable (tests)
+    # callable(name, action) -> 'save', 'discard' or 'cancel', replaceable (tests)
+    ask_unsaved_loaded = staticmethod(_ask_unsaved_loaded)
+    _open_instruments = True  # False for a loading without opening the instruments
 
     params_act = [{'title': 'Actuators:', 'name': ModuleType.Actuator.value, 'type': 'groupmove'}]
     params_det = [{'title': 'Detectors:', 'name': ModuleType.Detector.value, 'type': 'groupdet'}]
@@ -235,6 +248,27 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             self.update_action_list()
         return True
 
+    def settle_unsaved_loaded(self, action: str, interactive: bool = True) -> str:
+        """What to do with the unsaved changes of the loaded experiment before *action* (a loading, quitting)
+
+        Asks Save / Discard / Cancel. Not *interactive* (a scripted or remote loading): discards, and logs it.
+
+        Returns
+        -------
+        str
+            ``'none'``: nothing unsaved; ``'saved'`` or ``'discarded'``; ``'cancel'``: *action* is not to be done
+            (cancelled, or the save was).
+        """
+        if not self.has_unsaved_loaded():
+            return 'none'
+        if not interactive:
+            logger.warning(f'The unsaved changes of the experiment {self._loaded_name} were discarded ({action})')
+            return 'discarded'
+        answer = self.ask_unsaved_loaded(self._loaded_name, action)
+        if answer == 'save':
+            return 'saved' if self.save_loaded() else 'cancel'
+        return 'discarded' if answer == 'discard' else 'cancel'
+
     def add_device_entry(self, device: str, title: str, controller_id: int) -> None:
         """Write a device the user added in the loaded experiment (a new unnamed one if nothing is loaded)
 
@@ -306,19 +340,30 @@ class ExperimentManager(DashboardMixin, ManagerBase):
     def can_execute_entry(self) -> bool:
         return self.is_dashboard_available
 
-    def _execute_entry(self, entry: Path = None, **kwargs) -> bool:
+    def _execute_entry(self, entry: Path = None, interactive: bool = True, open_instruments: bool = True,
+                       asked: bool = False, **kwargs) -> bool:
         """ Execute the selected entry file to the dashboard and adds Control Modules specified in it
 
         Returns True if the entry has been applied otherwise False
 
         Should not be called directly, use :attr:`execute_entry` instead.
+
+        Parameters
+        ----------
+        interactive : bool
+            False for a scripted or remote loading: no question.
+        open_instruments : bool
+            False to load the instruments closed, whatever the experiment says.
+        asked : bool
+            The user was already asked about unsaved changes: one question, not two.
         """
         try:
             if (len(self.dashboard.actuators_modules) != 0 or len(self.dashboard.detector_modules) != 0 or
                     len(self.dashboard.devices) != 0):
-                ret = dialog(title=f'Warning!',
-                             message=f'Are you sure you want '
-                                     f'to load a new {self.entry_type.capitalize()}: {entry.stem}? \n')
+                ret = (asked or not interactive or
+                       dialog(title=f'Warning!',
+                              message=f'Are you sure you want '
+                                      f'to load a new {self.entry_type.capitalize()}: {entry.stem}? \n'))
                 if ret:
                     self.set_loaded(None, None)  # nothing is written back while the instruments go
                     self.dashboard.remove_actuators(self.dashboard.actuators_modules)
@@ -332,7 +377,12 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             self.is_loaded = False
             self.set_loaded(None, None)
             self._loading = self.settings
+            self._open_instruments = open_instruments
             plugins_sorted, plugin_list_message = self.list_control_modules_from_experiment()
+            if not open_instruments:
+                for group in plugins_sorted:
+                    for plugin in group:
+                        plugin.do_init = False
 
             self.show_subentries(plugin_list_message, title=f'Loading Experiment: {self.entry}')
 
@@ -366,7 +416,12 @@ class ExperimentManager(DashboardMixin, ManagerBase):
 
         self.dashboard.modules_manager.add_modules(modules)  # trigger an update of the master list
         try:
-            self.dashboard.load_devices(devices_from_experiment(self.settings))
+            devices = devices_from_experiment(self.settings)
+            if not self._open_instruments:
+                for device in devices:
+                    device.do_init = False
+            self._open_instruments = True
+            self.dashboard.load_devices(devices)
         except ValueError as e:  # two devices with one title...: the experiment has to be fixed
             logger.error(f'The devices of {self.entry} were not loaded: {e}')
             self.dashboard.update_status(f'The devices of {self.entry} were not loaded: {e}', log_type='log')
@@ -390,10 +445,15 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             area.window().setVisible(True)
         logger.info(message)
 
-    def _execute_from_path(self, entry_path: Path, reload: bool, **kwargs):
+    def _execute_from_path(self, entry_path: Path, reload: bool, interactive: bool = True, **kwargs):
+        # before the file is read: saving the loaded experiment may change it
+        settled = self.settle_unsaved_loaded(f'loading {Path(entry_path).stem}', interactive=interactive)
+        if settled == 'cancel':
+            return
         self._reading_file = reload
         try:
-            super()._execute_from_path(entry_path, reload, **kwargs)
+            super()._execute_from_path(entry_path, reload, interactive=interactive,
+                                       asked=settled in ('saved', 'discarded') and interactive, **kwargs)
         finally:
             self._reading_file = False
 

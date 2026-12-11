@@ -35,6 +35,10 @@ def dashboard(qtbot, tmp_path, monkeypatch):
         shutil.copy(folder / 'default.xml', copy)
     dashboard.experiment_manager.update_action_list()
     yield dashboard
+    # whatever a test answered to the unsaved changes question: quitting must not be cancelled, or the devices
+    # stay attached to the process-wide registry, open, for the next tests
+    monkeypatch.setattr(experiment_manager_module.ExperimentManager, 'ask_unsaved_loaded',
+                        staticmethod(lambda name, action: 'discard'))
     shared_ui.quit_fun()
     for copy in copies:
         copy.unlink(missing_ok=True)
@@ -180,6 +184,7 @@ def test_a_cancelled_loading_keeps_the_loaded_experiment(qtbot, dashboard, therm
     manager = dashboard.experiment_manager
     load(qtbot, dashboard, LOADED)
     dashboard.add_device('thermometer')
+    manager.save_loaded()  # nothing unsaved: the plain confirmation is asked
     monkeypatch.setattr(experiment_manager_module, 'dialog', lambda **kwargs: False)  # no, keep this one
     manager.execute_entry(manager.entry_path_from_name(OTHER))
     assert manager.loaded_name == LOADED and device_titles(manager.loaded) == ['thermometer']
@@ -228,3 +233,109 @@ def test_devices_sharing_a_controller_share_their_connection_settings(qtbot, das
     first.controller.settings.child('port').setValue('COM9')
     entries = {entry['name']: entry['settings', 'port'] for entry in manager.loaded.child('device').children()}
     assert entries == {'first': 'COM9', 'second': 'COM9'}
+
+
+
+@pytest.fixture
+def answer(monkeypatch):
+    """answer(reply): the Save / Discard / Cancel question gets *reply*; the questions asked are returned"""
+    def set_answer(reply):
+        asked = []
+        monkeypatch.setattr(experiment_manager_module.ExperimentManager, 'ask_unsaved_loaded',
+                            staticmethod(lambda name, action: asked.append((name, action)) or reply))
+        return asked
+    return set_answer
+
+
+@pytest.fixture
+def confirmations(monkeypatch):
+    """The plain confirmations asked before a loading that closes instruments (answered yes)"""
+    asked = []
+    monkeypatch.setattr(experiment_manager_module, 'dialog', lambda **kwargs: asked.append(kwargs) or True)
+    return asked
+
+
+def test_cancel_keeps_the_loaded_experiment_and_its_changes(qtbot, dashboard, thermometer, answer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    asked = answer('cancel')
+    manager.execute_entry(manager.entry_path_from_name(OTHER))
+    assert asked == [(LOADED, f'loading {OTHER}')]
+    assert manager.loaded_name == LOADED and device_titles(manager.loaded) == ['thermometer']
+    assert [device.title for device in dashboard.devices] == ['thermometer']
+
+
+def test_save_then_load_asks_one_question_only(qtbot, dashboard, thermometer, answer, confirmations):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    confirmations.clear()
+    dashboard.add_device('thermometer')
+    answer('save')
+    load(qtbot, dashboard, OTHER)
+    assert confirmations == []  # the plain confirmation is not asked on top
+    manager.entry = LOADED
+    assert device_titles(manager.settings) == ['thermometer']  # saved in its file
+
+
+def test_discard_then_load(qtbot, dashboard, thermometer, answer, confirmations):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    answer('discard')
+    load(qtbot, dashboard, OTHER)
+    manager.entry = LOADED
+    assert device_titles(manager.settings) == []
+
+
+def test_reloading_after_save_loads_what_was_saved(qtbot, dashboard, thermometer, answer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    answer('save')
+    load(qtbot, dashboard, LOADED)
+    assert device_titles(manager.loaded) == ['thermometer']
+    assert [device.title for device in dashboard.devices] == ['thermometer']
+
+
+def test_nothing_unsaved_asks_the_plain_confirmation_only(qtbot, dashboard, answer, confirmations):
+    load(qtbot, dashboard, LOADED)
+    confirmations.clear()
+    asked = answer('cancel')
+    load(qtbot, dashboard, OTHER)
+    assert asked == [] and len(confirmations) == 1
+
+
+def test_a_scripted_loading_asks_nothing_and_discards(qtbot, dashboard, thermometer, answer, confirmations,
+                                                      caplog):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    confirmations.clear()
+    dashboard.add_device('thermometer')
+    asked = answer('cancel')
+    with qtbot.waitSignal(manager.applied_entry, timeout=30000):
+        manager.execute_entry(manager.entry_path_from_name(OTHER), interactive=False)
+    assert asked == [] and confirmations == []
+    assert manager.loaded_name == OTHER
+    assert 'discarded' in caplog.text
+
+
+def test_loading_without_opening(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    manager.save_loaded()
+    with qtbot.waitSignal(manager.applied_entry, timeout=30000):
+        manager.execute_entry(manager.entry_path_from_name(LOADED), open_instruments=False)
+    assert dashboard.actuators_modules and not any(module.initialized_state for module in
+                                                   dashboard.actuators_modules + dashboard.detector_modules)
+    assert [device.initialized for device in dashboard.devices] == [False]
+
+
+def test_quitting_asks_about_unsaved_changes(qtbot, dashboard, thermometer, answer):
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    asked = answer('cancel')
+    assert dashboard.quit_fun() is False
+    assert asked == [(LOADED, 'quitting')]
+    answer('discard')  # the fixture's teardown quits

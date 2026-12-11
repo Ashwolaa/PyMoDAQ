@@ -113,3 +113,11 @@ def pytest_runtest_teardown(item, nextitem):
 #     """
 #     _cleanup_qt_core()
 #     gc.collect()
+
+
+@pytest.fixture(autouse=True)
+def unsaved_experiment_is_discarded(monkeypatch):
+    """No test waits on the Save / Discard / Cancel question of an unsaved experiment: discard (tests of the
+    question answer it themselves)"""
+    from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
+    monkeypatch.setattr(ExperimentManager, 'ask_unsaved_loaded', staticmethod(lambda name, action: 'discard'))
