@@ -35,12 +35,21 @@ def load_layout_state(dockarea, file=None, user=False):
     return file
 
 
-def save_layout_state(dockarea, file=None, user=False):
+def save_layout_state(dockarea, file=None, user=False, extra: Optional[dict] = None):
     """
         Save the current layout state in the select_file obtained pathname file (as json).
+
+        *extra* holds more json data saved next to the docks' state, under its own keys (``'main'`` and
+        ``'float'`` are the dockarea's); :meth:`DockArea.restoreState` ignores them, the caller reads them back
+        from :func:`read_layout_file`.
     """
 
     dockstate = dockarea.saveState()
+    if extra:
+        reserved = set(extra) & {'main', 'float'}
+        if reserved:
+            raise ValueError(f'{sorted(reserved)} are the dockarea\'s own keys in a layout file')
+        dockstate.update(extra)
     if 'float' in dockstate:
         dockstate['float'] = []
     if file is None:

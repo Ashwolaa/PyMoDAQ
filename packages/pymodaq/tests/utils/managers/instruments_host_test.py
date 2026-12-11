@@ -1,0 +1,340 @@
+"""DeviceHost: what a tick and a placement put in the Dashboard (rows, viewers, the device's own dock)"""
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pytest
+from qtpy import QtWidgets
+
+from pymodaq_gui.utils import DockArea
+
+from pymodaq.control_modules.hardware import discovery
+from pymodaq.control_modules.hardware.capabilities import control, measurement
+from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.utils.managers.experiment.devices import DeviceInfo
+from pymodaq.utils.managers.instruments.host import DeviceHost
+from pymodaq.utils.managers.instruments.model import (
+    DeviceInstrument, InstrumentsModel, Placement, Role, group_legacy_modules)
+
+
+class _Reading:
+    def __init__(self, names):
+        self._arrays = {name: np.array([1.0]) for name in names}
+
+    def get_data_from_name(self, name):
+        return self._arrays[name]
+
+
+class Stage:
+    params = [{'title': 'Speed:', 'name': 'speed', 'type': 'float', 'value': 10.0}]
+    enable = control(values=['disabled', 'enabled'], merge_into='x')
+    x = control(units='mm', lo=0, hi=10, readback=True, label='X')
+    gain = control(lo=0, hi=5, ui_add=('show_graph',))  # no readback: Show Graph plots its own value
+    power = measurement(units='W')
+
+    def open(self, settings):
+        pass
+
+    def close(self):
+        pass
+
+    def read(self, names=None, fresh=True):
+        return _Reading(names)
+
+    def write(self, name, value):
+        pass
+
+
+class FakeCommonDocks:
+    """Records what goes to the common docks"""
+
+    def __init__(self):
+        self.blocks: dict[Role, list] = {Role.CONTROL: [], Role.MEASUREMENT: []}
+        self.viewers: dict[str, tuple[str, QtWidgets.QWidget]] = {}
+
+    def add_block(self, role, widget):
+        self.blocks[role].append(widget)
+
+    def remove_block(self, role, widget):
+        self.blocks[role].remove(widget)
+
+    def add_viewer(self, name, title, widget):
+        self.viewers[name] = (title, widget)
+
+    def remove_viewer(self, name):
+        del self.viewers[name]
+
+
+@pytest.fixture
+def registry():
+    registry = HardwareRegistry()
+    yield registry
+    registry.close_all()
+
+
+@pytest.fixture
+def host(registry, qtbot):
+    area = DockArea()
+    qtbot.addWidget(area)
+    model = InstrumentsModel()
+    common = FakeCommonDocks()
+    host = DeviceHost(model, common, area)
+    controller = registry.attach(HardwareKey(hardware_class=Stage, controller_id=0), Stage)
+    controller.thread.ini_hardware()
+    model.add(DeviceInstrument(controller, 'stage'), in_use={'x', 'power'})
+    yield host, model, common, area
+    for instrument in list(model.instruments):
+        model.remove(instrument)
+
+
+def row_names(common, role):
+    """The rows in the common docks, block by block, each block's header left out"""
+    names = []
+    for widget in common.blocks[role]:
+        layout = widget.layout()
+        names += [layout.itemAt(i).widget().windowTitle() for i in range(1, layout.count())]
+    return names
+
+
+def show_graph(host, head, channel):
+    host.device('stage').rows[head].get_action(f'{channel}_show_graph').trigger()
+
+
+def test_a_tick_shows_a_row_with_its_role(host):
+    host, model, common, area = host
+    device = host.device('stage')
+    assert set(device.rows) == {'x', 'power'}  # gain is unticked
+    assert row_names(common, Role.CONTROL) == ['x'] and row_names(common, Role.MEASUREMENT) == ['power']
+    assert device.open_viewers == {} and common.viewers == {}  # graphs are opened by Show Graph only
+    assert device.dock is None
+    model.set_in_use('stage/gain', True)
+    assert row_names(common, Role.CONTROL) == ['x', 'gain']
+    model.set_in_use('stage/x', False)
+    assert set(device.rows) == {'power', 'gain'} and row_names(common, Role.CONTROL) == ['gain']
+
+
+def test_a_device_block_has_its_header_and_names_its_rows(host, qtbot):
+    host, model, common, area = host
+    device = host.device('stage')
+    assert len(common.blocks[Role.CONTROL]) == len(common.blocks[Role.MEASUREMENT]) == 1  # one per role
+    block = device.blocks[Role.CONTROL]
+    assert block.layout.itemAt(0).widget() is block.bar.toolbar
+    assert block.bar.title == 'stage'
+    row = device.rows['x']
+    caption = row.get_action('x_name').widget
+    assert caption.text() == 'stage · X'
+    assert caption.width() > 0  # the name is not squeezed out
+    block.bar.get_action('show_settings').trigger()  # its Settings is the device's
+    assert model.instrument('stage').settings_shown
+    assert all(bar.get_action('show_settings').isChecked() for bar in device.bars())
+    model.set_in_use('stage/x', False)  # the block's last row: the block goes
+    assert common.blocks[Role.CONTROL] == [] and Role.CONTROL not in device.blocks
+
+
+def test_names_line_up_within_their_block(host):
+    host, model, common, area = host
+    device = host.device('stage')
+
+    def widths(role):
+        return {row.caption_label.width() for row in device.blocks[role].rows}
+
+    assert len(widths(Role.CONTROL)) == 1  # x alone
+    narrow = widths(Role.CONTROL).pop()
+    model.set_in_use('stage/gain', True)  # 'stage · GAIN' is longer than 'stage · X'
+    [wide] = widths(Role.CONTROL)
+    assert wide > narrow
+    model.set_in_use('stage/gain', False)
+    assert widths(Role.CONTROL) == {narrow}  # back to the longest name still in the block
+    assert widths(Role.MEASUREMENT) != {wide}  # another block, its own width
+
+
+def test_the_header_plus_menu_shows_and_hides_rows(host):
+    host, model, common, area = host
+    bar = host.device('stage').blocks[Role.CONTROL].bar
+    menu = bar.rows_button.menu()
+    menu.aboutToShow.emit()
+    entries = {action.text(): action for action in menu.actions() if not action.isSeparator()}
+    assert set(entries) == {'X', 'gain', 'power'}  # every row of the device, by role
+    assert entries['X'].isChecked() and not entries['gain'].isChecked()
+    entries['gain'].trigger()
+    assert model.is_in_use('stage/gain') and 'gain' in host.device('stage').rows
+    menu.aboutToShow.emit()
+    entries = {action.text(): action for action in menu.actions() if not action.isSeparator()}
+    entries['power'].trigger()
+    assert not model.is_in_use('stage/power') and Role.MEASUREMENT not in host.device('stage').blocks
+
+
+def test_a_block_drops_the_columns_none_of_its_rows_fills(host):
+    host, model, common, area = host
+    device = host.device('stage')
+    power = device.rows['power']  # a measurement: no value box, no slider
+    assert not power.get_action('power_value_slot').action.isVisible()
+    assert not power.get_action('power_slider_slot').action.isVisible()
+    model.set_in_use('stage/gain', True)  # a control without a readback: no display, but a value box
+    gain = device.rows['gain']
+    assert gain.used_slots == {'value'}
+    x = device.rows['x']
+    assert x.used_slots == {'display', 'value'}  # its readback's display, no slider declared
+    assert gain.get_action('gain_display_slot').action.isVisible()  # kept: x fills it in the same block
+    model.set_in_use('stage/x', False)
+    assert not gain.get_action('gain_display_slot').action.isVisible()
+
+
+def test_show_graph_opens_and_closes_a_viewer(host):
+    host, model, common, area = host
+    device = host.device('stage')
+    show_graph(host, 'power', 'power')
+    assert {name: title for name, (title, _) in common.viewers.items()} == {'stage/power': 'stage/power'}
+    assert device.open_viewers['power'].viewer.listening
+    show_graph(host, 'x', 'x_readback')  # a control's graph is its readback's
+    assert set(common.viewers) == {'stage/power', 'stage/x_readback'}
+    show_graph(host, 'power', 'power')
+    assert set(common.viewers) == {'stage/x_readback'} and 'power' not in device.open_viewers
+    assert model.is_in_use('stage/power')  # the tick is the row's, not the graph's
+
+
+def test_show_graph_of_a_control_without_readback(host):
+    host, model, common, area = host
+    model.set_in_use('stage/gain', True)
+    show_graph(host, 'gain', 'gain')
+    assert set(common.viewers) == {'stage/gain'}
+
+
+def test_unticking_a_row_closes_its_viewers(host):
+    host, model, common, area = host
+    show_graph(host, 'x', 'x_readback')
+    model.set_in_use('stage/x', False)
+    assert common.viewers == {} and host.device('stage').open_viewers == {}
+    model.set_in_use('stage/x', True)  # back, with its graph closed
+    assert not host.device('stage').rows['x'].get_action('x_readback_show_graph').isChecked()
+
+
+def test_placing_a_device_in_its_own_dock(host):
+    host, model, common, area = host
+    show_graph(host, 'power', 'power')
+    show_graph(host, 'x', 'x_readback')
+    model.set_device_placement(model.instrument('stage'), Placement.DEVICE)
+    device = host.device('stage')
+    assert device.dock is not None and 'stage' in area.docks
+    assert row_names(common, Role.CONTROL) == [] and row_names(common, Role.MEASUREMENT) == []
+    assert common.viewers == {}  # the viewers went with their rows
+    assert device.rows_block.layout.count() == 3 and device.viewers.layout.count() == 2  # its header, 2 rows
+    assert all(slot.viewer.listening for slot in device.open_viewers.values())
+
+    model.set_placement('stage/power', Placement.COMMON)  # one row back with the detectors
+    assert row_names(common, Role.MEASUREMENT) == ['power'] and set(common.viewers) == {'stage/power'}
+    dock = device.dock
+    assert dock is not None
+    model.set_placement('stage/x', Placement.COMMON)  # nothing left in it: the device dock goes
+    assert device.dock is None
+
+
+def test_closing_from_the_panel_stops_the_grabs(host, qtbot):
+    host, model, common, area = host
+    row = host.device('stage').rows['power']
+    grab = row.get_action('power_grab')
+    grab.trigger()
+    assert grab.isChecked()
+    model.instrument('stage').initialize(False)  # the panel's Ini. button, or Close all
+    assert not grab.isChecked()
+
+
+def test_removing_the_device_removes_everything(host):
+    host, model, common, area = host
+    show_graph(host, 'power', 'power')
+    model.set_placement('stage/x', Placement.DEVICE)
+    model.remove(model.instrument('stage'))
+    assert common.blocks == {Role.CONTROL: [], Role.MEASUREMENT: []} and common.viewers == {}
+
+
+def test_a_device_shows_its_settings_in_the_settings_dock(host, qtbot):
+    host, model, common, area = host
+    from pymodaq_gui.utils import Dock
+    settings_dock = Dock('Settings')
+    area.addDock(settings_dock)
+    host.settings_dock = settings_dock
+    instrument = model.instrument('stage')
+    instrument.show_settings(True)
+    device = host.device('stage')
+    assert device.settings_panel.widget in settings_dock.widgets  # attached by default
+    assert device.bar.get_action('show_settings').isChecked()
+    instrument.show_settings(False)
+    assert not instrument.settings_shown and not device.bar.get_action('show_settings').isChecked()
+
+
+# ── In the Dashboard ─────────────────────────────────────────────────────────
+
+
+def placed_docks(dashboard) -> dict:
+    """The docks in the Dashboard's dock area. Not ``dockarea.docks``: a closed pyqtgraph ``Dock`` is in a reference
+    cycle (its ``dockdrop`` and ``label`` point back to it), so it stays in that weak dictionary until a collection"""
+    return dashboard.dockarea.findAll()[1]
+
+
+@pytest.fixture
+def dashboard(qtbot, monkeypatch):
+    import qt_themes
+    from pymodaq_utils.config import GlobalConfig
+    from pymodaq.dashboard import create_load_dashboard
+    config = GlobalConfig()
+    qt_themes.set_theme(theme=config('gui', 'style', 'theme')[0], style=config('gui', 'style', 'style')[0])
+    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'stage': Stage}[name])
+    shared_ui, dashboard = create_load_dashboard()
+    qtbot.addWidget(shared_ui.mainwindow)
+    yield dashboard
+    shared_ui.quit_fun()
+
+
+def test_the_dashboard_loads_places_and_removes_devices(dashboard, qtbot, tmp_path):
+    [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=41,
+                                                 settings_state={'children': {'speed': {'value': 3.0}}},
+                                                 in_use={'x', 'power', 'vanished'})])
+    qtbot.waitUntil(lambda: stage.initialized, timeout=3000)
+    assert stage.controller.settings['speed'] == 3.0
+    assert dashboard.devices == [stage]
+    assert dashboard.instruments_model.in_use(stage) == ['stage/power', 'stage/x']
+    assert dashboard.compact_actuator_manager is not None and dashboard.compact_detector_manager is not None
+    dashboard.device_host.device('stage').rows['power'].get_action('power_show_graph').trigger()
+    assert 'stage/power' in placed_docks(dashboard)
+
+    dashboard.instruments_model.set_device_placement(stage, Placement.DEVICE)
+    assert 'stage' in placed_docks(dashboard) and 'stage/power' not in placed_docks(dashboard)
+    assert dashboard.compact_actuator_manager is None  # its only row went to the device dock
+    layout = tmp_path / 'with_device.dock'
+    dashboard.save_layout_state(layout)
+    assert json.loads(layout.read_text())['device_placement'] == {
+        'stage/power': 'device', 'stage/x': 'device', 'stage/gain': 'device'}
+
+    dashboard.instruments_model.set_device_placement(stage, Placement.COMMON)
+    auto_saved = []
+    dashboard.save_layout_state = lambda file=None: auto_saved.append(file)
+    dashboard.load_layout_state(layout)
+    assert set(dashboard.instruments_model.placements().values()) == {'device'}
+    assert auto_saved == []  # applying a layout does not overwrite the experiment's own while it is half done
+
+    key = HardwareKey(hardware_class=Stage, controller_id=41)
+    assert HardwareRegistry.get().ref_count(key) == 1
+    dashboard.remove_devices()
+    assert dashboard.devices == [] and HardwareRegistry.get().ref_count(key) == 0
+
+
+def test_a_title_already_taken_is_not_loaded(dashboard):
+    [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=42)])
+    assert dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=43)]) == []
+    assert dashboard.devices == [stage]
+    assert HardwareRegistry.get().ref_count(HardwareKey(hardware_class=Stage, controller_id=43)) == 0
+    dashboard.remove_devices()
+
+
+def test_a_device_that_cannot_be_loaded_is_skipped(dashboard):
+    assert dashboard.load_devices([DeviceInfo(title='nope', device='not_installed')]) == []
+    assert dashboard.devices == []
+
+
+def test_legacy_modules_appear_in_the_panel(dashboard, qtbot):
+    dashboard.experiment_manager.execute_entry()  # the default experiment's legacy modules
+    qtbot.waitUntil(lambda: dashboard.experiment_manager.entry_applied, timeout=20000)
+    titles = {instrument.title for instrument in dashboard.instruments_model.legacy}
+    assert titles and titles == {group[0].title for group in
+                                 group_legacy_modules(dashboard.modules_manager.modules_all)}

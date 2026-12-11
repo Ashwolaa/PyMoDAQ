@@ -36,6 +36,7 @@ from pymodaq_gui.parameter import utils as putils
 from pymodaq_gui.utils.custom_app import CustomApp
 from pymodaq_gui.utils.enums import MenuToolbarNames
 from pymodaq_gui.config import get_set_layout_path
+from pymodaq_gui.utils.file_io import select_file
 from pymodaq_gui.utils.widgets.window import make_window
 
 from pymodaq.utils.managers.modules.modules_manager import ModulesManager
@@ -56,6 +57,10 @@ from pymodaq.extensions import ExtensionEnum
 from pymodaq.utils.shared_ui import SharedUI
 from pymodaq.utils.managers.state.state_manager import StateManager
 from pymodaq.utils.managers.extra_managers import get_extra_managers, show_toolbar_in_dashboard
+from pymodaq.utils.managers.experiment.devices import DeviceInfo
+from pymodaq.utils.managers.instruments.host import DashboardCommonDocks, DeviceHost
+from pymodaq.utils.managers.instruments.model import DeviceInstrument, InstrumentsModel
+from pymodaq.utils.managers.instruments.panel import InstrumentsPanel
 
 from pymodaq_gui.managers.manager_base import ManagerActions, ManagerBase # should be imported afterwards
 
@@ -71,6 +76,10 @@ config = Config()
 
 get_instrument_plugins()
 extensions = get_extensions()
+
+
+DEVICE_PLACEMENT_KEY = 'device_placement'  # in a layout file: {row key: 'common' or 'device'}
+INSTRUMENTS_DOCK_SIZE = (300, 300)
 
 
 class ManagerEnums(BaseEnum):
@@ -187,6 +196,10 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
         self.modules_manager = ModulesManager()
         self.module_creator = ModuleCreator(self)
+        self.instruments_model = InstrumentsModel()  # every instrument, shown in the Instruments panel
+        self._device_keys: dict[str, object] = {}  # a device's registry key, by title
+        self._applying_layout = False
+        self.modules_manager.modules_added_signal.connect(self.update_instruments)
 
         self.actuators_modules: list[DAQ_Move] = []
         self.detector_modules: list[DAQ_Viewer] = []
@@ -532,6 +545,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self.remove_modules(self.module_creator.stop_loading())
             self.remove_actuators(self.actuators_modules)
             self.remove_detectors(self.detector_modules)
+            self.remove_devices()
+            self.instruments_panel.stop_following()  # its widget goes with the Dashboard's
 
             self.experiment_manager.quit_fun()
             self.state_manager.quit_fun()
@@ -573,34 +588,94 @@ class DashBoard(CustomApp, LECOComponentMixin):
         """
         Load and restore a layout state from the select_file obtained pathname file.
 
+        The rows of the devices are placed first, as the file says (their docks must exist to be arranged).
+
         See Also
         --------
         utils.select_file
         """
         try:
-            file = layout_mod.load_layout_state(self.dockarea, file)
-            self.settings.child("loaded_files", "layout_file").setValue(file)
+            if file is None:
+                file = select_file(start_path=get_set_layout_path(), save=False, ext='dock')
+            if file is None:
+                return
+            state = layout_mod.read_layout_file(file)
+            self._applying_layout = True  # a placement change would save the layout being replaced
+            try:
+                self.instruments_model.restore_placements(state.get(DEVICE_PLACEMENT_KEY, {}))
+                self.dockarea.restoreState(state)
+            finally:
+                self._applying_layout = False
+            self.settings.child("loaded_files", "layout_file").setValue(Path(file).name)
         except Exception as e:
             logger.exception(str(e))
+
+    def restore_device_placements(self):
+        """Place the device rows as the experiment's layout file says, if it has one (the docks' arrangement
+        itself is only applied by Load Layout)"""
+        if self.experiment_file is None:
+            return
+        path = get_set_layout_path().joinpath(self.experiment_file.stem + ".dock")
+        if not path.is_file():
+            return
+        try:
+            placements = layout_mod.read_layout_file(path).get(DEVICE_PLACEMENT_KEY, {})
+        except Exception as e:
+            logger.warning(f'The device placements of {path} could not be read: {e}')
+            return
+        self._applying_layout = True
+        try:
+            self.instruments_model.restore_placements(placements)
+        finally:
+            self._applying_layout = False
 
     def save_layout_state(self, file=None):
         """
         Save the current layout state in the select_file obtained pathname file.
-        The layout is saved as json.
+        The layout is saved as json, with the placement of each device row.
 
         See Also
         --------
         utils.select_file
         """
         try:
-            layout_mod.save_layout_state(self.dockarea, file)
+            layout_mod.save_layout_state(self.dockarea, file,
+                                         extra={DEVICE_PLACEMENT_KEY: self.instruments_model.placements()})
         except Exception as e:
             logger.exception(str(e))
 
-    def save_layout_state_auto(self):
+    def save_layout_state_auto(self, *_args):
+        if self._applying_layout:
+            return
         if self.experiment_file is not None:
             path = get_set_layout_path().joinpath(self.experiment_file.stem + ".dock")
             self.save_layout_state(path)
+
+    def compact_manager(self, actuators: bool) -> ActuatorCompactDock | DetectorCompactDock:
+        """The compact Actuators (or Detectors) dock, created and shown the first time it is needed"""
+        if actuators:
+            if self.compact_actuator_manager is None:
+                self.create_compact_actuator_manager()
+                if self.compact_detector_manager is not None:
+                    self.compact_actuator_manager.show('bottom', self.compact_detector_manager.dock)
+                else:
+                    self.compact_actuator_manager.show('top')
+            return self.compact_actuator_manager
+        if self.compact_detector_manager is None:
+            self.create_compact_detector_manager()
+            self.compact_detector_manager.show('top')
+        return self.compact_detector_manager
+
+    def remove_from_compact_manager(self, actuators: bool, toolbar: QtWidgets.QToolBar):
+        """Take a row that is not a module's (a device's) out of a compact dock, closed once empty"""
+        attribute = 'compact_actuator_manager' if actuators else 'compact_detector_manager'
+        compact = getattr(self, attribute)
+        if compact is None:
+            return
+        if compact.remove_widget(toolbar):
+            compact.close()
+            setattr(self, attribute, None)
+        toolbar.setParent(None)
 
     def create_compact_actuator_manager(self):
         self.compact_actuator_manager = ActuatorCompactDock(
@@ -937,6 +1012,67 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self._update_init_tree_for(self.actuators_modules, "actuators")
         self._update_init_tree_for(self.detector_modules, "detectors")
 
+    # ── Capabilities devices and the Instruments panel ───────────────────────
+
+    def update_instruments(self):
+        """Show the current legacy modules in the Instruments panel, grouped by controller"""
+        self.instruments_model.set_legacy_modules(self.modules_manager.modules_all)
+
+    @property
+    def devices(self) -> list[DeviceInstrument]:
+        """The Capabilities devices of the Dashboard"""
+        return self.instruments_model.devices
+
+    def load_devices(self, devices: list[DeviceInfo]) -> list[DeviceInstrument]:
+        """Add the devices of an experiment, and open the ones to open at load
+
+        A device that cannot be loaded (its class is not installed any more, it fails its checks) is reported and
+        skipped. A quantity in use in the experiment that the device no longer declares is dropped with a
+        warning; one it declares but the experiment does not know is left unticked.
+        """
+        from pymodaq.control_modules.hardware.discovery import load_device_class
+        from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
+
+        added = []
+        for info in devices:
+            if self.instruments_model.has_title(info.title):
+                message = f'The device {info.title} is not loaded: an instrument has the same title'
+                logger.error(message)
+                self.update_status(message, log_type='log')
+                continue
+            try:
+                klass = load_device_class(info.device)
+                key = HardwareKey(hardware_class=getattr(klass, 'hardware_class', None) or klass,
+                                  controller_id=info.controller_id)
+                controller = HardwareRegistry.get().attach(key, klass, info.settings_state)
+            except Exception as e:
+                logger.exception(f'The device {info.title} ({info.device}) could not be loaded: {e}')
+                self.update_status(f'The device {info.title} ({info.device}) could not be loaded: {e}',
+                                   log_type='log')
+                continue
+            instrument = DeviceInstrument(controller, info.title)
+            names = {item.name for item in instrument.items}
+            vanished = sorted(info.in_use - names)
+            if vanished:
+                logger.warning(f'{info.title} no longer declares {vanished}: dropped from the quantities in use')
+            self._device_keys[info.title] = key
+            self.instruments_model.add(instrument, in_use=info.in_use & names)  # the title is free: checked above
+            if info.do_init:
+                instrument.initialize(True)
+            added.append(instrument)
+        return added
+
+    def remove_devices(self, devices: list[DeviceInstrument] = None):
+        """Remove these devices (all of them by default): their rows and viewers go, and each lets go of its
+        hardware thread (the last one closes the device)"""
+        from pymodaq.control_modules.hardware.hardware_registry import HardwareRegistry
+
+        for instrument in list(self.devices if devices is None else devices):
+            self.instruments_model.remove(instrument)
+            key = self._device_keys.pop(instrument.title, None)
+            if key is not None:
+                HardwareRegistry.get().detach(key)
+
     def do_stuff_from_out_bounds(self, out_of_bounds: bool):
         if out_of_bounds:
             logger.warning("Some actuators reached their bounds")
@@ -997,6 +1133,18 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.dockarea.addDock(self.controls_dock, position='right')
         self.controls_dock.setParent(self.parent)
         self.controls_dock.setVisible(False)
+
+        self.instruments_panel = InstrumentsPanel(self.instruments_model)
+        self.instruments_dock = Dock('Instruments', size=INSTRUMENTS_DOCK_SIZE)
+        self.instruments_dock.addWidget(self.instruments_panel.widget)
+        self.dockarea.addDock(self.instruments_dock, position='left')
+        self.device_host = DeviceHost(self.instruments_model, DashboardCommonDocks(self), self.dockarea,
+                                      settings_dock=self.settings_dock)
+        self.device_host.message.connect(lambda text: self.update_status(text, log_type='log'))
+        self.instruments_model.placement_changed.connect(self.save_layout_state_auto)
+        self.instruments_model.in_use_changed.connect(
+            lambda key, used: self.experiment_manager.set_device_in_use(key, used)
+            if self.experiment_manager is not None else None)
 
     def value_changed(self, param: Parameter):
         if param.name() == "log_level":

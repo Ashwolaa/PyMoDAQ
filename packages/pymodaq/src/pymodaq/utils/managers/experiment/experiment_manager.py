@@ -27,6 +27,8 @@ from pymodaq.utils.managers.modules.loader import PluginInfo, ModuleLoader
 from pymodaq.control_modules.utils import ControllerStatus
 from pymodaq.utils.daq_utils import copy_experiment
 from pymodaq.utils.managers.experiment import utils  # noqa , to register groupemove and groupdet Parameters
+from pymodaq.utils.managers.experiment.devices import (DEVICE_GROUP, DEVICE_GROUP_PARAM, device_entry_of,
+                                                      devices_from_experiment, ensure_device_group)
 from pymodaq.control_modules.daq_move import DAQ_Move
 from pymodaq.control_modules.daq_viewer import DAQ_Viewer
 if TYPE_CHECKING:
@@ -44,7 +46,9 @@ class ExperimentManager(DashboardMixin, ManagerBase):
     params_act = [{'title': 'Actuators:', 'name': ModuleType.Actuator.value, 'type': 'groupmove'}]
     params_det = [{'title': 'Detectors:', 'name': ModuleType.Detector.value, 'type': 'groupdet'}]
 
-    params = params_act + params_det
+    params_device = [DEVICE_GROUP_PARAM]
+
+    params = params_act + params_det + params_device
 
     entry_type = 'experiment'
     entry_extension ='.xml'
@@ -79,18 +83,41 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             child.remove()
         for child in self.settings.child(ModuleType.Detector.value).children():
             child.remove()
+        for child in self.settings.child(DEVICE_GROUP).children():
+            child.remove()
 
     def save_entries(self, entry_path: Path = None):
-        """ Particular implementation to save entries for this inherited Manager """
+        """ Particular implementation to save entries for this inherited Manager
+
+        An empty Devices group is left out of the file: an experiment without devices is saved as before they
+        existed, so it does not look modified once loaded (see :func:`ensure_device_group`).
+        """
 
         if entry_path is None:
             entry_path = self.entry_filepath
 
-        ioxml.parameter_to_xml_file(
-            self.settings,
-            entry_path,
-            overwrite=True,
-        )
+        xml_elt = ioxml.walk_parameters_to_xml(param=self.settings)
+        devices = xml_elt.find(DEVICE_GROUP)
+        if devices is not None and len(devices) == 0:
+            xml_elt.remove(devices)
+        ioxml.element_to_xml_file(xml_elt, entry_path)
+
+    def set_device_in_use(self, key: str, in_use: bool):
+        """Write a tick of the Instruments panel in the experiment, as unsaved changes (saved with the experiment)
+
+        Parameters
+        ----------
+        key : str
+            ``'device/quantity'``, the row's key
+        in_use : bool
+            Whether the row is shown
+        """
+        from pymodaq.utils.managers.instruments.model import split_key
+        title, name = split_key(key)
+        entry = device_entry_of(self.settings, title)
+        if entry is None or name not in [child.name() for child in entry.child('quantities').children()]:
+            return
+        entry.child('quantities', name).setValue(in_use)
 
     def get_entry_folder(self, **kwargs_to_entry_folder) -> Path:
         """Get the folder path where the managed entries are stored."""
@@ -107,13 +134,15 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         Should not be called directly, use :attr:`execute_entry` instead.
         """
         try:
-            if len(self.dashboard.actuators_modules) != 0 or len(self.dashboard.detector_modules) != 0:
+            if (len(self.dashboard.actuators_modules) != 0 or len(self.dashboard.detector_modules) != 0 or
+                    len(self.dashboard.devices) != 0):
                 ret = dialog(title=f'Warning!',
                              message=f'Are you sure you want '
                                      f'to load a new {self.entry_type.capitalize()}: {entry.stem}? \n')
                 if ret:
                     self.dashboard.remove_actuators(self.dashboard.actuators_modules)
                     self.dashboard.remove_detectors(self.dashboard.detector_modules)
+                    self.dashboard.remove_devices()
                     for area in self.dashboard.dockarea.tempAreas:
                         area.window().close()
                 else:
@@ -148,6 +177,12 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         )
 
         self.dashboard.modules_manager.add_modules(modules)  # trigger an update of the master list
+        try:
+            self.dashboard.load_devices(devices_from_experiment(self.settings))
+        except ValueError as e:  # two devices with one title...: the experiment has to be fixed
+            logger.error(f'The devices of {self.entry} were not loaded: {e}')
+            self.dashboard.update_status(f'The devices of {self.entry} were not loaded: {e}', log_type='log')
+        self.dashboard.restore_device_placements()
 
         self.dashboard.mainwindow.setVisible(True)
         for area in self.dashboard.dockarea.tempAreas:
@@ -169,6 +204,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         """ Update the Manager UI after a given entry as been selected/updated """
         if entry.exists():
             self.settings = entry
+            ensure_device_group(self.settings)
         else:
 
             self.settings = Parameter.create(title='Experiment', name='Preset', type='group',
