@@ -157,6 +157,12 @@ class HardwareThread(QObject):
         """True when called on the hardware thread. Safe from any Python thread."""
         return threading.get_ident() == self._device_ident
 
+    @Slot(object)
+    def open_with(self, params_state: dict) -> None:
+        """Open the hardware with *params_state* (the GUI's settings): kept for the next openings too"""
+        self._params_state = params_state
+        self.ini_hardware()
+
     @Slot()
     def ini_hardware(self) -> None:
         """Create the plugin and open the hardware.

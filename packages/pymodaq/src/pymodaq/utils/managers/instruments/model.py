@@ -184,11 +184,11 @@ class DeviceInstrument(Instrument):
         return self.controller.connected
 
     def initialize(self, do_init: bool = True) -> None:
-        from qtpy.QtCore import QMetaObject, Qt
-        if not do_init:
+        if do_init:
+            self.controller.open_device()
+        else:
             self.about_to_close.emit()
-        method = 'ini_hardware' if do_init else 'close_hardware'
-        QMetaObject.invokeMethod(self.controller.thread, method, Qt.ConnectionType.QueuedConnection)
+            self.controller.close_device()
 
     def show_settings(self, show: bool = True) -> None:
         changed = show != self.settings_shown

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pyqtgraph.parametertree import ParameterTree
 from qtpy import QtWidgets
-from qtpy.QtCore import QMetaObject, QObject, Qt, Signal
+from qtpy.QtCore import QObject, Signal
 
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.utils.styling import ThemeColor
@@ -70,12 +70,12 @@ class InstrumentBar(QObject, ActionManager):
 
     def initialize(self) -> None:
         """Open the device on its hardware thread. The status line reports the result."""
-        QMetaObject.invokeMethod(self.controller.thread, 'ini_hardware', Qt.ConnectionType.QueuedConnection)
+        self.controller.open_device()
 
     def close_device(self) -> None:
         """Close the device on its hardware thread, after :attr:`about_to_close`."""
         self.about_to_close.emit()
-        QMetaObject.invokeMethod(self.controller.thread, 'close_hardware', Qt.ConnectionType.QueuedConnection)
+        self.controller.close_device()
 
     def _set_device_open(self, opened: bool) -> None:
         if opened:
