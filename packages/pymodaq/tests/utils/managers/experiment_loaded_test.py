@@ -1,0 +1,150 @@
+"""The loaded experiment of the experiment manager: its own tree, where the Dashboard writes its changes back"""
+import pytest
+
+from pymodaq_gui.parameter import Parameter, ioxml
+
+from pymodaq.control_modules.devices import discovery
+from pymodaq.control_modules.devices.capabilities import measurement
+from pymodaq.utils.config import get_set_experiment_path
+from pymodaq.utils.managers.experiment.devices import DEVICE_GROUP, devices_from_experiment
+from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
+
+FIRST = 'experiment_loaded_test_first'
+SECOND = 'experiment_loaded_test_second'
+
+
+class Probe:
+    params: list = []
+    power = measurement(units='W')
+    current = measurement(units='A')
+
+    def open(self, settings):
+        pass
+
+    def close(self):
+        pass
+
+    def read(self, names=None, fresh=True):
+        return None
+
+
+@pytest.fixture
+def probe_installed(monkeypatch):
+    monkeypatch.setattr(discovery, 'get_device_names', lambda: ['probe'])
+    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'probe': Probe}[name])
+
+
+@pytest.fixture
+def manager(qtbot, probe_installed):
+    """A manager with two experiments saved, FIRST holding one probe, SECOND none; FIRST selected"""
+    manager = ExperimentManager()
+    qtbot.addWidget(manager.mainwindow)
+    folder = get_set_experiment_path()
+    for name, devices in ((FIRST, ['probe']), (SECOND, [])):
+        settings = Parameter.create(name='Preset', type='group', children=ExperimentManager.params)
+        for device in devices:
+            settings.child(DEVICE_GROUP).addNew(device)
+        manager.save_entries(folder / f'{name}.xml', settings=settings)
+    manager.update_action_list()
+    for name in (FIRST, SECOND):  # as the manager writes them once read (reading renames the root)
+        manager.update_entry(name)
+        manager.save_entries(folder / f'{name}.xml')
+    manager.update_entry(FIRST)
+    yield manager
+    manager.quit_fun()
+    for name in (FIRST, SECOND, 'experiment_loaded_test_named'):
+        (folder / f'{name}.xml').unlink(missing_ok=True)
+
+
+def titles(settings: Parameter) -> list[str]:
+    return [device.title for device in devices_from_experiment(settings)]
+
+
+def test_nothing_is_loaded_at_first(manager):
+    assert manager.loaded is None and manager.loaded_name is None
+    assert not manager.has_unsaved_loaded()
+    manager.set_device_in_use('probe_00/power', False)  # nowhere to write: nothing happens
+    manager.remove_device_entry('probe_00')
+
+
+def test_a_tick_is_written_in_the_loaded_experiment_not_the_selected_one(manager):
+    manager.set_loaded(manager.settings, FIRST)
+    manager.update_entry(SECOND)
+    manager.update_entry(FIRST)  # FIRST selected again: the loaded tree, not a copy from its file
+    assert manager.settings is manager.loaded
+
+    manager.update_entry(SECOND)
+    selected = manager.settings
+    manager.set_device_in_use('probe_00/power', False)
+    assert devices_from_experiment(manager.loaded)[0].in_use == {'current'}
+    assert selected is not manager.loaded and titles(selected) == []
+
+
+def test_unsaved_changes_of_the_loaded_experiment(manager):
+    manager.set_loaded(manager.settings, FIRST)
+    assert not manager.has_unsaved_loaded()
+    changes = []
+    manager.loaded_changed.connect(lambda: changes.append(True))
+
+    manager.set_device_in_use('probe_00/power', False)
+    assert manager.has_unsaved_loaded() and changes
+
+    manager.update_entry(SECOND)  # saved even though another one is selected
+    assert manager.save_loaded()
+    assert not manager.has_unsaved_loaded()
+    saved = Parameter.create(**ioxml.xml_file_to_parameter_dict(manager.entry_path_from_name(FIRST)))
+    assert devices_from_experiment(saved)[0].in_use == {'current'}
+
+
+def test_adding_and_removing_a_device(manager):
+    manager.set_loaded(manager.settings, FIRST)
+    manager.add_device_entry('probe', title='other probe', controller_id=3)
+    assert titles(manager.loaded) == ['probe_00', 'other probe']
+    [_, added] = devices_from_experiment(manager.loaded)
+    assert (added.device, added.controller_id, added.in_use) == ('probe', 3, {'power', 'current'})
+
+    manager.remove_device_entry('probe_00')
+    assert titles(manager.loaded) == ['other probe']
+    assert manager.has_unsaved_loaded()
+
+
+def test_adding_with_nothing_loaded_starts_an_unnamed_experiment(manager):
+    manager.add_device_entry('probe', title='probe', controller_id=1)
+    assert manager.loaded is not None and manager.loaded_name is None
+    assert titles(manager.loaded) == ['probe']
+    assert titles(manager.settings) == ['probe_00']  # the selected one is left alone
+    assert manager.has_unsaved_loaded()
+
+
+def test_saving_an_unnamed_experiment_asks_its_name(manager):
+    manager.add_device_entry('probe', title='probe', controller_id=1)
+    manager.ask_name = lambda: None  # cancelled
+    assert not manager.save_loaded()
+    assert manager.loaded_name is None
+
+    manager.ask_name = lambda: 'experiment_loaded_test_named'
+    assert manager.save_loaded()
+    assert manager.loaded_name == 'experiment_loaded_test_named'
+    assert 'experiment_loaded_test_named' in manager.entries
+    assert not manager.has_unsaved_loaded()
+
+
+def test_a_new_experiment_does_not_empty_the_loaded_one(manager):
+    manager.set_loaded(manager.settings, FIRST)
+    manager.do_things_for_new_creation()
+    assert titles(manager.loaded) == ['probe_00']
+    assert titles(manager.settings) == []
+
+
+def test_saving_from_the_window_saves_the_loaded_experiment(manager):
+    manager.set_loaded(manager.settings, FIRST)
+    manager.set_device_in_use('probe_00/power', False)
+    manager.save_check(FIRST, bypass_dialog=True)  # the window's Save, FIRST selected: the same tree
+    assert not manager.has_unsaved_loaded()
+
+
+def test_a_file_not_written_by_the_manager_is_not_a_change(manager):
+    path = manager.entry_path_from_name(FIRST)
+    path.write_text(path.read_text().replace('><', '>\n<'))  # same experiment, other layout
+    manager.set_loaded(manager.create_parameter(path), FIRST)
+    assert not manager.has_unsaved_loaded()

@@ -102,6 +102,13 @@ def device_entry(device: str, title: str, name: str, controller_id: int = 0, dev
         ]}
 
 
+def add_device_entry(group: Parameter, device: str, title: str, controller_id: int) -> Parameter:
+    """Add an entry to the Devices group *group* of an experiment, for the device class named *device*"""
+    index = find_last_index(group.children(), DEVICE_GROUP, format_string='02.0f')
+    return group.addChild(device_entry(device, title=title, name=f'{DEVICE_GROUP}{index}',
+                                       controller_id=controller_id))
+
+
 class ExperimentScalableGroupDevice(GroupParameter):
     """The Devices group of an experiment: its Add menu lists the installed devices"""
 
@@ -118,8 +125,7 @@ class ExperimentScalableGroupDevice(GroupParameter):
         index = find_last_index(self.children(), DEVICE_GROUP, format_string='02.0f')
         taken = [child['info', 'controller_ID'] for child in self.children()
                  if child['info', 'type'] == device]
-        self.addChild(device_entry(device, title=f'{device}_{index}', name=f'{DEVICE_GROUP}{index}',
-                                   controller_id=max(taken, default=-1) + 1))
+        add_device_entry(self, device, title=f'{device}_{index}', controller_id=max(taken, default=-1) + 1)
 
 
 registerParameterType('groupdevice', ExperimentScalableGroupDevice, override=True)

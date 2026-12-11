@@ -8,6 +8,9 @@ import pymodaq.dashboard as dashboard_module
 import pymodaq.utils.managers.experiment.experiment_manager as experiment_manager_module
 from pymodaq.dashboard import create_load_dashboard
 from pymodaq.utils.config import get_set_experiment_path
+from pymodaq.control_modules.devices import discovery
+from pymodaq.control_modules.devices.capabilities import measurement
+from pymodaq.utils.managers.experiment.devices import devices_from_experiment
 from pymodaq_utils.config import GlobalConfig
 
 config = GlobalConfig()
@@ -97,3 +100,86 @@ def test_extension_opened_with_another_experiment_selected(qtbot, dashboard):
     dashboard.roi_manager.do_things_after_experiment_set = lambda name, *args: names.append(name)
     dashboard.roi_manager.apply_current_experiment()
     assert names == [LOADED]
+
+
+class Thermometer:
+    params: list = []
+    temperature = measurement(units='K')
+
+    def open(self, settings):
+        pass
+
+    def close(self):
+        pass
+
+    def read(self, names=None, fresh=True):
+        raise NotImplementedError
+
+
+@pytest.fixture
+def thermometer(monkeypatch):
+    monkeypatch.setattr(discovery, 'get_device_names', lambda: ['thermometer'])
+    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'thermometer': Thermometer}[name])
+
+
+def device_titles(settings):
+    return [device.title for device in devices_from_experiment(settings)]
+
+
+def test_the_loaded_experiment_is_kept_apart(qtbot, dashboard):
+    manager = dashboard.experiment_manager
+    assert manager.loaded is None
+    load(qtbot, dashboard, LOADED)
+    assert manager.loaded_name == LOADED and manager.is_loaded
+    assert not manager.has_unsaved_loaded()
+
+
+def test_a_device_added_or_removed_is_written_in_the_loaded_experiment(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    manager.entry = OTHER
+    device = dashboard.add_device('thermometer')
+    assert device_titles(manager.loaded) == ['thermometer']
+    assert device_titles(manager.settings) == []  # OTHER, selected
+    assert manager.has_unsaved_loaded()
+
+    dashboard.instruments_panel.confirm_remove = lambda title: True
+    dashboard.instruments_model.request_remove(device)
+    assert device_titles(manager.loaded) == []
+    assert dashboard.devices == []
+
+
+def test_loading_reads_the_file_not_the_unsaved_changes(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    load(qtbot, dashboard, LOADED)
+    assert device_titles(manager.loaded) == [] and dashboard.devices == []
+    assert not manager.has_unsaved_loaded()
+
+
+def test_clearing_the_dashboard_for_a_loading_writes_nothing_back(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    assert manager.save_loaded()
+    load(qtbot, dashboard, OTHER)  # the thermometer goes: not removed from LOADED
+    manager.entry = LOADED
+    assert device_titles(manager.settings) == ['thermometer']
+
+
+def test_a_cancelled_loading_keeps_the_loaded_experiment(qtbot, dashboard, thermometer, monkeypatch):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('thermometer')
+    monkeypatch.setattr(experiment_manager_module, 'dialog', lambda **kwargs: False)  # no, keep this one
+    manager.execute_entry(manager.entry_path_from_name(OTHER))
+    assert manager.loaded_name == LOADED and device_titles(manager.loaded) == ['thermometer']
+
+
+def test_nothing_is_loaded_after_a_failed_loading(qtbot, dashboard):
+    load(qtbot, dashboard, LOADED)
+    manager = dashboard.experiment_manager
+    manager.load_control_modules = lambda plugins: manager._on_load_failed('a module cannot be created')
+    manager.execute_entry(manager.entry_path_from_name(OTHER))
+    assert manager.loaded is None

@@ -151,9 +151,10 @@ def test_a_tick_from_the_panel_is_written_in_the_experiment(stage_installed, qtb
     qtbot.addWidget(manager.mainwindow)
     manager.settings = experiment()
     manager.settings.child(DEVICE_GROUP).addNew('stage')
+    manager.set_loaded(manager.settings, 'with a stage')
     manager.set_device_in_use('stage_00/power', False)
     manager.set_device_in_use('stage_00/x_readback', True)  # not a row: nothing to write
     manager.set_device_in_use('other/power', True)  # not a device of this experiment
-    [info] = devices_from_experiment(manager.settings)
+    [info] = devices_from_experiment(manager.loaded)
     assert info.in_use == {'x'}
     manager.quit_fun()

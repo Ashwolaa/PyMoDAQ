@@ -469,7 +469,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.connect_action("save_layout", self.save_layout_state)
         self.connect_action("show_log_widget", self.show_log_widget)
         self.connect_action('show_instruments', self.show_instruments)
-        self.instruments_model.remove_requested.connect(lambda device: self.remove_devices([device]))
+        self.instruments_model.remove_requested.connect(self.remove_device_by_user)
         self.modules_manager.modules_added_signal.connect(self._update_add_module_menus)
 
         # self.connect_action('show_remote', self.show_remote)
@@ -560,8 +560,15 @@ class DashBoard(CustomApp, LECOComponentMixin):
         used |= {key.controller_id for key in self._device_keys.values()}
         controller_id = next(i for i in range(1, len(used) + 2) if i not in used)
         added = self.load_devices([DeviceInfo(title=title, device=name, controller_id=controller_id, do_init=True)])
+        if added:  # an unsaved change of the loaded experiment (a new unnamed one if nothing is loaded)
+            self.experiment_manager.add_device_entry(name, title=title, controller_id=controller_id)
         self.show_instruments(True)
         return added[0] if added else None
+
+    def remove_device_by_user(self, device: DeviceInstrument):
+        """Remove *device*, as the user asked from the Instruments panel: removed from the loaded experiment too"""
+        self.experiment_manager.remove_device_entry(device.title)
+        self.remove_devices([device])
 
     def show_log_widget(self, show=True):
         self.logger_widget.setVisible(show)

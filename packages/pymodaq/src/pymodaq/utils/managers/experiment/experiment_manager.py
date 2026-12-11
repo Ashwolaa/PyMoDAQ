@@ -4,9 +4,10 @@ from pymodaq.control_modules.enums import DAQTypesEnum
 
 from pathlib import Path
 import shutil
+import tempfile
 import sys
 
-from qtpy import QtWidgets
+from qtpy import QtCore, QtWidgets
 
 from pymodaq_gui.parameter.utils import iter_children_params
 from pymodaq_utils.logger import set_logger, get_module_name
@@ -27,8 +28,9 @@ from pymodaq.utils.managers.modules.loader import PluginInfo, ModuleLoader
 from pymodaq.control_modules.utils import ControllerStatus
 from pymodaq.utils.daq_utils import copy_experiment
 from pymodaq.utils.managers.experiment import utils  # noqa , to register groupemove and groupdet Parameters
-from pymodaq.utils.managers.experiment.devices import (DEVICE_GROUP, DEVICE_GROUP_PARAM, device_entry_of,
-                                                      devices_from_experiment, ensure_device_group)
+from pymodaq.utils.managers.experiment.devices import (DEVICE_GROUP, DEVICE_GROUP_PARAM, add_device_entry,
+                                                      device_entry_of, devices_from_experiment,
+                                                      ensure_device_group)
 from pymodaq.control_modules.daq_move import DAQ_Move
 from pymodaq.control_modules.daq_viewer import DAQ_Viewer
 if TYPE_CHECKING:
@@ -41,7 +43,29 @@ logger = set_logger(get_module_name(__file__))
 experiment_path = get_set_experiment_path()
 
 
+def _ask_name() -> str | None:
+    name, ok = QtWidgets.QInputDialog.getText(None, 'Save the experiment', 'Experiment name:',
+                                              QtWidgets.QLineEdit.EchoMode.Normal)
+    return name if ok and name else None
+
+
 class ExperimentManager(DashboardMixin, ManagerBase):
+    """The experiments: the one selected in its list, shown in its window, and the one loaded in the Dashboard
+
+    The loaded experiment (:attr:`loaded`) is a tree of its own, where the Dashboard writes back what the user
+    changes (ticks, devices added or removed). It is saved with :meth:`save_loaded` only. Selecting it in the list
+    shows that same tree: the window and the Dashboard never edit two copies of it.
+    """
+
+    loaded_changed = QtCore.Signal()  # the loaded experiment was replaced, changed or saved
+
+    # class defaults: the base class's __init__ already selects an entry (see _update_entry)
+    _loaded: Parameter | None = None
+    _loaded_name: str | None = None
+    _loading: Parameter | None = None  # the tree being loaded, the loaded one once the loading is done
+    _reading_file = False  # a loading reads its file, even for the loaded experiment
+    _saved: bytes | None = None  # the loaded experiment's file, as this manager writes it once read
+    ask_name = staticmethod(_ask_name)  # callable() -> name or None, replaceable (tests)
 
     params_act = [{'title': 'Actuators:', 'name': ModuleType.Actuator.value, 'type': 'groupmove'}]
     params_det = [{'title': 'Detectors:', 'name': ModuleType.Detector.value, 'type': 'groupdet'}]
@@ -79,32 +103,162 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             self.update_entry()
         return [path for path in entry_path.iterdir() if path.suffix == self.entry_extension]
 
-    def do_things_for_new_creation(self):
-        for child in self.settings.child(ModuleType.Actuator.value).children():
-            child.remove()
-        for child in self.settings.child(ModuleType.Detector.value).children():
-            child.remove()
-        for child in self.settings.child(DEVICE_GROUP).children():
-            child.remove()
+    @staticmethod
+    def _empty_experiment() -> Parameter:
+        return Parameter.create(title='Experiment', name='Preset', type='group', children=ExperimentManager.params)
 
-    def save_entries(self, entry_path: Path = None):
+    def do_things_for_new_creation(self):
+        # a new tree, not the current one emptied: the current one may be the loaded experiment
+        self.settings = self._empty_experiment()
+
+    def save_entries(self, entry_path: Path = None, settings: Parameter | None = None):
         """ Particular implementation to save entries for this inherited Manager
 
         An empty Devices group is left out of the file: an experiment without devices is saved as before they
         existed, so it does not look modified once loaded (see :func:`ensure_device_group`).
+
+        Parameters
+        ----------
+        entry_path : Path, optional
+            The file; by default the selected experiment's.
+        settings : Parameter, optional
+            The experiment to save; by default the selected one.
         """
 
         if entry_path is None:
             entry_path = self.entry_filepath
 
-        xml_elt = ioxml.walk_parameters_to_xml(param=self.settings)
+        settings = self.settings if settings is None else settings
+        xml_elt = ioxml.walk_parameters_to_xml(param=settings)
         devices = xml_elt.find(DEVICE_GROUP)
         if devices is not None and len(devices) == 0:
             xml_elt.remove(devices)
         ioxml.element_to_xml_file(xml_elt, entry_path)
+        if (settings is self._loaded and self._loaded_name is not None
+                and Path(entry_path) == self.entry_path_from_name(self._loaded_name)):
+            self._saved = Path(entry_path).read_bytes()  # saved from the window too: the same tree
+            self.loaded_changed.emit()
+
+    def _as_written(self, settings: Parameter) -> bytes:
+        """*settings* as :meth:`save_entries` writes them"""
+        with tempfile.TemporaryDirectory() as folder:
+            snapshot = Path(folder).joinpath(f'snapshot{self.entry_extension}')
+            self.save_entries(snapshot, settings=settings)
+            return snapshot.read_bytes()
+
+    def _file_as_written(self, name: str) -> bytes | None:
+        """The file of the experiment *name*, read and written again: a file written by another version (or by
+        hand) is not a change"""
+        path = self.entry_path_from_name(name)
+        if not path.is_file():
+            return None
+        settings = self.create_parameter(path)
+        ensure_device_group(settings)
+        return self._as_written(settings)
+
+    # ── The loaded experiment ────────────────────────────────────────────────
+
+    @property
+    def loaded(self) -> Parameter | None:
+        """The experiment loaded in the Dashboard, with its unsaved changes; None before any loading"""
+        return self._loaded
+
+    @property
+    def loaded_name(self) -> str | None:
+        """The name of the loaded experiment; None if nothing is loaded or it has not been named yet"""
+        return self._loaded_name
+
+    def set_loaded(self, settings: Parameter | None, name: str | None) -> None:
+        """Make *settings* the loaded experiment, named *name* (None: not named yet)"""
+        if self._loaded is not None:
+            try:
+                self._loaded.sigTreeStateChanged.disconnect(self._emit_loaded_changed)
+            except (TypeError, RuntimeError):
+                pass
+        self._loaded = settings
+        self._loaded_name = name if settings is not None else None
+        self._saved = self._file_as_written(name) if settings is not None and name is not None else None
+        if settings is not None:
+            ensure_device_group(settings)
+            settings.sigTreeStateChanged.connect(self._emit_loaded_changed)
+        self.loaded_changed.emit()
+
+    def set_settings(self, settings) -> None:
+        """As the base class, but the loaded experiment is shown as is, not copied: one tree, two views"""
+        if settings is None or settings is not self._loaded:
+            super().set_settings(settings)
+            return
+        if self._settings is not None:
+            try:
+                self.disconnect_tree()
+            except TypeError:
+                pass
+        self._settings = settings
+        with self.tree_batch_update():
+            self.tree.setParameters(self._settings, showTop=False)
+        self.connect_tree()
+
+    def _emit_loaded_changed(self, *_args) -> None:
+        self.loaded_changed.emit()
+
+    def _start_unnamed(self) -> Parameter:
+        """The loaded experiment, a new unnamed one if nothing is loaded"""
+        if self._loaded is None:
+            self.set_loaded(self._empty_experiment(), None)
+        return self._loaded
+
+    def has_unsaved_loaded(self) -> bool:
+        """Whether the loaded experiment differs from its file (an unnamed one always does)"""
+        if self._loaded is None:
+            return False
+        if self._loaded_name is None or self._saved is None:
+            return True
+        return self._as_written(self._loaded) != self._saved
+
+    def save_loaded(self) -> bool:
+        """Save the loaded experiment in its file, asking its name if it has none
+
+        Returns False if nothing is loaded or no name was given.
+        """
+        if self._loaded is None:
+            return False
+        name = self._loaded_name
+        if name is None:
+            name = self.ask_name()
+            if not name:
+                return False
+        new = name not in self.entries
+        self._loaded_name = name
+        self.save_entries(self.entry_path_from_name(name), settings=self._loaded)  # updates _saved
+        if new:
+            self.entries_sync.append_to_list('items', name)
+            self.update_action_list()
+        return True
+
+    def add_device_entry(self, device: str, title: str, controller_id: int) -> None:
+        """Write a device the user added in the loaded experiment (a new unnamed one if nothing is loaded)
+
+        Parameters
+        ----------
+        device : str
+            Its discovery name.
+        title : str
+            Its title, unique in the experiment.
+        controller_id : int
+            Tells apart two devices of the same class.
+        """
+        add_device_entry(self._start_unnamed().child(DEVICE_GROUP), device, title, controller_id)
+
+    def remove_device_entry(self, title: str) -> None:
+        """Remove the device titled *title* from the loaded experiment, if it is there"""
+        if self._loaded is None:
+            return
+        entry = device_entry_of(self._loaded, title)
+        if entry is not None:
+            entry.remove()
 
     def set_device_in_use(self, key: str, in_use: bool):
-        """Write a tick of the Instruments panel in the experiment, as unsaved changes (saved with the experiment)
+        """Write a tick of the Instruments panel in the loaded experiment, as unsaved changes
 
         Parameters
         ----------
@@ -114,8 +268,10 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             Whether the row is shown
         """
         from pymodaq.utils.managers.instruments.model import split_key
+        if self._loaded is None:
+            return
         title, name = split_key(key)
-        entry = device_entry_of(self.settings, title)
+        entry = device_entry_of(self._loaded, title)
         if entry is None or name not in [child.name() for child in entry.child('quantities').children()]:
             return
         entry.child('quantities', name).setValue(in_use)
@@ -141,6 +297,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
                              message=f'Are you sure you want '
                                      f'to load a new {self.entry_type.capitalize()}: {entry.stem}? \n')
                 if ret:
+                    self.set_loaded(None, None)  # nothing is written back while the instruments go
                     self.dashboard.remove_actuators(self.dashboard.actuators_modules)
                     self.dashboard.remove_detectors(self.dashboard.detector_modules)
                     self.dashboard.remove_devices()
@@ -150,6 +307,8 @@ class ExperimentManager(DashboardMixin, ManagerBase):
                     return False
 
             self.is_loaded = False
+            self.set_loaded(None, None)
+            self._loading = self.settings
             plugins_sorted, plugin_list_message = self.list_control_modules_from_experiment()
 
             self.show_subentries(plugin_list_message, title=f'Loading Experiment: {self.entry}')
@@ -169,6 +328,9 @@ class ExperimentManager(DashboardMixin, ManagerBase):
     def finalize_execute(self, modules: list[DAQ_Viewer | DAQ_Move] = None):
         self.close_subentries_display()
         name = self._executing_entry_name or self.entry
+        if self._loading is not None:  # before the devices: their ticks are written back in it
+            self.set_loaded(self._loading, name)
+            self._loading = None
         self.dashboard.title = name
         self.dashboard.mainwindow.setWindowTitle(f"PyMoDAQ Dashboard: {self.dashboard.title}")
 
@@ -198,21 +360,33 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         self.set_entry_applied(True)
 
     def _on_load_failed(self, message: str):
+        self._loading = None
         self.close_subentries_display()
         self.dashboard.mainwindow.setVisible(True)
         for area in self.dashboard.dockarea.tempAreas:
             area.window().setVisible(True)
         logger.info(message)
 
+    def _execute_from_path(self, entry_path: Path, reload: bool, **kwargs):
+        self._reading_file = reload
+        try:
+            super()._execute_from_path(entry_path, reload, **kwargs)
+        finally:
+            self._reading_file = False
+
     def _update_entry(self, entry: Union[str, Path] = None, **kwargs):
-        """ Update the Manager UI after a given entry as been selected/updated """
-        if entry.exists():
+        """ Update the Manager UI after a given entry as been selected/updated
+
+        The loaded experiment selected shows its own tree, except for a loading, which reads the file.
+        """
+        if self._loaded is not None and entry.stem == self._loaded_name and not self._reading_file:
+            self.settings = self._loaded
+        elif entry.exists():
             self.settings = entry
             ensure_device_group(self.settings)
         else:
 
-            self.settings = Parameter.create(title='Experiment', name='Preset', type='group',
-                                             children=self.params)
+            self.settings = self._empty_experiment()
 
     def setup_actions(self):
         #  nothing more than the base actions from the base class
