@@ -337,8 +337,10 @@ class Quantity:
         self.name = name
 
     def __get__(self, instance: Any, owner: type | None = None) -> Any:
-        """Makes every quantity a live attribute: ``plugin.position`` reads/writes storage owned
-        here, not by the plugin. Class-level access (``Plugin.position``) returns the declaration
+        """Makes every quantity an attribute of the plugin: ``plugin.position`` is the last value written
+        (by :func:`apply_write`, before the hardware confirms it) or pushed.
+        It is not read from the hardware: ``get=STORED`` answers a read with it, for a device that cannot
+        read a value back. Class-level access (``Plugin.position``) returns the declaration
         itself, which is what ``Capabilities.from_device`` collects.
 
         Unconditional, for every quantity: a never-written ``plugin.<name>`` returns ``None``, never

@@ -735,13 +735,15 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     def remove_from_compact_manager(self, actuators: bool, toolbar: QtWidgets.QToolBar):
         """Take a row that is not a module's (a device's) out of a compact dock, closed once empty"""
-        attribute = 'compact_actuator_manager' if actuators else 'compact_detector_manager'
-        compact = getattr(self, attribute)
+        compact = self.compact_actuator_manager if actuators else self.compact_detector_manager
         if compact is None:
             return
         if compact.remove_widget(toolbar):
             compact.close()
-            setattr(self, attribute, None)
+            if actuators:
+                self.compact_actuator_manager = None
+            else:
+                self.compact_detector_manager = None
         toolbar.setParent(None)
 
     def create_compact_actuator_manager(self):
