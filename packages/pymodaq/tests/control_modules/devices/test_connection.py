@@ -1,8 +1,8 @@
 """Connection settings: the params of a device marked ``'connection': True``, kept in the experiment"""
 from pymodaq_gui.parameter import Parameter
 
-from pymodaq.control_modules.devices.connection import (connection_params, connection_paths, connection_state,
-                                                        is_connection)
+from pymodaq.control_modules.devices.connection import (connection_params, connection_paths, connection_settings,
+                                                        connection_state, is_connection)
 
 PARAMS = [
     {'title': 'Port:', 'name': 'port', 'type': 'str', 'value': 'COM1', 'connection': True},
@@ -46,3 +46,9 @@ def test_a_live_parameter_tells_if_it_is_a_connection_setting():
     settings = Parameter.create(name='settings', type='group', children=PARAMS)
     assert is_connection(settings.child('port')) and is_connection(settings.child('network', 'host'))
     assert not is_connection(settings.child('gain')) and not is_connection(settings.child('network'))
+
+
+def test_the_connection_settings_of_a_live_tree():
+    settings = Parameter.create(name='settings', type='group', children=PARAMS)
+    assert [(path, param.value()) for path, param in connection_settings(settings)] == [
+        (('port',), 'COM1'), (('network', 'host'), 'localhost')]

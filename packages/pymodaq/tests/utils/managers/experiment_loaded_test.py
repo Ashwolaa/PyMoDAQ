@@ -168,3 +168,12 @@ def test_a_connection_setting_is_written_in_the_loaded_experiment(manager):
     entry = manager.loaded.child(DEVICE_GROUP).children()[-1]
     assert [child.name() for child in entry.child('settings').children()] == ['port']
     assert entry['settings', 'port'] == 'COM4'
+
+
+def test_an_info_field_is_written_in_the_loaded_experiment(manager):
+    manager.set_device_info('probe_00', 'init', False)  # nothing loaded: nothing happens
+    manager.set_loaded(manager.settings, FIRST)
+    manager.set_device_info('probe_00', 'init', False)
+    manager.set_device_info('nothing', 'init', False)
+    assert devices_from_experiment(manager.loaded)[0].do_init is False
+    assert manager.has_unsaved_loaded()

@@ -1113,8 +1113,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         """The Capabilities devices of the Dashboard"""
         return self.instruments_model.devices
 
-    def load_devices(self, devices: list[DeviceInfo]) -> list[DeviceInstrument]:
-        """Add the devices of an experiment, and open the ones to open at load
+    def load_devices(self, devices: list[DeviceInfo], open_devices: bool = True) -> list[DeviceInstrument]:
+        """Add the devices of an experiment, and open the ones to open at load (none if not *open_devices*)
 
         A device that cannot be loaded (its class is not installed any more, it fails its checks) is reported and
         skipped. A quantity in use in the experiment that the device no longer declares is dropped with a
@@ -1146,7 +1146,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
                 continue
             if shared:
                 self._warn_other_connection(info.title, controller, state)
-            instrument = DeviceInstrument(controller, info.title)
+            instrument = DeviceInstrument(controller, info.title, controller_id=info.controller_id,
+                                          open_at_load=info.do_init)
             names = {item.name for item in instrument.items}
             vanished = sorted(info.in_use - names)
             if vanished:
@@ -1156,7 +1157,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self.instruments_model.add(instrument, in_use=info.in_use & names)  # the title is free: checked above
             self._quantity_modules[info.title] = quantity_modules(controller, info.title)
             self.modules_manager.add_modules(self._quantity_modules[info.title])
-            if info.do_init:
+            if info.do_init and open_devices:
                 instrument.initialize(True)
             added.append(instrument)
         return added
@@ -1290,6 +1291,9 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.instruments_model.placement_changed.connect(self.save_layout_state_auto)
         self.instruments_model.in_use_changed.connect(
             lambda key, used: self.experiment_manager.set_device_in_use(key, used)
+            if self.experiment_manager is not None else None)
+        self.instruments_model.open_at_load_changed.connect(
+            lambda title, value: self.experiment_manager.set_device_info(title, 'init', value)
             if self.experiment_manager is not None else None)
 
     def value_changed(self, param: Parameter):

@@ -11,8 +11,8 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-__all__ = ['CONNECTION', 'connection_params', 'connection_paths', 'connection_state', 'is_connection',
-           'state_values']
+__all__ = ['CONNECTION', 'connection_params', 'connection_paths', 'connection_settings', 'connection_state',
+           'is_connection', 'state_values']
 
 CONNECTION = 'connection'  # the option of a param marking it as a connection setting
 
@@ -94,3 +94,16 @@ def state_values(state: dict) -> dict[tuple[str, ...], Any]:
 def is_connection(param: Any) -> bool:
     """Whether the live ``Parameter`` *param* is a connection setting"""
     return bool(param.opts.get(CONNECTION, False)) and not param.hasChildren()
+
+
+def connection_settings(settings: Any) -> list[tuple[tuple[str, ...], Any]]:
+    """The connection settings of the live settings tree *settings*, as ``(path, Parameter)``, in order"""
+    found = []
+
+    def walk(param: Any) -> None:
+        for child in param.children():
+            if is_connection(child):
+                found.append((tuple(settings.childPath(child)), child))
+            walk(child)
+    walk(settings)
+    return found

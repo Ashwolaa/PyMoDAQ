@@ -460,7 +460,9 @@ fake_stage = "pymodaq_plugins_mock.devices.stage:FakeStage"
   (an older one setting one skips it, with a warning). The Dashboard writes a change of one back in the
   loaded experiment; devices sharing a controller share them, the first loaded wins if their entries
   disagree. A device opens with its settings as they are in the GUI (`Controller.open_device`), so one
-  changed while it is closed is used.
+  changed while it is closed is used. In the Dashboard they are edited in the device's Details, in the
+  Instruments panel (read-only while it is open), and its settings tree hides them
+  (`InstrumentBar.hide_connection_settings`); a standalone `HardwareModule` shows them all.
 - **Checks.** `check_plugin` imports every device class and runs what `HardwareRegistry.attach`
   would refuse: `check_device_class`, `controller_class` (a quantity named like a `Controller`
   attribute), plus at least one `control()` or `measurement()`. `PluginPackageChecks.test_device`

@@ -330,6 +330,8 @@ def test_loading_without_opening(qtbot, dashboard, thermometer):
     assert dashboard.actuators_modules and not any(module.initialized_state for module in
                                                    dashboard.actuators_modules + dashboard.detector_modules)
     assert [device.initialized for device in dashboard.devices] == [False]
+    details = dashboard.instruments_panel.instrument_param(dashboard.devices[0]).child('details')
+    assert details['open_at_load']  # the experiment's, unchanged by this loading
 
 
 def test_quitting_asks_about_unsaved_changes(qtbot, dashboard, thermometer, answer):
@@ -339,3 +341,27 @@ def test_quitting_asks_about_unsaved_changes(qtbot, dashboard, thermometer, answ
     assert dashboard.quit_fun() is False
     assert asked == [(LOADED, 'quitting')]
     answer('discard')  # the fixture's teardown quits
+
+
+def test_the_details_write_in_the_loaded_experiment(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    device = dashboard.add_device('serial')
+    device.initialize(False)
+    qtbot.waitUntil(lambda: not device.initialized, timeout=5000)
+    manager.save_loaded()
+    details = dashboard.instruments_panel.instrument_param(device).child('details')
+    assert details['controller_id'] == device.controller_id
+    details.child('connection__port').setValue('COM5')
+    details.child('open_at_load').setValue(False)
+    [entry] = manager.loaded.child('device').children()
+    assert (entry['settings', 'port'], entry['info', 'init']) == ('COM5', False)
+    assert manager.has_unsaved_loaded()
+
+
+def test_the_device_settings_in_the_dashboard_leave_the_connection_out(qtbot, dashboard, thermometer):
+    device = dashboard.add_device('serial')
+    bar = dashboard.device_host.device(device.title).bar
+    [port_item] = [item for item in device.controller.settings.child('port').items
+                   if item.treeWidget() is bar.settings_tree]
+    assert port_item.isHidden()

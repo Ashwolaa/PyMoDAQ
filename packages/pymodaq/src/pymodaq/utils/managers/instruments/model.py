@@ -144,13 +144,21 @@ class DeviceInstrument(Instrument):
         The device's controller, from :meth:`HardwareRegistry.attach`.
     title : str
         The device's title in the Dashboard, the first half of its quantities' keys.
+    controller_id : int
+        Tells apart two devices of the same class, as in its experiment entry.
+    open_at_load : bool
+        Whether its experiment opens it at load (its entry's ``Init?``); changed through
+        :meth:`InstrumentsModel.set_open_at_load`.
     """
 
     about_to_close = Signal()
 
-    def __init__(self, controller: Controller, title: str, parent: QObject | None = None) -> None:
+    def __init__(self, controller: Controller, title: str, controller_id: int = 0, open_at_load: bool = True,
+                 parent: QObject | None = None) -> None:
         super().__init__(title, parent)
         self.controller = controller
+        self.controller_id = controller_id
+        self.open_at_load = open_at_load
         self.settings_shown = False
         self.settings_requested = None  # the host's callable(show: bool), see show_settings
         self._device_error = False
@@ -418,6 +426,7 @@ class InstrumentsModel(QObject):
     item_changed = Signal(object)  # an Item whose status or owner changed
     in_use_changed = Signal(str, bool)  # (quantity key, in use)
     placement_changed = Signal(str, str)  # (row key, Placement)
+    open_at_load_changed = Signal(str, bool)  # (device title, open at load)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -520,6 +529,12 @@ class InstrumentsModel(QObject):
         if self._in_use.get(key) != used:
             self._in_use[key] = used
             self.in_use_changed.emit(key, used)
+
+    def set_open_at_load(self, device: DeviceInstrument, value: bool) -> None:
+        """Whether *device* opens when its experiment loads: for the experiment, at the next load"""
+        if device.open_at_load != value:
+            device.open_at_load = value
+            self.open_at_load_changed.emit(device.title, value)
 
     # ── Placement ────────────────────────────────────────────────────────────
 

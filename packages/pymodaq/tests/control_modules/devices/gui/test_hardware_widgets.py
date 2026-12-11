@@ -105,6 +105,26 @@ class TestInstrumentBar:
         assert root.param is ctrl.settings
         assert root.child(0).param is ctrl.settings.child('averaging')
 
+    def test_the_connection_settings_can_be_hidden_from_its_tree_only(self, registry):
+        class Connected(Sensor):
+            params = [{'name': 'port', 'type': 'str', 'value': 'COM1', 'connection': True},
+                      {'name': 'gain', 'type': 'int', 'value': 1},
+                      {'name': 'network', 'type': 'group', 'children': [
+                          {'name': 'host', 'type': 'str', 'value': 'here', 'connection': True}]}]
+
+        ctrl = registry.attach(HardwareKey(hardware_class=Connected, controller_id=12), Connected)
+        bar, other = InstrumentBar(ctrl, 'Connected'), InstrumentBar(ctrl, 'Connected')
+        bar.hide_connection_settings()  # in the Dashboard, the experiment's Details show them
+
+        def hidden(tree, param):
+            return [item.isHidden() for item in param.items if item.treeWidget() is tree] == [True]
+
+        settings = ctrl.settings
+        assert hidden(bar.settings_tree, settings.child('port'))
+        assert not hidden(bar.settings_tree, settings.child('gain'))
+        assert hidden(bar.settings_tree, settings.child('network'))  # nothing else in it
+        assert not hidden(other.settings_tree, settings.child('port'))  # another tree, as a HardwareModule's
+
 
 def make_row(ctrl, name):
     quantities = {q.name: q for q in ctrl.capabilities.measurements + ctrl.capabilities.controls}

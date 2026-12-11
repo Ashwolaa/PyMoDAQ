@@ -318,7 +318,7 @@ def tree(param):
 
 def test_by_device_an_instrument_is_a_collapsed_group(panel):
     assert tree(panel.settings) == {
-        'stage': {'power': {},
+        'stage': {'Details': {'Controller ID:': {}, 'Open at load:': {}}, 'power': {},
                   'X': {'X readback': {}, 'enable': {}}},  # one entry per toolbar, what it shows under it
         'move': {'move': {}, 'cam': {}}}
     stage = panel.instrument_param(panel.model.instrument('stage'))
@@ -538,3 +538,67 @@ def test_a_device_something_launches_is_not_removed(panel):
         header_of(panel.instrument_param(stage)).remove.trigger()
     assert requested == []
     assert told == ['stage is not removed: Scan launches X. Stop it, or take X over, first.']
+
+
+# ── Details: what the experiment says of a device ────────────────────────────
+
+
+class Serial(Stage):
+    params = [{'title': 'Port:', 'name': 'port', 'type': 'list', 'limits': ['COM1', 'COM2'], 'value': 'COM1',
+               'connection': True},
+              {'title': 'Gain:', 'name': 'gain', 'type': 'int', 'value': 1}]
+
+
+@pytest.fixture
+def serial_panel(registry, qtbot):
+    controller = registry.attach(HardwareKey(hardware_class=Serial, controller_id=4), Serial)
+    model = InstrumentsModel()
+    model.add(DeviceInstrument(controller, 'serial', controller_id=4, open_at_load=False))
+    panel = InstrumentsPanel(model)
+    qtbot.addWidget(panel.widget)
+    yield panel
+    panel.stop_following()
+
+
+def details_of(panel, title):
+    return panel.instrument_param(panel.model.instrument(title)).child('details')
+
+
+def test_the_details_of_a_device(serial_panel):
+    details = details_of(serial_panel, 'serial')
+    assert not details.opts['expanded']
+    assert [child.title() for child in details.children()] == ['Controller ID:', 'Open at load:', 'Port:']
+    assert details['controller_id'] == 4 and details.child('controller_id').opts['readonly']
+    assert not details['open_at_load']
+    port = details.child('connection__port')
+    assert port.value() == 'COM1' and port.opts['limits'] == ['COM1', 'COM2'] and not port.opts['readonly']
+
+
+def test_a_connection_setting_edited_in_the_details_is_the_device_s(serial_panel):
+    serial = serial_panel.model.instrument('serial')
+    port = details_of(serial_panel, 'serial').child('connection__port')
+    port.setValue('COM2')
+    assert serial.controller.settings['port'] == 'COM2'
+    serial.controller.settings.child('port').setValue('COM1')  # changed elsewhere: the details follow
+    assert port.value() == 'COM1'
+
+
+def test_the_connection_settings_are_read_only_while_the_device_is_open(serial_panel, qtbot):
+    serial = serial_panel.model.instrument('serial')
+    port = details_of(serial_panel, 'serial').child('connection__port')
+    serial.initialize(True)
+    qtbot.waitUntil(lambda: port.opts['readonly'], timeout=2000)
+    serial.initialize(False)
+    qtbot.waitUntil(lambda: not port.opts['readonly'], timeout=2000)
+
+
+def test_open_at_load_is_asked_to_the_model(serial_panel):
+    serial = serial_panel.model.instrument('serial')
+    changes = []
+    serial_panel.model.open_at_load_changed.connect(lambda title, value: changes.append((title, value)))
+    details_of(serial_panel, 'serial').child('open_at_load').setValue(True)
+    assert serial.open_at_load and changes == [('serial', True)]
+
+
+def test_a_legacy_instrument_has_no_details(panel):
+    assert 'details' not in [child.name() for child in panel.instrument_param(panel.model.instrument('move'))]

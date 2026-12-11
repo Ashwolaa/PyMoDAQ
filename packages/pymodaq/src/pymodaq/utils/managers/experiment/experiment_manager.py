@@ -314,6 +314,15 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             return
         setting.setValue(value)
 
+    def set_device_info(self, title: str, name: str, value) -> None:
+        """Write an ``info`` field (``init``...) of the device titled *title* in the loaded experiment, as unsaved
+        changes"""
+        if self._loaded is None:
+            return
+        entry = device_entry_of(self._loaded, title)
+        if entry is not None:
+            entry.child('info', name).setValue(value)
+
     def set_device_in_use(self, key: str, in_use: bool):
         """Write a tick of the Instruments panel in the loaded experiment, as unsaved changes
 
@@ -417,11 +426,8 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         self.dashboard.modules_manager.add_modules(modules)  # trigger an update of the master list
         try:
             devices = devices_from_experiment(self.settings)
-            if not self._open_instruments:
-                for device in devices:
-                    device.do_init = False
-            self._open_instruments = True
-            self.dashboard.load_devices(devices)
+            open_devices, self._open_instruments = self._open_instruments, True
+            self.dashboard.load_devices(devices, open_devices=open_devices)
         except ValueError as e:  # two devices with one title...: the experiment has to be fixed
             logger.error(f'The devices of {self.entry} were not loaded: {e}')
             self.dashboard.update_status(f'The devices of {self.entry} were not loaded: {e}', log_type='log')

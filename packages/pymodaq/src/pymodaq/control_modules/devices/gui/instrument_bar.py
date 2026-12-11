@@ -25,6 +25,9 @@ class InstrumentBar(QObject, ActionManager):
     closed from here, :attr:`settings_toggled` when **Settings** is clicked - showing the tree is
     the host's job, :meth:`set_settings_checked` keeps the button in step when the host hides it.
 
+    :meth:`hide_connection_settings` hides the connection settings from this tree only, where the host shows
+    them elsewhere (the Dashboard, in the experiment's Details).
+
     The settings tree is the :class:`Controller`'s own GUI-side copy; its edits are relayed once, by
     the :class:`Controller` itself (``_relay_settings_change``), however many hosts show it.
     """
@@ -89,6 +92,27 @@ class InstrumentBar(QObject, ActionManager):
     def set_settings_checked(self, checked: bool) -> None:
         """The host showed or hid the settings itself: the button follows (``setChecked`` fires no click)."""
         self.get_action('show_settings').setChecked(checked)
+
+    def hide_connection_settings(self) -> None:
+        """Hide the connection settings (see :mod:`~pymodaq.control_modules.devices.connection`) from
+        :attr:`settings_tree`, and the groups left with nothing else shown; the other trees showing them keep them"""
+        from pymodaq.control_modules.devices.connection import is_connection
+
+        def hide(param) -> bool:
+            """Hide *param* if it is a connection setting or holds only some; whether it was"""
+            if param.hasChildren():
+                hidden = [hide(child) for child in param.children()]
+                gone = all(hidden)
+            else:
+                gone = is_connection(param)
+            if gone:
+                for item in param.items:
+                    if item.treeWidget() is self.settings_tree:
+                        item.setHidden(True)
+            return gone
+
+        for child in self.controller.settings.children():
+            hide(child)
 
     def _on_status(self, connected: bool, info: str) -> None:
         self.status_label.setText(f"{'open' if connected else 'closed'}: {info}")
