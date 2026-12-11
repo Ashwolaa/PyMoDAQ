@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from functools import partial
 import itertools
 import warnings
 import numpy as np
@@ -535,7 +536,7 @@ class ModulesManager(QObject, ParameterManager):
     def _grab_data(self, check_do_override: bool = True, Naverage: Optional[int] = None, **kwargs: Any) -> None:
         """One grab of the selected detectors, through :meth:`read`: ``det_done_signal`` follows
         (:meth:`_on_grabbed`), or ``timeout_signal`` with the detectors that did not answer"""
-        self.det_done_datas = None  # the det_done slot steps aside while this grab answers (see det_done)
+        self.det_done_datas = None  # type: ignore[assignment]  # the det_done slot steps aside while this grab answers (see det_done)
         self._received_data = 0
         self.det_done_flag = False
         self.settings.child(ModulesManagerParam.PROBE_DETECTORS).setValue(self.det_done_flag)
@@ -739,8 +740,7 @@ class ModulesManager(QObject, ParameterManager):
                        if source.owner_of(name) not in (None, owner) or source.title in overridden]
             for name in passive:  # someone else triggers it: its next reading answers
                 key = source.key(name)
-                request.cancel.append(self.hub.wait_next(
-                    key, lambda reading, key=key, token=request.token: self._on_reading(token, key, reading)))
+                request.cancel.append(self.hub.wait_next(key, partial(self._on_reading, request.token, key)))
             triggered = [name for name in names if name not in passive]
             if not triggered:
                 continue
@@ -748,7 +748,7 @@ class ModulesManager(QObject, ParameterManager):
             def answered(readings: dict, missing: dict, source=source, token=request.token) -> None:
                 self._on_read(token, source, readings, missing)
             if isinstance(source, LegacyViewerSource):
-                request.cancel.append(lambda source=source, answered=answered: source.forget(answered))
+                request.cancel.append(partial(source.forget, answered))
                 source.read_step(triggered, answered, owner=owner, naverage=naverage, **(grab_kwargs or {}))
             else:
                 source.read_step(triggered, answered, owner=owner)
