@@ -595,7 +595,7 @@ class QuantityRow(QObject, ActionManager):
         control's own widget sync (a read alone never does that - only a confirmed write does, see
         ``_on_written``), which is the whole point here. A control declaring neither has no way to
         be known from here at all - nothing above the hardware thread can read the plugin directly
-        (see ``devices/gui/README.md``) - so its widget just keeps its construction default.
+        (see ``devices/README.md``, Part 2) - so its widget just keeps its construction default.
         """
         name = quantity.name
         if quantity.setting:

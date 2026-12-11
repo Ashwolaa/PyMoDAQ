@@ -80,7 +80,7 @@ left for any of those to do once `setting=` already answers both directions. A t
 Settings-dock edit, or the plugin changing the entry internally (`operating_mode`'s own
 `discover_calibrate_mode` action, in the catalog example) all keep the toolbar and the dock in sync
 with each other, through whichever of the three actually happened - see `hardware/README.md`,
-"`setting=`," for the full read/write/sync story, and `control_modules/devices/gui/README.md` (section 9)
+"`setting=`," for the full read/write/sync story, and `control_modules/devices/README.md` (section 19)
 for the dock side.
 
 ## Wrapping an existing instrument object: inherit or compose
@@ -173,6 +173,6 @@ The real hardware access living on a *separate* object instead of the plugin its
 composed - is an orthogonal choice on top of any row above: it only changes what `get=`/`set=`
 point at, never which row applies.
 
-See `control_modules/devices/gui/README.md` ("Writing a value, and settling") for where this sits
+See `control_modules/devices/README.md` (section 13, "Writing a value, and settling") for where this sits
 inside the full request_write → store → settle sequence, and `hardware/README.md` ("Wrapping an
 existing instrument object") for the inherit-vs-compose reasoning in full.
