@@ -1,4 +1,4 @@
-"""Tests for the pieces of a device's GUI (hardware_widgets.py), each over a real Controller."""
+"""Tests for the pieces of a device's GUI (devices/gui/), each over a real Controller."""
 from __future__ import annotations
 
 import numpy as np
@@ -6,7 +6,8 @@ import pytest
 
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
-from pymodaq.control_modules.devices.gui.hardware_widgets import InstrumentBar, QuantityRow, QuantityViewer, rows_of
+from pymodaq.control_modules.devices.gui import InstrumentBar, QuantityRow, QuantityViewer
+from pymodaq.control_modules.devices.gui.utils import rows_of
 
 
 class _Reading:

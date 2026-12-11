@@ -1,0 +1,106 @@
+"""The device's instrument part: its name, Ini., Settings and status line, and its settings tree."""
+from __future__ import annotations
+
+from pyqtgraph.parametertree import ParameterTree
+from qtpy import QtWidgets
+from qtpy.QtCore import QMetaObject, QObject, Qt, Signal
+
+from pymodaq_gui.managers.action_manager import ActionManager
+
+from pymodaq.control_modules.enums import ActionIconNames
+from pymodaq.control_modules.devices.controller import Controller
+from pymodaq.control_modules.devices.gui.utils import INSTRUMENT_TOOLBAR, _colors
+
+__all__ = ['InstrumentBar']
+
+class InstrumentBar(QObject, ActionManager):
+    """A device's instrument part: its name, **Ini.** (open/close the device), **Settings**, its
+    status line - as a toolbar (:attr:`toolbar`) - and its settings tree (:attr:`settings_tree`),
+    both the host's to place.
+
+    Driven by *controller* only: **Ini.** queues ``ini_hardware``/``close_hardware`` on its hardware
+    thread, and the status line follows ``device_status``/``device_error``; :meth:`show_message`
+    lets the host (its rows) write to it too. :attr:`about_to_close` fires before the device is
+    closed from here, :attr:`settings_toggled` when **Settings** is clicked - showing the tree is
+    the host's job, :meth:`set_settings_checked` keeps the button in step when the host hides it.
+
+    The settings tree is the :class:`Controller`'s own GUI-side copy; its edits are relayed once, by
+    the :class:`Controller` itself (``_relay_settings_change``), however many hosts show it.
+    """
+
+    settings_toggled = Signal(bool)
+    about_to_close = Signal()
+
+    def __init__(self, controller: Controller, title: str, parent: QObject | None = None) -> None:
+        QObject.__init__(self, parent)
+        bar = QtWidgets.QToolBar('Instrument')
+        ActionManager.__init__(self, toolbar=bar)
+        self.reference_toolbar(INSTRUMENT_TOOLBAR, bar)
+        self.controller = controller
+        self.title = title
+        self.status_label = QtWidgets.QLabel('not open')
+        theme = _colors()
+
+        title_label = QtWidgets.QLabel(title)
+        title_label.setStyleSheet('font-weight: bold; font-size: 11pt;')
+        self.add_widget('title', title_label, toolbar=INSTRUMENT_TOOLBAR)
+        bar.addSeparator()
+        self.add_action('ini', 'Ini.', ActionIconNames.INI, 'Open the device (uncheck to close it)',
+                        checkable=True, icon_color=theme.red, icon_checked_color=theme.green,
+                        toolbar=INSTRUMENT_TOOLBAR)
+        self.connect_action('ini', lambda *_: self._set_device_open(self.get_action('ini').isChecked()))
+        self.add_action('show_settings', 'Settings', 'settings', 'Show or hide the device settings',
+                        checkable=True, icon_checked_color=theme.green, toolbar=INSTRUMENT_TOOLBAR)
+        self.connect_action('show_settings', lambda *_: self.settings_toggled.emit(
+            self.get_action('show_settings').isChecked()))
+        bar.addSeparator()
+        spacer = QtWidgets.QWidget()  # pushes the status to the right end of the toolbar
+        spacer.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
+        self.add_widget('spacer', spacer, toolbar=INSTRUMENT_TOOLBAR)
+        self.add_widget('status', self.status_label, toolbar=INSTRUMENT_TOOLBAR)
+
+        self.settings_tree = ParameterTree(showHeader=False)
+        self.settings_tree.setParameters(controller.settings, showTop=False)
+
+        controller.device_status.connect(self._on_status)
+        controller.device_error.connect(self._on_error)
+        if controller.connected:  # made after the device opened (a dock or a row shown later): no status comes
+            self._show_open(True)
+            self.status_label.setText('open')
+
+    def initialize(self) -> None:
+        """Open the device on its hardware thread. The status line reports the result."""
+        QMetaObject.invokeMethod(self.controller.thread, 'ini_hardware', Qt.ConnectionType.QueuedConnection)
+
+    def close_device(self) -> None:
+        """Close the device on its hardware thread, after :attr:`about_to_close`."""
+        self.about_to_close.emit()
+        QMetaObject.invokeMethod(self.controller.thread, 'close_hardware', Qt.ConnectionType.QueuedConnection)
+
+    def _set_device_open(self, opened: bool) -> None:
+        if opened:
+            self.initialize()
+        else:
+            self.close_device()
+
+    def show_message(self, text: str) -> None:
+        self.status_label.setText(text)
+
+    def set_settings_checked(self, checked: bool) -> None:
+        """The host showed or hid the settings itself: the button follows (``setChecked`` fires no click)."""
+        self.get_action('show_settings').setChecked(checked)
+
+    def _on_status(self, connected: bool, info: str) -> None:
+        self.status_label.setText(f"{'open' if connected else 'closed'}: {info}")
+        self._show_open(connected)
+
+    def _show_open(self, connected: bool) -> None:
+        """Ini. checked and green while the device is open, without opening or closing it."""
+        ini = self.get_action('ini')
+        ini.blockSignals(True)
+        ini.setChecked(connected)
+        ini.blockSignals(False)
+        ini.set_icon(ActionIconNames.INI, _colors().green if connected else _colors().red)
+
+    def _on_error(self, message: str) -> None:
+        self.status_label.setText(f'error: {message}')

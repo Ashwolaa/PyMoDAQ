@@ -10,7 +10,7 @@ one ``QToolBar`` per declared quantity, built from
 
 The device is only polled while a channel is grabbed: ``Grab`` polls continuously, ``Snap`` and
 ``Read`` read once. ``Show Graph`` never polls: a shown view is a
-:class:`~pymodaq.control_modules.devices.gui.hardware_widgets.QuantityViewer`, listening to whatever readings
+:class:`~pymodaq.control_modules.devices.gui.quantity_viewer.QuantityViewer`, listening to whatever readings
 reach the controller, until hidden.
 
 Only the widgets handled in :meth:`HardwareModule._fill_channel_toolbar` are built; other default
@@ -30,9 +30,11 @@ from pymodaq_gui.plotting.data_viewers.base import ViewerBase
 from pymodaq.control_modules.devices.capabilities import Quantity
 from pymodaq.control_modules.devices.controller import Controller
 from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
-from pymodaq.control_modules.devices.gui.hardware_widgets import (  # noqa: F401 - SLIDER_WIDTH, _colors, _viewer_type
-    ACTION_WIDTH, DISPLAY_WIDTH, INSTRUMENT_TOOLBAR, SLIDER_WIDTH, VALUE_WIDTH, InstrumentBar, QuantityRow,
-    QuantityViewer, _caption, _colors, caption_width,
+from pymodaq.control_modules.devices.gui.instrument_bar import InstrumentBar
+from pymodaq.control_modules.devices.gui.quantity_row import QuantityRow
+from pymodaq.control_modules.devices.gui.quantity_viewer import QuantityViewer
+from pymodaq.control_modules.devices.gui.utils import (  # noqa: F401 - SLIDER_WIDTH, _colors, _viewer_type
+    ACTION_WIDTH, DISPLAY_WIDTH, INSTRUMENT_TOOLBAR, SLIDER_WIDTH, VALUE_WIDTH, _caption, _colors, caption_width,
     _viewer_type, row_action_count, rows_of)  # are imported from here by tests and examples
 
 __all__ = ['HardwareModule']

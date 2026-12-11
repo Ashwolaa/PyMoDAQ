@@ -1,7 +1,7 @@
 """Where a device's rows and viewers go in the Dashboard: what the Instruments panel's ticks and placements mean.
 
 For each device of an :class:`~.model.InstrumentsModel`, :class:`DeviceHost` builds the pieces of
-:mod:`pymodaq.control_modules.devices.gui.hardware_widgets` and places them:
+:mod:`pymodaq.control_modules.devices.gui` and places them:
 
 - a **row** (a :class:`QuantityRow`: a control with its readback and the controls merged into it, or a
   measurement) is shown while it is ticked in the Instruments panel;
@@ -32,8 +32,8 @@ from pymodaq_utils.config import GlobalConfig
 from pymodaq_utils.logger import get_module_name, set_logger
 
 from pymodaq.control_modules.devices.capabilities import Quantity
-from pymodaq.control_modules.devices.gui.hardware_widgets import (
-    InstrumentBar, QuantityRow, QuantityViewer, _caption, caption_width)
+from pymodaq.control_modules.devices.gui import InstrumentBar, QuantityRow, QuantityViewer
+from pymodaq.control_modules.devices.gui.utils import _caption, caption_width
 from pymodaq.utils.managers.instruments.model import (
     DeviceInstrument, Instrument, InstrumentsModel, Placement, Role, quantity_key, quantity_label, quantity_role,
     split_key)

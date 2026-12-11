@@ -1,7 +1,7 @@
 """The Instruments panel: a :class:`ParameterManager` showing one :class:`~.model.InstrumentsModel`.
 
 Each instrument is a group, collapsed until opened. Its title line holds the buttons of a device's
-:class:`~pymodaq.control_modules.devices.gui.hardware_widgets.InstrumentBar` and its status (see :mod:`.panel_items`):
+:class:`~pymodaq.control_modules.devices.gui.instrument_bar.InstrumentBar` and its status (see :mod:`.panel_items`):
 
 - **Ini.** opens and closes the instrument;
 - **Settings** shows its settings in the Dashboard's Settings dock while checked;
@@ -31,7 +31,7 @@ from pymodaq_gui.utils.styling import create_icon
 from pymodaq_utils.enums import StrEnum
 
 from pymodaq.control_modules.enums import ActionIconNames
-from pymodaq.control_modules.devices.gui.hardware_widgets import _colors as theme_colors  # as HardwareModule does
+from pymodaq.control_modules.devices.gui.utils import _colors as theme_colors  # as HardwareModule does
 from pymodaq.utils.managers.instruments.model import (
     DeviceInstrument, Instrument, InstrumentsModel, Item, Placement, Role, quantity_key)
 from pymodaq.utils.managers.instruments.panel_items import INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE, InstrumentParameter

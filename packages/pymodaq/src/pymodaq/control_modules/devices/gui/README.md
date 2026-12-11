@@ -1,12 +1,12 @@
 # HardwareModule: the GUI
 
-**Scope of this file:** `hardware_module.py`, `hardware_widgets.py` and `representations.py` - the
+**Scope of this file:** `hardware_module.py`, the pieces (`instrument_bar.py`, `quantity_row.py`, `quantity_viewer.py`, `utils.py`) and `representations.py` - the
 GUI layer, a `QMainWindow` built entirely from a device's declared `Capabilities`, talking to the
 device only through `Controller` - never calling the plugin directly, never touching the hardware
 thread. See `control_modules/devices/README.md` for that layer (declarations, the device thread,
 the registry, `Controller` itself).
 
-**The window is assembled from pieces** (`hardware_widgets.py`), each driven by the `Controller`
+**The window is assembled from pieces** (this folder), each driven by the `Controller`
 only, so that another host - the Dashboard - can place the same pieces its own way:
 
 - `QuantityRow`: one row - a measurement, or a control with its readback and the controls merged
