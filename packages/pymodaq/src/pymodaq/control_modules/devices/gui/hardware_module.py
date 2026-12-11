@@ -33,8 +33,8 @@ from pymodaq.control_modules.devices.hardware_registry import HardwareKey, Hardw
 from pymodaq.control_modules.devices.gui.instrument_bar import InstrumentBar
 from pymodaq.control_modules.devices.gui.quantity_row import QuantityRow
 from pymodaq.control_modules.devices.gui.quantity_viewer import QuantityViewer
-from pymodaq.control_modules.devices.gui.utils import (  # noqa: F401 - SLIDER_WIDTH, _colors, _viewer_type
-    ACTION_WIDTH, DISPLAY_WIDTH, INSTRUMENT_TOOLBAR, SLIDER_WIDTH, VALUE_WIDTH, _caption, _colors, caption_width,
+from pymodaq.control_modules.devices.gui.utils import (  # noqa: F401 - SLIDER_WIDTH, _viewer_type
+    ACTION_WIDTH, DISPLAY_WIDTH, INSTRUMENT_TOOLBAR, SLIDER_WIDTH, VALUE_WIDTH, _caption, caption_width,
     _viewer_type, row_action_count)  # are imported from here by tests and examples
 
 __all__ = ['HardwareModule']

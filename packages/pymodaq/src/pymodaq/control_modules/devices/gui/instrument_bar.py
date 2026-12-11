@@ -6,10 +6,11 @@ from qtpy import QtWidgets
 from qtpy.QtCore import QMetaObject, QObject, Qt, Signal
 
 from pymodaq_gui.managers.action_manager import ActionManager
+from pymodaq_gui.utils.styling import ThemeColor
 
 from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.control_modules.devices.controller import Controller
-from pymodaq.control_modules.devices.gui.utils import INSTRUMENT_TOOLBAR, _colors
+from pymodaq.control_modules.devices.gui.utils import INSTRUMENT_TOOLBAR
 
 __all__ = ['InstrumentBar']
 
@@ -39,18 +40,17 @@ class InstrumentBar(QObject, ActionManager):
         self.controller = controller
         self.title = title
         self.status_label = QtWidgets.QLabel('not open')
-        theme = _colors()
 
         title_label = QtWidgets.QLabel(title)
         title_label.setStyleSheet('font-weight: bold; font-size: 11pt;')
         self.add_widget('title', title_label, toolbar=INSTRUMENT_TOOLBAR)
         bar.addSeparator()
         self.add_action('ini', 'Ini.', ActionIconNames.INI, 'Open the device (uncheck to close it)',
-                        checkable=True, icon_color=theme.red, icon_checked_color=theme.green,
+                        checkable=True, icon_color=ThemeColor.RED, icon_checked_color=ThemeColor.GREEN,
                         toolbar=INSTRUMENT_TOOLBAR)
         self.connect_action('ini', lambda *_: self._set_device_open(self.get_action('ini').isChecked()))
         self.add_action('show_settings', 'Settings', 'settings', 'Show or hide the device settings',
-                        checkable=True, icon_checked_color=theme.green, toolbar=INSTRUMENT_TOOLBAR)
+                        checkable=True, icon_checked_color=ThemeColor.GREEN, toolbar=INSTRUMENT_TOOLBAR)
         self.connect_action('show_settings', lambda *_: self.settings_toggled.emit(
             self.get_action('show_settings').isChecked()))
         bar.addSeparator()
@@ -100,7 +100,7 @@ class InstrumentBar(QObject, ActionManager):
         ini.blockSignals(True)
         ini.setChecked(connected)
         ini.blockSignals(False)
-        ini.set_icon(ActionIconNames.INI, _colors().green if connected else _colors().red)
+        ini.set_icon(ActionIconNames.INI, ThemeColor.GREEN if connected else ThemeColor.RED)
 
     def _on_error(self, message: str) -> None:
         self.status_label.setText(f'error: {message}')
