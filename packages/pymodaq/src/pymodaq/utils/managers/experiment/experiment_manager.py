@@ -56,6 +56,32 @@ ENTRY_LOOKS = {EntryState.SAVED: (ThemeColor.GREEN, 'as in its file'),
                EntryState.INSTRUMENTS: (ThemeColor.MAGENTA, 'unsaved changes: instruments added or removed')}
 
 
+def legacy_details(settings: Parameter, title: str) -> list[tuple[str, object]]:
+    """What the experiment *settings* says of the legacy module titled *title*: ``(title, value)`` of each leaf of
+    its entry's Info and Controller groups (an axis by its name); none if it has no entry"""
+    names = [child.name() for child in settings.children()]
+    for group in (ModuleType.Actuator.value, ModuleType.Detector.value):
+        if group not in names:
+            continue
+        for entry in settings.child(group).children():
+            if entry['name'] != title:
+                continue
+            shown = []
+            for part in ('info', 'controller'):
+                if part not in [child.name() for child in entry.children()]:
+                    continue
+                for leaf in iter_children_params(entry.child(part), []):
+                    if leaf.hasChildren() or leaf.type() == 'group':
+                        continue
+                    value = leaf.value()
+                    limits = leaf.opts.get('limits')
+                    if isinstance(limits, dict):  # an axis: its name, not its index
+                        value = next((name for name, index in limits.items() if index == value), value)
+                    shown.append((leaf.title(), value))
+            return shown
+    return []
+
+
 def _instruments(settings: Parameter) -> list[tuple]:
     """The instruments of an experiment, in order: (group, name, type) of each module and device"""
     found = []

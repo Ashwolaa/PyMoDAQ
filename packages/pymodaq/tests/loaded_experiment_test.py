@@ -407,3 +407,14 @@ def test_execute_loads_the_file_after_one_question(qtbot, dashboard, thermometer
         manager.execute_current_entry()  # the toolbar's Execute
     assert asked == [(LOADED, f'loading {LOADED}')]
     assert device_titles(manager.loaded) == [] and dashboard.devices == []  # discarded: not loaded
+
+
+def test_legacy_modules_show_their_experiment_entry_read_only(qtbot, dashboard):
+    load(qtbot, dashboard, LOADED)
+    module = dashboard.actuators_modules[0]
+    group = dashboard.instruments_panel.instrument_param(dashboard.instruments_model.instrument(module.title))
+    details = group.child('details')
+    shown = details.child(module.title) if module.title in [c.name() for c in details.children()] else details
+    titles = [leaf.title() for leaf in shown.children()]
+    assert 'Init?:' in titles and 'Controller ID:' in titles
+    assert all(leaf.opts['readonly'] for leaf in shown.children())

@@ -294,11 +294,20 @@ class LegacyInstrument(Instrument):
     Driven through the modules' public API only; their own toolbars keep working as before. **Ini.** opens the
     master first and the slaves once it is open (they use its controller), and closes them the other way
     round. **Settings** shows the master's; each module's own Settings button stays in its toolbar.
+
+    Parameters
+    ----------
+    modules : list
+        The master, then its slaves.
+    details : dict, optional
+        What its experiment says of each module, by module title: ``[(title, value), ...]`` (shown read-only).
     """
 
-    def __init__(self, modules: list['DAQ_Move | DAQ_Viewer'], parent: QObject | None = None) -> None:
+    def __init__(self, modules: list['DAQ_Move | DAQ_Viewer'], details: dict[str, list] | None = None,
+                 parent: QObject | None = None) -> None:
         super().__init__(modules[0].title, parent)
         self.modules = list(modules)
+        self.details: dict[str, list] = {title: shown for title, shown in (details or {}).items() if shown}
         self._pending_slaves = False
         for module in self.modules:
             self.items.append(Item(key=module.title, name=module.title, label=module.title,
@@ -426,6 +435,7 @@ class InstrumentsModel(QObject):
     item_changed = Signal(object)  # an Item whose status or owner changed
     in_use_changed = Signal(str, bool)  # (quantity key, in use)
     placement_changed = Signal(str, str)  # (row key, Placement)
+    details_changed = Signal(object)  # a LegacyInstrument whose details changed
     open_at_load_changed = Signal(str, bool)  # (device title, open at load)
 
     def __init__(self, parent: QObject | None = None) -> None:
@@ -495,8 +505,16 @@ class InstrumentsModel(QObject):
         the host's, which then calls :meth:`remove`"""
         self.remove_requested.emit(device)
 
-    def set_legacy_modules(self, modules: Iterable) -> None:
-        """Show these legacy modules, grouped by controller, in place of the ones shown so far"""
+    def set_legacy_modules(self, modules: Iterable, details_of=None) -> None:
+        """Show these legacy modules, grouped by controller, in place of the ones shown so far
+
+        *details_of* (``callable(module) -> [(title, value), ...]``) gives what the experiment says of a module.
+        """
+        def details(group) -> dict[str, list]:
+            if details_of is None:
+                return {}
+            return {module.title: shown for module in group if (shown := list(details_of(module)))}
+
         groups = group_legacy_modules(modules)
         current = {tuple(id(m) for m in instrument.modules): instrument for instrument in self.legacy}
         wanted = {tuple(id(m) for m in group): group for group in groups}
@@ -504,12 +522,17 @@ class InstrumentsModel(QObject):
             if ids not in wanted:
                 self.remove(instrument)
         for ids, group in wanted.items():
-            if ids not in current:
-                if self.has_title(group[0].title):
-                    logger.warning(f'{group[0].title} is not shown in the Instruments panel: a device has the '
-                                   f'same title')
-                    continue
-                self.add(LegacyInstrument(group))
+            if ids in current:
+                kept = current[ids]
+                if kept.details != details(group):  # another experiment says something else of it
+                    kept.details = details(group)
+                    self.details_changed.emit(kept)
+                continue
+            if self.has_title(group[0].title):
+                logger.warning(f'{group[0].title} is not shown in the Instruments panel: a device has the '
+                               f'same title')
+                continue
+            self.add(LegacyInstrument(group, details=details(group)))
 
     # ── In use ───────────────────────────────────────────────────────────────
 

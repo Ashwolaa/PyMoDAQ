@@ -600,5 +600,36 @@ def test_open_at_load_is_asked_to_the_model(serial_panel):
     assert serial.open_at_load and changes == [('serial', True)]
 
 
-def test_a_legacy_instrument_has_no_details(panel):
+def test_a_legacy_instrument_without_an_experiment_entry_has_no_details(panel):
     assert 'details' not in [child.name() for child in panel.instrument_param(panel.model.instrument('move'))]
+
+
+def test_a_legacy_instrument_shows_its_details_read_only(qtbot):
+    move, slave = FakeModule('move', id=7), FakeModule('cam', master=False, id=7, actuator=False)
+    details = {'move': [('Type:', 'Mock'), ('Init?:', True)], 'cam': [('Type:', 'MockCam')]}
+    model = InstrumentsModel()
+    model.set_legacy_modules([move, slave], details_of=lambda module: details.get(module.title, []))
+    panel = InstrumentsPanel(model)
+    qtbot.addWidget(panel.widget)
+    try:
+        group = details_of(panel, 'move')
+        assert tree(group) == {'move': {'Type:': {}, 'Init?:': {}}, 'cam': {'Type:': {}}}
+        assert group['move', 'detail0'] == 'Mock' and group['move', 'detail1'] is True
+        assert all(leaf.opts['readonly'] for module in group.children() for leaf in module.children())
+    finally:
+        panel.stop_following()
+
+
+def test_the_details_follow_the_experiment_for_modules_kept(qtbot):
+    move = FakeModule('move', id=7)
+    said = {'move': [('Init?:', True)]}
+    model = InstrumentsModel()
+    model.set_legacy_modules([move], details_of=lambda module: said[module.title])
+    panel = InstrumentsPanel(model)
+    qtbot.addWidget(panel.widget)
+    try:
+        said['move'] = [('Init?:', False)]  # another experiment loaded, the same module kept
+        model.set_legacy_modules([move], details_of=lambda module: said[module.title])
+        assert details_of(panel, 'move')['detail0'] is False
+    finally:
+        panel.stop_following()

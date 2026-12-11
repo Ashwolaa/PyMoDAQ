@@ -13,7 +13,8 @@ Under it, a device's **Details**, what its experiment says of it: its controller
 its **connection settings** (see :mod:`~pymodaq.control_modules.devices.connection`), editable while it is closed and
 read-only while it is open, since they apply at opening; an edit is the device's settings', written back to the
 experiment by the Dashboard. Then its rows, one per toolbar, each with a show action checked while its toolbar is shown, its readback
-and the controls merged into it under it; or a legacy controller's modules, each with its status LED. **Open all** /
+and the controls merged into it under it; or a legacy controller's Details (what its experiment says of each module, read-only) and its modules, each
+with its status LED. **Open all** /
 **Close all** open or close every instrument. The tree only reads the model and asks it for changes. The search box
 (Ctrl+F) filters it. Only launching is owned - moving a control, acquiring a measurement - never
 showing readings: while an extension launches a quantity of a row, its title names the owner and the row's menu
@@ -120,7 +121,8 @@ class InstrumentsPanel(ParameterManager):
                            (model.instrument_changed, self._update_instrument),
                            (model.item_changed, self._update_item),
                            (model.in_use_changed, self._update_tick),
-                           (model.placement_changed, self._update_placements)]
+                           (model.placement_changed, self._update_placements),
+                           (model.details_changed, self._rebuild)]
         for signal, slot in self._following:
             signal.connect(slot)
         for instrument in model.instruments:
@@ -212,7 +214,8 @@ class InstrumentsPanel(ParameterManager):
             children = [self._details(instrument)] + [self._row_param(instrument, head)
                                                       for head in instrument.row_heads]
         else:
-            children = [self._module_param(item) for item in instrument.items]
+            children = ([self._legacy_details(instrument)] if instrument.details else []) + \
+                [self._module_param(item) for item in instrument.items]
         return {'title': instrument.title, 'name': f'instrument{index}', 'type': INSTRUMENT_TYPE,
                 'initialized': instrument.initialized, 'settings_shown': instrument.settings_shown,
                 'status': instrument.status, 'limits': STATUSES,
@@ -236,6 +239,23 @@ class InstrumentsPanel(ParameterManager):
                 'Applied at opening: read-only while the device is open'
             children.append(opts)
         return {'title': 'Details', 'name': DETAILS, 'type': 'group', 'expanded': False, 'children': children}
+
+    @staticmethod
+    def _legacy_details(instrument) -> dict:
+        """A legacy controller's Details, read-only: one group per module, or its module's alone"""
+        def leaves(shown: list) -> list[dict]:
+            return [{'title': title, 'name': f'detail{index}', 'type': 'bool' if isinstance(value, bool) else 'str',
+                     'value': value if isinstance(value, bool) else str(value), 'readonly': True}
+                    for index, (title, value) in enumerate(shown)]
+
+        if len(instrument.details) == 1:
+            [shown] = instrument.details.values()
+            children = leaves(shown)
+        else:
+            children = [{'title': title, 'name': title, 'type': 'group', 'children': leaves(shown)}
+                        for title, shown in instrument.details.items()]
+        return {'title': 'Details', 'name': DETAILS, 'type': 'group', 'expanded': False, 'children': children,
+                'tip': 'What the experiment says of its modules: changed in the Experiment Manager'}
 
     def _row_param(self, instrument: DeviceInstrument, head: str) -> dict:
         """A device's row: its show action, checked while its toolbar is shown, and what else it shows under it"""

@@ -1123,8 +1123,14 @@ class DashBoard(CustomApp, LECOComponentMixin):
     # ── Capabilities devices and the Instruments panel ───────────────────────
 
     def update_instruments(self):
-        """Show the current legacy modules in the Instruments panel, grouped by controller"""
-        self.instruments_model.set_legacy_modules(self.actuators_modules + self.detector_modules)
+        """Show the current legacy modules in the Instruments panel, grouped by controller, with what the loaded
+        experiment says of them"""
+        from pymodaq.utils.managers.experiment.experiment_manager import legacy_details
+
+        loaded = self.experiment_manager.loaded if self.experiment_manager is not None else None
+        self.instruments_model.set_legacy_modules(
+            self.actuators_modules + self.detector_modules,
+            details_of=lambda module: legacy_details(loaded, module.title) if loaded is not None else [])
 
     @property
     def devices(self) -> list[DeviceInstrument]:
