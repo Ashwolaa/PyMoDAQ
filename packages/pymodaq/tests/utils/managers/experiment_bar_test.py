@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from qtpy import QtCore
+from qtpy import QtCore, QtGui
 
 from pymodaq_gui.managers.manager_base import ManagerActions
 from pymodaq_gui.parameter import Parameter
@@ -185,7 +185,7 @@ def test_load_without_opening_is_under_load(bar):
 
 
 def look(combo, name):
-    """(state tooltip, bold, has a coloured dot) of *name* in *combo*"""
+    """(state tooltip, bold, coloured) of *name* in *combo*'s list"""
     index = combo.findText(name)
     font = combo.itemData(index, QtCore.Qt.ItemDataRole.FontRole)
     return (combo.itemData(index, QtCore.Qt.ItemDataRole.ToolTipRole), bool(font and font.bold()),
@@ -200,7 +200,7 @@ def test_nothing_loaded_nothing_marked(bar, manager):
 def test_the_loaded_one_unchanged_settings_changed_instruments_changed(bar, manager):
     load(manager, FIRST)
     assert manager.entry_state(FIRST) == EntryState.SAVED
-    assert look(bar.selector, FIRST)[1:] == (True, True)  # bold, a dot
+    assert look(bar.selector, FIRST)[1:] == (True, True)  # bold, coloured
     window_list = manager.get_action_list()
     assert look(window_list, FIRST) == look(bar.selector, FIRST)  # every list synced to the manager
 
@@ -220,3 +220,15 @@ def test_an_experiment_edited_in_the_window_not_loaded(bar, manager):
     manager.settings.child(DEVICE_GROUP).addNew('probe')  # edited in the window
     assert manager.entry_state(SECOND) == EntryState.INSTRUMENTS
     assert look(bar.selector, SECOND)[1:] == (False, True)  # not bold: not loaded
+
+
+def test_the_closed_box_shows_its_experiment_as_the_list_does(bar, manager):
+    load(manager, FIRST)
+    manager.set_device_in_use('probe_00/power', False)
+    text = QtGui.QPalette.ColorRole.ButtonText
+    colour = bar.selector.itemData(bar.selector.findText(FIRST), QtCore.Qt.ItemDataRole.ForegroundRole).color()
+    assert bar.selector.currentText() == FIRST
+    assert bar.selector.palette().color(text) == colour and bar.selector.font().bold()
+    assert bar.selector.view().palette().color(text) != colour  # the other names stay plain
+    bar.selector.setCurrentText(SECOND)
+    assert bar.selector.palette().color(text) != colour and not bar.selector.font().bold()

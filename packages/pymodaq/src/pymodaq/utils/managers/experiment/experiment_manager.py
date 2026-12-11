@@ -13,7 +13,7 @@ from pymodaq_gui.parameter.utils import iter_children_params
 from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils.warnings import deprecation_msg
 from pymodaq_gui.messenger import dialog
-from pymodaq_gui.utils.styling import ThemeColor, create_color, create_icon
+from pymodaq_gui.utils.styling import ThemeColor, create_color
 from pymodaq_utils.enums import StrEnum
 
 from pymodaq_gui.parameter import Parameter
@@ -53,13 +53,6 @@ class EntryState(StrEnum):
 ENTRY_LOOKS = {EntryState.SAVED: (ThemeColor.GREEN, 'as in its file'),
                EntryState.SETTINGS: (ThemeColor.ORANGE, 'unsaved changes of settings'),
                EntryState.INSTRUMENTS: (ThemeColor.BLUE, 'unsaved changes: instruments added or removed')}
-
-
-def _no_dot() -> QtGui.QIcon:
-    """A transparent icon, where an experiment with a state has its dot"""
-    pixmap = QtGui.QPixmap(16, 16)
-    pixmap.fill(QtCore.Qt.GlobalColor.transparent)
-    return QtGui.QIcon(pixmap)
 
 
 def _instruments(settings: Parameter) -> list[tuple]:
@@ -291,6 +284,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             self._painted = []
         self._painted.append(combo)
         combo.items_changed.connect(lambda *_args, combo=combo: self._paint(combo))
+        combo.currentIndexChanged.connect(lambda *_args, combo=combo: self._paint_current(combo))
         self._paint(combo)
 
     def _paint_entries(self, *_args) -> None:
@@ -301,8 +295,8 @@ class ExperimentManager(DashboardMixin, ManagerBase):
                 self._painted.remove(combo)
 
     def _paint(self, combo) -> None:
-        """The loaded experiment in bold; a dot and a colour for an experiment differing from its file, or the
-        loaded one as in its file (see :class:`EntryState`)"""
+        """The loaded experiment in bold; its text coloured for an experiment differing from its file, or the
+        loaded one as in its file (see :class:`EntryState`), in the list and in the closed box"""
         try:
             loaded = self._loaded_name if self._loaded is not None else None
             states = {name: self.entry_state(name) for name in {loaded, self.entry} if name is not None}
@@ -319,15 +313,34 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             else:
                 combo.setItemData(index, None, roles.FontRole)
             if state is None:
-                combo.setItemIcon(index, _no_dot())  # an empty slot: the names stay aligned
                 combo.setItemData(index, None, roles.ForegroundRole)
                 combo.setItemData(index, 'Loaded in the Dashboard' if name == loaded else None, roles.ToolTipRole)
                 continue
             color, text = ENTRY_LOOKS[state]
-            combo.setItemIcon(index, create_icon('circle', color, fill=True))
             combo.setItemData(index, QtGui.QBrush(create_color(color)), roles.ForegroundRole)
             where = 'Loaded in the Dashboard' if name == loaded else 'Edited in the window'
             combo.setItemData(index, f'{where}: {text}', roles.ToolTipRole)
+        self._paint_current(combo)
+
+    @staticmethod
+    def _paint_current(combo) -> None:
+        """The closed box shows its current experiment as the list does; the list keeps the theme's own"""
+        roles = QtCore.Qt.ItemDataRole
+        view = combo.view()
+        plain = QtWidgets.QApplication.palette(view)
+        for role in (QtGui.QPalette.ColorRole.ButtonText, QtGui.QPalette.ColorRole.Text):
+            plain.setColor(role, plain.color(role))  # set, not inherited from the box: unmarked names stay plain
+        view.setPalette(plain)
+        view.setFont(QtWidgets.QApplication.font(view))
+        index = combo.currentIndex()
+        brush = combo.itemData(index, roles.ForegroundRole) if index >= 0 else None
+        font = combo.itemData(index, roles.FontRole) if index >= 0 else None
+        palette = QtWidgets.QApplication.palette(combo)
+        if brush is not None:
+            for role in (QtGui.QPalette.ColorRole.ButtonText, QtGui.QPalette.ColorRole.Text):
+                palette.setColor(role, brush.color())
+        combo.setPalette(palette)
+        combo.setFont(font if font is not None else QtWidgets.QApplication.font(combo))
 
     def _emit_loaded_changed(self, *_args) -> None:
         self.loaded_changed.emit()
