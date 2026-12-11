@@ -122,10 +122,14 @@ class SubEntryRunner(QtCore.QObject):
         finally:
             self._starting = False
 
+    def _create_handler(self, ind: int) -> SubEntryHandler:
+        """ The handler of a sub-entry, before it is started: to be extended to connect more of its signals"""
+        return self.handler_factory.get_subentry_handler(self.entries[ind].entry_type)(
+            *self.handler_args, ind_subentry=ind, **self.handler_kwargs(ind))
+
     def _start_entry(self, ind: int):
         entry = self.entries[ind]
-        handler = self.handler_factory.get_subentry_handler(entry.entry_type)(
-            *self.handler_args, ind_subentry=ind, **self.handler_kwargs(ind))
+        handler = self._create_handler(ind)
         self.handlers.append(handler)
         try:
             handler.executed_signal.connect(self._on_executed)

@@ -66,9 +66,9 @@ class DashboardMixin(_MixinBase):
         self.dashboard = dashboard
 
         if dashboard is not None and self.own_modules_manager:
-            self._modules_manager = module_manager_class(
-                detectors=dashboard.detector_modules,
-                actuators=dashboard.actuators_modules,
+            self._modules_manager = module_manager_class(  # the control modules and the devices' quantities
+                detectors=dashboard.modules_manager.detectors_all,
+                actuators=dashboard.modules_manager.actuators_all,
                 parent_name=self.__class__.__name__)
         else:
             self._modules_manager = None  # type: ignore[assignment]

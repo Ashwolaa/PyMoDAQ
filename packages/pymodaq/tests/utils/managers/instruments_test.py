@@ -11,8 +11,8 @@ from pymodaq.control_modules.hardware.capabilities import control, measurement
 from pymodaq.control_modules.hardware.hardware_registry import HardwareKey, HardwareRegistry
 from pymodaq.utils.managers.instruments import model as model_module
 from pymodaq.utils.managers.instruments.model import (
-    DeviceInstrument, InstrumentsModel, LegacyInstrument, Placement, Role, group_legacy_modules)
-from pymodaq.utils.managers.instruments.panel import InstrumentsPanel, ViewMode
+    TAKE_OVER_OWNER, DeviceInstrument, InstrumentsModel, LegacyInstrument, Placement, Role, group_legacy_modules)
+from pymodaq.utils.managers.instruments.panel import TAKE_OVER, InstrumentsPanel, ViewMode
 from pymodaq.utils.managers.instruments.panel_items import INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE
 
 
@@ -432,3 +432,71 @@ def test_placement_from_the_context_menus(panel):
 def test_removing_an_instrument_removes_its_group(panel):
     panel.model.remove(panel.model.instrument('stage'))
     assert set(tree(panel.settings)) == {'move'}
+
+
+def takeovers(row):
+    """{entry: text} of the Take over entries of a row's context menu"""
+    return {key: text for key, text in row.opts['context'].items() if key.startswith(TAKE_OVER)}
+
+
+def test_each_launched_quantity_can_be_taken_over_once_confirmed(panel):
+    stage = panel.model.instrument('stage')
+    stage.controller.thread.ini_hardware()
+    row = panel.item_param('stage/x')
+    assert takeovers(row) == {}
+    lost, asked = [], []
+    stage.controller.ownership_lost.connect(lambda names, previous, owner: lost.append((names, previous, owner)))
+    stage.controller.claim(['x', 'enable'], 'Scan')  # the row's control and the one merged into it
+    assert takeovers(row) == {'take_over:x': 'Take over X from Scan', 'take_over:enable': 'Take over enable from Scan'}
+
+    panel.confirm_take_over = lambda label, role, owner: asked.append((label, role, owner)) or False
+    row.contextMenu('take_over:x')  # declined
+    assert asked == [('X', Role.CONTROL, 'Scan')] and stage.controller.owner_of('x') == 'Scan' and not lost
+
+    panel.confirm_take_over = lambda label, role, owner: True
+    row.contextMenu('take_over:x')
+    assert lost == [(['x'], 'Scan', TAKE_OVER_OWNER)]
+    assert stage.controller.owner_of('x') is None  # free for the row's toolbar
+    assert stage.controller.owner_of('enable') == 'Scan'  # only what was taken over
+    assert row.title() == 'X' and takeovers(row) == {'take_over:enable': 'Take over enable from Scan'}
+
+
+def test_a_measurement_is_taken_over_for_its_acquisition_only(panel):
+    stage = panel.model.instrument('stage')
+    stage.controller.thread.ini_hardware()
+    with stage.controller.claim(['x_readback'], 'Scan'):  # its control stays free
+        assert takeovers(panel.item_param('stage/x')) == {
+            'take_over:x_readback': "Take over X readback's acquisition from Scan"}
+        assert stage.controller.owner_of('x') is None
+    assert takeovers(panel.item_param('stage/x')) == {}
+
+
+def test_a_device_is_removed_from_its_title_line_once_confirmed(panel):
+    stage = panel.model.instrument('stage')
+    header = header_of(panel.instrument_param(stage))
+    assert not header.remove_button.isHidden()
+    assert header_of(panel.instrument_param(panel.model.instrument('move'))).remove_button.isHidden()  # legacy
+    requested, asked = [], []
+    panel.model.remove_requested.connect(requested.append)
+
+    panel.confirm_remove = lambda title: asked.append(title) or False
+    header.remove.trigger()  # declined
+    assert asked == ['stage'] and requested == []
+
+    panel.confirm_remove = lambda title: True
+    header.remove.trigger()
+    assert requested == [stage]  # the host removes it: its modules and hardware are its own
+
+
+def test_a_device_something_launches_is_not_removed(panel):
+    stage = panel.model.instrument('stage')
+    stage.controller.thread.ini_hardware()
+    requested, told = [], []
+    panel.model.remove_requested.connect(requested.append)
+    panel.confirm_remove = lambda title: pytest.fail('nothing to confirm')
+    panel.tell = told.append
+
+    with stage.controller.claim(['x'], 'Scan'):
+        header_of(panel.instrument_param(stage)).remove.trigger()
+    assert requested == []
+    assert told == ['stage is not removed: Scan launches X. Stop it, or take X over, first.']

@@ -15,7 +15,10 @@ Two views of the same model: **by device**, and **by role** (Controls / Measurem
 and detectors, each row named with its instrument). Showing a row in one shows it in the other: the views only
 read the model and ask it for changes, and are rebuilt from it when switched. The search box (Ctrl+F) filters the
 tree. Right-click a device row to place it with its role or in its device's own dock, or a device's Placement to
-place all its rows at once.
+place all its rows at once. Only launching is owned - moving a control, acquiring a measurement - never
+showing readings: while an extension launches a quantity of a row, its title names the owner and the row's menu
+offers **Take over** for that quantity. Once confirmed, the owner loses it (PyMoDAQ's extensions stop their run)
+and the row's own toolbar can launch it again.
 """
 from __future__ import annotations
 
@@ -40,11 +43,39 @@ STATUSES = [Status.OFF, Status.IDLE, Status.RUNNING, Status.ERROR]
 PLACEMENT_MENU = {str(Placement.COMMON): 'Place with its role (common docks)',
                   str(Placement.DEVICE): "Place in the device's own dock"}
 PLACEMENT_TEXTS = {Placement.COMMON: 'with its role', Placement.DEVICE: 'own dock'}
+TAKE_OVER = 'take_over:'  # + a quantity's name: the context-menu entry taking its launching over
 
 
 class ViewMode(StrEnum):
     BY_DEVICE = 'by device'
     BY_ROLE = 'by role'
+
+
+def _what_is_launched(label: str, role: Role) -> str:
+    """What owning a quantity reserves: moving a control, acquiring a measurement"""
+    return label if role == Role.CONTROL else f"{label}'s acquisition"
+
+
+def _ask_take_over(label: str, role: Role, owner: str) -> bool:
+    """Ask before taking a quantity over: its owner loses it, its run stops"""
+    launched = _what_is_launched(label, role)
+    verb = 'moved' if role == Role.CONTROL else 'launched'
+    answer = QtWidgets.QMessageBox.question(
+        None, 'Take over',
+        f'{launched} is {verb} by {owner}. Taking it over stops what {owner} is running with it '
+        f'(its readings stay shown either way). Take it over?')
+    return answer == QtWidgets.QMessageBox.StandardButton.Yes
+
+
+def _ask_remove(title: str) -> bool:
+    """Ask before removing a device from the Dashboard"""
+    answer = QtWidgets.QMessageBox.question(
+        None, 'Remove', f'Remove {title} from the Dashboard? It is closed, and its rows and viewers go.')
+    return answer == QtWidgets.QMessageBox.StandardButton.Yes
+
+
+def _tell(text: str) -> None:
+    QtWidgets.QMessageBox.information(None, 'Instruments', text)
 
 
 def _owned(title: str, owner: str | None) -> str:
@@ -71,6 +102,9 @@ class InstrumentsPanel(ParameterManager):
         self._instruments: dict[Instrument, Parameter] = {}  # an instrument's group (by device only)
         self._expanded: set[str] = set()  # the groups left open, by title, kept across rebuilds
         self._following: list = []  # (model signal, slot): disconnected when the widget is destroyed
+        self.confirm_take_over = _ask_take_over  # callable(label, role, owner) -> bool, replaceable (tests)
+        self.confirm_remove = _ask_remove  # callable(title) -> bool, replaceable (tests)
+        self.tell = _tell  # callable(text), replaceable (tests)
         super().__init__(action_list=('search',))
 
         self.toolbar = QtWidgets.QToolBar('Instruments')
@@ -195,6 +229,7 @@ class InstrumentsPanel(ParameterManager):
                 self._instruments[self.model.instruments[child.opts['instrument_index']]] = child
                 child.sig_ini_requested.connect(self._on_ini_requested)
                 child.sig_settings_requested.connect(self._on_settings_requested)
+                child.sig_remove_requested.connect(self._on_remove_requested)
             self._index_params(child)
 
     def _instrument_group(self, index: int, instrument: Instrument) -> dict:
@@ -209,6 +244,7 @@ class InstrumentsPanel(ParameterManager):
         return {'title': instrument.title, 'name': f'instrument{index}', 'type': INSTRUMENT_TYPE,
                 'initialized': instrument.initialized, 'settings_shown': instrument.settings_shown,
                 'status': instrument.status, 'limits': STATUSES,
+                'removable': isinstance(instrument, DeviceInstrument),
                 'expanded': instrument.title in self._expanded, 'instrument_index': index, 'children': children}
 
     def _role_group(self, role: Role) -> dict:
@@ -230,7 +266,8 @@ class InstrumentsPanel(ParameterManager):
         others = [instrument.item(quantity_key(instrument.title, name)) for name in instrument.channels(head)[1:]]
         return {'title': _owned(title, item.owner), 'name': self._param_name(item), 'type': SHOW_TOGGLE_TYPE,
                 'value': self.model.is_in_use(item.key), 'item_key': item.key, 'plain_title': title,
-                'context': PLACEMENT_MENU, 'tip': f'{item.key}: show its toolbar; right-click to place it',
+                'context': self._row_menu(instrument, head),
+                'tip': f'{item.key}: show its toolbar; right-click to place it',
                 'expanded': False,
                 'children': [{'title': _owned(other.label, other.owner), 'name': self._param_name(other),
                               'type': 'str', 'value': 'in this row', 'readonly': True, 'item_key': other.key,
@@ -240,6 +277,15 @@ class InstrumentsPanel(ParameterManager):
         """A legacy module: its status LED"""
         return {'title': item.label, 'name': self._param_name(item), 'type': 'led', 'limits': STATUSES,
                 'value': item.status, 'readonly': True, 'item_key': item.key, 'plain_title': item.label}
+
+    @staticmethod
+    def _row_menu(instrument: DeviceInstrument, head: str) -> dict:
+        """A row's context menu: its placements, and a Take over for each of its quantities someone launches"""
+        menu = dict(PLACEMENT_MENU)
+        for name, owner in instrument.claimed(head).items():
+            item = instrument.item(quantity_key(instrument.title, name))
+            menu[TAKE_OVER + name] = f'Take over {_what_is_launched(item.label, item.role)} from {owner}'
+        return menu
 
     @staticmethod
     def _param_name(item: Item) -> str:
@@ -272,6 +318,10 @@ class InstrumentsPanel(ParameterManager):
             self._quietly(lambda: param.setValue(item.status))
         else:
             self._quietly(lambda: param.setOpts(title=_owned(param.opts['plain_title'], item.owner)))
+        if isinstance(item.instrument, DeviceInstrument):  # its row's menu offers Take over while it is driven
+            row = self._items.get(item.instrument.row_key(item.name))
+            if row is not None:
+                row.setOpts(context=self._row_menu(item.instrument, item.instrument.row_of(item.name)))
 
     def _update_tick(self, key: str, used: bool) -> None:
         param = self._items.get(key)
@@ -312,14 +362,40 @@ class InstrumentsPanel(ParameterManager):
         if instrument is not None:
             instrument.show_settings(shown)
 
+    def _on_remove_requested(self, group: InstrumentParameter) -> None:
+        """Remove a device, once confirmed. Not while something launches one of its quantities: it would be pulled
+        from under that run (a scan...); Take over is there to stop it first"""
+        device = self._instrument_of(group)
+        if not isinstance(device, DeviceInstrument):
+            return
+        for head in device.row_heads:
+            for name, owner in device.claimed(head).items():
+                item = device.item(quantity_key(device.title, name))
+                label = _what_is_launched(item.label, item.role)
+                self.tell(f'{device.title} is not removed: {owner} launches {label}. '
+                          f'Stop it, or take {item.label} over, first.')
+                return
+        if self.confirm_remove(device.title):
+            self.model.request_remove(device)
+
     def menu_changed(self, param: Parameter, data: str) -> None:
-        """A placement chosen in the context menu of a device's row, or of its Placement (all its rows)"""
+        """From the context menu of a device's row (a placement, or Take over), or of its Placement (all its rows)"""
         key = param.opts.get('item_key')
         if key is not None:
             item = self.model.item(key)
-            if isinstance(item.instrument, DeviceInstrument):
+            if not isinstance(item.instrument, DeviceInstrument):
+                return
+            if data.startswith(TAKE_OVER):
+                self._take_over(item.instrument, data[len(TAKE_OVER):])
+            else:
                 self.model.set_placement(item.instrument.row_key(item.name), data)
         elif param.name() == 'placement':
             device = self._instrument_of(param.parent())
             if isinstance(device, DeviceInstrument):
                 self.model.set_device_placement(device, data)
+
+    def _take_over(self, device: DeviceInstrument, name: str) -> None:
+        owner = device.controller.owner_of(name)
+        item = device.item(quantity_key(device.title, name))
+        if owner is not None and self.confirm_take_over(item.label, item.role, owner):
+            device.take_over(name)

@@ -15,11 +15,15 @@ from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils.config import GlobalConfig as Config, get_set_local_dir
 
 from pymodaq_gui.parameter import Parameter, ioxml
+from pymodaq_gui.parameter.ioxml import VALID_FOR_CONFIGURATION
+from pymodaq.utils.managers.experiment.devices import DEVICE_GROUP
 from pymodaq_gui.parameter.pymodaq_ptypes.list import Combo_pb
 from pymodaq_gui.parameter.utils import ParameterWithPath
 
 
+from pymodaq.control_modules.hardware.controller import OwnershipError
 from pymodaq.utils.managers.state.subentries import (
+    STATE_OWNER,
     SubEntryHandlerFactory,
     StateSubEntryHandler,
     SubEntryError,
@@ -28,7 +32,7 @@ from pymodaq.utils.managers.state.subentries import (
     SubEntry)
 from pymodaq.utils.managers.state.state_runner import (
     StateRunner, StateContent, subentries_from_state_data, parse_state_data, serialize_state_header,
-    read_state_content)
+    read_state_content, moved_actuators)
 from pymodaq.utils.managers.state.concepts import StateConcept, ConceptKind, concept_providers
 from pymodaq.utils.managers.state.utils import (
     get_module_from_param
@@ -58,6 +62,23 @@ ser_factory = SerializableFactory()
 config = Config()
 
 
+def add_device_settings(settings: Parameter, devices: list[tuple[str, Parameter]]) -> None:
+    """Add a Devices group to a state's tree: one group per device (title, settings), holding a copy of its
+    settings - a Settings step on them writes the device's controller's (see StateSettingsEntryHandler)"""
+    if not devices:
+        return
+    settings.addChild({'title': 'Devices:', 'name': ModuleType.Device.value, 'type': 'group',
+                       VALID_FOR_CONFIGURATION: True})
+    for ind, (title, device_settings) in enumerate(devices):
+        copy = Parameter.create(name='settings', type='group', children=[])
+        copy.restoreState(device_settings.saveState())
+        group = settings.child(ModuleType.Device).addChild(
+            {'title': title, 'name': f'{ModuleType.Device}_{ind:03.0f}', 'type': 'group',
+             'children': [{'title': 'Name:', 'name': 'name', 'type': 'str', 'value': title,
+                           VALID_FOR_CONFIGURATION: False}]})
+        group.addChildren(copy.children())
+
+
 class StateManager(DashboardMixin, SettingsManager):
     """
     Main class managing the configuration of control modules from a Dashboard in terms
@@ -80,6 +101,7 @@ class StateManager(DashboardMixin, SettingsManager):
     _requested_blocking: bool | None = None
     _shown_settings_signature: bytes | str | None = None  # settings of the modules the tree was built from
     _blocking_in_parallel = True  # value of the 'blocking_execution' action to restore in parallel mode
+    _claim = None  # the controls held while a state is applied, see _claim_controls
     _concept: StateConcept | None = None  # what the state is about, saved in its header
 
     def __init__(self,
@@ -115,10 +137,12 @@ class StateManager(DashboardMixin, SettingsManager):
         entry will be set as readonly and the settings are taken from the modules
         """
         if self.dashboard is not None:
-            settings = ModulesSettingsManager().create_settings_all(
-                self.dashboard.modules_manager.actuators_all,
-                self.dashboard.modules_manager.detectors_all,
+            settings = ModulesSettingsManager().create_settings_all(  # the legacy modules: a device's quantities
+                self.dashboard.actuators_modules,  # have no settings of their own
+                self.dashboard.detector_modules,
             )
+            add_device_settings(settings, [(device.title, device.controller.settings)
+                                           for device in self.dashboard.devices])
             signature = ioxml.parameter_to_xml_string(settings)
             if signature != self._shown_settings_signature or not self.settings.children():
                 # building the tree is what takes time: skip it if the modules did not change since last time
@@ -172,6 +196,7 @@ class StateManager(DashboardMixin, SettingsManager):
             actuators=self.actuators,
             detectors=self.detectors,
             extensions=self.extensions,
+            devices=self.devices,
             dashboard=self.dashboard,
             entry_folder=self.get_entry_folder(),
             state_stack=(self.entry,))
@@ -304,6 +329,9 @@ class StateManager(DashboardMixin, SettingsManager):
                            f'while the current applied experiment is: {self.experiment_manager.applied_entry_name}')
             return False
 
+        if not self._claim_controls():
+            return False
+
         if len(self.config_subentries) > 0:
             self.show_subentries(self.config_subentries, f'Loading State: {self.entry}')
 
@@ -312,14 +340,42 @@ class StateManager(DashboardMixin, SettingsManager):
         self.runner.entry_executed.connect(self._on_executed)
         self.runner.entry_failed.connect(self._on_execution_failed)
         self.runner.finished.connect(self.finalize)
+        self.runner.write_ended.connect(self._release_controls)
         self.runner.start()
         return None
+
+    def _claim_controls(self) -> bool:
+        """Claim the controls the state and the ones it includes move, as ``State``, until they are all moved (see :meth:`_release_controls`).
+        Refused, nothing is applied: another owner (a scan...) drives one of them."""
+        manager = self.dashboard.modules_manager
+        keys = [name for name in moved_actuators(self.config_subentries, self.get_entry_folder(), (self.entry,))
+                if name in manager.actuators_name]  # unknown ones fail alone
+        if self._claim is not None:  # a move of the previous execution still under way: this one takes over
+            self._claim.release()
+            self._claim = None
+        if not keys:
+            return True
+        try:
+            self._claim = manager.claim(keys, STATE_OWNER)
+        except OwnershipError as error:
+            logger.error(f'The state {self.entry} is not applied: {error}')
+            return False
+        return True
+
+    def _release_controls(self, *_args) -> None:
+        """Once the state is over and none of its moves is under way (a non-blocking one may outlast it)"""
+        if self._claim is None or self._execution_pending:
+            return
+        if self.runner is not None and self.runner.writing:
+            return
+        self._claim.release()
+        self._claim = None
 
     def create_runner(self, subentries: list[SubEntry]) -> StateRunner:
         """ The runner applying the sub-entries of the current state, with the options of the manager"""
         return StateRunner(subentries, handler_factory, self.config_model, self.settings,
                            actuators=self.actuators, detectors=self.detectors, extensions=self.extensions,
-                           dashboard=self.dashboard, blocking=self._blocking_subentries,
+                           devices=self.devices, dashboard=self.dashboard, blocking=self._blocking_subentries,
                            parallel=self.is_action_checked('parallel_execution'),
                            state_name=self.entry, entry_folder=self.get_entry_folder())
 
@@ -334,14 +390,16 @@ class StateManager(DashboardMixin, SettingsManager):
     def _on_executed(self, ind_subentry: int):
         entry: SubEntry = self.config_subentries[ind_subentry]
         if entry.entry_type == StateSubEntryHandlerTypes.ACTUATOR_VALUE:
-            module = self.modules_manager.get_mod_from_name(entry.module_name,
-                                                            mod=ModuleType.Actuator)
-            self.actuator_moved.emit(module.target_value)
+            handler = next((handler for handler in self.runner.handlers
+                            if handler._ind_subentry == ind_subentry), None)
+            if getattr(handler, 'position', None) is not None:  # None: not waited for, still moving
+                self.actuator_moved.emit(handler.position)
 
         self.subentries_model.set_status(ind_subentry, True)
 
     def finalize(self):
         self._execution_pending = False
+        self._release_controls()
         self.close_subentries_display(100)
         self.save_new_history_entry()
         self.set_entry_applied(True)
@@ -375,6 +433,15 @@ class StateManager(DashboardMixin, SettingsManager):
             return self.dashboard.modules_manager.detectors_name
         else:
             return [param.opts['title'] for param in self.settings.child(ModuleType.Detector).children()]
+
+    @property
+    def devices(self) -> list[str]:
+        """The titles of the Dashboard's devices (their quantities are among the actuators and detectors)"""
+        if self.dashboard is not None:
+            return [device.title for device in self.dashboard.devices]
+        if ModuleType.Device in [child.name() for child in self.settings.children()]:
+            return [param.opts['title'] for param in self.settings.child(ModuleType.Device).children()]
+        return []
 
     @property
     def extensions(self) -> list[str]:
@@ -445,6 +512,9 @@ class StateManager(DashboardMixin, SettingsManager):
                 experiment_settings.child(ModuleType.Actuator.value).children(),
                 experiment_settings.child(ModuleType.Detector.value).children(),
             )
+            if DEVICE_GROUP in [child.name() for child in experiment_settings.children()]:
+                add_device_settings(settings, [(entry['name'], entry.child('settings'))
+                                               for entry in experiment_settings.child(DEVICE_GROUP).children()])
         if isinstance(settings, Parameter):
             self.populate_from_settings(settings)
         elif isinstance(settings, Path):

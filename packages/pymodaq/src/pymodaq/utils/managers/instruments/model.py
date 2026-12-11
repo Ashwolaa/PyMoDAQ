@@ -46,6 +46,9 @@ class Placement(StrEnum):
     DEVICE = 'device'  # in its device's own dock
 
 
+TAKE_OVER_OWNER = 'user'  # the owner named to the one losing a quantity taken over from the panel
+
+
 def quantity_key(device: str, quantity: str) -> str:
     """The stable key of a device's quantity, the one presets, states and saved scans store"""
     return f'{device}/{quantity}'
@@ -207,6 +210,19 @@ class DeviceInstrument(Instrument):
     def channels(self, head: str) -> list[str]:
         """The quantities *head*'s row shows: itself, its readback, the controls merged into it"""
         return list(self._channels[head])
+
+    def claimed(self, head: str) -> dict[str, str]:
+        """{quantity: owner} for the quantities of *head*'s row someone launches (moves or acquires). Only launching
+        is owned: their readings are shown to anyone"""
+        owners = {name: self.controller.owner_of(name) for name in self._channels[head]}
+        return {name: owner for name, owner in owners.items() if owner is not None}
+
+    def take_over(self, name: str) -> None:
+        """Take the launching of *name* back from its owner, for its row's toolbar: forced, the owner gets
+        ``ownership_lost`` (PyMoDAQ's extensions stop their run), then let go, so *name* is free again"""
+        if self.controller.owner_of(name) is not None:
+            self.controller.claim([name], TAKE_OVER_OWNER, force=True)
+            self.controller.release([name], TAKE_OVER_OWNER)
 
     def _status_of(self, name: str) -> Status:
         if not self.controller.connected:
@@ -393,6 +409,7 @@ class InstrumentsModel(QObject):
 
     instrument_added = Signal(object)
     instrument_removed = Signal(object)
+    remove_requested = Signal(object)  # a DeviceInstrument the user asked to remove: the host removes it
     instrument_changed = Signal(object)  # an Instrument whose own status changed
     item_changed = Signal(object)  # an Item whose status or owner changed
     in_use_changed = Signal(str, bool)  # (quantity key, in use)
@@ -459,6 +476,11 @@ class InstrumentsModel(QObject):
             self._in_use.pop(item.key, None)
             self._placement.pop(item.key, None)
         self.instrument_removed.emit(instrument)
+
+    def request_remove(self, device: 'DeviceInstrument') -> None:
+        """Ask the host to remove *device* (:attr:`remove_requested`): its quantity modules and its hardware thread are
+        the host's, which then calls :meth:`remove`"""
+        self.remove_requested.emit(device)
 
     def set_legacy_modules(self, modules: Iterable) -> None:
         """Show these legacy modules, grouped by controller, in place of the ones shown so far"""

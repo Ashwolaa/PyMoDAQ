@@ -11,6 +11,7 @@ from serializall import SerializableFactory
 
 from pymodaq_utils.config import GlobalConfig
 from pymodaq_utils.enums import StrEnum
+from pymodaq_utils.logger import get_module_name, set_logger
 from pymodaq_utils.abstract import abstract_attribute
 
 from pymodaq_data import DataToExport
@@ -21,6 +22,8 @@ from pymodaq_gui.parameter.utils import Parameter, ParameterWithPath
 from pymodaq.utils.data import DataActuator, DataToActuators
 
 from pymodaq.utils.managers.modules.modules_manager import ModuleType
+from pymodaq.utils.managers.modules.quantity_modules import QuantityModule
+from pymodaq.utils.managers.state.utils import is_device_path
 from pymodaq_utils.enums import StrEnum
 from pymodaq.utils.managers.modules_manager import ModuleType
 from pymodaq.extensions import ExtensionEnum
@@ -35,10 +38,25 @@ if TYPE_CHECKING:
     from pymodaq.control_modules.daq_move import DAQ_Move
     from pymodaq.control_modules.daq_viewer import DAQ_Viewer
     from pymodaq.dashboard import DashBoard
+    from pymodaq.utils.managers.instruments.model import DeviceInstrument
 
 
 ser_factory = SerializableFactory()
 config = GlobalConfig()
+logger = set_logger(get_module_name(__file__))
+
+STATE_OWNER = 'State'  # who moves the controls of a state while it is applied
+
+
+def device_of(dashboard: 'DashBoard', title: str) -> 'DeviceInstrument | None':
+    """The Dashboard's device titled *title*, if any"""
+    return next((device for device in getattr(dashboard, 'devices', []) if device.title == title), None)
+
+
+def stop_device(device: 'DeviceInstrument') -> None:
+    """Call the ``stop`` action of each of the device's quantities declaring one (always allowed, whoever drives it)"""
+    for item in device.items:
+        device.controller.stop(item.name)
 
 
 class StateSubEntryHandlerTypes(StrEnum):
@@ -54,6 +72,9 @@ class StateSubEntryHandlerTypes(StrEnum):
 
 class StateSubEntryHandler(SubEntryHandler):
 
+    write_ended = QtCore.Signal()  # a move it started is over, done or failed: the state may release its controls
+    writing = False  # whether a move it started is under way, see write_ended
+
     def __init__(self,
                  model: 'StateModel',
                  settings: Parameter,
@@ -61,6 +82,7 @@ class StateSubEntryHandler(SubEntryHandler):
                  actuators: list[str] = None,
                  detectors: list[str] = None,
                  extensions: list[str] = None,
+                 devices: list[str] = None,
                  dashboard: 'DashBoard' = None,
                  blocking: bool = True,
                  entry_folder: Path = None,
@@ -75,11 +97,18 @@ class StateSubEntryHandler(SubEntryHandler):
         self.actuators: list[str] = actuators if actuators is not None else []
         self.detectors: list[str] = detectors if detectors is not None else []
         self.extensions: list[str] = extensions if extensions is not None else []
+        self.devices: list[str] = devices if devices is not None else []  # the titles of the Dashboard's devices
         self.dashboard = dashboard
         # folder of the state files and names of the states being applied (from the outermost one), for the
         # sub-entries referring to other states
         self.entry_folder = entry_folder
         self.state_stack = tuple(state_stack)
+
+    @property
+    def modules_and_devices(self) -> list[str]:
+        """What one opens, closes or stops: the legacy modules and the devices (a device's quantities go with it)"""
+        quantities = {name for name in self.actuators + self.detectors if name.partition('/')[0] in self.devices}
+        return [name for name in self.actuators + self.detectors if name not in quantities] + self.devices
 
     @staticmethod
     def get_module(entry: SubEntry, dashboard: 'DashBoard') -> Union['DAQ_Move', 'DAQ_Viewer']:
@@ -108,8 +137,14 @@ class StateSettingsEntryHandler(StateSubEntryHandler):
         module = self.get_module(entry, *args, **kwargs)
         module.settings.child(*entry.setting.path).setValue(entry.setting.value())
         """
-        module = self.get_module(entry, dashboard)
-        module.settings.child(*entry.setting.path[3:]).setValue(entry.setting.value())
+        if is_device_path(entry.setting.path):  # a device's settings: its controller's
+            device = device_of(dashboard, entry.module_name)
+            if device is None:
+                raise SubEntryError(f'No device {entry.module_name} in the Dashboard')
+            settings = device.controller.settings
+        else:
+            settings = self.get_module(entry, dashboard).settings
+        settings.child(*entry.setting.path[3:]).setValue(entry.setting.value())
         self.executed_signal.emit(self._ind_subentry)
 
 
@@ -121,10 +156,7 @@ class ActuatorValueSubEntryHandler(StateSubEntryHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.actuator_timeout_timer = QtCore.QTimer()
-        self.actuator_timeout_timer.setSingleShot(True)
-
-        self.module: Union['DAQ_Move', 'DAQ_Viewer'] = None
+        self.position: DataActuator | None = None  # where the actuator ended, once written
 
     def setup_widgets(self):
         self.actuator_cb = QtWidgets.QComboBox()
@@ -139,7 +171,9 @@ class ActuatorValueSubEntryHandler(StateSubEntryHandler):
     def get_units_from_module_name(self, actuator_name: str):
 
         module = self.dashboard.modules_manager.get_mod_from_name(actuator_name, ModuleType.Actuator)
-        if module is not None:
+        if isinstance(module, QuantityModule):
+            units = module.units
+        elif module is not None:
             units = module.get_unit_to_display(module.units)
         else:
             mods_settings = [group.child('name').value() for
@@ -167,47 +201,41 @@ class ActuatorValueSubEntryHandler(StateSubEntryHandler):
             path=()))
 
     def execute_subentry(self, entry: SubEntry, dashboard: 'DashBoard'):
-        """ Execute the given subentry """
-        self._dashboard = dashboard
-        module = self.get_module(entry, dashboard)
+        """ Move the actuator (a legacy module, or a device's control by its key) through the ModulesManager's
+        channel interface, as the state's owner: done once it settled (``move_done_signal`` for a legacy module).
+        A discrete control's value is the index of its target in its values."""
+        manager = dashboard.modules_manager
+        module = manager.get_mod_from_name(entry.module_name, ModuleType.Actuator)
+        if module is None:
+            raise SubEntryError(f'No actuator {entry.module_name} in the Dashboard')
         if not module.initialized_state:
             raise SubEntryError('Could not move an actuator that is not initialized')
-        try:
-            units = entry.setting.parameter.opts.get('suffix', None)
-            if units is None or units == '':
-                units = module.units
+        units = entry.setting.parameter.opts.get('suffix', None) or module.units
+        dwa = DataActuator(entry.module_name, data=entry.setting.parameter.value(), units=units)
+        self.writing = True
+        self._reported = False  # whether the state was told this sub-entry is over (executed or failed)
+        manager.write(DataToExport('state', data=[dwa]), self._on_written, owner=STATE_OWNER,
+                      timeout_s=config('pymodaq', 'actuator', 'polling_timeout_s'))
+        if not self.blocking and not self._reported:  # started: the state goes on
+            self._report()
 
-            dwa = DataActuator(entry.module_name, data=entry.setting.parameter.value(),
-                             units=units)
+    def _report(self, error: SubEntryError | None = None) -> None:
+        self._reported = True
+        if error is None:
+            self.executed_signal.emit(self._ind_subentry)
+        else:
+            self.execution_failed.emit(error)
 
-            self.module = dashboard.modules_manager.get_mod_from_name(entry.module_name, ModuleType.Actuator)
-
-            if self.blocking:
-                self.module.move_done_signal.connect(self._on_move_done)
-                self.actuator_timeout_timer.timeout.connect(self._on_timeout)
-
-                self.actuator_timeout_timer.setInterval(config('pymodaq', 'actuator', 'polling_timeout_s') * 1000)
-                self.actuator_timeout_timer.start()
-            self.module.move_abs(dwa)
-            if not self.blocking:
-                self.executed_signal.emit(self._ind_subentry)
-
-        except Exception as e:
-            self.execution_failed.emit(SubEntryError(str(e),
-                              self._ind_subentry))
-            dashboard.modules_manager.timeout_signal.disconnect(self._on_timeout)
-
-    def _on_move_done(self):
-        self.actuator_timeout_timer.stop()
-        self.module.move_done_signal.disconnect(self._on_move_done)
-
-        self.executed_signal.emit(self._ind_subentry)
-
-    def _on_timeout(self):
-        self.actuator_timeout_timer.stop()
-        self.module.move_done_signal.disconnect(self._on_move_done)
-        self.execution_failed.emit(SubEntryError('Timeout while waiting for actuators to be moved',
-                              self._ind_subentry))
+    def _on_written(self, positions: DataToExport, failed: dict) -> None:
+        self.writing = False
+        if len(positions) > 0:
+            self.position = positions[0]
+        message = '; '.join(f'{key}: {reason}' for key, reason in failed.items())
+        if not self._reported:  # the state waits for this move (blocking), or it failed at once
+            self._report(SubEntryError(f'Could not move {message}', self._ind_subentry) if failed else None)
+        elif failed:  # the state went on without it
+            logger.warning(f'Could not move {message}')
+        self.write_ended.emit()
 
 
 @SubEntryHandlerFactory.register_handler()
@@ -216,7 +244,7 @@ class InitSubEntryHandler(StateSubEntryHandler):
 
     def setup_widgets(self):
         self.control_module_cb = QtWidgets.QComboBox()
-        self.control_module_cb.addItems(self.actuators + self.detectors)
+        self.control_module_cb.addItems(self.modules_and_devices)
         self.init_cb = QtWidgets.QCheckBox()
 
         self.widget.layout().addWidget(self.control_module_cb)
@@ -241,6 +269,9 @@ class InitSubEntryHandler(StateSubEntryHandler):
         """ Execute the given subentry """
         self._entry = entry
         self._dashboard = dashboard
+        device = device_of(dashboard, entry.module_name)
+        if device is not None:
+            return self._init_device(device, entry.setting.value())
         module = self.get_module(entry, dashboard)
         if module.initialized_state == entry.setting.value():
             raise SubEntryError(
@@ -255,6 +286,23 @@ class InitSubEntryHandler(StateSubEntryHandler):
         except Exception as e:
             self.execution_failed.emit(SubEntryError(str(e),
                               self._ind_subentry))
+
+    def _init_device(self, device: 'DeviceInstrument', do_init: bool) -> None:
+        """Open or close a device, done on its controller's ``device_status``"""
+        if device.initialized == do_init:
+            raise SubEntryError(f'The {device.title} device is already {"open" if do_init else "closed"}')
+        if self.blocking:
+            def on_status(connected: bool, _info: str) -> None:
+                device.controller.device_status.disconnect(on_status)
+                if connected == do_init:
+                    self.executed_signal.emit(self._ind_subentry)
+                else:
+                    self.execution_failed.emit(SubEntryError(f'Could not {"open" if do_init else "close"} '
+                                                             f'{device.title}', self._ind_subentry))
+            device.controller.device_status.connect(on_status)
+        device.initialize(do_init)
+        if not self.blocking:
+            self.executed_signal.emit(self._ind_subentry)
 
     def _on_module_initialization(self, initialized: bool):
         module = self.get_module(self._entry, self._dashboard)
@@ -308,7 +356,7 @@ class StopSubEntryHandler(StateSubEntryHandler):
     def setup_widgets(self):
         label = QtWidgets.QLabel('Stop Module:')
         self.module_cb = QtWidgets.QComboBox()
-        self.module_cb.addItems(self.actuators + self.detectors)
+        self.module_cb.addItems(self.modules_and_devices)
         self.stop_bool = QtWidgets.QCheckBox()
         self.stop_bool.setChecked(True)
         self.widget.layout().addWidget(label)
@@ -329,14 +377,18 @@ class StopSubEntryHandler(StateSubEntryHandler):
 
     def execute_subentry(self, entry: SubEntry,
                          dashboard: 'DashBoard'):
-        """ Execute the given subentry """
-        module = self.get_module(entry, dashboard)
-        if not module.initialized_state:
-            self.execution_failed.emit(
-                SubEntryError('Could not stop an actuator that is not initialized',
-                              self._ind_subentry))
+        """ Stop a legacy module, or every quantity of a device (its declared ``stop`` actions) """
+        device = device_of(dashboard, entry.module_name)
+        module = device if device is not None else self.get_module(entry, dashboard)
+        if module is None or not (device.initialized if device is not None else module.initialized_state):
+            self.execution_failed.emit(SubEntryError(f'Could not stop {entry.module_name}: not initialized',
+                                                     self._ind_subentry))
+            return
         try:
-            dashboard.modules_manager.stop_module(entry.module_name)
+            if device is not None:
+                stop_device(device)
+            else:
+                module.stop_module()
             self.executed_signal.emit(self._ind_subentry)
         except Exception as e:
             self.execution_failed.emit(SubEntryError(str(e),
@@ -371,10 +423,12 @@ class StopAllSubEntryHandler(StateSubEntryHandler):
                          dashboard: 'DashBoard'):
         """ Execute the given subentry """
         try:
-            for mod_name in dashboard.modules_manager.actuators_name + dashboard.modules_manager.detectors_name:
-               module = dashboard.modules_manager.get_mod_from_name(mod_name, ModuleType.Control)
-               if module.initialized_state:
-                   module.stop_module()
+            for module in dashboard.actuators_modules + dashboard.detector_modules:  # the legacy ones
+                if module.initialized_state:
+                    module.stop_module()
+            for device in dashboard.devices:
+                if device.initialized:
+                    stop_device(device)
             self.executed_signal.emit(self._ind_subentry)
         except Exception as e:
             self.execution_failed.emit(SubEntryError(str(e),
@@ -435,6 +489,10 @@ class StateEntryHandler(StateSubEntryHandler):
         super().__init__(*args, **kwargs)
         self._runner = None
 
+    @property
+    def writing(self) -> bool:
+        return self._runner is not None and self._runner.writing
+
     def available_states(self) -> list[str]:
         """ The states that can be included: all the ones of the experiment, but the ones being applied"""
         if self.entry_folder is None:
@@ -486,9 +544,10 @@ class StateEntryHandler(StateSubEntryHandler):
         self._runner = StateRunner(
             subentries, SubEntryHandlerFactory(), self.model, self.settings,
             actuators=self.actuators, detectors=self.detectors, extensions=self.extensions,
-            dashboard=dashboard, blocking=blocking, parallel=parallel,
+            devices=self.devices, dashboard=dashboard, blocking=blocking, parallel=parallel,
             state_name=name, entry_folder=self.entry_folder, state_stack=self.state_stack)
         self._runner.finished.connect(self._on_state_applied)
+        self._runner.write_ended.connect(self.write_ended)
         self._runner.start()
 
     def _on_state_applied(self):

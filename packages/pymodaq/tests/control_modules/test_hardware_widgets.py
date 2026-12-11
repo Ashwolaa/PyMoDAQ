@@ -67,6 +67,11 @@ class TestInstrumentBar:
         qtbot.waitUntil(lambda: not ctrl.connected, timeout=2000)
         assert bar.status_label.text().startswith('closed')
 
+    def test_a_bar_made_for_an_open_device_shows_it_open(self, ctrl, qtbot):
+        bar = InstrumentBar(ctrl, 'Sensor')  # a dock or a row shown after the device was opened
+        assert bar.status_label.text() == 'open'
+        assert bar.get_action('ini').isChecked()
+
     def test_about_to_close_comes_first(self, bar, qtbot):
         bar, ctrl = bar
         ctrl.thread.ini_hardware()

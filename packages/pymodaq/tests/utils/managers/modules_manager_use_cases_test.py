@@ -118,17 +118,18 @@ def test_the_selection_is_empty_after_the_lists_are_set(modules_manager):
     assert selections == [[]]
 
 
-def test_grab_without_connection_times_out(qtbot, modules_manager, monkeypatch):
-    """The detectors have to be connected before the blocking grab"""
-    monkeypatch.setattr(ModulesManager, 'detector_timeout', 300)
+def test_a_grab_does_not_need_the_detectors_connected(qtbot, modules_manager, monkeypatch):
+    """The grab answers through its own request (ModulesManager.read): no connect_detectors needed any more"""
+    monkeypatch.setattr(ModulesManager, 'detector_timeout', 3000)
     modules_manager.selected_detectors_name = ['Det1']
-    with qtbot.waitSignal(modules_manager.timeout_signal, timeout=5000) as blocker:
-        dte = modules_manager.grab_data()
-    assert blocker.args[0] == ['Det1']
-    assert len(dte) == 0
+    timeouts = []
+    modules_manager.timeout_signal.connect(timeouts.append)
+    dte = modules_manager.grab_data()
+    assert timeouts == [] and 'Det1' in dte.get_origins()
 
 
 def test_move_with_a_wrong_number_of_positions_times_out(qtbot, modules_manager, monkeypatch):
+    """Nothing moves: the selected actuators are reported at once (no waiting for the timeout any more)"""
     monkeypatch.setattr(ModulesManager, 'actuator_timeout', 0.3)
     modules_manager.selected_actuators_name = ['X', 'Y']
     modules_manager.connect_actuators()

@@ -186,6 +186,9 @@ class InstrumentBar(QObject, ActionManager):
 
         controller.device_status.connect(self._on_status)
         controller.device_error.connect(self._on_error)
+        if controller.connected:  # made after the device opened (a dock or a row shown later): no status comes
+            self._show_open(True)
+            self.status_label.setText('open')
 
     def initialize(self) -> None:
         """Open the device on its hardware thread. The status line reports the result."""
@@ -211,6 +214,10 @@ class InstrumentBar(QObject, ActionManager):
 
     def _on_status(self, connected: bool, info: str) -> None:
         self.status_label.setText(f"{'open' if connected else 'closed'}: {info}")
+        self._show_open(connected)
+
+    def _show_open(self, connected: bool) -> None:
+        """Ini. checked and green while the device is open, without opening or closing it."""
         ini = self.get_action('ini')
         ini.blockSignals(True)
         ini.setChecked(connected)

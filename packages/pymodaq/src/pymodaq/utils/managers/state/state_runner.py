@@ -2,15 +2,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional, Sequence, TYPE_CHECKING
 
+from qtpy import QtCore
 from serializall import SerializableFactory
 
 from pymodaq_utils.utils import read_binary_and_deserialize
 
 from pymodaq_gui.managers.settings.runner import SubEntryRunner
-from pymodaq_gui.managers.settings.subentries import SubEntry, SubEntryHandlerFactory
+from pymodaq_gui.managers.settings.subentries import SubEntry, SubEntryHandler, SubEntryHandlerFactory
 from pymodaq_gui.parameter import Parameter
 
 from pymodaq.utils.managers.state.concepts import StateConcept
+from pymodaq.utils.managers.state.subentries import StateSubEntryHandler, StateSubEntryHandlerTypes
 
 ser_factory = SerializableFactory()
 
@@ -79,6 +81,30 @@ def read_state_file(path: Path) -> tuple[bool, bool, list[SubEntry]]:
     return content.parallel, content.blocking, content.subentries
 
 
+def moved_actuators(subentries: Sequence[SubEntry], entry_folder: Optional[Path] = None,
+                    state_stack: tuple[str, ...] = ()) -> list[str]:
+    """ The actuators the sub-entries of a state move, the states it includes being followed, each named once
+
+    An included state that cannot be applied (it includes itself, it is missing or unreadable) is left out: its
+    sub-entry fails by itself when the state is applied.
+    """
+    names = []
+    for entry in subentries:
+        if entry.entry_type == StateSubEntryHandlerTypes.ACTUATOR_VALUE:
+            names.append(entry.module_name)
+        elif entry.entry_type == StateSubEntryHandlerTypes.STATE and entry_folder is not None:
+            state = entry.setting.value()
+            path = Path(entry_folder).joinpath(f'{state}.state')
+            if state in state_stack or path.parent.resolve() != Path(entry_folder).resolve() or not path.is_file():
+                continue
+            try:
+                included = read_state_content(path).subentries
+            except Exception:  # whatever an unreadable file raises, as when the state is applied
+                continue
+            names += moved_actuators(included, entry_folder, tuple(state_stack) + (state,))
+    return list(dict.fromkeys(names))
+
+
 class StateRunner(SubEntryRunner):
     """ Apply the sub-entries of one state: the :class:`SubEntryRunner` of the state handlers
 
@@ -91,8 +117,8 @@ class StateRunner(SubEntryRunner):
     entries: list of SubEntry
         The sub-entries of the state
     model, settings: the arguments of all the state sub-entry handlers
-    actuators, detectors, extensions: list of str
-        Names of the modules, as given to the handlers
+    actuators, detectors, extensions, devices: list of str
+        Names of the modules and titles of the devices, as given to the handlers
     dashboard: DashBoard
     blocking: bool
         If True each sub-entry is over once its module did what is asked, else once it is started
@@ -103,7 +129,15 @@ class StateRunner(SubEntryRunner):
         Where the files of the states are, needed to apply the states including other ones
     state_stack: tuple of str
         Names of the states being applied, from the outermost one, this state excluded
+
+    Attributes
+    ----------
+    write_ended: Signal[]
+        Emitted when a move of the state, or of a state it includes, is over. A move that is not waited for can end
+        after ``finished``, see :attr:`writing`
     """
+
+    write_ended = QtCore.Signal()
 
     def __init__(self,
                  entries: Sequence[SubEntry],
@@ -113,6 +147,7 @@ class StateRunner(SubEntryRunner):
                  actuators: list[str] = None,
                  detectors: list[str] = None,
                  extensions: list[str] = None,
+                 devices: list[str] = None,
                  dashboard: 'DashBoard' = None,
                  blocking: bool = True,
                  parallel: bool = False,
@@ -125,6 +160,7 @@ class StateRunner(SubEntryRunner):
         self.actuators = actuators
         self.detectors = detectors
         self.extensions = extensions
+        self.devices = devices
         self.dashboard = dashboard
         self.blocking = blocking
         super().__init__(entries, handler_factory,
@@ -135,5 +171,16 @@ class StateRunner(SubEntryRunner):
 
     def _handler_kwargs(self, ind: int) -> dict:
         return dict(actuators=self.actuators, detectors=self.detectors, extensions=self.extensions,
-                    dashboard=self.dashboard, blocking=self.blocking,
+                    devices=self.devices, dashboard=self.dashboard, blocking=self.blocking,
                     entry_folder=self.entry_folder, state_stack=self.state_stack)
+
+    @property
+    def writing(self) -> bool:
+        """ True while a move of the state, or of a state it includes, is under way"""
+        return any(handler.writing for handler in self.handlers if isinstance(handler, StateSubEntryHandler))
+
+    def _create_handler(self, ind: int) -> SubEntryHandler:
+        handler = super()._create_handler(ind)
+        if isinstance(handler, StateSubEntryHandler):  # a registered handler may derive from SubEntryHandler only
+            handler.write_ended.connect(self.write_ended)
+        return handler

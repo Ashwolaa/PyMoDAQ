@@ -50,6 +50,7 @@ from pymodaq.utils.h5modules import module_saving
 from pymodaq.utils.scanner.scan_selector import ScanSelector, SelectorItem
 from pymodaq.utils.data import DataActuator
 from pymodaq.extensions.scan.manager.scan_manager import ScanManager
+from pymodaq.utils.managers.modules.modules_manager import NO_ANSWER
 from pymodaq_gui.utils.widgets.spinbox import QSpinBox_ro
 
 from pymodaq_gui.utils.app_worker import ExtensionWorker, SaverWorker
@@ -845,7 +846,8 @@ class DAQScan(CustomExt):
                 attr[name] = ioxml.parameter_to_xml_string(_settings)
 
 
-            for instrument in self.modules_manager.modules_all:
+            # each control module's settings, and each device's once (not per quantity)
+            for instrument in module_saving.saving_units(self.modules_manager.modules_all):
                 instrument_settings = Parameter.create(name=f'{instrument.title}_settings', type='group',
                                                       children=[instrument.settings.saveState()])
                 attr[f'{instrument.title}_settings'] = ioxml.parameter_to_xml_string(instrument_settings)
@@ -1462,6 +1464,7 @@ class DAQScanAcquisition(ExtensionWorker):
 
         self._current_dte_to_be_plotted: DataToExport = None
         self._current_indexes: tuple[int] = None
+        self._claim = None  # the scanned channels, claimed for the run (see _claim_channels)
 
         # single shot timers (instead of QTimer.singleShot) so that pending steps can be cancelled when the scan
         # is stopped: otherwise they fire in the next scan and consume its first step (skipped pixels)
@@ -1472,6 +1475,8 @@ class DAQScanAcquisition(ExtensionWorker):
         self._grab_timer = QTimer(self)
         self._grab_timer.setSingleShot(True)
         self._grab_timer.timeout.connect(self.grab_data)
+
+    OWNER = 'DAQ_Scan'  # who drives the scanned channels during a scan
 
     @property
     def app(self) -> DAQScan:
@@ -1506,8 +1511,37 @@ class DAQScanAcquisition(ExtensionWorker):
                                          excepted=(WorkFlowActions.PAUSE,
                                                    WorkFlowActions.STOP),
                                          other_actions='ini_positions')
-        self._connect_move_failed()  # also needed for the move to the initial positions
-        self.set_ini_positions()
+        if self._claim_channels():
+            self.set_ini_positions()
+
+    def _claim_channels(self) -> bool:
+        """Claim the scanned channels for the run: every actuator (another owner of a device's control - a ramp, a
+        PID - refuses the scan, which stops; a legacy module is only warned about), and the detectors nobody else
+        drives. A detector another owner drives is recorded passively: each step takes its owner's next reading."""
+        manager = self.modules_manager
+        keys = manager.selected_actuators_name + [key for key in manager.selected_detectors_name
+                                                  if manager.owner_of(key) in (None, self.OWNER)]
+        try:
+            self._claim = self.modules_manager.claim(keys, self.OWNER)
+        except Exception as e:  # OwnershipError: driven by someone else
+            self.stop(msg=f'Scan not started: {e}')
+            return False
+        self.modules_manager.ownership_lost.connect(self._on_ownership_lost)
+        return True
+
+    def _release_channels(self) -> None:
+        try:
+            self.modules_manager.ownership_lost.disconnect(self._on_ownership_lost)
+        except (TypeError, RuntimeError):
+            pass
+        if self._claim is not None:
+            self._claim.release()
+            self._claim = None
+
+    def _on_ownership_lost(self, keys: list, previous: str, owner: str) -> None:
+        """Someone forced a takeover of channels this scan drives: it stops, keeping what it acquired"""
+        if previous == self.OWNER and self._running:
+            self.stop(msg=f'Scan stopped: {", ".join(keys)} taken over by {owner}')
 
     def _pause(self, do_pause: bool = True):
         if do_pause:
@@ -1521,19 +1555,12 @@ class DAQScanAcquisition(ExtensionWorker):
         self._step_timer.stop()
         self._grab_timer.stop()
 
-        #2 disconnect all other signals
+        #2 disconnect all other signals, and let go of the scanned channels
         try:
             self.scan_step_failed_signal.disconnect(self._on_scan_step_failed)
         except (TypeError, AttributeError):
             pass
-        try:
-            self.modules_manager.timeout_signal.disconnect(self.timeout)
-        except (TypeError, AttributeError):
-            pass
-        try:
-            self.modules_manager.move_failed_signal.disconnect(self.move_failed)
-        except (TypeError, AttributeError):
-            pass
+        self._release_channels()
 
         #4 update the GUI (the end of the scan is told once the data are saved, see _on_workers_terminated)
         if msg is not None:
@@ -1559,23 +1586,31 @@ class DAQScanAcquisition(ExtensionWorker):
 
     def set_ini_positions(self):
         """ Set the actuators's positions to their initial value as defined in the scanner  """
-        self.modules_manager.move_actuators_with_callback(
-            self.scanner.positions_at(0),
-            mode=MoveType.ABS,
-            callback=self._on_ini_positions)
+        self.modules_manager.write(self.scanner.positions_at(0), self._on_ini_positions, mode=MoveType.ABS,
+                                   owner=self.OWNER)
 
-    def _on_ini_positions(self, dte: DataToExport):
+    def _on_ini_positions(self, dte: DataToExport, failed: dict):
+        if not self._moved(failed):
+            return
         self._update_status("Initial values of actuators reached!")
         if self._running:
             self.init_things()
             self.advance()
 
-    def _connect_move_failed(self):
-        try:
-            self.modules_manager.move_failed_signal.disconnect(self.move_failed)
-        except (TypeError, RuntimeError):
-            pass  # was not connected
-        self.modules_manager.move_failed_signal.connect(self.move_failed)
+    def _moved(self, failed: dict) -> bool:
+        """Whether every actuator got there: a failed one stops the scan, one that only did not answer in time
+        is a timeout (stopping the scan or not, see stop_on_timeout)"""
+        if not self._running:
+            return False
+        refused = {key: why for key, why in failed.items() if why != NO_ANSWER}
+        if refused:
+            key, why = next(iter(refused.items()))
+            self.move_failed(key, why)
+            return False
+        if failed:
+            self.timeout(list(failed))
+            return False
+        return True
 
     def init_things(self):
         try:
@@ -1583,13 +1618,7 @@ class DAQScanAcquisition(ExtensionWorker):
             # consistent with the scan shape declared (from the settings) when the scan is started
             self.Naverage = self.settings['scan_options', 'scan_average']
 
-            self.modules_manager.timeout_signal.connect(self.timeout)
-            self._connect_move_failed()
-
             self.scan_step_failed_signal.connect(self._on_scan_step_failed)
-
-            self.modules_manager.connect_actuators(True)
-            self.modules_manager.connect_detectors(True)
 
             self.modules_manager.enable_modules(False)
             self._update_status("Acquisition has started")
@@ -1617,11 +1646,7 @@ class DAQScanAcquisition(ExtensionWorker):
 
             positions = self.get_next_position()
 
-            self.modules_manager.move_actuators_with_callback(
-                positions,
-                mode=MoveType.ABS,
-                callback=self._on_move_done,
-                do_connect_modules=False)
+            self.modules_manager.write(positions, self._on_move_done, mode=MoveType.ABS, owner=self.OWNER)
 
         except Exception as e:
             self.scan_step_failed_signal.emit(ScanStepError(f"Error at advance step:\n"
@@ -1642,10 +1667,10 @@ class DAQScanAcquisition(ExtensionWorker):
                                                             f"ind_average: {self._ind_average}:\n"
                                                             f"{str(e)}"))
 
-    def _on_move_done(self, move_dte: DataToExport):
+    def _on_move_done(self, move_dte: DataToExport, failed: dict):
         try:
-            self.modules_manager.order_positions(move_dte)
-
+            if not self._moved(failed):
+                return
             self._grab_timer.start(int(self.settings['time_flow', 'wait_time_between']))
         except Exception as e:
             self.scan_step_failed_signal.emit(ScanStepError(f"Error at move_done step:\n"
@@ -1655,18 +1680,28 @@ class DAQScanAcquisition(ExtensionWorker):
 
     def grab_data(self):
         try:
-            self.modules_manager.grab_data_with_callback(check_do_override=True,
-                                                         Naverage=None,
-                                                         callback=self._on_grab_done,
-                                                         do_connect_modules=False)
+            if not self._running:
+                return
+            self.modules_manager.read(self.modules_manager.selected_detectors_name, self._on_grab_done,
+                                      owner=self.OWNER)
         except Exception as e:
             self.scan_step_failed_signal.emit(ScanStepError(f"Error at grab step:\n"
                                                             f"ind_step: {self._ind_scan}:\n"
                                                             f"ind_average: {self._ind_average}:\n"
                                                             f"{str(e)}"))
 
-    def _on_grab_done(self, dte_grabed: DataToExport):
+    def _on_grab_done(self, dte_grabed: DataToExport, missing: dict):
         try:
+            if not self._running:
+                return
+            if missing:
+                refused = {key: why for key, why in missing.items() if why != NO_ANSWER}
+                if refused:
+                    self.stop(msg='Scan stopped: no data from ' + ', '.join(f'{key} ({why})'
+                                                                       for key, why in refused.items()))
+                    return
+                self.timeout(list(missing))  # stops the scan, or goes on to the next step without these data
+                return
             self.det_done(dte_grabed)
 
         except Exception as e:

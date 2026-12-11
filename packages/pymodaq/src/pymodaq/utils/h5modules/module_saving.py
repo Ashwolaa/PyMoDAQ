@@ -45,6 +45,33 @@ class GroupModuleType(BaseEnum):
     TIME = 5
 
 
+class DeviceSavingUnit:
+    """What a saver needs of a Capabilities device: one group per device, titled with it (the ``origin`` of its
+    data), holding its settings. Its quantities (see quantity_modules) are saved in it."""
+
+    ui = None  # no viewers, no ROIs to save
+
+    def __init__(self, title: str, settings) -> None:
+        self.title = title
+        self.settings = settings
+
+
+def saving_units(modules: Iterable) -> list:
+    """The modules to give a saver: each control module, and one :class:`DeviceSavingUnit` per device instead of its
+    quantities"""
+    from pymodaq.utils.managers.modules.quantity_modules import QuantityModule  # a module of the modules manager
+
+    units, devices = [], {}
+    for module in modules:
+        if isinstance(module, QuantityModule):
+            if id(module.controller) not in devices:
+                devices[id(module.controller)] = DeviceSavingUnit(module.device, module.controller.settings)
+                units.append(devices[id(module.controller)])
+        else:
+            units.append(module)
+    return units
+
+
 class ModuleSaver(metaclass=ABCMeta):
     """Abstract base class to save info and data from main modules (DAQScan, DAQViewer, DAQMove, ...)"""
     group_type: GroupModuleType = abstract_attribute()
@@ -536,10 +563,10 @@ class ExtensionSaver(SavingEventsMixin, ModuleSaver):
 
     def update_after_h5changed(self):
         """ To be updated depending on the actual Saver you want to use"""
-        for module in self._module.modules_manager.detectors_all:
+        for module in saving_units(self._module.modules_manager.detectors_all):
             self.detectors[module.title] = DetectorSaver(module)
             self.detectors[module.title].h5saver = self.h5saver
-        for module in self._module.modules_manager.actuators_all:
+        for module in saving_units(self._module.modules_manager.actuators_all):
             self.actuators[module.title] = ActuatorSaver(module)
             self.actuators[module.title].h5saver = self.h5saver
 
@@ -690,10 +717,10 @@ class ScanSaver(ExtensionSaver):
 
     def update_after_h5changed(self):
         """ To be updated depending on the actual Saver you want to use"""
-        for module in self._module.modules_manager.detectors_all:
+        for module in saving_units(self._module.modules_manager.detectors_all):
             self.detectors[module.title] = DetectorExtendedSaver(module, self._scan_shape)
             self.detectors[module.title].h5saver = self.h5saver
-        for module in self._module.modules_manager.actuators_all:
+        for module in saving_units(self._module.modules_manager.actuators_all):
             self.actuators[module.title] = ActuatorSaver(module)
             self.actuators[module.title].h5saver = self.h5saver
 
@@ -738,10 +765,10 @@ class LoggerSaver(ExtensionSaver):
         self.actuators : dict[str, ActuatorTimeSaver ] = {}
 
     def update_after_h5changed(self):
-        for module in self._module.modules_manager.detectors_all:
+        for module in saving_units(self._module.modules_manager.detectors_all):
             self.detectors[module.title] = DetectorTimeSaver(module)
             self.detectors[module.title].h5saver = self.h5saver
-        for module in self._module.modules_manager.actuators_all:
+        for module in saving_units(self._module.modules_manager.actuators_all):
             self.actuators[module.title] = ActuatorTimeSaver(module)
             self.actuators[module.title].h5saver = self.h5saver
 

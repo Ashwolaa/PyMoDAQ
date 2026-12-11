@@ -1,4 +1,6 @@
 from contextlib import contextmanager
+from functools import partial
+import itertools
 import warnings
 import numpy as np
 from typing import List, Union, TYPE_CHECKING, Optional, Sequence, Callable, Any, Iterator, cast
@@ -9,15 +11,16 @@ from pymodaq.control_modules.viewer_utility_classes import HW_SETTINGS_KEY as DE
 from qtpy.QtCore import QObject, Signal, Slot, QThread, QTimer
 from qtpy import QtWidgets
 
-import time
 
 from pymodaq.utils.managers.modules.utils import ModuleType
+from pymodaq.utils.managers.modules.quantity_modules import QuantityActuator, QuantityDetector, QuantityModule
+from pymodaq.utils.managers.modules.channel_hub import ChannelHub, Reading
+from pymodaq.utils.managers.modules.sources import LegacyViewerSource, Source
 from pymodaq_utils.enums import enum_checker, StrEnum
 from pymodaq_utils.logger import set_logger, get_module_name
-from pymodaq_utils import utils
 from pymodaq_utils.config import GlobalConfig as Config
 
-from pymodaq_data.data import DataToExport, DataSource, DataDim
+from pymodaq_data.data import DataToExport, DataSource, DataDim, DataWithAxes
 
 from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.managers.parameter_manager import ParameterManager
@@ -25,7 +28,6 @@ from pymodaq_gui.utils import Dock
 from pymodaq_gui.messenger import messagebox
 
 from pymodaq.utils.data import DataActuator, DataToActuators
-from pymodaq.control_modules.thread_commands import ControlToHardwareMove, ControlToHardwareViewer
 
 if TYPE_CHECKING:
     from pymodaq.control_modules.daq_viewer import DAQ_Viewer
@@ -33,6 +35,8 @@ if TYPE_CHECKING:
 
 logger = set_logger(get_module_name(__file__))
 config = Config()
+
+NO_ANSWER = 'no answer in time'  # why a channel is missing from a read or write that timed out
 
 
 
@@ -74,6 +78,7 @@ class ModulesManager(QObject, ParameterManager):
     det_done_signal = Signal(DataToExport)  # dte here contains DataWithAxes
     move_done_signal = Signal(DataToExport)  # dte here contains DataActuators
     move_failed_signal = Signal(str, str)  # title of the actuator whose move failed (exception of its plugin), message
+    ownership_lost = Signal(list, str, str)  # (keys, previous owner, new owner): a forced takeover of a claim
     timeout_signal = Signal(list)  # list of titles of the modules whose origin wasn't found among
                                     # the received responses (see grab_data/move_actuators)
 
@@ -100,8 +105,11 @@ class ModulesManager(QObject, ParameterManager):
                  selected_detectors: Optional[Sequence['DAQ_Viewer']] = None,
                  selected_actuators: Optional[Sequence['DAQ_Move']] = None,
                  parent_name: str = '',
+                 hub: Optional[ChannelHub] = None,
                  **kwargs: Any) -> None:
         self.parent_name = parent_name
+        self.hub = hub if hub is not None else ChannelHub.get()  # the readings and sources, shared in the process
+        self._followed_sources: set[int] = set()  # the sources whose ownership_lost this manager relays
         # the self-detaching callback waiting for its move/grab (one per type of module), see _auto_forgetting:
         # module type -> (wrapper, disconnect_modules)
         self._pending_auto_forgetting: dict[ModuleType, tuple[Callable[..., Any], bool]] = {}
@@ -136,6 +144,11 @@ class ModulesManager(QObject, ParameterManager):
 
         self._detectors: list['DAQ_Viewer'] = []
         self._actuators: list['DAQ_Move'] = []
+
+        self._requests: dict[int, '_Request'] = {}  # pending reads and writes, by token
+        self._grab_token: Optional[int] = None  # the pending grab of the old API (grab_data...), None if none
+        self._move_token: Optional[int] = None  # the pending move of the old API (move_actuators...), None if none
+        self._tokens = itertools.count(1)
 
         self.actuators_connected = False
         self.detectors_connected = False
@@ -281,10 +294,17 @@ class ModulesManager(QObject, ParameterManager):
             logger.warning(f'No detector with this name: {name}')
             return None
 
-    def add_modules(self, modules: list[Union['DAQ_Move', 'DAQ_Viewer']]) -> None:
-        """ Add new modules to the manager keeping the initial set of selected actuators or detectors"""
-        actuators = [act for act in modules if act.__class__.__name__ == 'DAQ_Move']
-        detectors = [det for det in modules if det.__class__.__name__ == 'DAQ_Viewer']
+    def add_modules(self, modules: list[Union['DAQ_Move', 'DAQ_Viewer', QuantityActuator, QuantityDetector]]
+                    ) -> None:
+        """ Add new modules to the manager keeping the initial set of selected actuators or detectors
+
+        A device's quantities (see :mod:`.quantity_modules`) are added as the control modules are: a control among
+        the actuators, a measurement among the detectors.
+        """
+        actuators = [act for act in modules
+                     if act.__class__.__name__ == 'DAQ_Move' or isinstance(act, QuantityActuator)]
+        detectors = [det for det in modules
+                     if det.__class__.__name__ == 'DAQ_Viewer' or isinstance(det, QuantityDetector)]
 
         self.set_actuators(self.actuators_all + actuators, self.actuators)
         self.set_detectors(self.detectors_all + detectors, self.detectors)
@@ -292,6 +312,14 @@ class ModulesManager(QObject, ParameterManager):
                      f"Total list is: {self.modules_name}")
         self.modules_added_signal.emit()
 
+
+    def remove_modules(self, modules: Sequence[Any]) -> None:
+        """Remove these modules from the manager (from the selection too), keeping the other selected ones"""
+        gone = {id(mod) for mod in modules}
+        self.set_actuators([mod for mod in self.actuators_all if id(mod) not in gone],
+                           [mod for mod in self.actuators if id(mod) not in gone])
+        self.set_detectors([mod for mod in self.detectors_all if id(mod) not in gone],
+                           [mod for mod in self.detectors if id(mod) not in gone])
 
     def set_actuators(self, actuators: list['DAQ_Move'], selected_actuators: list['DAQ_Move']) -> None:
         """Populates actuators and the subset to be selected in the UI"""
@@ -506,30 +534,44 @@ class ModulesManager(QObject, ParameterManager):
         return names
 
     def _grab_data(self, check_do_override: bool = True, Naverage: Optional[int] = None, **kwargs: Any) -> None:
-        self.det_done_datas = DataToExport(name=__class__.__name__, control_module='DAQ_Viewer')  # type: ignore[name-defined]
+        """One grab of the selected detectors, through :meth:`read`: ``det_done_signal`` follows
+        (:meth:`_on_grabbed`), or ``timeout_signal`` with the detectors that did not answer"""
+        self.det_done_datas = None  # type: ignore[assignment]  # the det_done slot steps aside while this grab answers (see det_done)
         self._received_data = 0
         self.det_done_flag = False
         self.settings.child(ModulesManagerParam.PROBE_DETECTORS).setValue(self.det_done_flag)
+        self._grab_token = -1  # pending until _on_grabbed, which may run before read() returns
+        token = self.read(self.selected_detectors_name, self._on_grabbed,
+                          check_do_override=check_do_override, naverage=Naverage, grab_kwargs=kwargs)
+        if self._grab_token == -1:
+            self._grab_token = token
 
-        if check_do_override and 'DataMixer' in self.selected_detectors_name:
-            overridden_detectors = cast('DAQ_Viewer', self.get_mod_from_name(
-                'DataMixer', ModuleType.Detector)).settings.child(
-                DETECTOR_SETTINGS_KEY, 'overridden_detectors').opts['limits']
-        else:
-            overridden_detectors = []
+    def _on_grabbed(self, data: DataToExport, missing: dict) -> None:
+        self._grab_token = None
+        self.det_done_datas = DataToExport(name=__class__.__name__, control_module='DAQ_Viewer',  # type: ignore[name-defined]
+                                           data=list(data))
+        if missing:  # refused or not in time: reported as missing, as a detector that did not answer
+            self.timeout_signal.emit(list(missing))
+            logger.error('Timeout Fired during waiting for data to be acquired from: '
+                         + ', '.join(f'{key} ({why})' for key, why in missing.items()))
+            self._forget_pending_callback(ModuleType.Detector)
+            return
+        self.det_done_flag = True
+        self.settings.child(ModulesManagerParam.PROBE_DETECTORS).setValue(self.det_done_flag)
+        self.det_done_signal.emit(self.det_done_datas)
 
-        for mod in self.detectors:
-            if mod.title not in overridden_detectors:
-                kwargs.update(dict(Naverage=Naverage if Naverage is not None else mod.Naverage))
-                mod.command_hardware.emit(utils.ThreadCommand(ControlToHardwareViewer.SINGLE, kwargs))
+    def _overridden_detectors(self, selected: Sequence[str]) -> list[str]:
+        """The detectors a selected DataMixer triggers itself: grabbing them would grab them twice"""
+        if 'DataMixer' not in selected:
+            return []
+        return cast('DAQ_Viewer', self.get_mod_from_name('DataMixer', ModuleType.Detector)).settings.child(
+            DETECTOR_SETTINGS_KEY, 'overridden_detectors').opts['limits']
 
     def _arm_callback(self, timeout_timer: QTimer, interval_ms: float, done_signal: Signal,
                       callback: Callable, connect_modules: Callable[[bool], Any],
                       do_connect_modules: bool):
-        """ Shared preamble: watch `done_signal` for `callback`, backed by `timeout_timer`,
-        connecting the underlying modules first if asked. """
-        timeout_timer.setInterval(int(interval_ms))
-        timeout_timer.start()
+        """ Shared preamble: watch `done_signal` for `callback`, connecting the underlying modules first if asked.
+        The request (read/write) times out by itself: `timeout_timer` is not started any more. """
         done_signal.connect(callback)
         if do_connect_modules:
             connect_modules(True)
@@ -614,7 +656,8 @@ class ModulesManager(QObject, ParameterManager):
 
     def grab_data(self, check_do_override: bool = True, Naverage: Optional[int] = None,
                   **kwargs: Any) -> DataToExport:
-        """Do a single grab of connected and selected detectors
+        """Do a single grab of connected and selected detectors, and wait for it (deprecated: prefer
+        grab_data_with_callback, or read: this waits in a processEvents loop)
 
         Parameter
         ---------
@@ -626,37 +669,258 @@ class ModulesManager(QObject, ParameterManager):
         """
 
         self._grab_data(check_do_override=check_do_override, Naverage=Naverage, **kwargs)
-
-        tzero = time.perf_counter()
-        while not self.det_done_flag:
-            # wait for grab done signals to end
-            QtWidgets.QApplication.processEvents()  # mandatory for the det_done_flag boolean to be modified in the corresponding method
-            if time.perf_counter() - tzero > self.detector_timeout / 1000:
-                missing_detectors = self.get_missing_detectors()
-                self.timeout_signal.emit(self.get_missing_detectors())
-                logger.error('Timeout Fired during waiting for data to be acquired from: '
-                              f'{", ".join(missing_detectors)}')
-                break
+        while self._grab_token is not None:  # the request answers, or times out, by itself
+            QtWidgets.QApplication.processEvents()
             QThread.msleep(10)
-
         return self.det_done_datas
 
-    def get_missing_detectors(self) -> list[str]:
-        """match on origin (stable per-module id) rather than name, since a single
-        detector emits one DataWithAxes per channel, each possibly named differently
+    # ── Channels: the interface extensions use, by key (see sources.py) ──────────────────────────────
+
+    def source_of(self, key: str) -> tuple[Source, str]:
+        """The source answering for the channel *key* (the hub's, shared), and the channel's name in it. Raises
+        KeyError for a key that is not one of this manager's modules' titles"""
+        module = next((mod for mod in self.modules_all if mod.title == key), None)
+        if module is None:
+            raise KeyError(f'No channel {key}')
+        source = self.hub.source(module, actuator=any(module is act for act in self._actuators))
+        if id(source) not in self._followed_sources:
+            self._followed_sources.add(id(source))
+            source.ownership_lost.connect(self.ownership_lost)
+        return source, module.name if isinstance(module, QuantityModule) else module.title
+
+    def _by_source(self, keys: Sequence[str]) -> tuple[dict[Source, list[str]], list[str]]:
+        """*keys* grouped by source (names in it), and the unknown ones"""
+        grouped: dict[Source, list[str]] = {}
+        unknown = []
+        for key in keys:
+            try:
+                source, name = self.source_of(key)
+            except KeyError:
+                unknown.append(key)
+                continue
+            grouped.setdefault(source, []).append(name)
+        return grouped, unknown
+
+    def read(self, keys: Sequence[str], on_done: Callable[[DataToExport, dict], Any],
+             owner: Optional[str] = None, timeout_s: Optional[float] = None, check_do_override: bool = True,
+             policy: str = 'next', naverage: Optional[int] = None, grab_kwargs: Optional[dict] = None) -> int:
+        """Read the channels *keys* once: each source is asked once, for all its channels (one plugin read per
+        device, one grab per legacy detector). Returns the request's token.
+
+        *on_done(data, missing)* is called exactly once: *data* holds every reading (a legacy detector's: all its
+        data), *missing* maps each key that did not answer to why - refused, failed, or not in time
+        (:data:`NO_ANSWER`, after *timeout_s*, by default the detectors' timeout). A late answer completes nothing.
+
+        A channel driven by someone else (claimed by another owner) is read passively: nothing is triggered, the
+        owner's next reading answers (see :class:`~.channel_hub.ChannelHub`). With *check_do_override*, so are the
+        detectors a selected DataMixer triggers itself.
+
+        With *policy* ``'latest'``, nothing is triggered nor waited for: each channel answers at once with the
+        hub's latest reading of it, missing if it has none.
+
+        *naverage* overrides the legacy detectors' own Naverage; *grab_kwargs* go with their grab command.
         """
-        received_origins = {dwa.origin for dwa in self.det_done_datas}
-        return [det_title for det_title in self.selected_detectors_name
-                if det_title not in received_origins]
+        request = self._start_request(on_done, DataToExport('read', control_module='DAQ_Viewer'),
+                                      timeout_s if timeout_s is not None else self.detector_timeout / 1000)
+        grouped, unknown = self._by_source(keys)
+        request.failed.update({key: 'unknown channel' for key in unknown})
+        request.waiting = {source.key(name) for source, names in grouped.items() for name in names}
+        if policy == 'latest':
+            for key in list(request.waiting):
+                reading = self.hub.latest(key)
+                if reading is None:
+                    self._on_missing(request.token, key, 'no reading yet')
+                else:
+                    self._on_reading(request.token, key, reading)
+            self._finish_if_done(request)
+            return request.token
+        overridden = set(self._overridden_detectors(keys)) if check_do_override else set()
+        for source, names in grouped.items():
+            passive = [name for name in names
+                       if source.owner_of(name) not in (None, owner) or source.title in overridden]
+            for name in passive:  # someone else triggers it: its next reading answers
+                key = source.key(name)
+                request.cancel.append(self.hub.wait_next(key, partial(self._on_reading, request.token, key)))
+            triggered = [name for name in names if name not in passive]
+            if not triggered:
+                continue
+
+            def answered(readings: dict, missing: dict, source=source, token=request.token) -> None:
+                self._on_read(token, source, readings, missing)
+            if isinstance(source, LegacyViewerSource):
+                request.cancel.append(partial(source.forget, answered))
+                source.read_step(triggered, answered, owner=owner, naverage=naverage, **(grab_kwargs or {}))
+            else:
+                source.read_step(triggered, answered, owner=owner)
+        self._finish_if_done(request)
+        return request.token
+
+    def _on_reading(self, token: int, key: str, reading: Reading) -> None:
+        """A passive read's (or a latest read's) answer, from the hub"""
+        request = self._requests.get(token)
+        if request is None or key not in request.waiting:
+            return
+        request.data.append(reading.data)
+        request.waiting.discard(key)
+        self._finish_if_done(request)
+
+    def _on_missing(self, token: int, key: str, why: str) -> None:
+        request = self._requests.get(token)
+        if request is None or key not in request.waiting:
+            return
+        request.failed[key] = why
+        request.waiting.discard(key)
+        self._finish_if_done(request)
+
+    def _on_read(self, token: int, source: Source, readings: dict, missing: dict) -> None:
+        request = self._requests.get(token)
+        if request is None:
+            return  # timed out: a late answer completes nothing
+        for name, data in readings.items():
+            request.data.append(data)
+            request.waiting.discard(source.key(name))
+        for name, message in missing.items():
+            request.failed[source.key(name)] = message
+            request.waiting.discard(source.key(name))
+        self._finish_if_done(request)
+
+    def write(self, positions: DataToExport, on_done: Callable[[DataToExport, dict], Any],
+              mode: Union[MoveType, str] = MoveType.ABS, owner: Optional[str] = None,
+              timeout_s: Optional[float] = None) -> int:
+        """Write each position of *positions* to the control named by its ``name`` (its key). Returns the
+        request's token.
+
+        *on_done(positions, failed)* is called exactly once, when every control is done - settled for a device,
+        ``move_done_signal`` for a ``DAQ_Move`` - or failed: *positions* holds where each one ended, *failed* maps
+        each key that did not get there to why (refused, failed, or not in time: *timeout_s*, by default the
+        actuators' timeout: :data:`NO_ANSWER`).
+        """
+        request = self._start_request(on_done, DataToExport('write', control_module='DAQ_Move'),
+                                      timeout_s if timeout_s is not None else self.actuator_timeout)
+        targets = []
+        for dact in positions:
+            try:
+                targets.append((dact.name, dact, *self.source_of(dact.name)))
+            except KeyError:
+                request.failed[dact.name] = 'unknown channel'
+        request.waiting = {key for key, *_ in targets}  # all of them before any answers, even synchronously
+        for key, dact, source, name in targets:
+            def done(position: DataActuator, key=key, token=request.token) -> None:
+                self._on_write(token, key, position=position)
+
+            def failed(message: str, key=key, token=request.token) -> None:
+                self._on_write(token, key, message=message)
+            try:
+                source.write(name, dact, done, failed, mode=MoveType(mode), owner=owner)
+            except Exception as e:  # a source raising is a failed write, not one escaping mid-group
+                self._on_write(request.token, key, message=str(e))
+        self._finish_if_done(request)
+        return request.token
+
+    def _on_write(self, token: int, key: str, position: Optional[DataActuator] = None,
+                  message: Optional[str] = None) -> None:
+        request = self._requests.get(token)
+        if request is None or key not in request.waiting:
+            return
+        request.waiting.discard(key)
+        if position is not None:
+            request.data.append(position)
+        else:
+            request.failed[key] = message or 'failed'
+        self._finish_if_done(request)
+
+    def _start_request(self, on_done: Callable, data: DataToExport, timeout_s: float) -> '_Request':
+        request = _Request(next(self._tokens), on_done, data)
+        request.timer = QTimer(self)
+        request.timer.setSingleShot(True)
+        request.timer.timeout.connect(lambda token=request.token: self._on_request_timeout(token))
+        request.timer.start(int(timeout_s * 1000))
+        self._requests[request.token] = request
+        return request
+
+    def _on_request_timeout(self, token: int) -> None:
+        request = self._requests.get(token)
+        if request is None:
+            return
+        for key in request.waiting:
+            request.failed[key] = NO_ANSWER
+        request.waiting.clear()
+        for cancel in request.cancel:  # passive reads still waiting, legacy grabs still expected
+            cancel()
+        self._finish_if_done(request)
+
+    def _finish_if_done(self, request: '_Request') -> None:
+        if request.waiting or request.token not in self._requests:
+            return
+        del self._requests[request.token]
+        request.timer.stop()
+        request.timer.deleteLater()  # one timer per request, gone with it
+        request.on_done(request.data, request.failed)
+
+    def claim(self, keys: Sequence[str], owner: str, force: bool = False) -> 'Claim':
+        """Make *owner* the one triggering the channels *keys* during a run; returns the :class:`Claim` to release
+        (a context manager, releasing even when the run raises).
+
+        All or nothing. A device refuses a channel another owner holds (OwnershipError naming it) unless *force*,
+        which takes it over: the previous owner gets ``ownership_lost``. A legacy module is only warned about.
+        Raises KeyError for an unknown key.
+        """
+        grouped, unknown = self._by_source(keys)
+        if unknown:
+            raise KeyError(f'No channel {", ".join(unknown)}')
+        claimed: list[tuple[Source, list[str]]] = []
+        try:
+            for source, names in grouped.items():
+                source.claim(names, owner, force=force)
+                claimed.append((source, names))
+        except Exception:
+            for source, names in claimed:
+                source.release(names, owner)
+            raise
+        return Claim(claimed, owner)
+
+    def owner_of(self, key: str) -> Optional[str]:
+        """Who triggers the channel *key* now, None if nobody claimed it"""
+        source, name = self.source_of(key)
+        return source.owner_of(name)
+
+    def listen(self, key: str, callback: Callable[[DataWithAxes], Any]) -> Callable[[], None]:
+        """Call *callback(data)* with every reading of the channel *key*, whoever triggered it (passive: it triggers
+        nothing), once per data (a legacy detector's reading holds several). The data is shared: read-only. Returns
+        the function that stops it."""
+        self.source_of(key)  # an unknown key raises; the source feeds the hub from now on
+
+        def receive(reading: Reading) -> None:
+            for dwa in (reading.data if isinstance(reading.data, DataToExport) else [reading.data]):
+                callback(dwa)
+        return self.hub.listen(key, receive)
+
+    def module_title_of(self, dwa: DataWithAxes) -> str:
+        """The title of the module that sent *dwa*
+
+        A control module stamps its title as the ``origin`` of its data (a detector sends one data per channel, each
+        named differently). A device's quantity sends data from ``origin`` the device, ``name`` the quantity: its
+        title is the data's full name.
+        """
+        full_name = dwa.get_full_name()
+        if full_name in self._quantity_titles():
+            return full_name
+        return dwa.origin
+
+    def _quantity_titles(self) -> set[str]:
+        return {mod.title for mod in self.modules_all if isinstance(mod, (QuantityActuator, QuantityDetector))}
+
+    def get_missing_detectors(self) -> list[str]:
+        """The selected detectors that did not answer, matched on the title of the module that sent each data
+        (see :meth:`module_title_of`)"""
+        received = {self.module_title_of(dwa) for dwa in self.det_done_datas}
+        return [det_title for det_title in self.selected_detectors_name if det_title not in received]
 
     def get_missing_actuators(self) -> list[str]:
-        """ match on origin (stable per-module id) rather than name: dte_act's
-         `.name` holds the requested actuator's title, which is what gets
-         stamped as `.origin` on the DataActuator the actuator reports back
-        """
-        received_origins = {dwa.origin for dwa in self.move_done_positions}
-        return [act_title for act_title in self.selected_actuators_name
-                if act_title not in received_origins]
+        """The selected actuators that did not answer, matched on the title of the module that sent each
+        position (see :meth:`module_title_of`)"""
+        received = {self.module_title_of(dwa) for dwa in self.move_done_positions}
+        return [act_title for act_title in self.selected_actuators_name if act_title not in received]
 
     def grab_datas(self, **kwargs: Any) -> DataToExport:
         """ For back compatibility but use self.grab_data"""
@@ -694,7 +958,7 @@ class ModulesManager(QObject, ParameterManager):
             if default_slot and signal == 'move_done':
                 for mod in self.actuators:
                     if hasattr(mod, 'move_failed_signal'):
-                        mod.move_failed_signal.connect(self._on_move_failed)
+                        mod.move_failed_signal.connect(self._on_module_move_failed)
 
         else:
 
@@ -707,7 +971,7 @@ class ModulesManager(QObject, ParameterManager):
             if default_slot and signal == 'move_done':
                 for mod in self.actuators:
                     try:
-                        mod.move_failed_signal.disconnect(self._on_move_failed)
+                        mod.move_failed_signal.disconnect(self._on_module_move_failed)
                     except (TypeError, AttributeError):
                         pass  # was not connected
 
@@ -908,29 +1172,44 @@ class ModulesManager(QObject, ParameterManager):
 
     def _move_actuators(self, dte_act: DataToExport | DataToActuators,
                         mode: Union[MoveType, str] = MoveType.ABS) -> DataToExport:
+        """Move the selected actuators through :meth:`write`: ``move_done_signal`` follows (:meth:`_on_moved`), or
+        ``move_failed_signal`` per failed actuator, or ``timeout_signal`` with the ones that did not answer"""
         self.move_done_positions = DataToExport(name=__class__.__name__, control_module='DAQ_Move')  # type: ignore[name-defined]
         self.move_done_flag = False
         self.move_failed = False
         self.settings.child(ModulesManagerParam.PROBE_ACTUATORS).setValue(self.move_done_flag)
 
-        if mode == MoveType.ABS:
-            command = ControlToHardwareMove.MOVE_ABS
-        elif mode == MoveType.REL:
-            command = ControlToHardwareMove.MOVE_REL
-        else:
+        if mode not in (MoveType.ABS, MoveType.REL):
             logger.error(f'Invalid positioning mode: {mode}')
             return self.move_done_positions
-
-        if len(dte_act) == self.Nactuators:
-            for dact in dte_act:
-                act = self.get_mod_from_name(dact.name, ModuleType.Actuator)
-                if act is not None:
-                    act.command_hardware.emit(
-                        utils.ThreadCommand(command=command, attribute=[dact, True]))
-        else:
+        if len(dte_act) != self.Nactuators:
             logger.error('Invalid number of positions compared to selected actuators')
+            self.timeout_signal.emit(self.selected_actuators_name)  # none will move: reported at once
+            self._forget_pending_callback(ModuleType.Actuator)
+            return self.move_done_positions
+        self._move_token = -1  # pending until _on_moved, which may run before write() returns
+        token = self.write(dte_act, self._on_moved, mode=mode)
+        if self._move_token == -1:
+            self._move_token = token
         return self.move_done_positions
 
+    def _on_moved(self, positions: DataToExport, failed: dict) -> None:
+        self._move_token = None
+        for position in positions:
+            self.move_done_positions.append(position)
+        refused = {key: why for key, why in failed.items() if why != NO_ANSWER}
+        if refused:
+            for key, why in refused.items():
+                self._on_move_failed(key, why)
+            return
+        if failed:
+            self.timeout_signal.emit(list(failed))
+            logger.error(f'Timeout Fired during waiting for actuators to be moved: {", ".join(failed)}')
+            self._forget_pending_callback(ModuleType.Actuator)
+            return
+        self.move_done_flag = True
+        self.settings.child(ModulesManagerParam.PROBE_ACTUATORS).setValue(self.move_done_flag)
+        self.move_done_signal.emit(self.move_done_positions)
 
     def move_actuators(self, dte_act: DataToExport,
                        mode: Union[MoveType, str] = MoveType.ABS,
@@ -938,8 +1217,9 @@ class ModulesManager(QObject, ParameterManager):
                        ) -> DataToExport:
         """Apply positions to each currently selected actuator. By default the mode is absolute.
 
-        Deprecated, you should use move_actuators_with_callback to avoid using a polling mechanism which uses Qt event loop
-        processevents in a while loop
+        Deprecated with polling, you should use move_actuators_with_callback (or write) to avoid using a polling
+        mechanism which uses Qt event loop processevents in a while loop. Without polling, ``move_done_signal`` follows
+        once every actuator is done, without having to connect them (connect_actuators).
 
         Parameters
         ----------
@@ -960,39 +1240,36 @@ class ModulesManager(QObject, ParameterManager):
         self._move_actuators(dte_act, mode)
 
         if polling:
-            tzero = time.perf_counter()
-            while not self.move_done_flag and not self.move_failed:  # polling move done
-
-                QtWidgets.QApplication.processEvents()  # mandatory for the det_done_flag boolean to be modified in the corresponding method
-                if time.perf_counter() - tzero > self.actuator_timeout:  # timeout in seconds
-                    missing_actuators = self.get_missing_actuators()
-                    self.timeout_signal.emit(missing_actuators)
-                    logger.error('Timeout Fired during waiting for actuators to be moved: '
-                                  f'{", ".join(missing_actuators)}')
-                    break
+            while self._move_token is not None:  # the request answers, or times out, by itself
+                QtWidgets.QApplication.processEvents()
                 QThread.msleep(10)
-
-        # move_done_signal is emitted by the move_done slot, once all the actuators have answered
         return self.move_done_positions
 
     def raise_actuator_timeout(self, module_name: str) -> None:
         """Placeholder, does nothing (to be overridden if needed)"""
 
     def reset_signals(self) -> None:
-        """Set the move and grab done flags so that the polling loops of move_actuators and grab_data end"""
+        """Set the move and grab done flags, and end the polling loops of move_actuators and grab_data (the pending
+        requests still answer, unseen)"""
+        self._grab_token = self._move_token = None
         self.move_done_flag = True
         self.det_done_flag = True
 
     def order_positions(self, positions: DataToExport) -> DataToExport:
         """ Reorder the content of the DataToExport given the order of the selected actuators"""
-        actuators = self.selected_actuators_name
+        by_title = {self.module_title_of(dwa): dwa for dwa in positions}
         pos = DataToExport('actuators')
-        for act in actuators:
-            pos.append(positions.get_data_from_name(act))
+        for act in self.selected_actuators_name:
+            pos.append(by_title[act] if act in by_title else positions.get_data_from_name(act))
         return pos
 
-    @Slot(DataActuator)
     @Slot(str, str)
+    def _on_module_move_failed(self, title: str, message: str) -> None:
+        """Slot connected to the move_failed_signal of the selected actuators (connect_actuators): steps aside while
+        a move of this manager is pending, its request reporting the failure (_on_moved)"""
+        if self._move_token is None:
+            self._on_move_failed(title, message)
+
     def _on_move_failed(self, title: str, message: str) -> None:
         """Slot connected to the move_failed_signal of the selected actuators
 
@@ -1010,9 +1287,12 @@ class ModulesManager(QObject, ParameterManager):
 
         Store the position of an actuator and emit move_done_signal once all the selected actuators have answered.
         """
+        if self._move_token is not None:
+            return  # a move of this manager is pending: its request answers (_on_moved)
         try:
-            # match on origin, not name, for the same reason as in move_actuators above
-            if data_act.origin not in {dact.origin for dact in self.move_done_positions}:
+            # match on the module, not the name (see module_title_of)
+            title = self.module_title_of(data_act)
+            if title not in {self.module_title_of(dact) for dact in self.move_done_positions}:
                 self.move_done_positions.append(data_act)
 
             if len(self.move_done_positions) == len(self.actuators):
@@ -1029,6 +1309,8 @@ class ModulesManager(QObject, ParameterManager):
 
         Store the data of a detector and emit det_done_signal once all the selected detectors have answered.
         """
+        if self._grab_token is not None:
+            return  # a grab of this manager is pending: its request answers (_on_grabbed)
         if self.det_done_datas is not None:  # means that somehow data are not initialized so no further processing
             self._received_data += 1
             if len(data) != 0:
@@ -1039,6 +1321,44 @@ class ModulesManager(QObject, ParameterManager):
                 self.det_done_flag = True
                 self.settings.child(ModulesManagerParam.PROBE_DETECTORS).setValue(self.det_done_flag)
                 self.det_done_signal.emit(self.det_done_datas)
+
+
+
+class _Request:
+    """A pending read or write of the ModulesManager"""
+
+    def __init__(self, token: int, on_done: Callable, data: DataToExport) -> None:
+        self.token = token
+        self.on_done = on_done
+        self.data = data
+        self.waiting: set[str] = set()  # the keys still expected
+        self.failed: dict[str, str] = {}  # key: why it did not answer
+        self.cancel: list[Callable[[], None]] = []  # to call on a timeout: what still waits for this request
+        self.timer: QTimer = None  # type: ignore[assignment]
+
+
+class Claim:
+    """What :meth:`ModulesManager.claim` returns: :meth:`release` it when the run ends or aborts, or use it as a
+    context manager"""
+
+    def __init__(self, claimed: list[tuple[Source, list[str]]], owner: str) -> None:
+        self._claimed = claimed
+        self.owner = owner
+
+    @property
+    def keys(self) -> list[str]:
+        return [source.key(name) for source, names in self._claimed for name in names]
+
+    def release(self) -> None:
+        """Release what the owner still holds (harmless after a forced takeover, or twice)"""
+        for source, names in self._claimed:
+            source.release(names, self.owner)
+
+    def __enter__(self) -> 'Claim':
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.release()
 
 
 if __name__ == '__main__':
@@ -1063,5 +1383,3 @@ if __name__ == '__main__':
     print(dashboard.modules_manager.get_probed_data_full_names())
 
     sys.exit(app.exec())
-
-

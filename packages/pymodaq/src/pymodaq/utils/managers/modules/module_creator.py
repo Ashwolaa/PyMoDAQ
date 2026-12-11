@@ -15,7 +15,7 @@ from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq.control_modules.daq_viewer import DAQ_Viewer
 from pymodaq.control_modules.daq_move import DAQ_Move
 from pymodaq.control_modules.move_utility_classes import UiType
-from pymodaq_gui.utils.menu_utils import MenuButton
+from pymodaq_gui.utils.menu_utils import IterableMenu
 from pymodaq.control_modules.instruments import DET_TYPES, ACTUATOR_TYPES, ACTUATOR_NAMES, find_actuator_class_from_name
 from pymodaq_utils.logger import get_module_name, set_logger
 from pymodaq_gui.utils.styling import ThemeColor
@@ -33,6 +33,9 @@ class ModuleTypeInPath(StrEnum):
     DETECTOR = 'Detectors:'
 
 
+ADD_MENU_TITLES = {ModuleTypeInPath.ACTUATOR: 'Add actuator', ModuleTypeInPath.DETECTOR: 'Add detector'}
+
+
 class ModuleCreator:
 
     def __init__(self, dashboard: 'DashBoard'):
@@ -40,17 +43,17 @@ class ModuleCreator:
         self.module_loader: ModuleLoader = None
         self._loaders: list[ModuleLoader] = []  # all the loaders currently creating modules
 
-        self.menu_button: MenuButton = MenuButton(text='AddModule',
-                                                  add_menu_entries=build_menu_for_module_creation(self._get_masters()),
-                                                  update_button_text=False)
-        self.menu_button.triggered.connect(self._add_module)
-        self.dashboard.modules_manager.modules_added_signal.connect(self.update_masters)
-
     def _get_masters(self):
         return [mod.title for mod in self.dashboard.modules_manager.modules_all if mod.master]
 
-    def update_masters(self):
-        self.menu_button.update_entries(build_menu_for_module_creation(self._get_masters()))
+    def build_add_menus(self, parent: QtWidgets.QWidget = None) -> list[IterableMenu]:
+        """The menus adding an actuator and a detector (legacy modules), as Slaves of the Masters there are now:
+        built again when the Masters change"""
+        tree = build_menu_for_module_creation(self._get_masters())
+        return [IterableMenu(title, tree[kind.value], parent=parent,
+                             # looked up when triggered (not bound now): the path starts at the module type
+                             callable=lambda _name, path, kind=kind: self._add_module((kind.value,) + tuple(path)))
+                for kind, title in ADD_MENU_TITLES.items()]
 
     def create_menu_to_add_modules(self) -> dict:
         return build_menu_for_module_creation(self._get_masters())
@@ -351,23 +354,24 @@ class ModuleCreator:
         modules: list
             Modules to remove.
         module_list: list
-            The dashboard-level list (self.actuators_modules or self.detector_modules)
-            from which modules are removed.
+            The dashboard-level list (self.actuators_modules or self.detector_modules) holding them: the ones in it are
+            removed from the modules manager.
         compact_manager_attr: str
             Name of the compact manager attribute on self.
         remove_dock_widgets: bool
             Whether to call dock.removeWidgets() before dock.close() (needed for actuators).
         """
+        # through the modules manager: the dashboard's lists are copies (the devices' quantities left out)
+        self.dashboard.modules_manager.remove_modules([module for module in modules if module in module_list])
         for module in modules[:]:
             try:
-                if module in module_list:
-                    module_list.remove(module)
                 compact_manager = getattr(self.dashboard, compact_manager_attr)
                 if compact_manager:
                     if compact_manager.remove_module(module):
                         compact_manager.close()
                         setattr(self.dashboard, compact_manager_attr, None)
                 module.quit_fun()
+                self.dashboard.modules_manager.hub.forget(module)  # its pending requests fail, its readings go
                 dock = self.dashboard.dockarea.docks.get(module.title, None)
                 if dock:
                     self.dashboard.docks_viewer.remove(dock)  # dereference the dock

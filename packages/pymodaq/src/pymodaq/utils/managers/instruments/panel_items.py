@@ -17,7 +17,7 @@ from qtpy import QtCore, QtGui, QtWidgets
 
 from pymodaq_gui.parameter.pymodaq_ptypes.group import GroupParameter, GroupParameterItem
 from pymodaq_gui.parameter.pymodaq_ptypes.led import resolve_limits
-from pymodaq_gui.utils.styling import create_icon
+from pymodaq_gui.utils.styling import ThemeColor, create_icon
 from pymodaq_gui.utils.widgets import MultistateLED
 
 from pymodaq.control_modules.enums import ActionIconNames
@@ -57,9 +57,15 @@ class InstrumentHeader(QtWidgets.QWidget):
             "Show or hide its settings in the Dashboard's Settings dock")
         self.led = MultistateLED(states=resolve_limits(limits), readonly=True)
         self.led.setToolTip('Its status')
+        self.remove_button = QtWidgets.QToolButton()
+        self.remove_button.setAutoRaise(True)
+        self.remove = QtGui.QAction(create_icon('remove', ThemeColor.BLUE), 'Remove', self.remove_button)
+        self.remove.setToolTip('Remove it from the Dashboard')
+        self.remove_button.setDefaultAction(self.remove)
         layout.addWidget(ini_button)
         layout.addWidget(settings_button)
         layout.addWidget(self.led)
+        layout.addWidget(self.remove_button)
         layout.addStretch()
 
 
@@ -72,6 +78,7 @@ class InstrumentItem(GroupParameterItem):
         self.header = InstrumentHeader(param.opts.get('limits'))
         self.header.ini.triggered.connect(param.request_ini)  # triggered: a click only, not setChecked
         self.header.settings.triggered.connect(param.request_settings)
+        self.header.remove.triggered.connect(param.request_remove)
         self._show(param.opts)
 
     def treeWidgetChanged(self) -> None:
@@ -94,6 +101,8 @@ class InstrumentItem(GroupParameterItem):
             self.header.settings.setChecked(bool(opts['settings_shown']))
         if 'status' in opts:
             self.header.led.set_state(opts['status'])
+        if 'removable' in opts:
+            self.header.remove_button.setVisible(bool(opts['removable']))
 
 
 class InstrumentParameter(GroupParameter):
@@ -109,11 +118,14 @@ class InstrumentParameter(GroupParameter):
         The LED's state, one of *limits*.
     limits : list
         The LED's states (see :class:`~pymodaq_gui.parameter.pymodaq_ptypes.led.LedParameter`).
+    removable : bool
+        Whether its title line has a **Remove** button (a device's: a legacy module has its own).
     """
 
     itemClass = InstrumentItem
     sig_ini_requested = QtCore.Signal(object, bool)  # (this group, open)
     sig_settings_requested = QtCore.Signal(object, bool)  # (this group, shown)
+    sig_remove_requested = QtCore.Signal(object)  # (this group)
 
     def request_ini(self, opened: bool) -> None:
         """**Ini.** clicked. The option is set quietly: the model's answer, even the same as before, then shows"""
@@ -124,6 +136,10 @@ class InstrumentParameter(GroupParameter):
         """**Settings** clicked"""
         self.opts['settings_shown'] = bool(shown)
         self.sig_settings_requested.emit(self, bool(shown))
+
+    def request_remove(self, *_args) -> None:
+        """**Remove** clicked"""
+        self.sig_remove_requested.emit(self)
 
 
 class ShowToggleItem(WidgetParameterItem):

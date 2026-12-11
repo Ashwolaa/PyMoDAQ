@@ -319,6 +319,24 @@ def test_the_dashboard_loads_places_and_removes_devices(dashboard, qtbot, tmp_pa
     assert dashboard.devices == [] and HardwareRegistry.get().ref_count(key) == 0
 
 
+def test_a_devices_quantities_are_in_the_modules_manager(dashboard):
+    from pymodaq.utils.dashboard_mixin import DashboardMixin
+    [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=44)])
+    manager = dashboard.modules_manager
+    assert manager.actuators_name == ['stage/enable', 'stage/x', 'stage/gain']  # 'enable', discrete: by index
+    assert manager.detectors_name == ['stage/power', 'stage/x_readback']
+    assert dashboard.actuators_modules == [] and dashboard.detector_modules == []  # the control modules only
+
+    class Extension(DashboardMixin):  # an extension, its own modules manager by default
+        pass
+    extension = Extension()
+    extension.init_dashboard(dashboard)  # an extension's own modules manager sees them
+    assert extension.modules_manager.actuators_name == ['stage/enable', 'stage/x', 'stage/gain']
+
+    dashboard.remove_devices()
+    assert manager.actuators_name == [] and manager.detectors_name == []
+
+
 def test_a_title_already_taken_is_not_loaded(dashboard):
     [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=42)])
     assert dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=43)]) == []
@@ -338,3 +356,16 @@ def test_legacy_modules_appear_in_the_panel(dashboard, qtbot):
     titles = {instrument.title for instrument in dashboard.instruments_model.legacy}
     assert titles and titles == {group[0].title for group in
                                  group_legacy_modules(dashboard.modules_manager.modules_all)}
+
+
+def test_the_dashboard_tools_skip_device_quantities(dashboard, qtbot):
+    """The ROI and state managers walk every module of the Dashboard: a device's quantities have neither viewers
+    nor settings of their own, they are left out until those tools are ported"""
+    [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=42, do_init=True)])
+    qtbot.waitUntil(lambda: stage.initialized, timeout=3000)
+    assert 'stage/power' in dashboard.modules_manager.detectors_name  # what the extensions see
+
+    dashboard.roi_manager.update_viewer_list_from_dashboard()  # raised AttributeError: no 'viewers'
+    assert not any(name.startswith('stage/') for name in dashboard.roi_manager.settings['viewers']['all_items'])
+    dashboard.state_manager.show()  # raised AttributeError: no 'settings'
+    dashboard.remove_devices()
