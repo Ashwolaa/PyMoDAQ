@@ -8,7 +8,7 @@ on:
     paths:
       - 'packages/pymodaq_scripting/**'
     branches:
-    - '*'
+    - '**'
     - '!badges' # to exclude execution if someone PR on this branch (shouldn't happen)
   push:
     paths:
