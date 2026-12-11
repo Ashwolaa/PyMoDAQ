@@ -1,4 +1,4 @@
-"""The Instruments panel: its model (devices and legacy controllers, ticks, placement) and its two views"""
+"""The Instruments panel: its model (devices and legacy controllers, ticks, placement) and its tree, by device"""
 from __future__ import annotations
 
 import numpy as np
@@ -12,7 +12,7 @@ from pymodaq.control_modules.devices.hardware_registry import HardwareKey, Hardw
 from pymodaq.utils.managers.instruments import model as model_module
 from pymodaq.utils.managers.instruments.model import (
     TAKE_OVER_OWNER, DeviceInstrument, InstrumentsModel, LegacyInstrument, Placement, Role, group_legacy_modules)
-from pymodaq.utils.managers.instruments.panel import TAKE_OVER, InstrumentsPanel, ViewMode
+from pymodaq.utils.managers.instruments.panel import TAKE_OVER, InstrumentsPanel
 from pymodaq.utils.managers.instruments.panel_items import INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE
 
 
@@ -186,8 +186,10 @@ def test_ticks_and_placements_of_a_device(stage):
     assert model.placements() == {'stage/power': 'common', 'stage/x': 'common'}
     model.set_device_placement(stage, Placement.DEVICE)
     assert placements == [('stage/power', 'device'), ('stage/x', 'device')]
+    assert model.device_placement(stage) == Placement.DEVICE
     model.restore_placements({'stage/x': 'common', 'stage/gone': 'device', 'stage/power': 'nowhere'})
     assert model.placements() == {'stage/power': 'device', 'stage/x': 'common'}
+    assert model.device_placement(stage) == Placement.COMMON  # not all of its rows in its own dock
     with pytest.raises(KeyError):
         model.set_placement('stage/x_readback', Placement.DEVICE)  # shown in x's row, never placed alone
 
@@ -316,7 +318,7 @@ def tree(param):
 
 def test_by_device_an_instrument_is_a_collapsed_group(panel):
     assert tree(panel.settings) == {
-        'stage': {'Placement': {}, 'power': {},
+        'stage': {'power': {},
                   'X': {'X readback': {}, 'enable': {}}},  # one entry per toolbar, what it shows under it
         'move': {'move': {}, 'cam': {}}}
     stage = panel.instrument_param(panel.model.instrument('stage'))
@@ -326,20 +328,9 @@ def test_by_device_an_instrument_is_a_collapsed_group(panel):
     assert panel.item_param('cam').type() == 'led'  # a legacy module: its status, no tick
 
 
-def test_by_role(panel):
-    panel.by_role_action.trigger()
-    assert panel.view_mode == ViewMode.BY_ROLE
-    assert tree(panel.settings) == {'Controls': {'stage/X': {'X readback': {}, 'enable': {}}, 'move': {}},
-                                    'Measurements': {'stage/power': {}, 'cam': {}}}
-    panel.set_view(ViewMode.BY_DEVICE)
-    assert panel.by_device_action.isChecked() and 'stage' in tree(panel.settings)
-
-
-def test_a_tick_in_one_view_is_a_tick_in_the_other(panel):
+def test_a_tick_from_the_model_shows_in_the_tree(panel):
     panel.item_param('stage/power').setValue(False)
     assert not panel.model.is_in_use('stage/power')
-    panel.set_view(ViewMode.BY_ROLE)
-    assert not panel.item_param('stage/power').value()
     panel.model.set_in_use('stage/power', True)
     assert panel.item_param('stage/power').value()
 
@@ -451,15 +442,29 @@ def test_the_owner_is_in_the_title(panel):
     assert panel.item_param('stage/x').title() == 'X'
 
 
-def test_placement_from_the_context_menus(panel):
+def test_the_own_dock_button_places_all_the_rows_of_a_device(panel):
     stage = panel.model.instrument('stage')
     group = panel.instrument_param(stage)
-    assert group['placement'] == 'with its role'
-    group.child('placement').contextMenu('device')  # all its rows
+    own_dock = header_of(group).own_dock
+    assert not own_dock.isChecked() and not group.opts['own_dock']
+    own_dock.trigger()  # a click
     assert panel.model.placements() == {'stage/power': 'device', 'stage/x': 'device'}
-    assert group['placement'] == 'own dock'
-    panel.item_param('stage/x_readback').parent().contextMenu('common')  # a row
-    assert panel.model.placement('stage/x') == Placement.COMMON and group['placement'] == 'mixed'
+    assert own_dock.isChecked() and group.opts['own_dock']
+    panel.model.set_placement('stage/x', Placement.COMMON)  # one row back with its role (an old layout file)
+    assert not own_dock.isChecked()  # not all in its own dock
+    own_dock.trigger()
+    assert set(panel.model.placements().values()) == {'device'}
+    own_dock.trigger()
+    assert set(panel.model.placements().values()) == {'common'}
+
+
+def test_a_legacy_instrument_has_no_own_dock_button(panel):
+    group = panel.instrument_param(panel.model.instrument('move'))
+    assert not header_of(group).own_dock_button.isVisibleTo(header_of(group))
+
+
+def test_a_row_menu_only_takes_over(panel):
+    assert panel.item_param('stage/x').opts['context'] == {}
 
 
 def test_removing_an_instrument_removes_its_group(panel):

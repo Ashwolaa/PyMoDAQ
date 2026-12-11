@@ -538,6 +538,11 @@ class InstrumentsModel(QObject):
             self._placement[row_key] = placement
             self.placement_changed.emit(row_key, str(placement))
 
+    def device_placement(self, device: DeviceInstrument) -> Placement:
+        """In its own dock if all of *device*'s rows are; with their roles otherwise (an old layout may mix them)"""
+        placements = {self._placement[quantity_key(device.title, head)] for head in device.row_heads}
+        return Placement.DEVICE if placements == {Placement.DEVICE} else Placement.COMMON
+
     def set_device_placement(self, device: DeviceInstrument, placement: Placement | str) -> None:
         """The per-device shortcut: place every row of *device* at once"""
         for head in device.row_heads:
