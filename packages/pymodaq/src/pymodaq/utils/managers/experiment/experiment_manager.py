@@ -7,12 +7,14 @@ import shutil
 import tempfile
 import sys
 
-from qtpy import QtCore, QtWidgets
+from qtpy import QtCore, QtGui, QtWidgets
 
 from pymodaq_gui.parameter.utils import iter_children_params
 from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils.warnings import deprecation_msg
 from pymodaq_gui.messenger import dialog
+from pymodaq_gui.utils.styling import ThemeColor, create_color, create_icon
+from pymodaq_utils.enums import StrEnum
 
 from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.parameter import ioxml
@@ -38,6 +40,41 @@ if TYPE_CHECKING:
 
 
 logger = set_logger(get_module_name(__file__))
+
+
+class EntryState(StrEnum):
+    """How an experiment of the lists differs from its file (shown for the loaded one, and the one edited in the
+    manager's window)"""
+    SAVED = 'saved'  # as in its file
+    SETTINGS = 'settings'  # changed, the same instruments: loading its file would open the same ones
+    INSTRUMENTS = 'instruments'  # instruments added, removed or swapped: its file would load others
+
+
+ENTRY_LOOKS = {EntryState.SAVED: (ThemeColor.GREEN, 'as in its file'),
+               EntryState.SETTINGS: (ThemeColor.ORANGE, 'unsaved changes of settings'),
+               EntryState.INSTRUMENTS: (ThemeColor.BLUE, 'unsaved changes: instruments added or removed')}
+
+
+def _no_dot() -> QtGui.QIcon:
+    """A transparent icon, where an experiment with a state has its dot"""
+    pixmap = QtGui.QPixmap(16, 16)
+    pixmap.fill(QtCore.Qt.GlobalColor.transparent)
+    return QtGui.QIcon(pixmap)
+
+
+def _instruments(settings: Parameter) -> list[tuple]:
+    """The instruments of an experiment, in order: (group, name, type) of each module and device"""
+    found = []
+    names = [child.name() for child in settings.children()]
+    for group in (ModuleType.Actuator.value, ModuleType.Detector.value, DEVICE_GROUP):
+        if group not in names:
+            continue
+        for child in settings.child(group).children():
+            try:
+                found.append((group, child['name'], child['info', 'type']))
+            except Exception:  # not an instrument entry
+                found.append((group, child.name(), None))
+    return found
 
 # check if experiment directory exists on the drive
 experiment_path = get_set_experiment_path()
@@ -79,6 +116,8 @@ class ExperimentManager(DashboardMixin, ManagerBase):
     # callable(name, action) -> 'save', 'discard' or 'cancel', replaceable (tests)
     ask_unsaved_loaded = staticmethod(_ask_unsaved_loaded)
     _open_instruments = True  # False for a loading without opening the instruments
+    _painted: list | None = None  # the lists synced to this manager, painted after the experiments' states
+    _watched: Parameter | None = None  # the selected tree, not the loaded one: its edits are painted
 
     params_act = [{'title': 'Actuators:', 'name': ModuleType.Actuator.value, 'type': 'groupmove'}]
     params_det = [{'title': 'Detectors:', 'name': ModuleType.Detector.value, 'type': 'groupdet'}]
@@ -95,6 +134,8 @@ class ExperimentManager(DashboardMixin, ManagerBase):
                  dashboard: 'DashBoard' = None):
 
         super().__init__(dashboard=dashboard)
+        self.loaded_changed.connect(self._paint_entries)
+        self._paint_entries()
         self.actuators_modules: list[DAQ_Move] = []
         self.detector_modules: list[DAQ_Viewer] = []
         self.loader: ModuleLoader = None
@@ -198,6 +239,18 @@ class ExperimentManager(DashboardMixin, ManagerBase):
 
     def set_settings(self, settings) -> None:
         """As the base class, but the loaded experiment is shown as is, not copied: one tree, two views"""
+        self._set_settings(settings)
+        if self._watched is not None:
+            try:
+                self._watched.sigTreeStateChanged.disconnect(self._paint_entries)
+            except (TypeError, RuntimeError):
+                pass
+        self._watched = self._settings if self._settings is not self._loaded else None
+        if self._watched is not None:  # the loaded one is painted through loaded_changed
+            self._watched.sigTreeStateChanged.connect(self._paint_entries)
+        self._paint_entries()
+
+    def _set_settings(self, settings) -> None:
         if settings is None or settings is not self._loaded:
             super().set_settings(settings)
             return
@@ -210,6 +263,71 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         with self.tree_batch_update():
             self.tree.setParameters(self._settings, showTop=False)
         self.connect_tree()
+
+    # ── The lists: the state of each experiment ──────────────────────────────
+
+    def entry_state(self, name: str) -> EntryState | None:
+        """How the experiment *name* differs from its file: shown for the loaded one, and for the selected one
+        while edited in the window; None for the others (and the selected one unchanged)"""
+        if self._loaded is not None and name == self._loaded_name:
+            tree, saved = self._loaded, self._saved
+        elif name == self.entry and self._settings is not None and self._settings is not self._loaded:
+            tree, saved = self._settings, self._file_as_written(name)
+        else:
+            return None
+        if saved is not None and self._as_written(tree) == saved:
+            return EntryState.SAVED if tree is self._loaded else None
+        path = self.entry_path_from_name(name)
+        if not path.is_file():
+            return EntryState.INSTRUMENTS
+        written = self.create_parameter(path)
+        ensure_device_group(written)
+        return EntryState.INSTRUMENTS if _instruments(tree) != _instruments(written) else EntryState.SETTINGS
+
+    def sync_entries_with(self, combo) -> None:
+        """As the base class, and the experiments in *combo* are painted after their states"""
+        super().sync_entries_with(combo)
+        if self._painted is None:
+            self._painted = []
+        self._painted.append(combo)
+        combo.items_changed.connect(lambda *_args, combo=combo: self._paint(combo))
+        self._paint(combo)
+
+    def _paint_entries(self, *_args) -> None:
+        for combo in list(self._painted or []):
+            try:
+                self._paint(combo)
+            except RuntimeError:  # its widget is gone
+                self._painted.remove(combo)
+
+    def _paint(self, combo) -> None:
+        """The loaded experiment in bold; a dot and a colour for an experiment differing from its file, or the
+        loaded one as in its file (see :class:`EntryState`)"""
+        try:
+            loaded = self._loaded_name if self._loaded is not None else None
+            states = {name: self.entry_state(name) for name in {loaded, self.entry} if name is not None}
+        except Exception:  # still being built
+            return
+        roles = QtCore.Qt.ItemDataRole
+        for index in range(combo.count()):
+            name = combo.itemText(index)
+            state = states.get(name)
+            if name == loaded:
+                font = QtGui.QFont(combo.font())
+                font.setBold(True)
+                combo.setItemData(index, font, roles.FontRole)
+            else:
+                combo.setItemData(index, None, roles.FontRole)
+            if state is None:
+                combo.setItemIcon(index, _no_dot())  # an empty slot: the names stay aligned
+                combo.setItemData(index, None, roles.ForegroundRole)
+                combo.setItemData(index, 'Loaded in the Dashboard' if name == loaded else None, roles.ToolTipRole)
+                continue
+            color, text = ENTRY_LOOKS[state]
+            combo.setItemIcon(index, create_icon('circle', color, fill=True))
+            combo.setItemData(index, QtGui.QBrush(create_color(color)), roles.ForegroundRole)
+            where = 'Loaded in the Dashboard' if name == loaded else 'Edited in the window'
+            combo.setItemData(index, f'{where}: {text}', roles.ToolTipRole)
 
     def _emit_loaded_changed(self, *_args) -> None:
         self.loaded_changed.emit()

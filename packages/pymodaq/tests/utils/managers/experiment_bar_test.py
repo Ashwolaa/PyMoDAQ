@@ -3,12 +3,17 @@ import os
 
 import pytest
 
+from qtpy import QtCore
+
+from pymodaq_gui.managers.manager_base import ManagerActions
 from pymodaq_gui.parameter import Parameter
 
+from pymodaq.control_modules.devices import discovery
+from pymodaq.control_modules.devices.capabilities import measurement
 from pymodaq.utils.config import get_set_experiment_path
 from pymodaq.utils.managers.experiment.devices import DEVICE_GROUP
 from pymodaq.utils.managers.experiment.experiment_bar import ExperimentBar
-from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
+from pymodaq.utils.managers.experiment.experiment_manager import EntryState, ExperimentManager
 
 # one name per process: test workers running in parallel share the experiment folder
 FIRST = f'experiment_bar_test_first_{os.getpid()}'
@@ -16,15 +21,35 @@ SECOND = f'experiment_bar_test_second_{os.getpid()}'
 NEW = f'experiment_bar_test_new_{os.getpid()}'
 
 
+class Probe:
+    params: list = []
+    power = measurement(units='W')
+    current = measurement(units='A')
+
+    def open(self, settings):
+        pass
+
+    def close(self):
+        pass
+
+    def read(self, names=None, fresh=True):
+        return None
+
+
 @pytest.fixture
-def manager(qtbot):
-    """A manager with two experiments saved, FIRST selected, nothing loaded; loading is recorded, not done"""
+def manager(qtbot, monkeypatch):
+    """A manager with two experiments saved, FIRST holding a probe, FIRST selected, nothing loaded; loading is
+    recorded, not done"""
+    monkeypatch.setattr(discovery, 'get_device_names', lambda: ['probe'])
+    monkeypatch.setattr(discovery, 'load_device_class', lambda name: Probe)
     manager = ExperimentManager()
     qtbot.addWidget(manager.mainwindow)
     folder = get_set_experiment_path()
-    for name in (FIRST, SECOND):
-        manager.save_entries(folder / f'{name}.xml',
-                             settings=Parameter.create(name='Preset', type='group', children=ExperimentManager.params))
+    for name, devices in ((FIRST, ['probe']), (SECOND, [])):
+        settings = Parameter.create(name='Preset', type='group', children=ExperimentManager.params)
+        for device in devices:
+            settings.child(DEVICE_GROUP).addNew(device)
+        manager.save_entries(folder / f'{name}.xml', settings=settings)
     manager.update_action_list()
     for name in (FIRST, SECOND):  # as the manager writes them once read (reading renames the root)
         manager.update_entry(name)
@@ -138,3 +163,60 @@ def test_the_loaded_one_is_not_deleted(bar, manager):
     bar.confirm_delete = lambda name: True
     bar.delete_action.trigger()
     assert FIRST in manager.entries and bar.told and FIRST in bar.told[0]
+
+
+# ── The same buttons as the manager's window ─────────────────────────────────
+
+
+def test_the_buttons_look_like_the_window_s(bar, manager):
+    for action, name in ((bar.new_action, ManagerActions.NEW), (bar.copy_action, ManagerActions.COPY),
+                         (bar.delete_action, ManagerActions.DELETE), (bar.save_action, ManagerActions.SAVE),
+                         (bar.load_action, ManagerActions.EXECUTE)):
+        assert action.icon().cacheKey() == manager.get_action(name).icon().cacheKey(), action.text()
+    assert bar.reload_action.text() == 'Reload in the Dashboard'
+
+
+def test_load_without_opening_is_under_load(bar):
+    assert bar.load_button.defaultAction() is bar.load_action
+    assert bar.load_button.menu().actions() == [bar.load_closed_action]
+
+
+# ── Colours in the lists: how an experiment differs from its file ────────────
+
+
+def look(combo, name):
+    """(state tooltip, bold, has a coloured dot) of *name* in *combo*"""
+    index = combo.findText(name)
+    font = combo.itemData(index, QtCore.Qt.ItemDataRole.FontRole)
+    return (combo.itemData(index, QtCore.Qt.ItemDataRole.ToolTipRole), bool(font and font.bold()),
+            combo.itemData(index, QtCore.Qt.ItemDataRole.ForegroundRole) is not None)
+
+
+def test_nothing_loaded_nothing_marked(bar, manager):
+    assert manager.entry_state(FIRST) is None and manager.entry_state(SECOND) is None
+    assert look(bar.selector, FIRST) == (None, False, False)
+
+
+def test_the_loaded_one_unchanged_settings_changed_instruments_changed(bar, manager):
+    load(manager, FIRST)
+    assert manager.entry_state(FIRST) == EntryState.SAVED
+    assert look(bar.selector, FIRST)[1:] == (True, True)  # bold, a dot
+    window_list = manager.get_action_list()
+    assert look(window_list, FIRST) == look(bar.selector, FIRST)  # every list synced to the manager
+
+    manager.set_device_in_use('probe_00/power', False)  # a tick: the same instruments would load
+    assert manager.entry_state(FIRST) == EntryState.SETTINGS
+    manager.add_device_entry('probe', title='other', controller_id=3)
+    assert manager.entry_state(FIRST) == EntryState.INSTRUMENTS
+    assert 'instruments' in look(bar.selector, FIRST)[0]
+    manager.save_loaded()
+    assert manager.entry_state(FIRST) == EntryState.SAVED
+    assert manager.entry_state(SECOND) is None
+
+
+def test_an_experiment_edited_in_the_window_not_loaded(bar, manager):
+    load(manager, FIRST)
+    bar.selector.setCurrentText(SECOND)
+    manager.settings.child(DEVICE_GROUP).addNew('probe')  # edited in the window
+    assert manager.entry_state(SECOND) == EntryState.INSTRUMENTS
+    assert look(bar.selector, SECOND)[1:] == (False, True)  # not bold: not loaded

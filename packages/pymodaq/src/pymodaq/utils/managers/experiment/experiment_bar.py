@@ -3,19 +3,22 @@
 Two experiments, kept apart:
 
 - the **loaded** one (:attr:`ExperimentManager.loaded`), the Dashboard's: its name, marked ``*`` while it has
-  unsaved changes, and **Save**, which saves it (asking its name if it has none yet);
+  unsaved changes, **Save**, which saves it (asking its name if it has none yet), and **Reload in the Dashboard**
+  (from its file);
 - the **selected** one, in the selector: the experiment manager's own selection (the same as in its window).
-  Selecting changes nothing until **Load**.
+  Selecting changes nothing until **Load**, whose arrow offers **Load without opening** (its instruments left
+  closed). Its menu: **New** (an empty experiment, selected), **Copy** (of the selected one) and **Delete** (the
+  selected one, never the loaded one).
 
-The menu: **New** (an empty experiment, selected), **Copy** (of the selected one), **Delete** (the selected one,
-never the loaded one), **Reload** (the loaded one, from its file) and **Load without opening** (the selected one,
-its instruments left closed). A loading asks about unsaved changes first (see
+The buttons meaning the same as in the manager's window look the same (Load is its Execute). The lists are
+painted by the manager (see :meth:`ExperimentManager.entry_state`). A loading asks about unsaved changes first (see
 :meth:`ExperimentManager.settle_unsaved_loaded`).
 """
 from __future__ import annotations
 
-from qtpy import QtCore, QtWidgets
+from qtpy import QtCore, QtGui, QtWidgets
 
+from pymodaq_gui.managers.manager_base import ManagerActions
 from pymodaq_gui.utils.styling import create_icon
 
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
@@ -49,6 +52,9 @@ class ExperimentBar(QtCore.QObject):
         self.confirm_delete = _confirm_delete  # callable(name) -> bool, replaceable (tests)
         self.tell = _tell  # callable(text), replaceable (tests)
 
+        def icon(name: ManagerActions):  # the window's button for the same thing
+            return manager.get_action(name).icon()
+
         self.toolbar = QtWidgets.QToolBar('Experiment')
         self.loaded_label = QtWidgets.QLabel()
         self.loaded_label.setToolTip('The experiment loaded in the Dashboard (* : unsaved changes)')
@@ -56,31 +62,37 @@ class ExperimentBar(QtCore.QObject):
         font.setBold(True)
         self.loaded_label.setFont(font)
         self.toolbar.addWidget(self.loaded_label)
-        self.save_action = self.toolbar.addAction(create_icon('save'), 'Save')
+        self.save_action = self.toolbar.addAction(icon(ManagerActions.SAVE), 'Save')
         self.save_action.setToolTip('Save the loaded experiment')
+        self.reload_action = self.toolbar.addAction(create_icon('restart_alt'), 'Reload in the Dashboard')
+        self.reload_action.setToolTip('Load the loaded experiment again, from its file')
         self.toolbar.addSeparator()
 
         self.selector = manager.get_sync_combo_entry()
         self.selector.setToolTip('The experiment to load: selecting it loads nothing')
         self.selector.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.toolbar.addWidget(self.selector)
-        self.load_action = self.toolbar.addAction(create_icon('file_open'), 'Load')
+        self.load_action = QtGui.QAction(icon(ManagerActions.EXECUTE), 'Load', self.toolbar)
         self.load_action.setToolTip('Load the selected experiment in the Dashboard')
+        self.load_closed_action = QtGui.QAction(create_icon('file_open'), 'Load without opening', self.toolbar)
+        self.load_closed_action.setToolTip('Load the selected experiment, its instruments left closed')
+        self.load_button = QtWidgets.QToolButton()
+        self.load_button.setDefaultAction(self.load_action)
+        self.load_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        load_menu = QtWidgets.QMenu(self.load_button)
+        load_menu.addAction(self.load_closed_action)
+        load_menu.setToolTipsVisible(True)
+        self.load_button.setMenu(load_menu)
+        self.toolbar.addWidget(self.load_button)
 
         self.menu = QtWidgets.QMenu(self.toolbar)
-        self.new_action = self.menu.addAction(create_icon('add_notes'), 'New...')
-        self.copy_action = self.menu.addAction(create_icon('file_copy'), 'Copy...')
-        self.delete_action = self.menu.addAction(create_icon('remove'), 'Delete')
-        self.menu.addSeparator()
-        self.reload_action = self.menu.addAction(create_icon('refresh'), 'Reload')
-        self.reload_action.setToolTip('Load the loaded experiment again, from its file')
-        self.load_closed_action = self.menu.addAction(create_icon('file_open'), 'Load without opening')
-        self.load_closed_action.setToolTip('Load the selected experiment, its instruments left closed')
-        self.menu.setToolTipsVisible(True)
+        self.new_action = self.menu.addAction(icon(ManagerActions.NEW), 'New...')
+        self.copy_action = self.menu.addAction(icon(ManagerActions.COPY), 'Copy...')
+        self.delete_action = self.menu.addAction(icon(ManagerActions.DELETE), 'Delete')
         menu_button = QtWidgets.QToolButton()
         menu_button.setText('More')
-        menu_button.setIcon(create_icon('expand'))
-        menu_button.setToolTip('New, Copy, Delete, Reload, Load without opening')
+        menu_button.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextOnly)
+        menu_button.setToolTip('New, Copy or Delete an experiment')
         menu_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
         menu_button.setMenu(self.menu)
         self.toolbar.addWidget(menu_button)
