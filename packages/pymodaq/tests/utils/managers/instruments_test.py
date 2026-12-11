@@ -389,6 +389,39 @@ def test_ini_opens_and_shows_the_status(panel, qtbot):
     assert group.opts['status'] == Status.OFF and not group.opts['initialized']
 
 
+class Unplugged(Stage):
+    """Opens only once plugged"""
+    plugged = False
+
+    def open(self, settings):
+        if not Unplugged.plugged:
+            raise ConnectionError('nothing on this port')
+
+
+def test_the_ini_button_turns_on_only_once_the_device_is_open(registry, qtbot):
+    Unplugged.plugged = False
+    device = DeviceInstrument(registry.attach(HardwareKey(hardware_class=Unplugged, controller_id=0), Unplugged),
+                              'unplugged')
+    model = InstrumentsModel()
+    model.add(device)
+    panel = InstrumentsPanel(model)
+    qtbot.addWidget(panel.widget)
+    try:
+        group = panel.instrument_param(device)
+        ini = header_of(group).ini
+        with qtbot.waitSignal(device.controller.device_status, timeout=2000):
+            ini.trigger()  # a click: the device fails to open
+        assert not ini.isChecked() and not group.opts['initialized']
+        assert device.status == Status.ERROR and group.opts['status'] == Status.ERROR  # the failure shows
+
+        Unplugged.plugged = True
+        ini.trigger()
+        qtbot.waitUntil(lambda: ini.isChecked(), timeout=2000)
+        assert device.status == Status.IDLE
+    finally:
+        panel.stop_following()
+
+
 def test_settings_follow_both_ways(panel):
     stage = panel.model.instrument('stage')
     shown = []

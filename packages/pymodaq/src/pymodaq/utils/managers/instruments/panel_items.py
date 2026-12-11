@@ -74,10 +74,16 @@ class InstrumentItem(GroupParameterItem):
         self.header = None  # optsChanged is called while the group is built, before the header exists
         super().__init__(param, depth)
         self.header = InstrumentHeader(param.opts.get('limits'))
-        self.header.ini.triggered.connect(param.request_ini)  # triggered: a click only, not setChecked
+        self.header.ini.triggered.connect(self._on_ini_clicked)  # triggered: a click only, not setChecked
         self.header.settings.triggered.connect(param.request_settings)
         self.header.remove.triggered.connect(param.request_remove)
         self._show(param.opts)
+
+    def _on_ini_clicked(self, checked: bool) -> None:
+        """A click only asks: the button shows whether the instrument is open, which it says once it is (an
+        opening may fail)"""
+        self.param.request_ini(checked)
+        self.header.ini.setChecked(bool(self.param.opts.get('initialized', False)))
 
     def treeWidgetChanged(self) -> None:
         super().treeWidgetChanged()
@@ -126,8 +132,8 @@ class InstrumentParameter(GroupParameter):
     sig_remove_requested = QtCore.Signal(object)  # (this group)
 
     def request_ini(self, opened: bool) -> None:
-        """**Ini.** clicked. The option is set quietly: the model's answer, even the same as before, then shows"""
-        self.opts['initialized'] = bool(opened)
+        """**Ini.** clicked: a request only. ``initialized`` changes once the instrument says it is open or closed
+        (an opening may fail)"""
         self.sig_ini_requested.emit(self, bool(opened))
 
     def request_settings(self, shown: bool) -> None:
