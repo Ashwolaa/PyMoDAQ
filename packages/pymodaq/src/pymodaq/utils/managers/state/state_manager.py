@@ -62,9 +62,36 @@ ser_factory = SerializableFactory()
 config = Config()
 
 
-def add_device_settings(settings: Parameter, devices: list[tuple[str, Parameter]]) -> None:
+def _without_connection(settings: Parameter, paths=()) -> None:
+    """Remove the connection settings from *settings*: those marked so, and those at *paths* (for a tree read from
+    a file, which keeps no such mark); a group left empty goes too"""
+    from pymodaq.control_modules.devices.connection import is_connection
+    for path in paths:
+        try:
+            settings.child(*path).remove()
+        except KeyError:
+            pass
+
+    def prune(group: Parameter) -> None:
+        for child in list(group.children()):
+            if child.hasChildren():
+                prune(child)
+                if not child.hasChildren():
+                    child.remove()
+            elif is_connection(child):
+                child.remove()
+    prune(settings)
+
+
+def add_device_settings(settings: Parameter, devices: list[tuple[str, Parameter]],
+                        connection_paths: dict[str, list] | None = None) -> None:
     """Add a Devices group to a state's tree: one group per device (title, settings), holding a copy of its
-    settings - a Settings step on them writes the device's controller's (see StateSettingsEntryHandler)"""
+    settings - a Settings step on them writes the device's controller's (see StateSettingsEntryHandler)
+
+    The connection settings are left out: they are the experiment's (see
+    :mod:`pymodaq.control_modules.devices.connection`). *connection_paths* gives them by device title, for
+    settings read from a file.
+    """
     if not devices:
         return
     settings.addChild({'title': 'Devices:', 'name': ModuleType.Device.value, 'type': 'group',
@@ -72,11 +99,26 @@ def add_device_settings(settings: Parameter, devices: list[tuple[str, Parameter]
     for ind, (title, device_settings) in enumerate(devices):
         copy = Parameter.create(name='settings', type='group', children=[])
         copy.restoreState(device_settings.saveState())
+        _without_connection(copy, (connection_paths or {}).get(title, ()))
         group = settings.child(ModuleType.Device).addChild(
             {'title': title, 'name': f'{ModuleType.Device}_{ind:03.0f}', 'type': 'group',
              'children': [{'title': 'Name:', 'name': 'name', 'type': 'str', 'value': title,
                            VALID_FOR_CONFIGURATION: False}]})
         group.addChildren(copy.children())
+
+
+def _connection_paths_of(entries: list[Parameter]) -> dict[str, list]:
+    """The connection settings' paths of the devices of these experiment entries, by title (a device not installed
+    any more has none)"""
+    from pymodaq.control_modules.devices.connection import connection_paths
+    from pymodaq.control_modules.devices.discovery import load_device_class
+    paths = {}
+    for entry in entries:
+        try:
+            paths[entry['name']] = connection_paths(getattr(load_device_class(entry['info', 'type']), 'params', []))
+        except Exception:
+            paths[entry['name']] = []
+    return paths
 
 
 class StateManager(DashboardMixin, SettingsManager):
@@ -513,8 +555,9 @@ class StateManager(DashboardMixin, SettingsManager):
                 experiment_settings.child(ModuleType.Detector.value).children(),
             )
             if DEVICE_GROUP in [child.name() for child in experiment_settings.children()]:
-                add_device_settings(settings, [(entry['name'], entry.child('settings'))
-                                               for entry in experiment_settings.child(DEVICE_GROUP).children()])
+                entries = experiment_settings.child(DEVICE_GROUP).children()
+                add_device_settings(settings, [(entry['name'], entry.child('settings')) for entry in entries],
+                                    connection_paths=_connection_paths_of(entries))
         if isinstance(settings, Parameter):
             self.populate_from_settings(settings)
         elif isinstance(settings, Path):

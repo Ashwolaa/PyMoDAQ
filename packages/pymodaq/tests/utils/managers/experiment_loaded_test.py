@@ -32,10 +32,15 @@ class Probe:
         return None
 
 
+class Serial(Probe):
+    params = [{'title': 'Port:', 'name': 'port', 'type': 'str', 'value': 'COM1', 'connection': True},
+              {'title': 'Gain:', 'name': 'gain', 'type': 'int', 'value': 1}]
+
+
 @pytest.fixture
 def probe_installed(monkeypatch):
-    monkeypatch.setattr(discovery, 'get_device_names', lambda: ['probe'])
-    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'probe': Probe}[name])
+    monkeypatch.setattr(discovery, 'get_device_names', lambda: ['probe', 'serial'])
+    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'probe': Probe, 'serial': Serial}[name])
 
 
 @pytest.fixture
@@ -152,3 +157,14 @@ def test_a_file_not_written_by_the_manager_is_not_a_change(manager):
     path.write_text(path.read_text().replace('><', '>\n<'))  # same experiment, other layout
     manager.set_loaded(manager.create_parameter(path), FIRST)
     assert not manager.has_unsaved_loaded()
+
+
+def test_a_connection_setting_is_written_in_the_loaded_experiment(manager):
+    manager.set_loaded(manager.settings, FIRST)
+    manager.add_device_entry('serial', title='serial', controller_id=1)
+    manager.set_device_setting('serial', ('port',), 'COM4')
+    manager.set_device_setting('nothing', ('port',), 'COM5')  # not a device of the experiment: nothing happens
+    manager.set_device_setting('serial', ('gain',), 5)  # not in the entry: nothing happens
+    entry = manager.loaded.child(DEVICE_GROUP).children()[-1]
+    assert [child.name() for child in entry.child('settings').children()] == ['port']
+    assert entry['settings', 'port'] == 'COM4'

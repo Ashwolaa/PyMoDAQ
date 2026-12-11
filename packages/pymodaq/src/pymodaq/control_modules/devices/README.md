@@ -5,7 +5,7 @@ Plugin authors import the declarations from `pymodaq.devices` (`control`, `measu
 **Part 1 (sections 1 to 10):** `capabilities.py`, `subscription.py`, `hardware_thread.py`,
 `hardware_registry.py`, `controller.py` and `data_device.py` - declaring a device's channels, and the
 thread/controller plumbing that runs them - plus `discovery.py`, finding the devices of the
-installed plugin packages (section 9).
+installed plugin packages (section 9), and `connection.py`, the connection settings (section 9).
 
 **Part 2 (sections 11 to 20):** `gui/` - `hardware_module.py`, the pieces (`instrument_bar.py`,
 `quantity_row.py`, `quantity_viewer.py`, `utils.py`) and `representations.py`: the GUI layer, a
@@ -49,6 +49,7 @@ flowchart LR
 | Hardware thread | `hardware_thread.py` | the plugin instance, its settings tree, every poll timer | `HardwareRegistry._make_thread`, on first `attach` |
 | Registry | `hardware_registry.py` | one `(thread, Controller)` entry per `HardwareKey`, reference-counted | `HardwareRegistry.get()` (process-wide), or a test's own instance |
 | Controller | `controller.py` | the GUI/script-facing signal wiring and one property per quantity | `HardwareRegistry.attach`, on first attach |
+| Connection settings | `connection.py` | the params marked `'connection': True` (port, address...): kept in the experiment, left out of the states - pure data, no Qt | the experiment entry, `Dashboard.load_devices`, the state manager |
 | Data device | `data_device.py` | the Controller in PyMoDAQ data: writes of `DataActuator` (units, relative, a discrete control by index), done once settled; step reads as `DataWithAxes` | `DataDevice(controller, title)`, by whoever drives a device from outside its widgets (the extensions' `DeviceSource`, the shim's quantity modules) |
 
 `Controller` is deliberately the *only* object anything outside this subpackage is allowed to talk
@@ -452,6 +453,14 @@ fake_stage = "pymodaq_plugins_mock.devices.stage:FakeStage"
   class, after registering the plugin configurations as `get_instrument_plugins()` does. A malformed
   entry point is skipped with a warning; a name declared by two packages keeps the first one found,
   with a warning.
+- **Connection settings** (`connection.py`). A param marked `'connection': True` in a device's
+  `params` (a port, an address, a serial number: what reaches the hardware) is kept in the experiment,
+  which says which hardware is where; the other settings, the tuning, are the states'. An experiment
+  entry holds these only (an older one holding all is read for these only), a state leaves them out
+  (an older one setting one skips it, with a warning). The Dashboard writes a change of one back in the
+  loaded experiment; devices sharing a controller share them, the first loaded wins if their entries
+  disagree. A device opens with its settings as they are in the GUI (`Controller.open_device`), so one
+  changed while it is closed is used.
 - **Checks.** `check_plugin` imports every device class and runs what `HardwareRegistry.attach`
   would refuse: `check_device_class`, `controller_class` (a quantity named like a `Controller`
   attribute), plus at least one `control()` or `measurement()`. `PluginPackageChecks.test_device`

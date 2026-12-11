@@ -11,7 +11,7 @@ from pymodaq.dashboard import create_load_dashboard
 from pymodaq.utils.config import get_set_experiment_path
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import measurement
-from pymodaq.utils.managers.experiment.devices import devices_from_experiment
+from pymodaq.utils.managers.experiment.devices import DeviceInfo, devices_from_experiment
 from pymodaq_utils.config import GlobalConfig
 
 config = GlobalConfig()
@@ -118,10 +118,16 @@ class Thermometer:
         raise NotImplementedError
 
 
+class Serial(Thermometer):
+    params = [{'title': 'Port:', 'name': 'port', 'type': 'str', 'value': 'COM1', 'connection': True},
+              {'title': 'Gain:', 'name': 'gain', 'type': 'int', 'value': 1}]
+
+
 @pytest.fixture
 def thermometer(monkeypatch):
-    monkeypatch.setattr(discovery, 'get_device_names', lambda: ['thermometer'])
-    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'thermometer': Thermometer}[name])
+    monkeypatch.setattr(discovery, 'get_device_names', lambda: ['thermometer', 'serial'])
+    monkeypatch.setattr(discovery, 'load_device_class',
+                        lambda name: {'thermometer': Thermometer, 'serial': Serial}[name])
 
 
 def device_titles(settings):
@@ -185,3 +191,40 @@ def test_nothing_is_loaded_after_a_failed_loading(qtbot, dashboard):
     manager.load_control_modules = lambda plugins: manager._on_load_failed('a module cannot be created')
     manager.execute_entry(manager.entry_path_from_name(OTHER))
     assert manager.loaded is None
+
+
+def test_an_older_entry_gives_its_connection_settings_only(qtbot, dashboard, thermometer):
+    [serial] = dashboard.load_devices([DeviceInfo(
+        title='serial', device='serial', controller_id=41, do_init=False,
+        settings_state={'children': {'port': {'value': 'COM3'}, 'gain': {'value': 5}}})])
+    assert (serial.controller.settings['port'], serial.controller.settings['gain']) == ('COM3', 1)
+
+
+def test_a_connection_setting_changed_is_written_in_the_loaded_experiment(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    device = dashboard.add_device('serial')
+    manager.save_loaded()
+    device.controller.settings.child('gain').setValue(5)  # tuning: for the states
+    assert not manager.has_unsaved_loaded()
+    device.controller.settings.child('port').setValue('COM7')
+    assert manager.has_unsaved_loaded()
+    [entry] = manager.loaded.child('device').children()
+    assert entry['settings', 'port'] == 'COM7'
+
+
+def test_devices_sharing_a_controller_share_their_connection_settings(qtbot, dashboard, thermometer, caplog):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    for title, port in (('first', 'COM3'), ('second', 'COM4')):  # two titles, one hardware: they disagree
+        manager.add_device_entry('serial', title=title, controller_id=42)
+        dashboard.load_devices([DeviceInfo(title=title, device='serial', controller_id=42, do_init=False,
+                                           settings_state={'children': {'port': {'value': port}}})])
+    first, second = dashboard.devices
+    assert first.controller is second.controller
+    assert first.controller.settings['port'] == 'COM3'  # the first one wins
+    assert 'second' in caplog.text and 'COM3' in caplog.text
+
+    first.controller.settings.child('port').setValue('COM9')
+    entries = {entry['name']: entry['settings', 'port'] for entry in manager.loaded.child('device').children()}
+    assert entries == {'first': 'COM9', 'second': 'COM9'}

@@ -257,6 +257,29 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         if entry is not None:
             entry.remove()
 
+    def set_device_setting(self, title: str, path: tuple[str, ...], value) -> None:
+        """Write a connection setting of the device titled *title* in the loaded experiment, as unsaved changes
+
+        Parameters
+        ----------
+        title : str
+            The device's title.
+        path : tuple of str
+            The setting's path from the device's settings root.
+        value
+            Its new value.
+        """
+        if self._loaded is None:
+            return
+        entry = device_entry_of(self._loaded, title)
+        if entry is None:
+            return
+        try:
+            setting = entry.child('settings', *path)
+        except KeyError:
+            return
+        setting.setValue(value)
+
     def set_device_in_use(self, key: str, in_use: bool):
         """Write a tick of the Instruments panel in the loaded experiment, as unsaved changes
 

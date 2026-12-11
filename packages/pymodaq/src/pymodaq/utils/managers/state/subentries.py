@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pymodaq.control_modules.enums import MoveType
+from pymodaq.control_modules.devices.connection import is_connection
 from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.control_modules.move_utility_classes import HW_SETTINGS_KEY as ACTUATOR_SETTINGS_KEY
 import time
@@ -142,6 +143,12 @@ class StateSettingsEntryHandler(StateSubEntryHandler):
             if device is None:
                 raise SubEntryError(f'No device {entry.module_name} in the Dashboard')
             settings = device.controller.settings
+            setting = settings.child(*entry.setting.path[3:])
+            if is_connection(setting):  # an older state: a connection setting is the experiment's now
+                logger.warning(f'The state sets {"/".join(entry.setting.path[3:])} of {entry.module_name}, a '
+                               f'connection setting: left as the experiment has it')
+                self.executed_signal.emit(self._ind_subentry)
+                return
         else:
             settings = self.get_module(entry, dashboard).settings
         settings.child(*entry.setting.path[3:]).setValue(entry.setting.value())

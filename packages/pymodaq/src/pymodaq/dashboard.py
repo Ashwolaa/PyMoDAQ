@@ -202,6 +202,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.instruments_model = InstrumentsModel()  # every instrument, shown in the Instruments panel
         self._device_keys: dict[str, object] = {}  # a device's registry key, by title
         self._quantity_modules: dict[str, list[QuantityModule]] = {}  # a device's quantity modules, by title
+        self._connection_slots: dict[str, tuple] = {}  # (settings, slot) writing a device's connection back
         self._applying_layout = False
         self.modules_manager.modules_added_signal.connect(self.update_instruments)
 
@@ -1109,6 +1110,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         skipped. A quantity in use in the experiment that the device no longer declares is dropped with a
         warning; one it declares but the experiment does not know is left unticked.
         """
+        from pymodaq.control_modules.devices.connection import connection_state
         from pymodaq.control_modules.devices.discovery import load_device_class
         from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
 
@@ -1123,18 +1125,24 @@ class DashBoard(CustomApp, LECOComponentMixin):
                 klass = load_device_class(info.device)
                 key = HardwareKey(hardware_class=getattr(klass, 'hardware_class', None) or klass,
                                   controller_id=info.controller_id)
-                controller = HardwareRegistry.get().attach(key, klass, info.settings_state)
+                # the experiment gives the connection settings only: an older entry holds the others too
+                state = connection_state(getattr(klass, 'params', []), info.settings_state)
+                shared = HardwareRegistry.get().is_known(key)
+                controller = HardwareRegistry.get().attach(key, klass, state)
             except Exception as e:
                 logger.exception(f'The device {info.title} ({info.device}) could not be loaded: {e}')
                 self.update_status(f'The device {info.title} ({info.device}) could not be loaded: {e}',
                                    log_type='log')
                 continue
+            if shared:
+                self._warn_other_connection(info.title, controller, state)
             instrument = DeviceInstrument(controller, info.title)
             names = {item.name for item in instrument.items}
             vanished = sorted(info.in_use - names)
             if vanished:
                 logger.warning(f'{info.title} no longer declares {vanished}: dropped from the quantities in use')
             self._device_keys[info.title] = key
+            self._write_back_connection(info.title, controller)
             self.instruments_model.add(instrument, in_use=info.in_use & names)  # the title is free: checked above
             self._quantity_modules[info.title] = quantity_modules(controller, info.title)
             self.modules_manager.add_modules(self._quantity_modules[info.title])
@@ -1143,6 +1151,45 @@ class DashBoard(CustomApp, LECOComponentMixin):
             added.append(instrument)
         return added
 
+    def _write_back_connection(self, title: str, controller) -> None:
+        """Write the connection settings of the device *title* in the loaded experiment when they change
+
+        Devices sharing a controller share its settings tree: each writes its own entry, so they stay equal.
+        """
+        from pymodaq.control_modules.devices.connection import is_connection
+
+        def slot(_param, changes, title=title, settings=controller.settings):
+            for param, change, data in changes:
+                if change == 'value' and is_connection(param):
+                    self.experiment_manager.set_device_setting(title, tuple(settings.childPath(param)), data)
+
+        controller.settings.sigTreeStateChanged.connect(slot)
+        self._connection_slots[title] = (controller.settings, slot)
+
+    def _warn_other_connection(self, title: str, controller, state: dict | None) -> None:
+        """Warn when the device *title* shares a controller already attached but has other connection settings:
+        the first device's are used"""
+        from pymodaq.control_modules.devices.connection import is_connection, state_values
+
+        if state is None:
+            return
+        used = {}
+        stack = list(controller.settings.children())
+        while stack:
+            param = stack.pop()
+            stack.extend(param.children())
+            if is_connection(param):
+                used[tuple(controller.settings.childPath(param))] = param.value()
+        different = {path: (value, used[path]) for path, value in state_values(state).items()
+                     if path in used and value != used[path]}
+        if different:
+            details = ', '.join(f"{'/'.join(path)}: {value!r}, {kept!r} used"
+                                for path, (value, kept) in different.items())
+            message = (f'The device {title} shares its hardware with a device loaded before it, whose connection '
+                       f'settings are used ({details})')
+            logger.warning(message)
+            self.update_status(message, log_type='log')
+
     def remove_devices(self, devices: list[DeviceInstrument] = None):
         """Remove these devices (all of them by default): their rows and viewers go, and each lets go of its
         hardware thread (the last one closes the device)"""
@@ -1150,6 +1197,9 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
         for instrument in list(self.devices if devices is None else devices):
             self.instruments_model.remove(instrument)
+            settings, slot = self._connection_slots.pop(instrument.title, (None, None))
+            if settings is not None:
+                settings.sigTreeStateChanged.disconnect(slot)
             modules = self._quantity_modules.pop(instrument.title, [])
             self.modules_manager.remove_modules(modules)
             for module in modules:
