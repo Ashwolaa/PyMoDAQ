@@ -465,6 +465,14 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         finally:
             self._reading_file = False
 
+    def execute_current_entry(self):
+        """Load the selected experiment from its file, as the Experiment dock's Load does
+
+        Not the selected tree as it is in memory, as the other managers do: the loaded experiment's unsaved changes
+        are settled by one question first (see :meth:`settle_unsaved_loaded`), and a Discard must not load them.
+        """
+        self.execute_entry(self.entry_path_from_name(self.entry))
+
     def _update_entry(self, entry: Union[str, Path] = None, **kwargs):
         """ Update the Manager UI after a given entry as been selected/updated
 

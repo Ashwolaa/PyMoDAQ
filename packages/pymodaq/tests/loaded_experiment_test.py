@@ -392,3 +392,18 @@ def test_saving_an_unnamed_experiment_names_the_dashboard_s(qtbot, dashboard, th
         assert dashboard.mainwindow.windowTitle() == f'PyMoDAQ Dashboard: {OTHER}_named'
     finally:
         manager.entry_path_from_name(OTHER + '_named').unlink(missing_ok=True)
+
+
+def test_execute_loads_the_file_after_one_question(qtbot, dashboard, thermometer, answer, monkeypatch):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    manager.entry = LOADED  # the loaded one selected: the window shows its tree, unsaved changes included
+    dashboard.add_device('thermometer')
+    monkeypatch.setattr(type(manager), 'ask_before_executing_unsaved', property(lambda self: True))
+    monkeypatch.setattr(type(manager), '_ask_unsaved_changes',
+                        lambda self: pytest.fail('a second question about unsaved changes'))
+    asked = answer('discard')
+    with qtbot.waitSignal(manager.applied_entry, timeout=30000):
+        manager.execute_current_entry()  # the toolbar's Execute
+    assert asked == [(LOADED, f'loading {LOADED}')]
+    assert device_titles(manager.loaded) == [] and dashboard.devices == []  # discarded: not loaded
