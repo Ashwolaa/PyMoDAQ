@@ -57,11 +57,23 @@ def move_a_dock(dashboard):
 
 
 def test_names_of_the_loaded_experiment(qtbot, dashboard):
-    assert dashboard.experiment_name == dashboard.experiment_manager.entry  # nothing loaded: the selected one
+    assert dashboard.loaded_name is None and dashboard.loaded_file is None  # nothing loaded
+    assert dashboard.selected_name == dashboard.experiment_manager.entry
     load(qtbot, dashboard, LOADED)
     dashboard.experiment_manager.entry = OTHER  # selected, not loaded
-    assert dashboard.experiment_name == LOADED
-    assert dashboard.experiment_file.stem == LOADED
+    assert (dashboard.loaded_name, dashboard.selected_name) == (LOADED, OTHER)
+    assert dashboard.loaded_file == dashboard.experiment_manager.entry_path_from_name(LOADED)
+
+
+def test_the_old_names_still_work_with_a_warning(qtbot, dashboard):
+    with pytest.warns(DeprecationWarning, match='selected_name'):
+        assert dashboard.experiment_name == dashboard.selected_name  # nothing loaded: the selected one
+    load(qtbot, dashboard, LOADED)
+    dashboard.experiment_manager.entry = OTHER
+    with pytest.warns(DeprecationWarning, match='loaded_name'):
+        assert dashboard.experiment_name == LOADED
+    with pytest.warns(DeprecationWarning, match='loaded_file'):
+        assert dashboard.experiment_file.stem == LOADED
 
 
 def test_layout_saved_for_the_loaded_experiment(qtbot, dashboard, tmp_path):
@@ -388,7 +400,7 @@ def test_saving_an_unnamed_experiment_names_the_dashboard_s(qtbot, dashboard, th
     manager.ask_name = lambda: OTHER + '_named'
     try:
         manager.save_loaded()
-        assert dashboard.experiment_name == OTHER + '_named'
+        assert dashboard.loaded_name == OTHER + '_named'
         assert dashboard.mainwindow.windowTitle() == f'PyMoDAQ Dashboard: {OTHER}_named'
     finally:
         manager.entry_path_from_name(OTHER + '_named').unlink(missing_ok=True)

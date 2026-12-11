@@ -28,6 +28,7 @@ from pymodaq_utils import utils
 from pymodaq_utils.utils import ThreadCommand
 from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_utils.enums import BaseEnum
+from pymodaq_utils.warnings import deprecation_msg
 
 from pymodaq_gui.parameter import ParameterTree, Parameter
 from pymodaq_gui.utils import DockArea, Dock
@@ -708,9 +709,9 @@ class DashBoard(CustomApp, LECOComponentMixin):
     def restore_device_placements(self):
         """Place the device rows as the experiment's layout file says, if it has one (the docks' arrangement
         itself is only applied by Load Layout)"""
-        if self.experiment_file is None:
+        if self.loaded_file is None:
             return
-        path = get_set_layout_path().joinpath(self.experiment_file.stem + ".dock")
+        path = get_set_layout_path().joinpath(self.loaded_file.stem + ".dock")
         if not path.is_file():
             return
         try:
@@ -743,8 +744,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         if self._applying_layout:
             return
         # loading an experiment moves docks too: its saved layout should not be replaced by the default one
-        if self.experiment_manager is not None and self.experiment_manager.is_loaded:
-            path = get_set_layout_path().joinpath(self.experiment_file.stem + ".dock")
+        if self.experiment_manager is not None and self.experiment_manager.is_loaded and self.loaded_file is not None:
+            path = get_set_layout_path().joinpath(self.loaded_file.stem + ".dock")
             self.save_layout_state(path)
 
     def compact_manager(self, actuators: bool) -> ActuatorCompactDock | DetectorCompactDock:
@@ -1085,22 +1086,39 @@ class DashBoard(CustomApp, LECOComponentMixin):
         return self.actuators_modules
 
     @property
-    def experiment_file(self) -> Path:
-        """The file of the experiment loaded in the Dashboard (:attr:`experiment_name`)
+    def selected_name(self) -> str:
+        """The experiment selected in the lists (the Experiment dock's, the manager's): selecting one does not
+        load it, see :attr:`loaded_name`"""
+        return self.experiment_manager.entry
 
-        Not the file of the experiment selected in the list of the experiment manager
-        (``experiment_manager.entry_filepath``): selecting another one does not load it.
+    @property
+    def loaded_name(self) -> str | None:
+        """The experiment loaded in the Dashboard; None until one is (an unnamed one, once saved)
+
+        Its layouts, states and ROIs are named after it.
         """
-        return self.experiment_manager.entry_path_from_name(self.experiment_name)
+        return self.experiment_manager.applied_entry_name
+
+    @property
+    def loaded_file(self) -> Path | None:
+        """The file of the experiment loaded in the Dashboard (:attr:`loaded_name`); None until one is"""
+        name = self.loaded_name
+        return None if name is None else self.experiment_manager.entry_path_from_name(name)
+
+    @property
+    def experiment_file(self) -> Path:
+        """Deprecated: :attr:`loaded_file`, or the selected experiment's file until one is loaded"""
+        deprecation_msg('Dashboard.experiment_file is deprecated: use loaded_file (the loaded experiment)')
+        return self.experiment_manager.entry_path_from_name(self.loaded_name or self.selected_name)
 
     @property
     def experiment_name(self) -> str:
-        """The name of the experiment loaded in the Dashboard, or of the selected one if none has been loaded yet
-
-        Not the experiment selected in the list of the experiment manager (``experiment_manager.entry``): selecting
-        another one does not load it, so the two differ until it is loaded.
-        """
-        return self.experiment_manager.applied_entry_name or self.experiment_manager.entry
+        """Deprecated: :attr:`loaded_name`, or :attr:`selected_name` until one is loaded"""
+        if self.loaded_name is None:
+            deprecation_msg('Dashboard.experiment_name is deprecated: nothing is loaded, this is selected_name')
+            return self.selected_name
+        deprecation_msg('Dashboard.experiment_name is deprecated: use loaded_name (the loaded experiment)')
+        return self.loaded_name
 
     def _update_init_tree_for(self, modules, settings_key):
         for mod in modules:

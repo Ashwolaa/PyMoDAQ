@@ -94,7 +94,8 @@ class DashboardMixin(_MixinBase):
         if (self.dashboard is not None and self.experiment_manager is not None
                 and self.experiment_manager.entry_applied):
             # the loaded experiment, not experiment_manager.entry: the one selected in the list may not be loaded
-            self.do_things_after_experiment_set(self.dashboard.experiment_name, show_dashboard)
+            self.do_things_after_experiment_set(self.dashboard.loaded_name or self.dashboard.selected_name,
+                                                show_dashboard)
 
     def update_modules_after_added(self) -> None:
         """ Take the control modules added to the dashboard since the experiment was applied
