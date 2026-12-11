@@ -50,9 +50,10 @@ class EntryState(StrEnum):
     INSTRUMENTS = 'instruments'  # instruments added, removed or swapped: its file would load others
 
 
+# no red, orange or yellow: a change is not a fault. Magenta, as the Load/Execute button: its file would load others
 ENTRY_LOOKS = {EntryState.SAVED: (ThemeColor.GREEN, 'as in its file'),
-               EntryState.SETTINGS: (ThemeColor.ORANGE, 'unsaved changes of settings'),
-               EntryState.INSTRUMENTS: (ThemeColor.BLUE, 'unsaved changes: instruments added or removed')}
+               EntryState.SETTINGS: (ThemeColor.BLUE, 'unsaved changes of settings'),
+               EntryState.INSTRUMENTS: (ThemeColor.MAGENTA, 'unsaved changes: instruments added or removed')}
 
 
 def _instruments(settings: Parameter) -> list[tuple]:
