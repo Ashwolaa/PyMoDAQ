@@ -1,32 +1,26 @@
-# Handoff: pymodaq_data — 2026-12-10 (/optimize-merge T-019 r2)
+# Handoff: pymodaq_data — 2026-12-12 (/optimize-run T-pymodaq_data-023)
 
 ## Done
-- PRs #79–#82 merged into dev_agent earlier.
-- T-019 (PlotColors.check_color): rebased, static checks green, pr-reviewer r2 approve (fails without fix,
-  generator colours no longer consumed). PR #84 opened, CI green (compile-doc, tests-data, typing).
+- T-023: argstd now keeps `distribution`; argmax/argmean/argstd docstrings fixed. Branch
+  agent/pymodaq_data/hygiene/2026-12-12 pushed (commit 9a58cca77), no PR yet (/optimize-merge opens it).
+- New test test_argstd_keeps_distribution fails on old code, passes with the fix.
+- Checks: flake8 blocking, layering, merge_gate lint OK; pymodaq_data 753 passed under pyqt6 and pyside6.
 
 ## Awaiting the human
-- PR #83 (T-021): registry risk medium, plan risk medium, touches tests (processeor_test.py).
-  Behaviour change: argmean/argstd no longer raise AxisError with nav axes.
-  Review: .agents/reports/pymodaq_data/2026-12-10-pr-review-T-pymodaq_data-021-r1.md
-- PR #84 (T-019): registry risk medium, plan risk medium, a decider vetoed/blocked in plan, 1 of 2 approving deciders,
-  public API yes, touches tests (plotting_utils_test.py). Behaviour change: wrong-length colour warns (still accepted).
-  Review: .agents/reports/pymodaq_data/2026-12-10-pr-review-T-pymodaq_data-019-r2.md
+- PR #83 (T-021) and PR #84 (T-019), see the 2026-12-10 reviews in .agents/reports/pymodaq_data/.
+- Behaviour change in T-023: spread input to argstd now gives spread output (state in the PR body).
+
+## Open findings (ranked)
+1. add_array 'as_is' dtype error + bool NaN fill pin: T-024 (approved)
+2. data.py:1674 `>` should be `>=`: T-025 (approved)
+3. argmean/argstd body duplicated [risk: low]
+4. h5modules/utils.py unused stubs; hyperspy export without axes (unverified)
 
 ## Blocked
 - none
 
-## Watch
-- pymodaq_gui theming_test::test_viewer2d_histograms_follow segfaulted under PyQt6 on the T-019 branch (run finding filed).
-- pymodaq_gui theming tests not run in the T-019 rework; PR CI covers pymodaq_data only.
-
-## Open findings (ranked)
-0a. add_array: config default dynamic 'as_is' may make np.dtype(array_type) raise (unverified)
-0b. data.py:1674 `_has_get_axis_from_index` has the same `>` (needs own task)
-1. argstd does not pass the distribution; argmean/argstd docstrings copied from argmin
-2. argmean/argstd body duplicated [risk: low]
-3. h5modules/utils.py unused stubs; hyperspy export without axes (unverified)
-4. PlotColors(<generator>) ends up empty (outer generator consumed in __init__, unverified at runtime)
-
 ## Next step
-- Human: review PR #83, then PR #84.
+- /optimize-merge T-pymodaq_data-023, then /optimize-run T-pymodaq_data-024.
+
+## Evidence
+- tests: cd packages/pymodaq_data && pytest -> 753 passed, 5 skipped (both Qt backends)
