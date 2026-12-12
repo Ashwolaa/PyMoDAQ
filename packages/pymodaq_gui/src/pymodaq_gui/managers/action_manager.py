@@ -47,7 +47,7 @@ _DIAG_ACTIONS: dict = {}
 def _diag_destroyed(key: int) -> None:
     entry = _DIAG_ACTIONS.get(key)
     if entry is not None:
-        entry['destroyed'] = ''.join(_diag_tb.format_stack(limit=25))
+        entry['destroyed'] = True  # variant A: the hook only, no stack (no allocation)
 
 
 class QAction(QtQAction):
@@ -68,8 +68,7 @@ class QAction(QtQAction):
                  ) -> None:
         super().__init__(name)
         _key = id(self)
-        _DIAG_ACTIONS[_key] = {'name': name, 'icon': str(icon_unchecked),
-                               'created': ''.join(_diag_tb.format_stack(limit=25)), 'destroyed': None}
+        _DIAG_ACTIONS[_key] = {'name': name, 'icon': str(icon_unchecked), 'created': None, 'destroyed': None}
         self._diag_key = _key
         self.destroyed.connect(lambda *_, key=_key: _diag_destroyed(key))
         # What the icon is made of, kept so it can be rebuilt (refresh_icon) when the
