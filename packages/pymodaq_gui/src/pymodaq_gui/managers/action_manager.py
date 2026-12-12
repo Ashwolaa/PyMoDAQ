@@ -39,17 +39,6 @@ resource_folder = Path(__file__).parent.parent.joinpath('resources')
 QtCore.QDir.addSearchPath('icons', str(resource_folder.joinpath('icon_library')))
 
 
-# DIAGNOSTIC (temporary, to drop): where an action was made and destroyed, by id, for refresh_icon errors
-import traceback as _diag_tb
-_DIAG_ACTIONS: dict = {}
-
-
-def _diag_destroyed(key: int) -> None:
-    entry = _DIAG_ACTIONS.get(key)
-    if entry is not None:
-        entry['destroyed'] = ''.join(_diag_tb.format_stack(limit=25))
-
-
 class QAction(QtQAction):
     """
     QAction subclass to mimic signals as pushbuttons. Done to be sure of backcompatibility
@@ -67,11 +56,6 @@ class QAction(QtQAction):
                  follow_theme: bool = True,
                  ) -> None:
         super().__init__(name)
-        _key = id(self)
-        _DIAG_ACTIONS[_key] = {'name': name, 'icon': str(icon_unchecked),
-                               'created': ''.join(_diag_tb.format_stack(limit=25)), 'destroyed': None}
-        self._diag_key = _key
-        self.destroyed.connect(lambda *_, key=_key: _diag_destroyed(key))
         # What the icon is made of, kept so it can be rebuilt (refresh_icon) when the
         # theme changes: icons bake their colours at construction. With follow_theme,
         # theme colours are kept by name (see as_theme_role); otherwise they are
@@ -127,16 +111,6 @@ class QAction(QtQAction):
         if self._icon_spec is None or not self._icon_rebuildable or self._icon_set_explicitly:
             return
         self._build_icons()
-        try:
-            self.isChecked()
-        except RuntimeError:
-            import sys
-            entry = _DIAG_ACTIONS.get(getattr(self, '_diag_key', None), {})
-            sys.stderr.write(f"\nDIAG refresh_icon on a deleted action: name={entry.get('name')!r} "
-                             f"icon={entry.get('icon')!r}\n--- created at:\n{entry.get('created')}\n"
-                             f"--- destroyed at:\n{entry.get('destroyed')}\n--- refreshed from:\n"
-                             f"{''.join(_diag_tb.format_stack(limit=40))}\nDIAG end\n")
-            raise
         if self.isChecked() and getattr(self, 'icon_checked', None) is not None:
             self.setIcon(self.icon_checked)
         else:
