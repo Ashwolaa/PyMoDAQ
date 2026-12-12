@@ -22,7 +22,7 @@ Triage answers: the three data.py:1674 findings are duplicates (the method is `A
 - finding: packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:H5SaverLowLevel.add_array|as-is-dynamic-dtype
 - conditions: raise a TypeError (plain or small private subclass; a bare ValueError is a veto, a new public exception name falls under hard rule 1) with a message naming 'as_is', checked only where the dtype is resolved (enlargeable branch ~364, scan-dim branch ~373), never eagerly at line 350; fires only when array_to_save and array_type are both None and the value is still 'as_is'; no fallback dtype, no signature or config default change; new tests only, both backends (tables, h5py): (a) `pytest.raises(TypeError, match='as_is')`, shown failing on old code, (b) explicit array_type still works, (c) bool array with NaN fill reads back all False under `warnings.simplefilter('error')`, shown to fail if the `isfinite` guard is removed; before/after coverage for saving.py, not lower; no Qt binding matrix (no Qt in the test file, unverified); PR body states the bool NaN fill is now False (was True before T-020, PR #82)
 - verdicts: decider-compat-risk: approve — conditional on TypeError compatibility and resolve-site check; decider-test-change: round 1 veto (no diff to review, plan stage), round 2 approve with conditions above (verbatim: "Approve the plan, with conditions.")
-- status: proposed
+- status: approved — owner, 2026-12-12
 
 ## T-pymodaq_data-025 Axes manager: index == ndim is out of range
 - scope: pymodaq_data   specialty: refactor   risk: medium
@@ -31,7 +31,7 @@ Triage answers: the three data.py:1674 findings are duplicates (the method is `A
 - also closes (duplicates): packages/pymodaq_data/src/pymodaq_data/data.py:get_axis_from_index|gt-vs-gte, packages/pymodaq_data/src/pymodaq_data/data.py:get_axis_from_index|gt-should-be-gte
 - conditions: change only the one comparison; behaviour change for DataUniform.get_axis_from_index(ndim, create=False): warning + [None] becomes IndexError (create=True already raised), stated in the PR body; DataSpread (2064-2069) still returns [None]; new tests only: uniform raises IndexError for index ndim with create True and False and for `_has_get_axis_from_index(ndim)`, spread returns [None] for both create values (put under the nav/sig check at 2071), ndim-1 still works; no existing test asserts the old behaviour (searched, unrun); run pymodaq_data suite, layering_test, and pymodaq_gui viewer tests under PyQt6 and PySide6; external plugin use of get_axis_from_index unverified (.agents/plugins/api-usage.md missing)
 - verdicts: decider-compat-risk: approve — callers read in pymodaq, pymodaq_gui, pymodaq_data stay in range, no warn-first needed; decider-test-change: approve — tests added only, conditions above
-- status: proposed
+- status: approved — owner, 2026-12-12
 
 ## T-pymodaq_data-017 (unchanged)
 FileCopier.copy per-destination lock, see plan 2026-12-08-pymodaq_data-r2.md. Stays proposed, unchanged.
