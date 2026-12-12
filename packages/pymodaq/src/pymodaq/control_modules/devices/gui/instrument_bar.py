@@ -39,6 +39,7 @@ class InstrumentBar(QObject, ActionManager):
         self.reference_toolbar(INSTRUMENT_TOOLBAR, bar)
         self.controller = controller
         self.title = title
+        self._disposed = False
         self.status_label = QtWidgets.QLabel('not open')
 
         title_label = QtWidgets.QLabel(title)
@@ -59,14 +60,37 @@ class InstrumentBar(QObject, ActionManager):
         self.add_widget('spacer', spacer, toolbar=INSTRUMENT_TOOLBAR)
         self.add_widget('status', self.status_label, toolbar=INSTRUMENT_TOOLBAR)
 
-        self.settings_tree = ParameterTree(showHeader=False)
-        self.settings_tree.setParameters(controller.settings, showTop=False)
+        self._settings_tree: ParameterTree | None = None
 
         controller.device_status.connect(self._on_status)
         controller.device_error.connect(self._on_error)
         if controller.connected:  # made after the device opened (a dock or a row shown later): no status comes
             self._show_open(True)
             self.status_label.setText('open')
+
+    @property
+    def settings_tree(self) -> ParameterTree:
+        """The controller's own settings, made when first asked: only the device's own bar shows them, not the
+        bars heading its rows in the common docks"""
+        if self._settings_tree is None:
+            self._settings_tree = ParameterTree(showHeader=False)
+            self._settings_tree.setParameters(self.controller.settings, showTop=False)
+        return self._settings_tree
+
+    def dispose(self) -> None:
+        """Delete the bar and its widgets, once only
+
+        The controller may outlive the bar (another bar, row or device uses it): its settings would keep the
+        settings tree alive, and its signals would reach deleted widgets. Deleting the bar disconnects them.
+        """
+        if self._disposed:
+            return
+        self._disposed = True
+        if self._settings_tree is not None:
+            self._settings_tree.clear()  # its items follow the controller's settings
+            self._settings_tree.deleteLater()
+        self.toolbar.deleteLater()  # its actions, and the slots connected to them, go with it
+        self.deleteLater()
 
     def initialize(self) -> None:
         """Open the device on its hardware thread. The status line reports the result."""

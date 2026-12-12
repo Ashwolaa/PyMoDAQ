@@ -16,7 +16,7 @@ Statuses use the :class:`~pymodaq_gui.utils.status_palette.Status` names: ``off`
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Iterable
+from typing import TYPE_CHECKING, Callable, Iterable
 
 from qtpy.QtCore import QObject, Signal
 
@@ -94,6 +94,25 @@ class Instrument(QObject):
         self.title = title
         self.items: list[Item] = []
         self.status = Status.OFF
+        self._connections: list[tuple[object, Callable[..., object]]] = []  # to what outlives it: see dispose
+
+    def _connect(self, signal, slot: Callable[..., object]) -> None:
+        """Connect *slot* to a signal of an object that may outlive this instrument, undone by :meth:`dispose`"""
+        signal.connect(slot)
+        self._connections.append((signal, slot))
+
+    def dispose(self) -> None:
+        """Let go of what it listens to, once out of the panel
+
+        What it listens to (a controller another device shares, a legacy module) may outlive it, and a slot
+        capturing it would keep it alive, and with it everything built for it.
+        """
+        for signal, slot in self._connections:
+            try:
+                signal.disconnect(slot)
+            except (TypeError, RuntimeError):  # its sender was deleted already
+                pass
+        self._connections.clear()
 
     settings_shown = False  # whether its settings are shown (see show_settings)
 
@@ -168,15 +187,15 @@ class DeviceInstrument(Instrument):
                                    label=quantity_label(quantity), role=quantity_role(quantity), instrument=self,
                                    tickable=quantity.name in self._channels))
 
-        controller.device_status.connect(self._on_status)
-        controller.device_error.connect(self._on_device_error)
-        controller.read_failed.connect(self._on_failed)
-        controller.write_failed.connect(self._on_failed)
+        self._connect(controller.device_status, self._on_status)
+        self._connect(controller.device_error, self._on_device_error)
+        self._connect(controller.read_failed, self._on_failed)
+        self._connect(controller.write_failed, self._on_failed)
         for signal in (controller.new_reading, controller.written, controller.settled):
-            signal.connect(self._on_answer)
-        controller.owner_changed.connect(self._on_owner)
-        controller.subscribe_requested.connect(lambda sub: self._refresh(sub.channel))
-        controller.poll_stopped.connect(self._refresh)
+            self._connect(signal, self._on_answer)
+        self._connect(controller.owner_changed, self._on_owner)
+        self._connect(controller.subscribe_requested, self._on_subscribe_requested)
+        self._connect(controller.poll_stopped, self._refresh)
         self._refresh_all()
 
     @property
@@ -258,6 +277,9 @@ class DeviceInstrument(Instrument):
         self._failed.add(name)
         self._refresh(name)
 
+    def _on_subscribe_requested(self, subscription) -> None:
+        self._refresh(subscription.channel)
+
     def _on_answer(self, name: str, *_args) -> None:
         if name in self._failed:
             self._failed.discard(name)
@@ -293,12 +315,12 @@ class LegacyInstrument(Instrument):
                                    instrument=self, tickable=False))
             led = getattr(getattr(module, 'ui', None), 'status_led', None)
             if led is not None:
-                led.state_changed.connect(lambda _state, module=module: self._refresh(module))
-            module.init_signal.connect(lambda _done, module=module: self._refresh(module))
-        self.master.init_signal.connect(self._on_master_init)
+                self._connect(led.state_changed, lambda _state, module=module: self._refresh(module))
+            self._connect(module.init_signal, lambda _done, module=module: self._refresh(module))
+        self._connect(self.master.init_signal, self._on_master_init)
         ui = getattr(self.master, 'ui', None)
         if hasattr(ui, 'has_action') and ui.has_action('show_settings'):  # its own Settings button: the panel's follows
-            ui.get_action('show_settings').toggled.connect(self.settings_shown_changed)
+            self._connect(ui.get_action('show_settings').toggled, self.settings_shown_changed)
         for module in self.modules:
             self._refresh(module)
 
@@ -419,6 +441,7 @@ class InstrumentsModel(QObject):
         self.instruments: list[Instrument] = []
         self._in_use: dict[str, bool] = {}
         self._placement: dict[str, Placement] = {}
+        self._status_slots: dict[Instrument, Callable[[], None]] = {}  # undone on remove
 
     # ── Instruments ──────────────────────────────────────────────────────────
 
@@ -462,7 +485,8 @@ class InstrumentsModel(QObject):
                     self._in_use[item.key] = item.name in in_use
             for head in instrument.row_heads:
                 self._placement[quantity_key(instrument.title, head)] = Placement.COMMON
-        instrument.status_changed.connect(lambda instrument=instrument: self.instrument_changed.emit(instrument))
+        self._status_slots[instrument] = lambda instrument=instrument: self.instrument_changed.emit(instrument)
+        instrument.status_changed.connect(self._status_slots[instrument])
         instrument.item_changed.connect(self.item_changed)
         self.instrument_added.emit(instrument)
         return instrument
@@ -475,6 +499,9 @@ class InstrumentsModel(QObject):
             self._in_use.pop(item.key, None)
             self._placement.pop(item.key, None)
         self.instrument_removed.emit(instrument)
+        instrument.status_changed.disconnect(self._status_slots.pop(instrument))
+        instrument.item_changed.disconnect(self.item_changed)
+        instrument.dispose()
 
     def request_remove(self, device: 'DeviceInstrument') -> None:
         """Ask the host to remove *device* (:attr:`remove_requested`): its quantity modules and its hardware thread are
