@@ -5,6 +5,7 @@ from pymodaq.control_modules.enums import DAQTypesEnum
 from pathlib import Path
 import shutil
 import tempfile
+import weakref
 import sys
 
 from qtpy import QtCore, QtGui, QtWidgets
@@ -310,8 +311,21 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         if self._painted is None:
             self._painted = []
         self._painted.append(combo)
-        combo.items_changed.connect(lambda *_args, combo=combo: self._paint(combo))
-        combo.currentIndexChanged.connect(lambda *_args, combo=combo: self._paint_current(combo))
+        # the slots hold the manager weakly: PySide6 hides the slots a combo holds from the garbage collector, so a
+        # lambda capturing self made a cycle (manager -> combo -> lambda -> manager) that kept the manager, and its
+        # whole Dashboard, alive
+        manager = weakref.ref(self)
+
+        def paint(*_args, combo=combo):
+            if (alive := manager()) is not None:
+                alive._paint(combo)
+
+        def paint_current(*_args, combo=combo):
+            if (alive := manager()) is not None:
+                alive._paint_current(combo)
+
+        combo.items_changed.connect(paint)
+        combo.currentIndexChanged.connect(paint_current)
         self._paint(combo)
 
     def _paint_entries(self, *_args) -> None:

@@ -1330,14 +1330,23 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.dockarea.addDock(self.instruments_dock, position='left')
         self.device_host = DeviceHost(self.instruments_model, DashboardCommonDocks(self), self.dockarea,
                                       settings_dock=self.settings_dock)
-        self.device_host.message.connect(lambda text: self.update_status(text, log_type='log'))
+        # bound methods, not lambdas capturing self: PySide6 hides the slots the model holds from the garbage
+        # collector, so a lambda made a cycle (dashboard -> model -> lambda -> dashboard) that was never freed
+        self.device_host.message.connect(self._log_device_message)
         self.instruments_model.placement_changed.connect(self.save_layout_state_auto)
-        self.instruments_model.in_use_changed.connect(
-            lambda key, used: self.experiment_manager.set_device_in_use(key, used)
-            if self.experiment_manager is not None else None)
-        self.instruments_model.open_at_load_changed.connect(
-            lambda title, value: self.experiment_manager.set_device_info(title, 'init', value)
-            if self.experiment_manager is not None else None)
+        self.instruments_model.in_use_changed.connect(self._device_in_use_changed)
+        self.instruments_model.open_at_load_changed.connect(self._device_open_at_load_changed)
+
+    def _log_device_message(self, text: str) -> None:
+        self.update_status(text, log_type='log')
+
+    def _device_in_use_changed(self, key, used: bool) -> None:
+        if self.experiment_manager is not None:
+            self.experiment_manager.set_device_in_use(key, used)
+
+    def _device_open_at_load_changed(self, title: str, value: bool) -> None:
+        if self.experiment_manager is not None:
+            self.experiment_manager.set_device_info(title, 'init', value)
 
     def value_changed(self, param: Parameter):
         if param.name() == "log_level":
