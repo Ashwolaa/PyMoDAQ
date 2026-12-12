@@ -373,9 +373,8 @@ def test_the_details_write_in_the_loaded_experiment(qtbot, dashboard, thermomete
 
 def test_the_device_settings_in_the_dashboard_leave_the_connection_out(qtbot, dashboard, thermometer):
     device = dashboard.add_device('serial')
-    bar = dashboard.device_host.device(device.title).bar
-    [port_item] = [item for item in device.controller.settings.child('port').items
-                   if item.treeWidget() is bar.settings_tree]
+    tree = dashboard.device_host.device(device.title).bar.settings_tree  # made when first shown
+    [port_item] = [item for item in device.controller.settings.child('port').items if item.treeWidget() is tree]
     assert port_item.isHidden()
 
 

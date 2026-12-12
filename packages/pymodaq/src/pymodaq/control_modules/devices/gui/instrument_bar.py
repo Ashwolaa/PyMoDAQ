@@ -64,6 +64,7 @@ class InstrumentBar(QObject, ActionManager):
         self.add_widget('status', self.status_label, toolbar=INSTRUMENT_TOOLBAR)
 
         self._settings_tree: ParameterTree | None = None
+        self._connection_hidden = False  # hide_connection_settings was called: applied when the tree is made
 
         controller.device_status.connect(self._on_status)
         controller.device_error.connect(self._on_error)
@@ -78,6 +79,8 @@ class InstrumentBar(QObject, ActionManager):
         if self._settings_tree is None:
             self._settings_tree = ParameterTree(showHeader=False)
             self._settings_tree.setParameters(self.controller.settings, showTop=False)
+            if self._connection_hidden:
+                self._hide_connection_items()
         return self._settings_tree
 
     def dispose(self) -> None:
@@ -119,7 +122,13 @@ class InstrumentBar(QObject, ActionManager):
 
     def hide_connection_settings(self) -> None:
         """Hide the connection settings (see :mod:`~pymodaq.control_modules.devices.connection`) from
-        :attr:`settings_tree`, and the groups left with nothing else shown; the other trees showing them keep them"""
+        :attr:`settings_tree`, and the groups left with nothing else shown; the other trees showing them keep them.
+        The tree is made when first asked for: they are hidden then, if not made yet"""
+        self._connection_hidden = True
+        if self._settings_tree is not None:
+            self._hide_connection_items()
+
+    def _hide_connection_items(self) -> None:
         from pymodaq.control_modules.devices.connection import is_connection
 
         def hide(param) -> bool:
@@ -131,7 +140,7 @@ class InstrumentBar(QObject, ActionManager):
                 gone = is_connection(param)
             if gone:
                 for item in param.items:
-                    if item.treeWidget() is self.settings_tree:
+                    if item.treeWidget() is self._settings_tree:
                         item.setHidden(True)
             return gone
 

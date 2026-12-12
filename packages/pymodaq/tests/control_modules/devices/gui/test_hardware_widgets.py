@@ -115,7 +115,7 @@ class TestInstrumentBar:
         qtbot.wait(10)  # the deferred deletions
         ctrl.device_error.emit('bus error')  # the controller outlives the bar: nothing reaches its deleted status line
 
-    def test_the_connection_settings_can_be_hidden_from_its_tree_only(self, registry):
+    def test_the_connection_settings_can_be_hidden_from_its_tree_only(self, registry, qtbot):
         class Connected(Sensor):
             params = [{'name': 'port', 'type': 'str', 'value': 'COM1', 'connection': True},
                       {'name': 'gain', 'type': 'int', 'value': 1},
@@ -134,6 +134,19 @@ class TestInstrumentBar:
         assert not hidden(bar.settings_tree, settings.child('gain'))
         assert hidden(bar.settings_tree, settings.child('network'))  # nothing else in it
         assert not hidden(other.settings_tree, settings.child('port'))  # another tree, as a HardwareModule's
+
+    def test_the_connection_settings_hide_from_a_tree_already_made(self, registry, qtbot):
+        class Connected(Sensor):
+            params = [{'name': 'port', 'type': 'str', 'value': 'COM1', 'connection': True},
+                      {'name': 'gain', 'type': 'int', 'value': 1}]
+
+        ctrl = registry.attach(HardwareKey(hardware_class=Connected, controller_id=13), Connected)
+        bar = InstrumentBar(ctrl, 'Connected')
+        tree = bar.settings_tree  # made before, as when the settings were shown first
+        bar.hide_connection_settings()
+        [port] = [item for item in ctrl.settings.child('port').items if item.treeWidget() is tree]
+        [gain] = [item for item in ctrl.settings.child('gain').items if item.treeWidget() is tree]
+        assert port.isHidden() and not gain.isHidden()
 
 
 def make_row(ctrl, name):
