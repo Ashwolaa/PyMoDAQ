@@ -146,6 +146,13 @@ class _Device:
         self.rows_block: _Block | None = None  # its rows in its own dock
         self.viewers: _ViewerArea | None = None  # the viewers in its own dock
         self.settings_panel: DetachablePanel | None = None
+        self.instrument_slots: list[tuple[object, object]] = []  # the host's slots on the instrument: see remove
+
+    def connect(self, signal, slot) -> None:
+        """Connect *slot* to a signal of something the host does not delete on removal (the instrument, the
+        settings panel): disconnected by :meth:`DeviceHost._on_instrument_removed`"""
+        signal.connect(slot)
+        self.instrument_slots.append((signal, slot))
 
     def caption(self, head: str) -> str:
         """A row's name: its device's, then its quantity's"""
@@ -211,10 +218,10 @@ class DeviceHost(QObject):
         device = _Device(instrument)
         self._devices[instrument] = device
         self._connect_bar(device, device.bar)
-        instrument.about_to_close.connect(lambda device=device: self._uncheck_grabs(device))
+        device.connect(instrument.about_to_close, lambda device=device: self._uncheck_grabs(device))
         instrument.settings_requested = lambda show, device=device: self._show_settings(device, show)
-        instrument.settings_shown_changed.connect(
-            lambda shown, device=device: [bar.set_settings_checked(shown) for bar in device.bars()])
+        device.connect(instrument.settings_shown_changed,
+                       lambda shown, device=device: [bar.set_settings_checked(shown) for bar in device.bars()])
         for head in instrument.row_heads:
             self._sync_row(device, head)
 
@@ -224,10 +231,17 @@ class DeviceHost(QObject):
             return
         for head in list(device.rows):
             self._remove_row(device, head)  # the last row of a block takes the block away
-        if device.settings_panel is not None:
-            device.settings_panel.show(False)
         instrument.settings_requested = None
         self._close_device_dock(device)
+        # Undo what was built for it: its slots capture the device (and the host), and PySide6 hides the slots a
+        # signal holds from the garbage collector, so the device, its widgets and the host were never freed
+        for signal, slot in device.instrument_slots:
+            signal.disconnect(slot)
+        device.instrument_slots.clear()
+        device.bar.dispose()
+        if device.settings_panel is not None:
+            device.settings_panel.close()
+            device.settings_panel = None
 
     def _connect_bar(self, device: _Device, bar: InstrumentBar) -> None:
         bar.about_to_close.connect(lambda device=device: self._uncheck_grabs(device))
@@ -276,7 +290,7 @@ class DeviceHost(QObject):
             title = device.instrument.title
             widget = WidgetWithLabelTitle(title, closable=True, attachable=True, expand_subwidget=True)
             widget.insert_widget(device.bar.settings_tree)
-            widget.sig_close.connect(lambda device=device: device.instrument.show_settings(False))
+            device.connect(widget.sig_close, lambda device=device: device.instrument.show_settings(False))
             device.settings_panel = DetachablePanel(
                 widget, self.settings_dock, f'{title} settings',
                 detached=config('pymodaq', 'control_modules', 'settings_as_popup'),
@@ -344,7 +358,7 @@ class DeviceHost(QObject):
             role = quantity_role(device.quantities[head])
             del device.blocks[role]
             self.common.remove_block(role, block.widget)
-            block.bar.deleteLater()
+            block.bar.dispose()
             block.widget.deleteLater()
         self._close_device_dock_if_empty(device)
 

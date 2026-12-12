@@ -1,7 +1,9 @@
 """DeviceHost: what a tick and a placement put in the Dashboard (rows, viewers, the device's own dock)"""
 from __future__ import annotations
 
+import gc
 import json
+import weakref
 
 import numpy as np
 import pytest
@@ -247,6 +249,29 @@ def test_removing_the_device_removes_everything(host):
     model.set_placement('stage/x', Placement.DEVICE)
     model.remove(model.instrument('stage'))
     assert common.blocks == {Role.CONTROL: [], Role.MEASUREMENT: []} and common.viewers == {}
+
+
+def test_a_removed_device_is_freed(host, qtbot):
+    """Its controller stays attached here, as when another device shares it: it must not keep the device alive.
+    On PySide6, slots capturing the device made cycles the garbage collector cannot see."""
+    host, model, common, area = host
+    instrument = model.instrument('stage')
+    model.set_in_use('stage/gain', True)
+    show_graph(host, 'power', 'power')
+    instrument.show_settings(True)
+    model.set_device_placement(instrument, Placement.DEVICE)
+    device = host.device('stage')
+    for menu in device.bar.toolbar.findChildren(QtWidgets.QMenu):
+        menu.aboutToShow.emit()  # the rows menu: its actions are connected to the host
+    freed = [weakref.ref(obj) for obj in (instrument, device, device.bar, device.bar.settings_tree,
+                                          *device.rows.values())]
+    del device
+    model.remove(instrument)
+    del instrument
+    for _ in range(2):
+        qtbot.wait(10)  # the deferred deletions
+        gc.collect()
+    assert [ref() for ref in freed if ref() is not None] == []
 
 
 def test_a_device_shows_its_settings_in_the_settings_dock(host, qtbot):
