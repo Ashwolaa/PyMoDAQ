@@ -1,4 +1,4 @@
-# Handoff: pymodaq_data — 2026-12-12 (/optimize-run T-pymodaq_data-023)
+# Handoff: pymodaq_data — 2026-12-12 (/optimize-merge T-pymodaq_data-023)
 
 ## Done
 - T-023: argstd now keeps `distribution`; argmax/argmean/argstd docstrings fixed. Branch
@@ -17,10 +17,12 @@
 4. h5modules/utils.py unused stubs; hyperspy export without axes (unverified)
 
 ## Blocked
-- none
+- T-023: pr-reviewer verdict changes. Revert the stray whitespace edit `w_avg =np.asarray` back to `w_avg = np.asarray`
+  in post_treatment/process_to_scalar.py:239 (hard rule 5). Fix is otherwise correct. Report:
+  .agents/reports/pymodaq_data/2026-12-12-pr-review-T-pymodaq_data-023-r1.md
 
 ## Next step
-- /optimize-merge T-pymodaq_data-023, then /optimize-run T-pymodaq_data-024.
+- /optimize-run T-pymodaq_data-023 (rework: revert line 239), then /optimize-merge, then T-024.
 
 ## Evidence
 - tests: cd packages/pymodaq_data && pytest -> 753 passed, 5 skipped (both Qt backends)
