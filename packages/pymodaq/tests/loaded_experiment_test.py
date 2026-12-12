@@ -429,3 +429,38 @@ def test_legacy_modules_show_their_experiment_entry_read_only(qtbot, dashboard):
     titles = [leaf.title() for leaf in shown.children()]
     assert 'Init?:' in titles and 'Controller ID:' in titles
     assert all(leaf.opts['readonly'] for leaf in shown.children())
+
+
+def test_a_dashboard_quit_after_a_loading_is_freed(qtbot, tmp_path, monkeypatch):
+    """Nothing keeps a quit Dashboard alive: on PySide6, a lambda connected to a signal of an object its owner keeps
+    makes a cycle the garbage collector can't see (the experiment lists, the device signals)"""
+    import gc
+    import weakref
+
+    from qtpy import QtCore
+
+    qt_themes.set_theme(theme=config('gui', 'style', 'theme')[0], style=config('gui', 'style', 'style')[0])
+    monkeypatch.setattr(dashboard_module, 'get_set_layout_path', lambda *args, **kwargs: tmp_path)
+    shared_ui, dashboard = create_load_dashboard()
+    qtbot.addWidget(shared_ui.mainwindow)
+    copy = get_set_experiment_path() / f'{LOADED}.xml'
+    shutil.copy(get_set_experiment_path() / 'default.xml', copy)
+    try:
+        dashboard.experiment_manager.update_action_list()
+        load(qtbot, dashboard, LOADED)
+        gone = weakref.ref(dashboard)
+        manager = dashboard.experiment_manager
+        monkeypatch.setattr(experiment_manager_module.ExperimentManager, 'ask_unsaved_loaded',
+                            staticmethod(lambda name, action: 'discard'))
+        shared_ui.quit_fun()
+        shared_ui.mainwindow.close()
+        shared_ui.mainwindow.deleteLater()  # as qtbot would, at the end of the test
+        del dashboard, shared_ui
+    finally:
+        copy.unlink(missing_ok=True)
+        manager.remove_experiment_related_files(LOADED)
+    del manager
+    qtbot.wait(1500)  # ManagerBase.close_subentries_display keeps the manager 1 s after a loading (a timer)
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+    gc.collect()
+    assert gone() is None
