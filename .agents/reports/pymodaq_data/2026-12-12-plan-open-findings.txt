@@ -1,0 +1,24 @@
+open     pymodaq_data       seen 1x  Session temp config folders (`pymodaq_{data,utils}_tests_config_*`, user/config/*.toml) sometimes stay in /tmp after a run (seen after a full `--cov` run; root cause unverified, possibly a save/`__del__` recreating the folder after the rmtree)
+         key: packages/pymodaq_utils/src/pymodaq_utils/config.py:BaseConfig|tmp config dir recreated after atexit rmtree
+         evidence: .agents/reports/pymodaq_data/2026-12-09-pr-review-T-pymodaq_data-008-r1.md
+open     pymodaq_data       seen 1x  get_axis_from_index (data.py:1674) uses `>` like get_shape_from_index; index == ndim returns (False, None) instead of raising; behaviour change, needs its own task and compat check
+         key: packages/pymodaq_data/src/pymodaq_data/data.py:get_axis_from_index|gt-vs-gte
+         evidence: .agents/plans/2026-12-10-pymodaq_data.md
+open     pymodaq_data       seen 1x  get_axis_from_index (data.py:1674) uses '>' like get_shape_from_index; behaviour change, needs own task and compat check
+         key: packages/pymodaq_data/src/pymodaq_data/data.py:get_axis_from_index|gt-should-be-gte
+         evidence: 
+open     pymodaq_data       seen 1x  same `index > len(self._data_shape)` off-by-one at data.py:1674: index == ndim is not rejected (harmless today, returns False, None; unverified whether any caller relies on it)
+         key: packages/pymodaq_data/src/pymodaq_data/data.py:AxesManagerBase._has_get_axis_from_index|gt-should-be-ge
+         evidence: .agents/reports/pymodaq_data/2026-12-10-pr-review-T-pymodaq_data-018-r1.md
+open     pymodaq_data       seen 1x  config `dynamic` default 'as_is' would make `np.dtype(array_type)` raise when array_to_save is None and array_type is None (unverified whether reachable)
+         key: packages/pymodaq_data/src/pymodaq_data/h5modules/saving.py:H5SaverLowLevel.add_array|as-is-dynamic-dtype
+         evidence: .agents/reports/pymodaq_data/2026-12-10-pr-review-T-pymodaq_data-020-r1.md
+open     pymodaq_data       seen 1x  argstd does not forward distribution= to DataCalculated, unlike argmean/argmin/argmax
+         key: packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py:ArgStdProcessor.operate
+         evidence: .agents/reports/pymodaq_data/2026-12-10-pr-review-T-pymodaq_data-021-r1.md
+open     pymodaq_data       seen 1x  argmean/argstd docstrings describe argmin "indexes of the minimum", copy-paste
+         key: packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py:ArgMeanProcessor|stale docstring
+         evidence: .agents/reports/pymodaq_data/2026-12-10-pr-review-T-pymodaq_data-021-r1.md
+open     pymodaq_data       seen 1x  `PlotColors(<generator of colours>)` is iterated by check_colors and then again in __init__, so it ends up empty (read in code, not run; pre-existing, unverified at runtime)
+         key: packages/pymodaq_data/src/pymodaq_data/plotting/utils.py:PlotColors.__init__|outer-generator-consumed
+         evidence: .agents/reports/pymodaq_data/2026-12-10-pr-review-T-pymodaq_data-019-r2.md
