@@ -14,7 +14,7 @@ Triage answers: the three data.py:1674 findings are duplicates (the method is `A
 - also closes: packages/pymodaq_data/src/pymodaq_data/post_treatment/process_to_scalar.py:ArgMeanProcessor|stale docstring
 - conditions: only the argstd return (add `distribution=sub_data.distribution` like lines 159/190/219) and docstring wording change, no reformatting; argmax Notes say maximum, argmean/argstd describe the weighted mean / weighted std and drop the flatten/unravel text; new separate test function, lines 76-105 untouched, input built with `distribution=DataDistribution.spread` and assert the result is spread (default is uniform, data.py:234-237, so a default input proves nothing); show it fails on the old code; PR body notes spread input to argstd now gives spread output
 - verdicts: decider-compat-risk: approve — real bug, no name or signature change, outside plugin dependence on the old uniform result unverified; decider-test-change: approve — test added only, conditions above
-- status: done — branch agent/pymodaq_data/hygiene/2026-12-12, local checks green, CI on the PR, awaiting review
+- status: blocked — review: ArgStdProcessor now keeps the input data distribution (spread in, spread out, like argmax/argmin/argmean) and the argmax/argmean/argstd docstrings are corrected
 
 ## T-pymodaq_data-024 add_array: clear error for unresolved 'as_is'; pin bool NaN fill
 - scope: pymodaq_data   specialty: test-quality   risk: medium
