@@ -236,7 +236,7 @@ class ArgStdProcessor(DataProcessorBase):
         for dat in flattened_arrays:
             weights = dat
             values_b = np.broadcast_to(values, dat.shape)
-            w_avg =np.asarray(np.average(values_b, axis=-1, weights=weights))
+            w_avg = np.asarray(np.average(values_b, axis=-1, weights=weights))
             new_data_arrays.append(np.atleast_1d(np.sqrt(
                 np.sum(weights * (values_b - w_avg[..., np.newaxis]) ** 2, axis=-1) /
                 np.sum(weights, axis=-1))))
