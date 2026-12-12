@@ -1,12 +1,12 @@
-# Consortium status — generated 2026-12-12 23:38 by `scripts/status.py`
+# Consortium status — generated 2026-12-12 23:56 by `scripts/status.py`
 
 Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design: `.agents/BRIEFING.md`.
 
 ## Now
-- `dev_agent` at `ee3f6ca48`; 973 commits ahead of upstream/dev (125 files changed, 2752 insertions(+), 481 deletions(-))
-- today: runs 3/20, specialist_runs 1/10, prs_opened 0/6, reviews 1/10; outcomes: ok 3
+- `dev_agent` at `9b3362176`; 974 commits ahead of upstream/dev (125 files changed, 2752 insertions(+), 481 deletions(-))
+- today: runs 4/20, specialist_runs 2/10, prs_opened 0/6, reviews 1/10; outcomes: ok 4
 - last /usage reading: 2026-12-10T10:35:13.334000+00:00  session 71% (resets Dec 10, 12pm (Europe/Paris))  week 48% (resets Dec 13, 12am (Europe/Paris))
-- next cycle step: `run T-pymodaq_data-024 .agents/plans/2026-12-12-pymodaq_data.md`
+- next cycle step: `merge`
 
 ## Needs you
 - approve or drop **T-tool-C01** ci.py: classify red jobs vs dev_agent base (KNOWN-BASE) — proposed (`.agents/plans/2026-12-06-committee.md`)
@@ -25,10 +25,9 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 - blocked: **T-pymodaq-006** — blocked — vetoed by both: not status colours; re-triage as a ThemeColor task if wanted
 - blocked: **T-pymodaq-008** — blocked — vetoed by decider-test-change: fix as written weakens asserts; re-scope as root-cause task
 - blocked: **T-pymodaq-016** — blocked — test-change veto on missing evidence; needs a reproduction + root cause (see notes), then re-triage
-- blocked: **T-pymodaq_data-023** — blocked — review: ArgStdProcessor now keeps the input data distribution (spread in, spread out, like argmax/argmin/argmean) and the argmax/argmean/argstd docstrings are corrected
 
 ## In flight
-- T-pymodaq_data-023 argstd keeps distribution; fix processor docstrings — blocked — review: ArgStdProcessor now keeps the input data distribution (spread in, spread out, like argmax/argmin/argmean) and the argmax/argmean/argstd docstrings are corrected
+- `agent/pymodaq_data/hygiene/2026-12-12` (T-pymodaq_data-023, risk low): pushed, waiting for /optimize-merge
 - T-pymodaq_data-024 add_array: clear error for unresolved 'as_is'; pin bool NaN fill — approved — owner, 2026-12-12
 - T-pymodaq_data-025 Axes manager: index == ndim is out of range — approved — owner, 2026-12-12
 
@@ -65,7 +64,6 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 ## Recent runs
 | run | command | outcome | min | out tok | note |
 |---|---|---|---|---|---|
-| 2026-12-10-merge-T-pymodaq_data-019-r1 | optimize-merge | ok | 2.5 | 9496 | T-pymodaq_data-019: blocked — review: PlotColors.check_color now raise |
 | 2026-12-10-run-T-pymodaq_data-020 | optimize-run | ok | 3.0 | 6422 | int add_array: non-finite fill -> 0, 2 tests, both Qt bindings green |
 | 2026-12-10-merge-T-pymodaq_data-020-r1 | optimize-merge | ok | 6.3 | 6746 | T-pymodaq_data-020: done — PR #82 open, awaiting the human: registry r |
 | 2026-12-10-run-T-pymodaq_data-021 | optimize-run | ok | 3.1 | 6958 | argmean/argstd nav axis fixed; test added, coverage 93->94% |
@@ -75,6 +73,7 @@ Do not edit: regenerate with `python3 .agents/scripts/status.py --write`. Design
 | plan-pymodaq_data-2026-12-12 | optimize-plan | ok | 4.7 | 80431 |  |
 | 2026-12-12-run-T-pymodaq_data-023 | optimize-run | ok | 2.7 | 7184 | argstd keeps distribution; docstrings fixed |
 | 2026-12-12-merge-T-pymodaq_data-023-r1 | optimize-merge | ok | 1.3 | 5162 | T-pymodaq_data-023: blocked — review: ArgStdProcessor now keeps the in |
+| 2026-12-12-run-T-pymodaq_data-023-r1 | optimize-run | ok | 9.8 | 2443 | rework r1: reverted stray whitespace on w_avg line |
 
 ## Done so far
-- tasks done: 88; PRs merged into dev_agent: 80
+- tasks done: 89; PRs merged into dev_agent: 80
