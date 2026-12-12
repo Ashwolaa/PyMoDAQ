@@ -53,9 +53,11 @@ class TestInstrumentBar:
     """The device's name, Ini., Settings and status line, and its settings tree."""
 
     @pytest.fixture
-    def bar(self, registry):
+    def bar(self, registry, qtbot):  # qtbot: the QApplication, needed when this test is a worker's first
         ctrl = registry.attach(HardwareKey(hardware_class=Sensor, controller_id=10), Sensor)
-        return InstrumentBar(ctrl, 'Sensor'), ctrl
+        bar = InstrumentBar(ctrl, 'Sensor')
+        yield bar, ctrl
+        bar.dispose()
 
     def test_ini_opens_and_closes_the_device(self, bar, qtbot):
         bar, ctrl = bar
@@ -71,6 +73,7 @@ class TestInstrumentBar:
         bar = InstrumentBar(ctrl, 'Sensor')  # a dock or a row shown after the device was opened
         assert bar.status_label.text() == 'open'
         assert bar.get_action('ini').isChecked()
+        bar.dispose()
 
     def test_about_to_close_comes_first(self, bar, qtbot):
         bar, ctrl = bar
@@ -95,7 +98,7 @@ class TestInstrumentBar:
         assert toggled == [True]
         assert not bar.get_action('show_settings').isChecked()
 
-    def test_the_settings_tree_shows_the_controllers_own_settings(self, registry):
+    def test_the_settings_tree_shows_the_controllers_own_settings(self, registry, qtbot):
         class Configurable(Sensor):
             params = [{'name': 'averaging', 'type': 'int', 'value': 1}]
 
@@ -104,6 +107,13 @@ class TestInstrumentBar:
         root = bar.settings_tree.topLevelItem(0)  # showTop=False hides the root item, it is still there
         assert root.param is ctrl.settings
         assert root.child(0).param is ctrl.settings.child('averaging')
+        bar.dispose()
+
+    def test_dispose_lets_go_of_the_controller(self, bar, qtbot):
+        bar, ctrl = bar
+        bar.dispose()
+        qtbot.wait(10)  # the deferred deletions
+        ctrl.device_error.emit('bus error')  # the controller outlives the bar: nothing reaches its deleted status line
 
 
 def make_row(ctrl, name):
