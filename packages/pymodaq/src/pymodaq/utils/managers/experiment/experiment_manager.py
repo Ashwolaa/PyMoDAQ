@@ -284,6 +284,20 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         with self.tree_batch_update():
             self.tree.setParameters(self._settings, showTop=False)
         self.connect_tree()
+        self._hide_loaded_devices()
+
+    def _hide_loaded_devices(self) -> None:
+        """The loaded experiment's devices are not shown in this window: the Experiment dock shows and edits them,
+        with the Dashboard (rows shown, their names, connection settings...); an edit here would not reach it.
+
+        Hidden in this window's tree only, not with the group's ``visible`` option: options are saved in the file.
+        """
+        for item in list(self._settings.child(DEVICE_GROUP).items):
+            try:
+                if item.treeWidget() is self.tree:
+                    item.setHidden(True)
+            except RuntimeError:  # an item of a view since gone: listed until the garbage collector frees it
+                pass
 
     # ── The lists: the state of each experiment ──────────────────────────────
 
