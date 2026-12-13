@@ -228,6 +228,7 @@ class ModuleCreator:
         actuator.ui.add_action('remove', 'RemoveActuator', 'remove', icon_color=ThemeColor.BLUE,
                                toolbar=actuator.ui.toolbar,)
         actuator.ui.connect_action('remove', lambda: self.remove_by_user(actuator))
+        actuator.instrument_changed.connect(lambda: self._plugin_changed(actuator))
 
         return actuator
 
@@ -379,6 +380,7 @@ class ModuleCreator:
                                icon_color=ThemeColor.BLUE,
                                toolbar=detector.ui.toolbar, )
         detector.ui.connect_action('remove', lambda: self.remove_by_user(detector))
+        detector.instrument_changed.connect(lambda: self._plugin_changed(detector))
         return detector
 
     def set_detector_type(self, detector: DAQ_Viewer,
@@ -426,6 +428,17 @@ class ModuleCreator:
             except Exception as e:
                 logger.exception(str(e))
         self.dashboard.update_instruments()
+
+    def _plugin_changed(self, module: DAQ_Move | DAQ_Viewer) -> None:
+        """The user chose another plugin in *module*'s selector: its entry in the loaded experiment follows. Not
+        while modules are being created: the experiment is what sets their plugins then."""
+        if self._loaders or self.dashboard.experiment_manager is None:
+            return
+        if isinstance(module, DAQ_Move):
+            self.dashboard.experiment_manager.set_legacy_plugin(module.title, module.actuator)
+        else:
+            self.dashboard.experiment_manager.set_legacy_plugin(module.title, module.detector.module_name,
+                                                                module.daq_type)
 
     def remove_by_user(self, module: DAQ_Move | DAQ_Viewer) -> None:
         """Remove *module*, as the user asked with its own Remove button: from the loaded experiment too (an

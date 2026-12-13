@@ -480,17 +480,45 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         index = find_last_index(group.children(), info.type.value, format_string='02.0f')
         group.addChild(legacy_entry(info, f'{info.type.value}{index}'))
 
-    def remove_legacy_entry(self, title: str) -> None:
-        """Remove the legacy module titled *title* from the loaded experiment, if it is there"""
+    def _legacy_entry_of(self, title: str) -> Parameter | None:
+        """The entry of the legacy module titled *title* in the loaded experiment, if any"""
         if self._loaded is None:
-            return
+            return None
         for group in (ModuleType.Actuator.value, ModuleType.Detector.value):
             if group not in [child.name() for child in self._loaded.children()]:
                 continue
             for entry in self._loaded.child(group).children():
                 if entry['name'] == title:
-                    entry.remove()
-                    return
+                    return entry
+        return None
+
+    def set_legacy_plugin(self, title: str, class_name: str, daq_type=None) -> None:
+        """The legacy module titled *title* now uses the plugin *class_name* (of dimension *daq_type*, a detector):
+        its entry in the loaded experiment follows, keeping its name, controller ID and Master or Slave (the
+        plugin's default axis and display, as a new entry of that plugin)"""
+        from pymodaq.utils.managers.experiment.utils import legacy_entry
+        entry = self._legacy_entry_of(title)
+        if entry is None:
+            return
+        info_names = [child.name() for child in entry.child('info').children()]
+        same_dim = daq_type is None or ('dim' in info_names and entry['info', 'dim'] == daq_type.name)
+        if entry['info', 'type'] == class_name and same_dim:
+            return
+        group = entry.parent()
+        info = PluginInfo(id=entry['controller', 'controller_ID'], name=title, class_name=class_name,
+                          type=ModuleType(group.name()), settings=None,
+                          is_master=entry['controller', 'controller_status'] == ControllerStatus.MASTER.value,
+                          do_init=entry['info', 'init'], ui=None, daq_type=daq_type)
+        position = group.children().index(entry)
+        name = entry.name()
+        entry.remove()
+        group.insertChild(position, legacy_entry(info, name))
+
+    def remove_legacy_entry(self, title: str) -> None:
+        """Remove the legacy module titled *title* from the loaded experiment, if it is there"""
+        entry = self._legacy_entry_of(title)
+        if entry is not None:
+            entry.remove()
 
     def remove_device_entry(self, title: str) -> None:
         """Remove the device titled *title* from the loaded experiment, if it is there"""
