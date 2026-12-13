@@ -46,6 +46,7 @@ class ScannerElt(SeqEltBase):
 
         self._actuators_all_to_restore: list[str] = None
         self._actuators_selected_to_restore: list[str] = None
+        self._scanner_dict_to_restore: dict[str, Any] | None = None  # loaded before its actuators exist
 
     def initialize_element(self):
         self._ind_execute = 0
@@ -71,8 +72,13 @@ class ScannerElt(SeqEltBase):
                                                                          mod=ModuleType.Actuator))
             self._actuators_selected_to_restore = None
 
-        self.scanner.actuators_all = act_all_to_restore
-        self.scanner.actuators = act_selected_to_restore
+        if self._scanner_dict_to_restore is not None:
+            # changing the actuators rebuilds the scanner with its defaults: the loaded settings come back after
+            loaded, self._scanner_dict_to_restore = self._scanner_dict_to_restore, None
+            self.scanner.from_dict(dict(loaded, actuators=act_all_to_restore, selected=act_selected_to_restore))
+        else:
+            self.scanner.actuators_all = act_all_to_restore
+            self.scanner.actuators = act_selected_to_restore
 
     def _create_widget(self, base_widget: WidgetWithToolbar) -> WidgetWithToolbar:
         self._editor_scanner = Scanner(actuators=self.scanner.actuators_all,
@@ -173,6 +179,7 @@ class ScannerElt(SeqEltBase):
         #loading from file implies actuators is a list of str but at the moment of restoring the elt, the dashboard has
         # not been set yet and self.scanner has also no actuators yet...
         if len(dict_config['actuators']) > 0 and isinstance(dict_config['actuators'][0], str):
+            self._scanner_dict_to_restore = dict(dict_config)
             self._actuators_all_to_restore = dict_config['actuators']
             dict_config['actuators'] = []  # will be restored later, when dashboard is set
 

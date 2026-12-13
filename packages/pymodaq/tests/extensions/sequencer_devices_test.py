@@ -357,3 +357,25 @@ def test_a_refused_state_stops_the_run(sequencer_with_a_device, a_state, qtbot):
 
     assert Stage.writes == []
     assert 'Stopped' in sequencer.main_sequence.label.text()
+
+
+def test_a_sequence_on_a_device_is_saved_and_loaded_by_keys(sequencer_with_a_device, qtbot, tmp_path):
+    dashboard, sequencer = sequencer_with_a_device
+    move: MoveElt = add_element(sequencer, 'move')
+    move._actuator_and_value.add_update_actuator('stage/x', 3., 'mm')
+    scanner: ScannerElt = add_element(sequencer, 'scanner')
+    scanner.scanner.actuators = [dashboard.modules_manager.get_mod_from_name('stage/x', mod='act')]
+    scanner.scanner.set_scan_type_and_subtypes('Scan1D', 'Linear')
+    for name, value in (('start', 0.), ('stop', 1.), ('step', 1.)):
+        scanner.scanner.scanner.settings.child(name).setValue(value)
+    grab: GrabElt = add_element(sequencer, 'grab', parent=scanner)
+    grab.selected = ['stage/power']
+    path = tmp_path / 'device.seq'
+    sequencer.save_sequence(path)
+
+    sequencer.load_sequence(path)
+
+    assert sequencer.main_sequence.used_keys() == ['stage/x', 'stage/power']
+    logged = run(sequencer, qtbot)
+    assert Stage.writes == [('x', 3.), ('x', 0.), ('x', 1.)]
+    assert [float(dwa.value()) for dte in logged for dwa in dte if dwa.name == 'power'] == [0., 10.]
