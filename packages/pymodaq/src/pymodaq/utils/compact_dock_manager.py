@@ -8,7 +8,7 @@ ActuatorCompactDock  – actuator-specific alignment/actions
 DetectorCompactDock  – detector-specific alignment/actions
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional, Tuple, Union, TYPE_CHECKING
 from qtpy import QtWidgets, QtCore
 from qtpy.QtCore import Qt, Signal
@@ -102,6 +102,7 @@ LOCKABLE_ACTIONS = frozenset({
 class _RowData:
     toolbar: QtWidgets.QWidget
     module: object = None   # DAQ_Move | DAQ_Viewer | None
+    align: dict = field(default_factory=dict)  # {group_name: widget}, for a row that is not a module's
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -266,7 +267,7 @@ class CompactDockManager(QtCore.QObject, ActionManager):
 
     def add_widget(self, widget: QtWidgets.QWidget,
                    create_toolbar: bool = True,
-                   module=None):
+                   module=None, align: Optional[dict] = None):
         """Add a row to the compact dock.
 
         Parameters
@@ -280,6 +281,9 @@ class CompactDockManager(QtCore.QObject, ActionManager):
         module:
             Associated module instance (stored for external inspection via
             :attr:`modules`).  The base class never calls methods on it.
+        align:
+            For a row that is not a module's: ``{group_name: widget}``, lined up with the modules' widgets of
+            the same group (``'name'``...) by a subclass that aligns its rows.
         """
         if create_toolbar:
             toolbar = QtWidgets.QToolBar()
@@ -293,7 +297,7 @@ class CompactDockManager(QtCore.QObject, ActionManager):
             self.main_window.addToolBarBreak(self.toolbar_area)
         self.main_window.addToolBar(self.toolbar_area, toolbar)
 
-        self._rows[widget] = _RowData(toolbar=toolbar, module=module)
+        self._rows[widget] = _RowData(toolbar=toolbar, module=module, align=dict(align or {}))
 
     def remove_widget(self, widget: QtWidgets.QWidget) -> bool:
         """Remove a row from the compact dock.
@@ -477,6 +481,19 @@ class ModuleCompactDock(CompactDockManager):
         self._update_alignment()
         return is_empty
 
+    def add_widget(self, widget: QtWidgets.QWidget, create_toolbar: bool = True, module=None,
+                   align: Optional[dict] = None):
+        super().add_widget(widget, create_toolbar=create_toolbar, module=module, align=align)
+        if align:
+            self._update_alignment()
+
+    def remove_widget(self, widget: QtWidgets.QWidget) -> bool:
+        aligned = widget in self._rows and bool(self._rows[widget].align)
+        is_empty = super().remove_widget(widget)
+        if aligned:
+            self._update_alignment()
+        return is_empty
+
     # ── Alignment hook ────────────────────────────────────────────────────────
 
     def _get_module_align_widgets(self, module) -> dict:
@@ -491,6 +508,9 @@ class ModuleCompactDock(CompactDockManager):
         groups: dict[str, list[QtWidgets.QWidget]] = {}
         for module in self.modules:
             for name, widget in self._get_module_align_widgets(module).items():
+                groups.setdefault(name, []).append(widget)
+        for row in self._rows.values():
+            for name, widget in row.align.items():
                 groups.setdefault(name, []).append(widget)
 
         for widgets in groups.values():

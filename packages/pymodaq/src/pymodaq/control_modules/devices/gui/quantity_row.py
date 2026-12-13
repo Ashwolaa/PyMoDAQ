@@ -13,7 +13,7 @@ from pymodaq_data.data import DataWithAxes
 
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.parameter.utils import get_param_from_name
-from pymodaq_gui.utils.styling import ThemeColor
+from pymodaq_gui.utils.styling import ThemeColor, create_color, create_font
 from pymodaq_gui.utils.widget_sync import SyncMode, ValueSync, make_property_getter, make_property_setter
 from pymodaq_gui.utils.widgets.multistate_led import MultistateLED
 
@@ -65,6 +65,7 @@ class QuantityRow(QObject, ActionManager):
         self._caption = caption  # the text of the name slot; by default the quantity's own caption
         self._grab_period_ms = grab_period_ms
         self._attached = True
+        self._module_look = False  # see set_module_look
         channel = quantity.readback or self.name
         self.channels: list[str] = [self.name] + ([channel] if channel != self.name else []) + \
             [m.name for m in self._merged]
@@ -105,6 +106,29 @@ class QuantityRow(QObject, ActionManager):
             if self.has_action(name):
                 self.set_action_visible(name, slot in slots)
 
+    def set_module_look(self, on: bool) -> None:
+        """Name the row as a legacy module names its own (*on*), among which a host can place it: the modules'
+        font, coloured green while the device is open. Off, the row's compact name (bold capitals in its access
+        colour), for a row among other rows of its device."""
+        self._module_look = on
+        label = self.caption_label
+        if on:
+            label.setFont(create_font('Tahoma', 14, True, True))  # as ControlModuleUI._setup_name_widget
+            label.setMinimumWidth(0)  # its own width, until its host lines it up with others
+            label.setMaximumWidth(16777215)
+        else:
+            label.setFont(QtWidgets.QLabel().font())
+        self._refresh_name_color()
+
+    def _refresh_name_color(self) -> None:
+        label = self.caption_label
+        if self._module_look:
+            color = create_color(ThemeColor.GREEN if self.controller.connected else ThemeColor.TEXT)
+            label.setStyleSheet(f'color: {QColor(color).name()};')
+        else:
+            label.setStyleSheet(f'color: {self._name_color}; font-weight: bold; '
+                                f'letter-spacing: {CAPTION_LETTER_SPACING}px;')
+
     def set_name_width(self, width: int) -> None:
         """Resize the name slot: the host keeps its rows aligned as it adds and removes some"""
         self._name_width = width
@@ -127,16 +151,16 @@ class QuantityRow(QObject, ActionManager):
         channel = quantity.readback or row
         has_display = is_measurement or bool(quantity.readback)
 
-        self.led = MultistateLED(states=_led_states(), size=12, readonly=True)  # the row status: see led_state
-        self.add_widget(f'{row}_led', self.led, toolbar=row)
         label = QtWidgets.QLabel(self._caption or _caption(quantity))  # shown; the name stays the identifier
-        label.setStyleSheet(f'color: {_access_color(quantity)}; font-weight: bold; '
-                            f'letter-spacing: {CAPTION_LETTER_SPACING}px;')
-        label.setFixedWidth(self._name_width)
+        self._name_color = _access_color(quantity)
         self.caption_label = label
+        self._refresh_name_color()
+        label.setFixedWidth(self._name_width)
         kind = 'measurement: read from the device' if is_measurement else 'control: set on the device'
         label.setToolTip(f'{row} ({kind})')
         self.add_widget(f'{row}_name', label, toolbar=row)
+        self.led = MultistateLED(states=_led_states(), size=12, readonly=True)  # the row status: see led_state
+        self.add_widget(f'{row}_led', self.led, toolbar=row)  # after the name, as on a legacy module's row
 
         widgets = _row_widgets(quantity, self._quantities)
         bar = self.toolbar
@@ -466,6 +490,7 @@ class QuantityRow(QObject, ActionManager):
 
     def _on_status(self, connected: bool, _info: str) -> None:
         self.toolbar.setEnabled(connected)  # nothing in it is safe to click before this
+        self._refresh_name_color()
         if not connected:
             # Any write, settle or one-shot read in flight when the device dropped has no watcher
             # left to ever confirm or fail it - unlike grabbing, which a reconnect below restarts

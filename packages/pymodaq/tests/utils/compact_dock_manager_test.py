@@ -561,6 +561,20 @@ class TestModuleCompactDock:
         # Must not raise
         mgr._apply_to_modules('nonexistent', checked=None)
 
+    def test_a_row_that_is_not_a_module_lines_up_with_the_modules(self, qtbot):
+        """A device's row: its name as wide as the modules' names, and theirs as wide as its own"""
+        mgr = make_manager(qtbot, cls=ActuatorCompactDock)
+        module, _ = _make_mock_module()
+        short = QtWidgets.QLabel('X')
+        module.ui.has_action.side_effect = lambda name: name == 'name'
+        module.ui.get_action.side_effect = lambda name: MagicMock(widget=short)
+        mgr.add_module(module)
+        toolbar, long = QtWidgets.QToolBar(), QtWidgets.QLabel('a much longer name')
+        mgr.add_widget(toolbar, create_toolbar=False, align={'name': long})
+        assert short.width() == long.width() == long.sizeHint().width()
+        mgr.remove_widget(toolbar)
+        assert short.width() == short.sizeHint().width()  # back to the longest name still there
+
 
 # ── LOCKABLE_ACTIONS completeness ─────────────────────────────────────────────
 
