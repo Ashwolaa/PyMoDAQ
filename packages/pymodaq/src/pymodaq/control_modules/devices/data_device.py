@@ -125,6 +125,9 @@ def value_in_units(value: DataActuator | float, units: str) -> float:
 # ── The device ───────────────────────────────────────────────────────────────
 
 
+
+SUPERSEDED = 'superseded by a new write'  # why a pending write failed: a new one to the same control replaced it
+
 class DataDevice:
     """A device's :class:`Controller` read and written in PyMoDAQ data
 
@@ -177,12 +180,13 @@ class DataDevice:
         return position
 
     def current_value(self, name: str) -> Optional[float]:
-        """Where *name* is: where its last write settled, else its last reading (its readback's, if it has one);
-        None if neither is known"""
+        """Where *name* is: where its last write settled, else its last reading (its readback's, if it has one and
+        it was read, else its own); None if none is known"""
         if name in self._settled:
             return self._settled[name]
         quantity = self.quantity(name)
-        return quantity_value(quantity, getattr(self.controller, quantity.readback or name, None))
+        reading = getattr(self.controller, quantity.readback, None) if quantity.readback else None
+        return quantity_value(quantity, reading if reading is not None else getattr(self.controller, name, None))
 
     # ── Writes ──
 
@@ -221,7 +225,7 @@ class DataDevice:
             return
         previous = self._writes.pop(name, None)
         if previous is not None:
-            previous[1]('superseded by a new write')
+            previous[1](SUPERSEDED)
         try:
             self.controller.write(name, target, owner=owner)
         except (RuntimeError, ValueError) as e:  # closed, or driven by another owner

@@ -16,6 +16,7 @@ from collections import OrderedDict
 
 from pymodaq.control_modules.devices.controller import Owner, OwnershipError
 from pymodaq.utils.managers.modules.modules_manager import ModulesManager
+from pymodaq.utils.managers.modules.thread_requests import ChannelRequests
 from pymodaq_gui.messenger import messagebox
 from pymodaq_utils import utils
 
@@ -147,24 +148,6 @@ class DataToActuatorsOpti(DataToActuators):
 class DataToSave:
     dta: DataToActuatorsOpti
     dte: DataToExport
-
-
-class ChannelRequests(QtCore.QObject):
-    """Runs, in the thread it lives in (the GUI's), the requests the runner makes from its own thread: the
-    ModulesManager and its requests' timers live there"""
-    requested = QtCore.Signal(object)
-
-    def __init__(self):
-        super().__init__()
-        self.requested.connect(self._run)
-
-    @QtCore.Slot(object)
-    def _run(self, request):
-        request()
-
-
-class _Answered(QtCore.QObject):
-    answered = QtCore.Signal()
 
 
 class OptimizationRunner(QtCore.QObject):
@@ -310,30 +293,15 @@ class OptimizationRunner(QtCore.QObject):
             logger.exception(str(e))
 
 
-    def _wait(self, request) -> tuple[DataToExport, dict]:
-        """Have *request(on_done)*, a write or a read, made in the GUI thread, and wait for its answer in a local
-        event loop of the runner's thread (commands - pause, stop... - are still delivered meanwhile)"""
-        answer: dict = {}
-        loop = QtCore.QEventLoop()
-        answered = _Answered()
-        answered.answered.connect(loop.quit, QtCore.Qt.ConnectionType.QueuedConnection)
-
-        def done(data: DataToExport, failed: dict):  # in the GUI thread
-            answer.update(data=data, failed=failed)
-            answered.answered.emit()
-        self.requests.requested.emit(lambda: request(done))
-        loop.exec()  # a quit queued before it starts ends it at once
-        return answer['data'], answer['failed']
-
     def _move(self, positions: DataToActuators, mode) -> Optional[str]:
         """Move the selected actuators to *positions*, as the Optimizer, until they settle; why it failed, or None"""
-        _positions, failed = self._wait(
+        _positions, failed = self.requests.wait(
             lambda done: self.modules_manager.write(positions, done, mode=mode, owner=Owner.OPTIMIZER))
         return f'could not move {failed}' if failed else None
 
     def _read(self) -> tuple[DataToExport, Optional[str]]:
         """One reading of the selected detectors, as the Optimizer; and why it failed, or None"""
-        data, missing = self._wait(lambda done: self.modules_manager.read(
+        data, missing = self.requests.wait(lambda done: self.modules_manager.read(
             self.modules_manager.selected_detectors_name, done, owner=Owner.OPTIMIZER))
         dte = DataToExport(name='ModulesManager', control_module='DAQ_Viewer', data=list(data))
         return dte, (f'no data from {missing}' if missing else None)

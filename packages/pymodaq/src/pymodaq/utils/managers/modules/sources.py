@@ -43,7 +43,7 @@ from pymodaq_data.data import DataToExport
 from pymodaq.control_modules.enums import MoveType
 from pymodaq.control_modules.devices.capabilities import Quantity
 from pymodaq.control_modules.devices.data_device import (  # re-exported: these used to live here
-    DISCRETE_VALUES, DataDevice, is_discrete, label_at, quantity_data, quantity_value, reading_to_data, scalar_of,
+    DISCRETE_VALUES, SUPERSEDED, DataDevice, is_discrete, label_at, quantity_data, quantity_value, reading_to_data, scalar_of,
     value_in_units)
 from pymodaq.control_modules.thread_commands import ControlToHardwareMove, ControlToHardwareViewer
 from pymodaq.utils.data import DataActuator
@@ -66,6 +66,7 @@ WriteFailed = Callable[[str], None]
 
 
 # ── The interface ────────────────────────────────────────────────────────────
+
 
 
 class Source(QObject):
@@ -248,7 +249,7 @@ class LegacyMoveSource(_LegacySource):
     def write(self, name: str, value: DataActuator, on_done: WriteDone, on_failed: WriteFailed,
               mode: MoveType = MoveType.ABS, owner: Optional[str] = None) -> None:
         if self._pending is not None:
-            self._pending[1]('superseded by a new move')
+            self._pending[1](SUPERSEDED)
         self._pending = (on_done, on_failed)
         command = ControlToHardwareMove.MOVE_REL if mode == MoveType.REL else ControlToHardwareMove.MOVE_ABS
         self.module.command_hardware.emit(ThreadCommand(command=command, attribute=[value, True]))

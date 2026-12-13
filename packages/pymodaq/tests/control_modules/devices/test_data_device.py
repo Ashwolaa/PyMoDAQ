@@ -88,6 +88,13 @@ class TestWrite:
         [position], _ = write(device, qtbot, 'x', DataActuator('x', data=500., units='um'), relative=True)
         assert position.value() == pytest.approx(2.5)
 
+    def test_a_relative_write_starts_from_the_control_s_last_reading_with_its_readback_unread(self, device, qtbot):
+        answers = []
+        device.read_step(['x'], lambda data, failed: answers.append(data))
+        qtbot.waitUntil(lambda: bool(answers), timeout=3000)
+        [position], _ = write(device, qtbot, 'x', 1., relative=True)
+        assert position.value() == pytest.approx(answers[0]['x'].value() + 1.)
+
     def test_a_relative_write_with_no_known_position_fails(self, device):
         failed = []
         device.write('x', 1., lambda _: None, failed.append, relative=True)
