@@ -117,6 +117,13 @@ def test_a_row_name_is_written_in_the_loaded_experiment(manager):
     assert devices_from_experiment(manager.loaded)[0].names == {}
 
 
+def test_a_quantity_setting_is_written_in_the_loaded_experiment(manager):
+    manager.set_loaded(manager.settings, FIRST)
+    manager.set_device_quantity_setting('probe_00/power', 'wait_time', 30)
+    assert devices_from_experiment(manager.loaded)[0].quantity_settings == {'power': {'wait_time': 30}}
+    assert manager.has_unsaved_loaded()
+
+
 def test_unsaved_changes_of_the_loaded_experiment(manager):
     manager.set_loaded(manager.settings, FIRST)
     assert not manager.has_unsaved_loaded()

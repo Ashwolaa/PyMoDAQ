@@ -1206,7 +1206,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self._device_keys[info.title] = key
             self._write_back_connection(info.title, controller)
             self.instruments_model.add(instrument, in_use=info.in_use & names,  # the title is free: checked above
-                                       names={head: name for head, name in info.names.items() if head in names})
+                                       names={head: name for head, name in info.names.items() if head in names},
+                                       quantity_settings=info.quantity_settings)
             self._quantity_modules[info.title] = quantity_modules(controller, info.title)
             self.modules_manager.add_modules(self._quantity_modules[info.title])
             if info.do_init and open_devices:
@@ -1348,6 +1349,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.instruments_model.in_use_changed.connect(self._device_in_use_changed)
         self.instruments_model.row_name_changed.connect(self._device_row_name_changed)
         self.instruments_model.legacy_detail_changed.connect(self._legacy_detail_changed)
+        self.instruments_model.quantity_setting_changed.connect(self._quantity_setting_changed)
         self.instruments_model.open_at_load_changed.connect(self._device_open_at_load_changed)
 
     def _show_device_source(self, key: str) -> None:
@@ -1360,6 +1362,10 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     def _log_device_message(self, text: str) -> None:
         self.update_status(text, log_type='log')
+
+    def _quantity_setting_changed(self, key: str, name: str, value) -> None:
+        if self.experiment_manager is not None:
+            self.experiment_manager.set_device_quantity_setting(key, name, value)
 
     def _legacy_detail_changed(self, title: str, path: tuple, value) -> None:
         if self.experiment_manager is not None:

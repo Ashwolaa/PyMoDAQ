@@ -14,6 +14,9 @@ declared through the ``pymodaq.devices`` entry points (see
 - ``quantities``: one checkbox per row of the device (a measurement, or a control with its readback and the
   controls merged into it), ticked when its toolbar is shown in the Dashboard (see :func:`default_in_use`). The
   Instruments panel's ticks are written back here.
+- ``quantity_settings``: the settings set for each row's quantity (a group by the quantity heading the row, then a
+  value by setting, see :func:`~pymodaq.utils.managers.instruments.model.quantity_setting_defaults`); one at its
+  default is left out. An older entry without it loads with defaults.
 - ``row_names``: the name given to each row, by the quantity heading it; empty for its default name (its
   device's title, then its quantity's label). Unique among all rows, legacy modules included. An older entry
   without it loads with default names.
@@ -38,6 +41,10 @@ logger = set_logger(get_module_name(__file__))
 DEVICE_GROUP = ModuleType.Device.value
 DEVICE_GROUP_PARAM = {'title': 'Devices:', 'name': DEVICE_GROUP, 'type': 'groupdevice'}
 ROW_NAMES = 'row_names'  # the group of the names given to a device's rows, in its entry
+QUANTITY_SETTINGS = 'quantity_settings'  # the group of the settings set for a device's quantities, in its entry
+QUANTITY_SETTING_PARAMS = {  # how each setting is written in an entry
+    'wait_time': {'title': 'Wait time (ms):', 'type': 'int', 'min': 0},
+}
 
 
 @dataclass
@@ -51,6 +58,7 @@ class DeviceInfo:
     settings_state: dict | None = None  # for HardwareRegistry.attach's params_state
     in_use: set[str] = field(default_factory=set)  # the rows shown, by the name of the quantity heading each
     names: dict[str, str] = field(default_factory=dict)  # the names given to rows, by the quantity heading each
+    quantity_settings: dict[str, dict[str, object]] = field(default_factory=dict)  # by heading quantity, then name
 
 
 def row_heads(capabilities) -> list:
@@ -192,6 +200,39 @@ def set_row_name_in_entry(entry: Parameter, head: str, name: str) -> None:
         group.addChild(row_name_param(label, head, name))
 
 
+def _quantity_settings_of(entry: Parameter) -> dict[str, dict[str, object]]:
+    """The settings set for the quantities of a device *entry*: none in an entry saved before"""
+    if QUANTITY_SETTINGS not in [child.name() for child in entry.children()]:
+        return {}
+    return {group.name(): {leaf.name(): leaf.value() for leaf in group.children()}
+            for group in entry.child(QUANTITY_SETTINGS).children() if group.children()}
+
+
+def set_quantity_setting_in_entry(entry: Parameter, head: str, name: str, value) -> None:
+    """Write the setting *name* of the quantity heading the row *head* in a device *entry*; None (its default)
+    takes it out. The group and the quantity's line are added to an entry saved without them."""
+    if QUANTITY_SETTINGS not in [child.name() for child in entry.children()]:
+        if value is None:
+            return
+        entry.addChild({'title': 'Quantity settings:', 'name': QUANTITY_SETTINGS, 'type': 'group',
+                        'expanded': False})
+    settings = entry.child(QUANTITY_SETTINGS)
+    if head not in [child.name() for child in settings.children()]:
+        if value is None:
+            return
+        label = entry.child('quantities', head).title() if head in [
+            child.name() for child in entry.child('quantities').children()] else head
+        settings.addChild({'title': label, 'name': head, 'type': 'group'})
+    group = settings.child(head)
+    if name in [child.name() for child in group.children()]:
+        if value is None:
+            group.removeChild(group.child(name))
+        else:
+            group.child(name).setValue(value)
+    elif value is not None:
+        group.addChild(dict(QUANTITY_SETTING_PARAMS[name], name=name, value=value))
+
+
 def devices_from_experiment(settings: Parameter) -> list[DeviceInfo]:
     """The devices of an experiment, in their order in the Devices group
 
@@ -218,5 +259,6 @@ def devices_from_experiment(settings: Parameter) -> list[DeviceInfo]:
             settings_state=_settings_state(child.child('settings')),
             in_use={quantity.name() for quantity in child.child('quantities').children() if quantity.value()},
             names={row.name(): row.value() for row in _row_names_of(child) if row.value()},
+            quantity_settings=_quantity_settings_of(child),
         ))
     return devices

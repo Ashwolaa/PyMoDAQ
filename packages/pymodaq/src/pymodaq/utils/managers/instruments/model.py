@@ -34,6 +34,17 @@ if TYPE_CHECKING:
 logger = set_logger(get_module_name(__file__))
 
 
+def quantity_setting_defaults() -> dict[str, object]:
+    """The settings of a device row's quantity, with their default values: what a row has until one is set (see
+    :meth:`InstrumentsModel.quantity_setting`). Only the ones with a behaviour behind them are listed.
+
+    - ``wait_time`` (ms): the pause from the end of a reading to the start of the next, while grabbed (a control:
+      its readback's refresh).
+    """
+    from pymodaq_utils.config import GlobalConfig
+    return {'wait_time': int(GlobalConfig()('pymodaq', 'hardware_module', 'grab_period_ms'))}
+
+
 class Role(StrEnum):
     CONTROL = 'control'  # an actuator, for the extensions
     MEASUREMENT = 'measurement'  # a detector, for the extensions
@@ -459,6 +470,7 @@ class InstrumentsModel(QObject):
     placement_changed = Signal(str, str)  # (row key, Placement)
     row_name_changed = Signal(str, str)  # (row key, its name as given: '' for its default one)
     legacy_detail_changed = Signal(str, object, object)  # (module title, path in its entry, value): see set_legacy_detail
+    quantity_setting_changed = Signal(str, str, object)  # (row key, setting, value set: None for its default)
     row_switched = Signal(str, str)  # (old row key, new row key): a row now shows another quantity, see switch_row
     details_changed = Signal(object)  # a LegacyInstrument whose details changed
     open_at_load_changed = Signal(str, bool)  # (device title, open at load)
@@ -469,6 +481,7 @@ class InstrumentsModel(QObject):
         self._in_use: dict[str, bool] = {}
         self._placement: dict[str, Placement] = {}
         self._names: dict[str, str] = {}  # the names given to device rows, by row key (see set_row_name)
+        self._quantity_settings: dict[str, dict[str, object]] = {}  # the settings set, by row key, then by name
         self._status_slots: dict[Instrument, Callable[[], None]] = {}  # undone on remove
 
     # ── Instruments ──────────────────────────────────────────────────────────
@@ -501,11 +514,12 @@ class InstrumentsModel(QObject):
     def has_title(self, title: str) -> bool:
         return title in [instrument.title for instrument in self.instruments]
 
-    def add(self, instrument: Instrument, in_use: Iterable[str] = (), names: dict[str, str] | None = None
-            ) -> Instrument:
-        """Add *instrument*; for a device, *in_use* holds the names of its rows in use (others are ignored) and
+    def add(self, instrument: Instrument, in_use: Iterable[str] = (), names: dict[str, str] | None = None,
+            quantity_settings: dict[str, dict[str, object]] | None = None) -> Instrument:
+        """Add *instrument*; for a device, *in_use* holds the names of its rows in use (others are ignored),
         *names* the names given to its rows, by the quantity heading each (see :meth:`set_row_name`; one already
-        taken is dropped, with a warning)"""
+        taken is dropped, with a warning), and *quantity_settings* their settings set, by the same (see
+        :meth:`set_quantity_setting`; an unknown one is dropped, with a warning)"""
         if self.has_title(instrument.title):
             raise ValueError(f'An instrument is already titled {instrument.title!r}')
         self.instruments.append(instrument)
@@ -526,6 +540,15 @@ class InstrumentsModel(QObject):
                     logger.warning(f'{key} keeps its default name: {error}')
                     continue
                 self._names[key] = name
+            for head, settings in (quantity_settings or {}).items():
+                key = quantity_key(instrument.title, head)
+                if key not in self._placement:
+                    continue
+                for name, value in settings.items():
+                    if name in quantity_setting_defaults():
+                        self._quantity_settings.setdefault(key, {})[name] = value
+                    else:
+                        logger.warning(f'{key}: the setting {name!r} is not known, dropped')
         self._status_slots[instrument] = lambda instrument=instrument: self.instrument_changed.emit(instrument)
         instrument.status_changed.connect(self._status_slots[instrument])
         instrument.item_changed.connect(self.item_changed)
@@ -540,6 +563,7 @@ class InstrumentsModel(QObject):
             self._in_use.pop(item.key, None)
             self._placement.pop(item.key, None)
             self._names.pop(item.key, None)
+            self._quantity_settings.pop(item.key, None)
         self.instrument_removed.emit(instrument)
         instrument.status_changed.disconnect(self._status_slots.pop(instrument))
         instrument.item_changed.disconnect(self.item_changed)
@@ -668,6 +692,36 @@ class InstrumentsModel(QObject):
         else:
             self._names.pop(row_key, None)
         self.row_name_changed.emit(row_key, name)
+
+    # ── Quantity settings ────────────────────────────────────────────────────
+
+    def quantity_setting(self, row_key: str, name: str) -> object:
+        """The setting *name* of a device row's quantity: the one set, else its default (see
+        :func:`quantity_setting_defaults`). Extensions read the Acquisition settings here."""
+        return self._quantity_settings.get(row_key, {}).get(name, quantity_setting_defaults()[name])
+
+    def set_quantity_setting(self, row_key: str, name: str, value) -> None:
+        """Set the setting *name* of a device row's quantity; its default value sets it back to its default
+
+        Raises
+        ------
+        KeyError
+            if *row_key* is not a device row, or *name* not a setting
+        """
+        if row_key not in self._placement:
+            raise KeyError(f'{row_key} is not a row of a device')
+        defaults = quantity_setting_defaults()
+        if name not in defaults:
+            raise KeyError(f'{name!r} is not a setting of a quantity: one of {sorted(defaults)}')
+        settings = self._quantity_settings.setdefault(row_key, {})
+        given = None if value == defaults[name] else value
+        if settings.get(name) == given:
+            return
+        if given is None:
+            settings.pop(name, None)
+        else:
+            settings[name] = given
+        self.quantity_setting_changed.emit(row_key, name, given)
 
     def switch_row(self, row_key: str, new_key: str) -> None:
         """Show another quantity of the same device and role in the row *row_key*: the row keeps its name and its

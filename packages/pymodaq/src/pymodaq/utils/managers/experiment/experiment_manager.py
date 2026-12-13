@@ -618,6 +618,27 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         if entry is not None:
             set_row_name_in_entry(entry, head, name)
 
+    def set_device_quantity_setting(self, key: str, name: str, value):
+        """Write a setting of a device row's quantity in the loaded experiment, as unsaved changes
+
+        Parameters
+        ----------
+        key : str
+            ``'device/quantity'``, the row's key
+        name : str
+            The setting (``'wait_time'``...)
+        value : object
+            Its value, None for its default (then left out)
+        """
+        from pymodaq.utils.managers.experiment.devices import set_quantity_setting_in_entry
+        from pymodaq.utils.managers.instruments.model import split_key
+        if self._loaded is None:
+            return
+        title, head = split_key(key)
+        entry = device_entry_of(self._loaded, title)
+        if entry is not None:
+            set_quantity_setting_in_entry(entry, head, name, value)
+
     def get_entry_folder(self, **kwargs_to_entry_folder) -> Path:
         """Get the folder path where the managed entries are stored."""
         return get_set_experiment_path()

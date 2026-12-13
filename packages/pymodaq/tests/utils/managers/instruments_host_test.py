@@ -559,6 +559,17 @@ def test_adding_a_module_can_be_cancelled(dashboard):
     assert loaders == []
 
 
+def test_quantity_settings_load_from_and_are_written_to_the_experiment(dashboard):
+    dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=50,
+                                       quantity_settings={'power': {'wait_time': 40}})])
+    model = dashboard.instruments_model
+    assert model.quantity_setting('stage/power', 'wait_time') == 40
+    written = []
+    dashboard.experiment_manager.set_device_quantity_setting = lambda *change: written.append(change)
+    model.set_quantity_setting('stage/x', 'wait_time', 15)
+    assert written == [('stage/x', 'wait_time', 15)]
+
+
 def test_a_title_already_taken_is_not_loaded(dashboard):
     [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=42)])
     assert dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=43)]) == []

@@ -436,6 +436,22 @@ def test_a_legacy_module_s_details_are_edited_for_the_experiment(qtbot):
     panel.stop_following()
 
 
+def test_a_quantity_setting_has_a_default_until_set(stage):
+    from pymodaq.utils.managers.instruments.model import quantity_setting_defaults
+    default = quantity_setting_defaults()['wait_time']
+    model = InstrumentsModel()
+    model.add(stage, quantity_settings={'power': {'wait_time': default + 50, 'unknown': 1}})
+    assert model.quantity_setting('stage/power', 'wait_time') == default + 50  # the unknown one dropped
+    assert model.quantity_setting('stage/x', 'wait_time') == default
+    changes = []
+    model.quantity_setting_changed.connect(lambda *change: changes.append(change))
+    model.set_quantity_setting('stage/x', 'wait_time', 10)
+    model.set_quantity_setting('stage/x', 'wait_time', default)  # its default: no longer set
+    assert changes == [('stage/x', 'wait_time', 10), ('stage/x', 'wait_time', None)]
+    with pytest.raises(KeyError):
+        model.set_quantity_setting('stage/x', 'software_average', 3)  # not a setting yet: no behaviour behind it
+
+
 def test_the_search_filters_the_tree(panel):
     panel.search_settings_slot('readback')
     assert tree(panel.settings) == {'stage': {'X': {'X readback': {}}}}
