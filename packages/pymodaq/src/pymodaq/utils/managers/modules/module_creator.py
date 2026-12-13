@@ -227,7 +227,7 @@ class ModuleCreator:
 
         actuator.ui.add_action('remove', 'RemoveActuator', 'remove', icon_color=ThemeColor.BLUE,
                                toolbar=actuator.ui.toolbar,)
-        actuator.ui.connect_action('remove', lambda: self.remove_actuators([actuator]))
+        actuator.ui.connect_action('remove', lambda: self.remove_by_user(actuator))
 
         return actuator
 
@@ -378,7 +378,7 @@ class ModuleCreator:
         detector.ui.add_action('remove', 'RemoveDetector', 'remove',
                                icon_color=ThemeColor.BLUE,
                                toolbar=detector.ui.toolbar, )
-        detector.ui.connect_action('remove', lambda: self.remove_detectors([detector]))
+        detector.ui.connect_action('remove', lambda: self.remove_by_user(detector))
         return detector
 
     def set_detector_type(self, detector: DAQ_Viewer,
@@ -426,6 +426,17 @@ class ModuleCreator:
             except Exception as e:
                 logger.exception(str(e))
         self.dashboard.update_instruments()
+
+    def remove_by_user(self, module: DAQ_Move | DAQ_Viewer) -> None:
+        """Remove *module*, as the user asked with its own Remove button: from the loaded experiment too (an
+        unsaved change). Loading another experiment removes modules through :meth:`remove_modules`, which leaves
+        the experiment alone."""
+        if self.dashboard.experiment_manager is not None:
+            self.dashboard.experiment_manager.remove_legacy_entry(module.title)
+        if isinstance(module, DAQ_Move):
+            self.remove_actuators([module])
+        else:
+            self.remove_detectors([module])
 
     def remove_detectors(self, detector_modules: list[DAQ_Viewer] = None):
         """

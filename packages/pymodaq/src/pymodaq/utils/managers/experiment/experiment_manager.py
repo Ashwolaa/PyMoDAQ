@@ -480,6 +480,18 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         index = find_last_index(group.children(), info.type.value, format_string='02.0f')
         group.addChild(legacy_entry(info, f'{info.type.value}{index}'))
 
+    def remove_legacy_entry(self, title: str) -> None:
+        """Remove the legacy module titled *title* from the loaded experiment, if it is there"""
+        if self._loaded is None:
+            return
+        for group in (ModuleType.Actuator.value, ModuleType.Detector.value):
+            if group not in [child.name() for child in self._loaded.children()]:
+                continue
+            for entry in self._loaded.child(group).children():
+                if entry['name'] == title:
+                    entry.remove()
+                    return
+
     def remove_device_entry(self, title: str) -> None:
         """Remove the device titled *title* from the loaded experiment, if it is there"""
         if self._loaded is None:

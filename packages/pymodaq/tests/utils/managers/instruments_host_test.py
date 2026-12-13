@@ -486,6 +486,18 @@ def test_a_module_added_by_the_user_is_named_and_written_in_the_loaded_experimen
     assert dashboard.experiment_manager.has_unsaved_loaded()
 
 
+def test_a_module_removed_by_the_user_leaves_the_loaded_experiment(dashboard, qtbot):
+    from pymodaq.utils.managers.experiment.experiment_manager import legacy_details
+    dashboard.experiment_manager.execute_entry()  # the default experiment's legacy modules
+    qtbot.waitUntil(lambda: dashboard.experiment_manager.entry_applied, timeout=20000)
+    loaded = dashboard.experiment_manager.loaded
+    [module] = [module for module in dashboard.modules_manager.actuators_all if module.title == 'Theta']
+    assert legacy_details(loaded, 'Theta')
+    module.ui.get_action('remove').trigger()
+    assert legacy_details(loaded, 'Theta') == [] and 'Theta' not in [m.title for m in dashboard.modules_manager.actuators_all]
+    assert dashboard.experiment_manager.has_unsaved_loaded()
+
+
 def test_adding_a_module_can_be_cancelled(dashboard):
     dashboard.module_creator.ask_name = lambda suggestion: None
     loaders = []
