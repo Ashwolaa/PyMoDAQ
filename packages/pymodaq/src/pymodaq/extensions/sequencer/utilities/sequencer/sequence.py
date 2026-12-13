@@ -243,17 +243,19 @@ class Sequence(CustomExt):
         """ Set a Callback for all element to log (if any) their data into the log h5 file"""
         self.log_callback = log_callback
 
-    def used_keys(self, _seen: Optional[set] = None) -> list[str]:
-        """The channels moved or acquired by this sequence's elements and by the sequences it calls, each once"""
+    def run_elts(self, _seen: Optional[set] = None) -> Generator[SeqEltBase, None, None]:
+        """The elements a run of this sequence may execute: its own and those of the sequences it calls"""
         from pymodaq.extensions.sequencer.utilities.elements.sequence import SequenceElt
         seen = set() if _seen is None else _seen
         seen.add(self.title)
-        keys: list[str] = []
         for elt in self.root_elt.get_elts(without_types=(AddButtonPlaceholder,)):
-            keys.extend(elt.used_keys())
+            yield elt
             if isinstance(elt, SequenceElt) and elt.sequence_obj is not None and elt.sequence not in seen:
-                keys.extend(elt.sequence_obj.used_keys(seen))
-        return list(dict.fromkeys(keys))
+                yield from elt.sequence_obj.run_elts(seen)
+
+    def used_keys(self) -> list[str]:
+        """The channels moved or acquired by this sequence's elements and by the sequences it calls, each once"""
+        return list(dict.fromkeys(key for elt in self.run_elts() for key in elt.used_keys()))
 
     def start_sequence(self, *_args):
         """Start the sequence as its own run: its channels are claimed first (see the class docstring)"""
@@ -320,6 +322,9 @@ class Sequence(CustomExt):
             caller.abort(message)
 
     def sequence_stopped(self):
+        if self._caller is None:  # the end of a run, not of a sub sequence within one
+            for elt in self.run_elts():
+                elt.run_ended()
         self._release_channels()
         self._caller = None
         self.set_action_enabled('start', True)

@@ -474,6 +474,9 @@ class SeqEltBase(QtCore.QObject, ActionManager):
         elements driving hardware"""
         return []
 
+    def run_ended(self):
+        """The run this element took part in has ended (or was stopped): let go of what outlives its execution"""
+
     def fail(self, message: str):
         """This element could not do its job (a move refused, a detector not answering): the whole run stops (see
         :meth:`Sequence.abort`) rather than going on, or waiting forever"""

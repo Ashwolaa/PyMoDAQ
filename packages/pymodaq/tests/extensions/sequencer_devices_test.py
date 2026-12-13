@@ -207,9 +207,57 @@ def test_legacy_modules_are_driven_as_before(sequencer_with_a_device, qtbot):
     move._actuator_and_value.add_update_actuator('mover', 1.5, mover.units)
     grab: GrabElt = add_element(sequencer, 'grab')
     grab.selected = ['camera']
+    grabbing: GrabElt = add_element(sequencer, 'grab')
+    grabbing.selected = ['camera']
+    grabbing.status = Status.GRAB
+    wait = add_element(sequencer, 'wait')
+    wait.wait_time = 500
+    stop: GrabElt = add_element(sequencer, 'grab')
+    stop.selected = ['camera']
+    stop.status = Status.STOP
 
     logged = run(sequencer, qtbot)
 
     assert [dwa for dte in logged for dwa in dte if dwa.name == 'mover']  # done (the mock settles loosely)
-    assert any(dwa.origin == 'camera' for dte in logged for dwa in dte)
+    assert len([dte for dte in logged if any(dwa.origin == 'camera' for dwa in dte)]) >= 3  # a snap, then a grab
+    qtbot.waitUntil(lambda: not viewer.grab_state, timeout=5000)
     assert 'Stopped' not in sequencer.main_sequence.label.text()
+
+
+def test_a_grab_element_acquires_a_device_measurement_until_a_stop_element(sequencer_with_a_device, qtbot):
+    dashboard, sequencer = sequencer_with_a_device
+    controller = dashboard.devices[0].controller
+    dashboard.instruments_model.set_quantity_setting('stage/power', 'wait_time', 20)
+    periods = []
+    grab: GrabElt = add_element(sequencer, 'grab')
+    grab.selected = ['stage/power']
+    grab.status = Status.GRAB
+    grab.done_signal.connect(lambda: periods.append(controller._polled['power'].period_ms))
+    wait = add_element(sequencer, 'wait')
+    wait.wait_time = 300
+    stop: GrabElt = add_element(sequencer, 'grab')
+    stop.selected = ['stage/power']
+    stop.status = Status.STOP
+
+    logged = run(sequencer, qtbot)
+
+    assert periods == [20]  # the row's wait time
+    assert len([dwa for dte in logged for dwa in dte if dwa.name == 'power']) >= 2
+    assert not controller.is_polled('power')
+
+
+def test_a_grab_started_by_the_run_ends_with_it(sequencer_with_a_device, qtbot):
+    dashboard, sequencer = sequencer_with_a_device
+    controller = dashboard.devices[0].controller
+    grab: GrabElt = add_element(sequencer, 'grab')
+    grab.selected = ['stage/power']
+    grab.status = Status.GRAB
+    wait = add_element(sequencer, 'wait')
+    wait.wait_time = 100
+
+    logged = run(sequencer, qtbot)
+    n_logged = len(logged)
+    qtbot.wait(200)
+
+    assert not controller.is_polled('power') and controller.owner_of('power') is None
+    assert len(logged) == n_logged  # nothing logged once the run is over
