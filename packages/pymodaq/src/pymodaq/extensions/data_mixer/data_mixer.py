@@ -1,8 +1,10 @@
 from qtpy import QtWidgets, QtCore
+from functools import partial
 from pathlib import Path
 
 from typing import Optional, TYPE_CHECKING
 
+from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.control_modules.enums import DAQTypesEnum
 from pymodaq.control_modules.utils import ControllerAndThread, QThreadProxy
 from pymodaq.utils.managers.modules import ModuleType
@@ -37,6 +39,12 @@ CLASS_NAME = 'DataMixer'  # this should be the name of your class defined below
 
 
 class DataMixer(CustomExt):
+    """Mixes the data of the selected detectors (legacy modules or device measurements, by key) with a model.
+
+    Snap reads them once, as ``DataMixer``. Once the model is initialized, it also mixes the readings they get from
+    whoever acquires them (a row's Grab, a scan...): passive, it listens and claims nothing; a mix is made once
+    every selected detector has a new reading.
+    """
     settings_name = 'DataMixerSettings'
     h5_base_group_name = 'DataMixer'
     models = get_models()
@@ -51,11 +59,17 @@ class DataMixer(CustomExt):
          ]}]
 
     dte_computed_signal = QtCore.Signal(DataToExport)
+    _snap_requested = QtCore.Signal()  # snap() called from another thread (the computed detector's) runs here
 
     def __init__(self, parent: gutils.DockArea, dashboard):
         super().__init__(parent, dashboard, add_toolbar_break=False)
 
         self.model_class: Optional[DataMixerModel] = None
+        self._mixing = False  # once the model is initialized: mixing what the selected detectors acquire
+        self._stop_listening: list = []
+        self._listened: list[str] = []  # the detectors listened to (the selection when mixing started)
+        self._latest: dict[str, DataToExport] = {}  # a new reading of each selected detector, since the last mix
+        self._snapping = False  # a snap of its own answers itself: the readings it triggers are not mixed twice
         self.datamixer_config = DataMixerConfig()
         self.setup_ui()
 
@@ -137,9 +151,9 @@ class DataMixer(CustomExt):
         """Connect actions and/or other widgets signal to methods"""
         self.connect_action('models', self.update_model_settings_from_action, signal_name='currentTextChanged')
         self.connect_action('ini_model', self.ini_model)
-        self.modules_manager.det_done_signal.connect(self.process_data)
         self.dte_computed_signal.connect(self.plot_computed_results)
         self.connect_action('snap', self.snap)
+        self._snap_requested.connect(self._snap)
         self.modules_manager.detectors_changed.connect(self.update_connect_detectors)
         self.connect_action('create_computed_detectors', self.create_computed_detectors)
 
@@ -152,7 +166,33 @@ class DataMixer(CustomExt):
             self.dte_computed_signal.emit(dte_computed)
 
     def snap(self):
-        self.modules_manager.grab_data(check_do_override=False)
+        """Read the selected detectors once, as DataMixer, and mix their data (a detector driven by someone else
+        answers with that owner's next reading). Callable from any thread: the computed detector calls it from its
+        hardware thread; the read is made in the DataMixer's"""
+        self._snap_requested.emit()
+
+    def _snap(self):
+        self._snapping = True
+        self.modules_manager.read(self.modules_manager.selected_detectors_name, self._on_snapped,
+                                  owner=Owner.DATA_MIXER, check_do_override=False)
+
+    def _on_snapped(self, dte: DataToExport, missing: dict):
+        self._snapping = False
+        self._latest = {}
+        if missing:
+            logger.warning(f'DataMixer: no data from {missing}')
+        self.process_data(dte)
+
+    def _on_reading(self, key: str, dte: DataToExport):
+        if self._snapping or key not in self._listened:
+            return
+        self._latest[key] = dte
+        if len(self._latest) == len(self._listened):
+            mixed = DataToExport('DataMixer')
+            for reading in (self._latest[key] for key in self._listened):
+                mixed.append(reading)
+            self._latest = {}
+            self.process_data(mixed)
 
     def create_computed_detectors(self):
         id = self.dashboard.modules_manager.get_random_id()
@@ -182,22 +222,23 @@ class DataMixer(CustomExt):
             limits=self.modules_manager.selected_detectors_name)
         self.set_action_enabled('create_computed_detectors', False)
 
-    def update_connect_detectors(self):
-        try:
-            self.connect_detectors(False)
-        except :
-            pass
-        self.connect_detectors()
+    def update_connect_detectors(self, *_args):
+        """Follow the current selection: listen to its detectors once mixing"""
+        self.connect_detectors(False)
+        if self._mixing:
+            self.connect_detectors()
 
     def connect_detectors(self, connect=True):
-        """Connect detectors to DAQ_Logging do_save_continuous method
-
-        Parameters
-        ----------
-        connect: bool
-            If True make the connection else disconnect
-        """
-        self.modules_manager.connect_detectors(connect=connect)
+        """Listen to the selected detectors' readings to mix them (or stop, if not *connect*)"""
+        stops, self._stop_listening = self._stop_listening, []
+        for stop in stops:
+            stop()
+        self._latest = {}
+        self._listened = []
+        if connect:
+            self._listened = list(self.modules_manager.selected_detectors_name)
+            self._stop_listening = [self.modules_manager.listen(key, partial(self._on_reading, key), whole=True)
+                                    for key in self._listened]
 
     def plot_computed_results(self, dte):
         self.dte_computed_viewer.show_data(dte)
@@ -213,6 +254,7 @@ class DataMixer(CustomExt):
         self.settings.child('models', 'model_class').setOpts(enabled=False)
         self.modules_manager.settings_tree.setEnabled(False)
 
+        self._mixing = True
         self.update_connect_detectors()
 
     def set_model(self):
@@ -246,6 +288,8 @@ class DataMixer(CustomExt):
                 self.model_class.update_settings(param)
 
     def _quit_fun(self) -> bool:
+        self._mixing = False
+        self.connect_detectors(False)
         self.dashboard.remove_modules(['DataMixer'])
         return True
 

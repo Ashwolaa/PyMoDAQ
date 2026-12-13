@@ -52,6 +52,7 @@ class Owner(StrEnum):
     SCAN = 'DAQ_Scan'  # a scan drives its scanned channels
     STATE = 'State'  # a state moves its controls while it is applied
     SEQUENCER = 'Sequencer'  # a sequence drives the channels its elements use while it runs
+    DATA_MIXER = 'DataMixer'  # the DataMixer's snaps (it claims nothing: it mixes what others acquire)
     USER = 'user'  # a takeover from the Instruments panel
 
 

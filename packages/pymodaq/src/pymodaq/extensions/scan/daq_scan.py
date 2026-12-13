@@ -1518,10 +1518,13 @@ class DAQScanAcquisition(ExtensionWorker):
     def _claim_channels(self) -> bool:
         """Claim the scanned channels for the run: every actuator (another owner of a device's control - a ramp, a
         PID - refuses the scan, which stops; a legacy module is only warned about), and the detectors nobody else
-        drives. A detector another owner drives is recorded passively: each step takes its owner's next reading."""
+        drives. A detector another owner drives is recorded passively: each step takes its owner's next reading; so
+        is one a selected DataMixer triggers itself, left unclaimed for it."""
         manager = self.modules_manager
+        triggered_by_a_mixer = set(manager.overridden_detectors(manager.selected_detectors_name))
         keys = manager.selected_actuators_name + [key for key in manager.selected_detectors_name
-                                                  if manager.owner_of(key) in (None, self.OWNER)]
+                                                  if manager.owner_of(key) in (None, self.OWNER)
+                                                  and key not in triggered_by_a_mixer]
         try:
             self._claim = self.modules_manager.claim(keys, self.OWNER)
         except (OwnershipError, KeyError) as e:  # driven by someone else, or a channel gone

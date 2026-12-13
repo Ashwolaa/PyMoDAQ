@@ -560,8 +560,9 @@ class ModulesManager(QObject, ParameterManager):
         self.settings.child(ModulesManagerParam.PROBE_DETECTORS).setValue(self.det_done_flag)
         self.det_done_signal.emit(self.det_done_datas)
 
-    def _overridden_detectors(self, selected: Sequence[str]) -> list[str]:
-        """The detectors a selected DataMixer triggers itself: grabbing them would grab them twice"""
+    def overridden_detectors(self, selected: Sequence[str]) -> list[str]:
+        """The detectors a selected DataMixer triggers itself: grabbing them would grab them twice, and a run must
+        not claim them (the DataMixer's own read would then wait for the run, which waits for the DataMixer)"""
         if 'DataMixer' not in selected:
             return []
         return cast('DAQ_Viewer', self.get_mod_from_name('DataMixer', ModuleType.Detector)).settings.child(
@@ -734,7 +735,7 @@ class ModulesManager(QObject, ParameterManager):
                     self._on_reading(request.token, key, reading)
             self._finish_if_done(request)
             return request.token
-        overridden = set(self._overridden_detectors(keys)) if check_do_override else set()
+        overridden = set(self.overridden_detectors(keys)) if check_do_override else set()
         for source, names in grouped.items():
             passive = [name for name in names
                        if source.owner_of(name) not in (None, owner) or source.title in overridden]
@@ -915,14 +916,18 @@ class ModulesManager(QObject, ParameterManager):
                 failed[key] = str(e)
         return failed
 
-    def listen(self, key: str, callback: Callable[[DataWithAxes], Any]) -> Callable[[], None]:
+    def listen(self, key: str, callback: Callable[[Any], Any], whole: bool = False) -> Callable[[], None]:
         """Call *callback(data)* with every reading of the channel *key*, whoever triggered it (passive: it triggers
-        nothing), once per data (a legacy detector's reading holds several). The data is shared: read-only. Returns
-        the function that stops it."""
+        nothing), once per data (a legacy detector's reading holds several), or, if *whole*, once per reading with a
+        DataToExport holding all its data. The data is shared: read-only. Returns the function that stops it."""
         self.source_of(key)  # an unknown key raises; the source feeds the hub from now on
 
         def receive(reading: Reading) -> None:
-            for dwa in (reading.data if isinstance(reading.data, DataToExport) else [reading.data]):
+            data = reading.data.data if isinstance(reading.data, DataToExport) else [reading.data]
+            if whole:
+                callback(DataToExport(key, data=list(data)))
+                return
+            for dwa in data:
                 callback(dwa)
         return self.hub.listen(key, receive)
 
