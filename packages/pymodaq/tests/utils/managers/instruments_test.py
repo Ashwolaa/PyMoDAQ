@@ -418,6 +418,24 @@ def test_a_row_switches_only_to_a_free_quantity_of_its_device_and_role(gain_stag
         model.switch_row('stage/x', 'stage/power')
 
 
+def test_a_legacy_module_s_details_are_edited_for_the_experiment(qtbot):
+    details = {'cam': [{'title': 'Type:', 'type': 'str', 'value': 'Mock', 'readonly': True,
+                        'detail_path': ('info', 'type')},
+                       {'title': 'Controller ID:', 'type': 'int', 'value': 7, 'readonly': False,
+                        'detail_path': ('controller', 'controller_ID')}]}
+    model = InstrumentsModel()
+    model.add(LegacyInstrument([FakeModule('cam', id=7, actuator=False)], details=details))
+    panel = InstrumentsPanel(model)
+    qtbot.addWidget(panel.widget)
+    edits = []
+    model.legacy_detail_changed.connect(lambda *edit: edits.append(edit))
+    shown = panel.instrument_param(model.instrument('cam')).child('details')
+    assert shown.child('detail0').opts['readonly'] and not shown.child('detail1').opts['readonly']
+    shown.child('detail1').setValue(8)
+    assert edits == [('cam', ('controller', 'controller_ID'), 8)]
+    panel.stop_following()
+
+
 def test_the_search_filters_the_tree(panel):
     panel.search_settings_slot('readback')
     assert tree(panel.settings) == {'stage': {'X': {'X readback': {}}}}
@@ -679,9 +697,17 @@ def test_a_legacy_instrument_without_an_experiment_entry_has_no_details(panel):
     assert 'details' not in [child.name() for child in panel.instrument_param(panel.model.instrument('move'))]
 
 
-def test_a_legacy_instrument_shows_its_details_read_only(qtbot):
+def detail(title, value, path, readonly=False):
+    """A Detail as the experiment gives it (see legacy_detail_params)"""
+    return {'title': title, 'type': 'bool' if isinstance(value, bool) else 'str', 'value': value,
+            'readonly': readonly, 'detail_path': path}
+
+
+def test_a_legacy_instrument_shows_its_details_as_its_entries_hold_them(qtbot):
     move, slave = FakeModule('move', id=7), FakeModule('cam', master=False, id=7, actuator=False)
-    details = {'move': [('Type:', 'Mock'), ('Init?:', True)], 'cam': [('Type:', 'MockCam')]}
+    details = {'move': [detail('Type:', 'Mock', ('info', 'type'), readonly=True),
+                        detail('Init?:', True, ('info', 'init'))],
+               'cam': [detail('Type:', 'MockCam', ('info', 'type'), readonly=True)]}
     model = InstrumentsModel()
     model.set_legacy_modules([move, slave], details_of=lambda module: details.get(module.title, []))
     panel = InstrumentsPanel(model)
@@ -690,20 +716,20 @@ def test_a_legacy_instrument_shows_its_details_read_only(qtbot):
         group = details_of(panel, 'move')
         assert tree(group) == {'move': {'Type:': {}, 'Init?:': {}}, 'cam': {'Type:': {}}}
         assert group['move', 'detail0'] == 'Mock' and group['move', 'detail1'] is True
-        assert all(leaf.opts['readonly'] for module in group.children() for leaf in module.children())
+        assert group.child('move', 'detail0').opts['readonly'] and not group.child('move', 'detail1').opts['readonly']
     finally:
         panel.stop_following()
 
 
 def test_the_details_follow_the_experiment_for_modules_kept(qtbot):
     move = FakeModule('move', id=7)
-    said = {'move': [('Init?:', True)]}
+    said = {'move': [detail('Init?:', True, ('info', 'init'))]}
     model = InstrumentsModel()
     model.set_legacy_modules([move], details_of=lambda module: said[module.title])
     panel = InstrumentsPanel(model)
     qtbot.addWidget(panel.widget)
     try:
-        said['move'] = [('Init?:', False)]  # another experiment loaded, the same module kept
+        said['move'] = [detail('Init?:', False, ('info', 'init'))]  # another experiment loaded, the same module kept
         model.set_legacy_modules([move], details_of=lambda module: said[module.title])
         assert details_of(panel, 'move')['detail0'] is False
     finally:

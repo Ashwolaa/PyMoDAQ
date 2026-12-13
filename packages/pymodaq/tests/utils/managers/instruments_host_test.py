@@ -515,6 +515,20 @@ def test_a_plugin_chosen_by_the_user_is_written_in_the_loaded_experiment(dashboa
     assert dashboard.experiment_manager.has_unsaved_loaded()
 
 
+def test_a_legacy_detail_edited_in_the_dock_is_written_in_the_loaded_experiment(dashboard, qtbot):
+    from pymodaq.utils.managers.experiment.experiment_manager import legacy_details
+    dashboard.experiment_manager.execute_entry()  # the default experiment's legacy modules
+    qtbot.waitUntil(lambda: dashboard.experiment_manager.entry_applied, timeout=20000)
+    loaded = dashboard.experiment_manager.loaded
+    group = dashboard.instruments_panel.instrument_param(dashboard.instruments_model.instrument('Theta'))
+    details = group.child('details')
+    theta = details.child('Theta') if 'Theta' in [child.name() for child in details.children()] else details
+    [open_at_load] = [child for child in theta.children() if child.title() == 'Init?:']
+    open_at_load.setValue(not open_at_load.value())
+    assert dict(legacy_details(loaded, 'Theta'))['Init?:'] == open_at_load.value()
+    assert dashboard.experiment_manager.has_unsaved_loaded()
+
+
 def test_adding_a_module_can_be_cancelled(dashboard):
     dashboard.module_creator.ask_name = lambda suggestion: None
     loaders = []

@@ -58,9 +58,10 @@ ENTRY_LOOKS = {EntryState.SAVED: (ThemeColor.GREEN, 'as in its file'),
                EntryState.INSTRUMENTS: (ThemeColor.MAGENTA, 'unsaved changes: instruments added or removed')}
 
 
-def legacy_details(settings: Parameter, title: str) -> list[tuple[str, object]]:
-    """What the experiment *settings* says of the legacy module titled *title*: ``(title, value)`` of each leaf of
-    its entry's Info and Controller groups (an axis by its name); none if it has no entry"""
+def legacy_detail_params(settings: Parameter, title: str) -> list[dict]:
+    """What the experiment *settings* says of the legacy module titled *title*: a parameter dict for each leaf of
+    its entry's Info and Controller groups, with its ``detail_path`` in the entry (``('controller', 'axis')``...),
+    read-only where the entry's is (its plugin, its dimension); none if it has no entry"""
     names = [child.name() for child in settings.children()]
     for group in (ModuleType.Actuator.value, ModuleType.Detector.value):
         if group not in names:
@@ -75,13 +76,25 @@ def legacy_details(settings: Parameter, title: str) -> list[tuple[str, object]]:
                 for leaf in iter_children_params(entry.child(part), []):
                     if leaf.hasChildren() or leaf.type() == 'group':
                         continue
-                    value = leaf.value()
-                    limits = leaf.opts.get('limits')
-                    if isinstance(limits, dict):  # an axis: its name, not its index
-                        value = next((name for name, index in limits.items() if index == value), value)
-                    shown.append((leaf.title(), value))
+                    detail = {'title': leaf.title(), 'type': leaf.type(), 'value': leaf.value(),
+                              'readonly': leaf.opts.get('readonly', False),
+                              'detail_path': tuple(entry.childPath(leaf))}
+                    if 'limits' in leaf.opts:
+                        detail['limits'] = leaf.opts['limits']
+                    shown.append(detail)
             return shown
     return []
+
+
+def legacy_details(settings: Parameter, title: str) -> list[tuple[str, object]]:
+    """``(title, value)`` of each of :func:`legacy_detail_params` (an axis by its name)"""
+    shown = []
+    for detail in legacy_detail_params(settings, title):
+        value, limits = detail['value'], detail.get('limits')
+        if isinstance(limits, dict):  # an axis: its name, not its index
+            value = next((name for name, index in limits.items() if index == value), value)
+        shown.append((detail['title'], value))
+    return shown
 
 
 def _instruments(settings: Parameter) -> list[tuple]:
@@ -513,6 +526,13 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         name = entry.name()
         entry.remove()
         group.insertChild(position, legacy_entry(info, name))
+
+    def set_legacy_detail(self, title: str, path: tuple[str, ...], value) -> None:
+        """Write a Detail of the legacy module titled *title* (*path* in its entry, see
+        :func:`legacy_detail_params`) in the loaded experiment: applied at the next load"""
+        entry = self._legacy_entry_of(title)
+        if entry is not None:
+            entry.child(*path).setValue(value)
 
     def remove_legacy_entry(self, title: str) -> None:
         """Remove the legacy module titled *title* from the loaded experiment, if it is there"""

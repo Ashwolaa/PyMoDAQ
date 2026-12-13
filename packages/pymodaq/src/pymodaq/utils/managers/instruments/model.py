@@ -458,6 +458,7 @@ class InstrumentsModel(QObject):
     in_use_changed = Signal(str, bool)  # (quantity key, in use)
     placement_changed = Signal(str, str)  # (row key, Placement)
     row_name_changed = Signal(str, str)  # (row key, its name as given: '' for its default one)
+    legacy_detail_changed = Signal(str, object, object)  # (module title, path in its entry, value): see set_legacy_detail
     row_switched = Signal(str, str)  # (old row key, new row key): a row now shows another quantity, see switch_row
     details_changed = Signal(object)  # a LegacyInstrument whose details changed
     open_at_load_changed = Signal(str, bool)  # (device title, open at load)
@@ -621,6 +622,18 @@ class InstrumentsModel(QObject):
         """The names of all rows, a legacy module's being its title; *but* that row's left out"""
         names = {self.row_name(key) for key in self._placement if key != but}
         return names | {item.key for instrument in self.legacy for item in instrument.items}
+
+    def set_legacy_detail(self, title: str, path: tuple, value) -> None:
+        """A Detail of the legacy module *title* edited in the panel (*path* in its experiment entry): kept with its
+        instrument and sent out (:attr:`legacy_detail_changed`) for the experiment"""
+        for instrument in self.legacy:
+            for detail in instrument.details.get(title, []):
+                if isinstance(detail, dict) and tuple(detail.get('detail_path', ())) == tuple(path):
+                    if detail['value'] == value:
+                        return
+                    detail['value'] = value
+                    self.legacy_detail_changed.emit(title, tuple(path), value)
+                    return
 
     def is_name_taken(self, name: str) -> bool:
         """Whether *name* is a row's (a legacy module's title, a device row's name) or an instrument's title: what a

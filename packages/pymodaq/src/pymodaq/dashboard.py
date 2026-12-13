@@ -1143,12 +1143,12 @@ class DashBoard(CustomApp, LECOComponentMixin):
     def update_instruments(self):
         """Show the current legacy modules in the Instruments panel, grouped by controller, with what the loaded
         experiment says of them"""
-        from pymodaq.utils.managers.experiment.experiment_manager import legacy_details
+        from pymodaq.utils.managers.experiment.experiment_manager import legacy_detail_params
 
         loaded = self.experiment_manager.loaded if self.experiment_manager is not None else None
         self.instruments_model.set_legacy_modules(
             self.actuators_modules + self.detector_modules,
-            details_of=lambda module: legacy_details(loaded, module.title) if loaded is not None else [])
+            details_of=lambda module: legacy_detail_params(loaded, module.title) if loaded is not None else [])
 
     @property
     def devices(self) -> list[DeviceInstrument]:
@@ -1338,6 +1338,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.instruments_model.placement_changed.connect(self.save_layout_state_auto)
         self.instruments_model.in_use_changed.connect(self._device_in_use_changed)
         self.instruments_model.row_name_changed.connect(self._device_row_name_changed)
+        self.instruments_model.legacy_detail_changed.connect(self._legacy_detail_changed)
         self.instruments_model.open_at_load_changed.connect(self._device_open_at_load_changed)
 
     def _show_device_source(self, key: str) -> None:
@@ -1350,6 +1351,10 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     def _log_device_message(self, text: str) -> None:
         self.update_status(text, log_type='log')
+
+    def _legacy_detail_changed(self, title: str, path: tuple, value) -> None:
+        if self.experiment_manager is not None:
+            self.experiment_manager.set_legacy_detail(title, path, value)
 
     def _device_row_name_changed(self, key: str, name: str) -> None:
         if self.experiment_manager is not None:
