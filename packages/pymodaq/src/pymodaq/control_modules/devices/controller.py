@@ -54,6 +54,7 @@ class Owner(StrEnum):
     SEQUENCER = 'Sequencer'  # a sequence drives the channels its elements use while it runs
     DATA_MIXER = 'DataMixer'  # the DataMixer's snaps (it claims nothing: it mixes what others acquire)
     OPTIMIZER = 'Optimizer'  # an optimization drives its actuators and detectors while it runs
+    PID = 'PID'  # a PID loop drives its actuators and detectors while it runs
     USER = 'user'  # a takeover from the Instruments panel
 
 
