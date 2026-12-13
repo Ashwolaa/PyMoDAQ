@@ -1,6 +1,7 @@
 from pymodaq.utils.managers.modules import ModuleType
 from pymodaq.utils.managers.modules.loader import ModuleLoader, PluginInfo
 from pymodaq_utils.enums import StrEnum, enum_checker
+from functools import partial
 from typing import TYPE_CHECKING, Callable
 
 from qtpy import QtWidgets
@@ -36,12 +37,23 @@ class ModuleTypeInPath(StrEnum):
 ADD_MENU_TITLES = {ModuleTypeInPath.ACTUATOR: 'Add actuator', ModuleTypeInPath.DETECTOR: 'Add detector'}
 
 
+def _ask_module_name(suggestion: str) -> str | None:
+    name, ok = QtWidgets.QInputDialog.getText(None, 'Add', 'Name of the new module:', text=suggestion)
+    return name if ok else None
+
+
+def _tell(text: str) -> None:
+    QtWidgets.QMessageBox.warning(None, 'Add', text)
+
+
 class ModuleCreator:
 
     def __init__(self, dashboard: 'DashBoard'):
         self.dashboard = dashboard
         self.module_loader: ModuleLoader = None
         self._loaders: list[ModuleLoader] = []  # all the loaders currently creating modules
+        self.ask_name = _ask_module_name  # callable(suggestion) -> str | None (cancelled), replaceable (tests)
+        self.tell = _tell  # callable(text), replaceable (tests)
 
     def _get_masters(self):
         return [mod.title for mod in self.dashboard.modules_manager.modules_all if mod.master]
@@ -65,6 +77,30 @@ class ModuleCreator:
         else:
             self._add_detector(path[1:])
 
+    def _choose_name(self, class_name: str) -> str | None:
+        """The name of a module the user adds: asked, with its plugin's name as a suggestion (numbered if taken);
+        a name already taken by a row or an instrument is refused. None if the user cancels."""
+        taken = self.dashboard.instruments_model.is_name_taken
+        suggestion, index = class_name, 1
+        while taken(suggestion):
+            index += 1
+            suggestion = f'{class_name}_{index}'
+        while True:
+            name = self.ask_name(suggestion)
+            if name is None:
+                return None
+            name = name.strip()
+            if name and not taken(name):
+                return name
+            self.tell(f'{name!r} is already the name of a module or a row: a name must be unique' if name else
+                      'A module needs a name')
+            suggestion = name or suggestion
+
+    def _write_added(self, info: PluginInfo, modules: list) -> None:
+        """A module the user added was created: an unsaved change of the loaded experiment"""
+        if modules and self.dashboard.experiment_manager is not None:
+            self.dashboard.experiment_manager.add_legacy_entry(info)
+
     def _add_actuator(self, path: list[str]):
         actuator_class = path[0]
         axis = path[1] if path[1] != 'default_axis' else None
@@ -77,10 +113,13 @@ class ModuleCreator:
         else:
             controller = None
             id = self.dashboard.modules_manager.get_random_id()
+        name = self._choose_name(actuator_class)
+        if name is None:
+            return
 
         module_info = PluginInfo(
             id=id,
-            name=f'ActWithID_{id}' if master else f'ActSlaveOf_{path[3]}',
+            name=name,
             class_name=actuator_class,
             type=ModuleType.Actuator,
             settings=None,
@@ -91,7 +130,7 @@ class ModuleCreator:
             controller=controller,
             axis_name=axis
         )
-        self.load_created_modules([[module_info]])
+        self.load_created_modules([[module_info]], callback=partial(self._write_added, module_info))
 
     def _add_detector(self, path: list[str]):
         daq_type = enum_checker(DAQTypesEnum, path[0])
@@ -105,10 +144,13 @@ class ModuleCreator:
         else:
             controller = None
             id = self.dashboard.modules_manager.get_random_id()
+        name = self._choose_name(detector_class)
+        if name is None:
+            return
 
         module_info = PluginInfo(
             id=id,
-            name=f'DetWithID_{id}' if master else f'DetSlaveOf_{path[3]}',
+            name=name,
             class_name=detector_class,
             type=ModuleType.Detector,
             settings=None,
@@ -118,7 +160,7 @@ class ModuleCreator:
             daq_type=daq_type,
             controller=controller
         )
-        self.load_created_modules([[module_info]])
+        self.load_created_modules([[module_info]], callback=partial(self._write_added, module_info))
 
     def load_created_modules(self, modules_info: list[list[PluginInfo]],
                              callback: Callable = None, ):

@@ -154,3 +154,37 @@ class ExperimentScalableGroupDet(GroupParameter):
 
 
 registerParameterType('groupdet', ExperimentScalableGroupDet, override=True)
+
+
+def legacy_entry(info, param_name: str) -> dict:
+    """The entry of a legacy module the user added in the Dashboard, as the Add of the Actuators or Detectors group
+    makes one, filled with what the module was created with
+
+    Parameters
+    ----------
+    info : PluginInfo
+        What the module was created with (its name, plugin, Master or Slave, controller ID, axis, dimension).
+    param_name : str
+        The name of the entry's parameter (``act00``, ``det01``...).
+    """
+    from pymodaq.control_modules.thread_commands import ControllerStatus
+
+    if info.type == ModuleType.Actuator:
+        title = 'Actuator'
+        info_param = create_info_param(ModuleType.Actuator, info.class_name)
+        controller = make_actuator_controller_param(info.class_name)
+    else:
+        title = 'Detector'
+        info_param = create_info_param(ModuleType.Detector, info.class_name, dim=info.daq_type.name)
+        controller = make_detector_controller_param()
+    for child in controller['children']:
+        if child['name'] == 'controller_ID':
+            child['value'] = info.id
+        elif child['name'] == 'controller_status':
+            child['value'] = (ControllerStatus.MASTER if info.is_master else ControllerStatus.SLAVE).value
+        elif child['name'] == 'axis' and info.axis_name is not None:
+            limits = child['limits']
+            child['value'] = limits[info.axis_name] if isinstance(limits, dict) else info.axis_name
+    return {'title': f'{title} {param_name[-2:]}', 'name': param_name, 'type': 'group', 'removable': True,
+            'children': [{'title': 'Name:', 'name': 'name', 'type': 'str', 'value': info.name}, info_param,
+                         controller]}

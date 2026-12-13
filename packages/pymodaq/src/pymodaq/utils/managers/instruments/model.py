@@ -622,6 +622,11 @@ class InstrumentsModel(QObject):
         names = {self.row_name(key) for key in self._placement if key != but}
         return names | {item.key for instrument in self.legacy for item in instrument.items}
 
+    def is_name_taken(self, name: str) -> bool:
+        """Whether *name* is a row's (a legacy module's title, a device row's name) or an instrument's title: what a
+        new legacy module cannot be titled"""
+        return name in self._row_names() or self.has_title(name)
+
     def _check_row_name(self, row_key: str, name: str) -> None:
         if name in self._row_names(but=row_key):
             raise ValueError(f'{name!r} is already the name of another row: a row name must be unique')

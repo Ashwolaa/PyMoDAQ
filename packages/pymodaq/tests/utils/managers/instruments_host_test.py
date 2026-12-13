@@ -469,6 +469,31 @@ def test_a_switched_row_keeps_its_place_and_the_lock_in_the_dashboard(dashboard,
     assert gain.value_widgets['gain'].isEnabled()
 
 
+def test_a_module_added_by_the_user_is_named_and_written_in_the_loaded_experiment(dashboard, qtbot):
+    from pymodaq.utils.managers.experiment.experiment_manager import legacy_details
+    dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=49)])
+    creator = dashboard.module_creator
+    answers, told, suggested = ['stage', 'My camera'], [], []
+    creator.ask_name = lambda suggestion: (suggested.append(suggestion), answers.pop(0))[1]
+    creator.tell = told.append
+    creator._add_detector(['DAQ0D', 'Mock', 'Master'])
+    assert suggested[0] == 'Mock' and len(told) == 1  # 'stage' is a device's title: refused, asked again
+    qtbot.waitUntil(lambda: 'My camera' in dashboard.modules_manager.detectors_name, timeout=10000)
+    qtbot.waitUntil(lambda: dashboard.experiment_manager.loaded is not None and
+                    bool(legacy_details(dashboard.experiment_manager.loaded, 'My camera')), timeout=5000)
+    details = dict(legacy_details(dashboard.experiment_manager.loaded, 'My camera'))
+    assert details['Type:'] == 'Mock' and details['Dim:'] == 'DAQ0D' and details['Controller Status:'] == 'Master'
+    assert dashboard.experiment_manager.has_unsaved_loaded()
+
+
+def test_adding_a_module_can_be_cancelled(dashboard):
+    dashboard.module_creator.ask_name = lambda suggestion: None
+    loaders = []
+    dashboard.module_creator.load_created_modules = lambda *args, **kwargs: loaders.append(args)
+    dashboard.module_creator._add_detector(['DAQ0D', 'Mock', 'Master'])
+    assert loaders == []
+
+
 def test_a_title_already_taken_is_not_loaded(dashboard):
     [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=42)])
     assert dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=43)]) == []

@@ -27,6 +27,7 @@ from pymodaq_gui.managers.manager_base import ManagerBase
 from pymodaq.utils.dashboard_mixin import DashboardMixin
 from pymodaq.utils.managers.modules.utils import ModuleType
 from pymodaq.utils.managers.modules.loader import PluginInfo, ModuleLoader
+from pymodaq_utils.categorizing import find_last_index
 
 from pymodaq.control_modules.utils import ControllerStatus
 from pymodaq.utils.daq_utils import copy_experiment
@@ -470,6 +471,14 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             Tells apart two devices of the same class.
         """
         add_device_entry(self._start_unnamed().child(DEVICE_GROUP), device, title, controller_id)
+
+    def add_legacy_entry(self, info: PluginInfo) -> None:
+        """Write a legacy module the user added in the Dashboard in the loaded experiment (a new unnamed one if
+        nothing is loaded), as the Add of its group would, filled with what the module was created with"""
+        from pymodaq.utils.managers.experiment.utils import legacy_entry
+        group = self._start_unnamed().child(info.type.value)
+        index = find_last_index(group.children(), info.type.value, format_string='02.0f')
+        group.addChild(legacy_entry(info, f'{info.type.value}{index}'))
 
     def remove_device_entry(self, title: str) -> None:
         """Remove the device titled *title* from the loaded experiment, if it is there"""
