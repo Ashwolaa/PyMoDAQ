@@ -514,6 +514,10 @@ class ModuleCompactDock(CompactDockManager):
         """
         return {}
 
+    def update_alignment(self):
+        """Line the rows up again: one of their aligned widgets changed (a row's name)"""
+        self._update_alignment()
+
     def _update_alignment(self):
         """Set a common fixed width for each alignment group across all rows."""
         groups: dict[str, list[QtWidgets.QWidget]] = {}

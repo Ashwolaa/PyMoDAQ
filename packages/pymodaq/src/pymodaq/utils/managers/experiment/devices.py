@@ -14,6 +14,9 @@ declared through the ``pymodaq.devices`` entry points (see
 - ``quantities``: one checkbox per row of the device (a measurement, or a control with its readback and the
   controls merged into it), ticked when its toolbar is shown in the Dashboard (see :func:`default_in_use`). The
   Instruments panel's ticks are written back here.
+- ``row_names``: the name given to each row, by the quantity heading it; empty for its default name (its
+  device's title, then its quantity's label). Unique among all rows, legacy modules included. An older entry
+  without it loads with default names.
 
 The device class is imported when an entry is added, not when the menu is built: the menu lists the names
 from the package metadata only. An older PyMoDAQ, unaware of the type, reads the group as a plain ``group``
@@ -34,6 +37,7 @@ logger = set_logger(get_module_name(__file__))
 
 DEVICE_GROUP = ModuleType.Device.value
 DEVICE_GROUP_PARAM = {'title': 'Devices:', 'name': DEVICE_GROUP, 'type': 'groupdevice'}
+ROW_NAMES = 'row_names'  # the group of the names given to a device's rows, in its entry
 
 
 @dataclass
@@ -46,6 +50,7 @@ class DeviceInfo:
     do_init: bool = True
     settings_state: dict | None = None  # for HardwareRegistry.attach's params_state
     in_use: set[str] = field(default_factory=set)  # the rows shown, by the name of the quantity heading each
+    names: dict[str, str] = field(default_factory=dict)  # the names given to rows, by the quantity heading each
 
 
 def row_heads(capabilities) -> list:
@@ -102,7 +107,15 @@ def device_entry(device: str, title: str, name: str, controller_id: int = 0, dev
             {'title': 'Rows shown:', 'name': 'quantities', 'type': 'group', 'children': [
                 {'title': quantity_label(q), 'name': q.name, 'type': 'bool', 'value': q.name in in_use}
                 for q in row_heads(capabilities)]},
+            {'title': 'Row names:', 'name': ROW_NAMES, 'type': 'group', 'expanded': False, 'children': [
+                row_name_param(quantity_label(q), q.name) for q in row_heads(capabilities)]},
         ]}
+
+
+def row_name_param(label: str, head: str, name: str = '') -> dict:
+    """The entry of a row's name in a device entry: empty for its default name"""
+    return {'title': label, 'name': head, 'type': 'str', 'value': name,
+            'tip': 'The name of the row: empty for its default one (the device, then the quantity)'}
 
 
 def add_device_entry(group: Parameter, device: str, title: str, controller_id: int) -> Parameter:
@@ -156,6 +169,29 @@ def device_entry_of(settings: Parameter, title: str) -> Parameter | None:
     return None
 
 
+def _row_names_of(entry: Parameter) -> list[Parameter]:
+    """The row names of a device *entry*: none in an entry saved before rows had names"""
+    if ROW_NAMES not in [child.name() for child in entry.children()]:
+        return []
+    return entry.child(ROW_NAMES).children()
+
+
+def set_row_name_in_entry(entry: Parameter, head: str, name: str) -> None:
+    """Write the name given to the row *head* ('' for its default one) in a device *entry*, adding the group or
+    the row's line to an entry saved without them"""
+    if ROW_NAMES not in [child.name() for child in entry.children()]:
+        if not name:
+            return
+        entry.addChild({'title': 'Row names:', 'name': ROW_NAMES, 'type': 'group', 'expanded': False})
+    group = entry.child(ROW_NAMES)
+    if head in [child.name() for child in group.children()]:
+        group.child(head).setValue(name)
+    elif name:
+        label = entry.child('quantities', head).title() if head in [
+            child.name() for child in entry.child('quantities').children()] else head
+        group.addChild(row_name_param(label, head, name))
+
+
 def devices_from_experiment(settings: Parameter) -> list[DeviceInfo]:
     """The devices of an experiment, in their order in the Devices group
 
@@ -181,5 +217,6 @@ def devices_from_experiment(settings: Parameter) -> list[DeviceInfo]:
             do_init=child['info', 'init'],
             settings_state=_settings_state(child.child('settings')),
             in_use={quantity.name() for quantity in child.child('quantities').children() if quantity.value()},
+            names={row.name(): row.value() for row in _row_names_of(child) if row.value()},
         ))
     return devices

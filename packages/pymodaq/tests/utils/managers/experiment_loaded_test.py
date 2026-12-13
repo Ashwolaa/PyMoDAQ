@@ -89,6 +89,15 @@ def test_a_tick_is_written_in_the_loaded_experiment_not_the_selected_one(manager
     assert selected is not manager.loaded and titles(selected) == []
 
 
+def test_a_row_name_is_written_in_the_loaded_experiment(manager):
+    manager.set_loaded(manager.settings, FIRST)
+    manager.set_device_row_name('probe_00/power', 'Laser power')
+    assert devices_from_experiment(manager.loaded)[0].names == {'power': 'Laser power'}
+    assert manager.has_unsaved_loaded()
+    manager.set_device_row_name('probe_00/power', '')
+    assert devices_from_experiment(manager.loaded)[0].names == {}
+
+
 def test_unsaved_changes_of_the_loaded_experiment(manager):
     manager.set_loaded(manager.settings, FIRST)
     assert not manager.has_unsaved_loaded()

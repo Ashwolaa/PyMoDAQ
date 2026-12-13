@@ -516,6 +516,25 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             return
         entry.child('quantities', name).setValue(in_use)
 
+    def set_device_row_name(self, key: str, name: str):
+        """Write a device row's name in the loaded experiment, as unsaved changes
+
+        Parameters
+        ----------
+        key : str
+            ``'device/quantity'``, the row's key
+        name : str
+            The name given to the row, '' for its default one
+        """
+        from pymodaq.utils.managers.experiment.devices import set_row_name_in_entry
+        from pymodaq.utils.managers.instruments.model import split_key
+        if self._loaded is None:
+            return
+        title, head = split_key(key)
+        entry = device_entry_of(self._loaded, title)
+        if entry is not None:
+            set_row_name_in_entry(entry, head, name)
+
     def get_entry_folder(self, **kwargs_to_entry_folder) -> Path:
         """Get the folder path where the managed entries are stored."""
         return get_set_experiment_path()

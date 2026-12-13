@@ -13,8 +13,9 @@ Each row is placed **common** - controls with the actuators, measurements with t
 the detectors' docks, as legacy modules are - or in its **device**'s own dock. In a common dock a row is a row of
 its own, as a legacy module's is, with no device header: the device's Ini. and Settings are in the Instruments
 panel. In its own dock, the device's rows sit under its instrument bar (name, Ini., Settings, a + menu showing or
-hiding each of its rows as the panel's ticks do, status line). Each row's name starts with its device's. A row's
-viewers go where the row goes. :class:`CommonDocks` is the host's view of the common docks; the Dashboard
+hiding each of its rows as the panel's ticks do, status line). A row shows its name (see
+:meth:`~.model.InstrumentsModel.row_name`), its device's title then its quantity's by default. A row's viewers go
+where the row goes. :class:`CommonDocks` is the host's view of the common docks; the Dashboard
 implements it.
 """
 from __future__ import annotations
@@ -34,7 +35,7 @@ from pymodaq_utils.logger import get_module_name, set_logger
 
 from pymodaq.control_modules.devices.capabilities import Quantity
 from pymodaq.control_modules.devices.gui import InstrumentBar, QuantityRow, QuantityViewer
-from pymodaq.control_modules.devices.gui.utils import _caption, caption_width
+from pymodaq.control_modules.devices.gui.utils import caption_width
 from pymodaq.utils.managers.instruments.model import (
     DeviceInstrument, Instrument, InstrumentsModel, Placement, Role, quantity_key, quantity_label, quantity_role,
     split_key)
@@ -57,6 +58,9 @@ class CommonDocks(Protocol):
 
     def remove_row(self, role: Role, row: QuantityRow) -> None:
         ...
+
+    def update_alignment(self, role: Role) -> None:
+        """Line up the rows of *role*'s dock again: a row's name changed"""
 
     def add_viewer(self, name: str, title: str, widget: QtWidgets.QWidget) -> None:
         """A dock named *name* holding *widget*, next to the detectors' docks"""
@@ -104,6 +108,9 @@ class _AlignedRows:
 
     def remove(self, row: QuantityRow) -> None:
         self.rows.remove(row)
+        self._align()
+
+    def realign(self) -> None:
         self._align()
 
     def _align(self) -> None:
@@ -162,10 +169,6 @@ class _Device:
         signal.connect(slot)
         self.instrument_slots.append((signal, slot))
 
-    def caption(self, head: str) -> str:
-        """A row's name: its device's, then its quantity's"""
-        return f'{self.instrument.title} · {_caption(self.quantities[head])}'
-
     def merged_into(self, head: str) -> list[Quantity]:
         quantity = self.quantities[head]
         return [self.quantities[name] for name in self.instrument.channels(head)
@@ -211,6 +214,7 @@ class DeviceHost(QObject):
         model.instrument_removed.connect(self._on_instrument_removed)
         model.in_use_changed.connect(self._on_in_use_changed)
         model.placement_changed.connect(self._on_placement_changed)
+        model.row_name_changed.connect(self._on_row_name_changed)
         for instrument in model.devices:
             self._on_instrument_added(instrument)
 
@@ -319,7 +323,7 @@ class DeviceHost(QObject):
         title = device.instrument.title
         row = QuantityRow(device.instrument.controller, device.quantities[head], device.quantities,
                           device.merged_into(head), grab_period_ms=self.grab_period_ms, parent=self,
-                          caption=device.caption(head),  # its block sizes its name slot
+                          caption=self.model.row_name(device.key(head)),
                           source=f'{title} / {quantity_label(device.quantities[head])}')
         row.source_clicked.connect(lambda key=device.key(head): self.source_clicked.emit(key))
         row.message.connect(device.bar.show_message)
@@ -441,6 +445,16 @@ class DeviceHost(QObject):
         if device is not None:
             self._sync_row(device, head)
 
+    def _on_row_name_changed(self, row_key: str, _name: str) -> None:
+        device, head = self._device_of_key(row_key)
+        if device is None or head not in device.rows:
+            return
+        device.rows[head].set_caption(self.model.row_name(row_key))
+        if device.placed[head] == Placement.DEVICE:
+            device.rows_block.realign()
+        else:
+            self.common.update_alignment(quantity_role(device.quantities[head]))
+
     def _on_placement_changed(self, row_key: str, _placement: str) -> None:
         device, head = self._device_of_key(row_key)
         if device is None or head not in device.rows:
@@ -470,6 +484,12 @@ class DashboardCommonDocks:
 
     def remove_row(self, role: Role, row: QuantityRow) -> None:
         self.dashboard.remove_from_compact_manager(role == Role.CONTROL, row.toolbar)
+
+    def update_alignment(self, role: Role) -> None:
+        compact = self.dashboard.compact_actuator_manager if role == Role.CONTROL else \
+            self.dashboard.compact_detector_manager
+        if compact is not None:
+            compact.update_alignment()
 
     def add_viewer(self, name: str, title: str, widget: QtWidgets.QWidget) -> None:
         dock = Dock(name, size=VIEWER_DOCK_SIZE)  # the name is what the layout file stores

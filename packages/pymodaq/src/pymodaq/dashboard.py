@@ -1196,7 +1196,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
                 logger.warning(f'{info.title} no longer declares {vanished}: dropped from the quantities in use')
             self._device_keys[info.title] = key
             self._write_back_connection(info.title, controller)
-            self.instruments_model.add(instrument, in_use=info.in_use & names)  # the title is free: checked above
+            self.instruments_model.add(instrument, in_use=info.in_use & names,  # the title is free: checked above
+                                       names={head: name for head, name in info.names.items() if head in names})
             self._quantity_modules[info.title] = quantity_modules(controller, info.title)
             self.modules_manager.add_modules(self._quantity_modules[info.title])
             if info.do_init and open_devices:
@@ -1336,6 +1337,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.device_host.source_clicked.connect(self._show_device_source)
         self.instruments_model.placement_changed.connect(self.save_layout_state_auto)
         self.instruments_model.in_use_changed.connect(self._device_in_use_changed)
+        self.instruments_model.row_name_changed.connect(self._device_row_name_changed)
         self.instruments_model.open_at_load_changed.connect(self._device_open_at_load_changed)
 
     def _show_device_source(self, key: str) -> None:
@@ -1348,6 +1350,10 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     def _log_device_message(self, text: str) -> None:
         self.update_status(text, log_type='log')
+
+    def _device_row_name_changed(self, key: str, name: str) -> None:
+        if self.experiment_manager is not None:
+            self.experiment_manager.set_device_row_name(key, name)
 
     def _device_in_use_changed(self, key, used: bool) -> None:
         if self.experiment_manager is not None:

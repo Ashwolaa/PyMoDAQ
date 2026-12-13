@@ -318,8 +318,8 @@ def tree(param):
 
 def test_by_device_an_instrument_is_a_collapsed_group(panel):
     assert tree(panel.settings) == {
-        'stage': {'Details': {'Controller ID:': {}, 'Open at load:': {}}, 'power': {},
-                  'X': {'X readback': {}, 'enable': {}}},  # one entry per toolbar, what it shows under it
+        'stage': {'Details': {'Controller ID:': {}, 'Open at load:': {}}, 'power': {'Name': {}},
+                  'X': {'Name': {}, 'X readback': {}, 'enable': {}}},  # one entry per toolbar: its name, what it shows
         'move': {'move': {}, 'cam': {}}}
     stage = panel.instrument_param(panel.model.instrument('stage'))
     assert not stage.opts['expanded'] and stage.type() == INSTRUMENT_TYPE
@@ -348,6 +348,36 @@ def test_reveal_expands_and_selects_an_item(panel):
     assert panel.instrument_param(panel.model.instrument('stage')).opts['expanded']
     [item] = list(panel.item_param('stage/power').items)
     assert panel.tree.currentItem() is item
+
+
+def test_a_row_is_named_on_its_name_line(panel, qtbot):
+    told = []
+    panel.tell = told.append
+    line = panel.item_param('stage/x').child('row_name')
+    assert line.value() == 'stage X'  # its default name
+    line.setValue('Delay')
+    assert panel.model.row_name('stage/x') == 'Delay'
+    panel.item_param('stage/power').child('row_name').setValue('Delay')  # taken: refused
+    assert panel.model.row_name('stage/power') == 'stage power' and len(told) == 1
+    qtbot.waitUntil(lambda: panel.item_param('stage/power').child('row_name').value() == 'stage power')
+    panel.item_param('stage/power').child('row_name').setValue('move')  # a legacy module's title
+    assert panel.model.row_name('stage/power') == 'stage power' and len(told) == 2
+    line.setValue('')  # back to its default name
+    assert panel.model.given_row_name('stage/x') == ''
+    qtbot.waitUntil(lambda: line.value() == 'stage X')
+    panel.model.set_row_name('stage/x', 'Sample X')  # from the model: the line follows
+    assert line.value() == 'Sample X'
+
+
+def test_row_names_given_at_adding_are_unique(stage, registry, caplog):
+    model = InstrumentsModel()
+    model.add(stage, names={'x': 'Delay'})
+    other = registry.attach(HardwareKey(hardware_class=Stage, controller_id=6), Stage)
+    model.add(DeviceInstrument(other, 'stage2'), names={'x': 'Delay', 'power': 'Power'})
+    assert model.row_name('stage2/x') == 'stage2 X' and model.row_name('stage2/power') == 'Power'
+    model.remove(model.instrument('stage'))
+    model.set_row_name('stage2/x', 'Delay')  # free again
+    assert model.row_name('stage2/x') == 'Delay'
 
 
 def test_the_search_filters_the_tree(panel):
