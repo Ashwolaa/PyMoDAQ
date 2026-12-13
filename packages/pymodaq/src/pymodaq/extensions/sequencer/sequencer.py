@@ -295,6 +295,8 @@ class Sequencer(CustomExt):
             # a sequence is never quit itself: its actions would keep it (and the Sequencer) alive
             sequence.delete_actions()
             sequence.view.delete_actions()
+            # nor its last run's connections (lambdas capturing it, which PySide6 keeps hidden from the GC)
+            sequence.recursive_disconnect_elts()
         return True
 
 
