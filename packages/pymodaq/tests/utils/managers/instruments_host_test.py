@@ -194,6 +194,39 @@ def test_a_common_row_s_source_button_names_its_key(host):
     assert not row.get_action('x_source').action.isVisible()  # under its device's header: no source to show
 
 
+def test_a_row_s_gear_shows_its_quantity_s_settings_and_its_wait_time_drives_its_grab(host, qtbot):
+    host, model, common, area = host
+    device = host.device('stage')
+    row = device.rows['power']
+    model.instrument('stage').initialize(False)  # closed: the gear still works
+    gear = row.get_action('power_settings')
+    assert gear.isEnabled()
+    gear.trigger()
+    settings = device.quantity_settings['power']
+    assert settings.shown and settings.tree.child('acquisition', 'wait_time').value() == \
+        model.quantity_setting('stage/power', 'wait_time')
+    settings.tree.child('acquisition', 'wait_time').setValue(35)  # edited in the tree: the model's
+    assert model.quantity_setting('stage/power', 'wait_time') == 35
+    model.instrument('stage').initialize(True)
+    qtbot.waitUntil(lambda: model.instrument('stage').initialized, timeout=3000)
+    row.get_action('power_grab').trigger()
+    assert row.controller._polled['power'].period_ms == 35
+    model.set_quantity_setting('stage/power', 'wait_time', 60)  # from the model: the grab goes on with it
+    assert row.controller._polled['power'].period_ms == 60
+    assert settings.tree.child('acquisition', 'wait_time').value() == 60
+    settings.widget.sig_close.emit()  # its panel closed: the gear follows
+    assert not gear.isChecked() and not settings.shown
+    row.get_action('power_grab').trigger()
+
+
+def test_removing_a_row_closes_its_quantity_s_settings(host):
+    host, model, common, area = host
+    device = host.device('stage')
+    device.rows['power'].get_action('power_settings').trigger()
+    model.set_in_use('stage/power', False)
+    assert 'power' not in device.quantity_settings
+
+
 def test_the_device_dock_header_plus_menu_shows_and_hides_rows(host):
     host, model, common, area = host
     bar = host.device('stage').bar

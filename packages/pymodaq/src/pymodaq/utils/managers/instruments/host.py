@@ -26,6 +26,7 @@ from typing import Protocol
 from qtpy import QtWidgets
 from qtpy.QtCore import QObject, Signal
 
+from pymodaq_gui.parameter import Parameter, ParameterTree
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 from pymodaq_gui.utils import Dock, DockArea
 from pymodaq_gui.utils.styling import create_icon
@@ -159,6 +160,30 @@ class _Block(_AlignedRows):
         super().replace(old, new)
 
 
+class _QuantitySettings:
+    """The settings of one row's quantity, as a tree in the shared Settings dock"""
+
+    def __init__(self, title: str, values: dict, settings_dock: Dock | None):
+        self.tree = Parameter.create(name='settings', type='group', children=[
+            {'title': 'Acquisition', 'name': 'acquisition', 'type': 'group', 'children': [
+                {'title': 'Wait time (ms):', 'name': 'wait_time', 'type': 'int', 'min': 0,
+                 'value': values['wait_time'],
+                 'tip': 'The pause from the end of a reading to the start of the next, while grabbed'}]}])
+        self.view = ParameterTree(showHeader=False)
+        self.view.setParameters(self.tree, showTop=False)
+        self.widget = WidgetWithLabelTitle(title, closable=True, attachable=True, expand_subwidget=True)
+        self.widget.insert_widget(self.view)
+        self.panel = DetachablePanel(
+            self.widget, settings_dock, title, detached=config('pymodaq', 'control_modules', 'settings_as_popup'),
+            layout_config_path=('pymodaq', 'control_modules', 'settings_dock_layout'),
+            is_shown=lambda: self.shown)
+        self.shown = False
+
+    def show(self, show: bool) -> None:
+        self.shown = show
+        self.panel.show(show)
+
+
 class _Device:
     """What the host built for one device"""
 
@@ -175,6 +200,7 @@ class _Device:
         self.rows_block: _Block | None = None  # its rows in its own dock
         self.viewers: _ViewerArea | None = None  # the viewers in its own dock
         self.settings_panel: DetachablePanel | None = None
+        self.quantity_settings: dict[str, _QuantitySettings] = {}  # shown once, by head
         self.instrument_slots: list[tuple[object, object]] = []  # the host's slots on the instrument: see remove
 
     def connect(self, signal, slot) -> None:
@@ -230,6 +256,7 @@ class DeviceHost(QObject):
         model.placement_changed.connect(self._on_placement_changed)
         model.row_name_changed.connect(self._on_row_name_changed)
         model.row_switched.connect(self._on_row_switched)
+        model.quantity_setting_changed.connect(self._on_quantity_setting_changed)
         for instrument in model.devices:
             self._on_instrument_added(instrument)
 
@@ -344,6 +371,9 @@ class DeviceHost(QObject):
                           device.merged_into(head), grab_period_ms=self.grab_period_ms, parent=self,
                           caption=self.model.row_name(device.key(head)),
                           source=f'{title} / {quantity_label(device.quantities[head])}')
+        row.set_grab_period(self.model.quantity_setting(device.key(head), 'wait_time'))
+        row.settings_toggled.connect(lambda shown, device=device, head=head:
+                                     self._show_quantity_settings(device, head, shown))
         row.source_clicked.connect(lambda key=device.key(head): self.source_clicked.emit(key))
         row.message.connect(device.bar.show_message)
         row.message.connect(lambda text, title=title: self.message.emit(f'{title}: {text}'))
@@ -377,10 +407,48 @@ class DeviceHost(QObject):
                 action.triggered.connect(lambda _checked=False, old=device.key(head), new=key:
                                          self.model.switch_row(old, new))
 
+    # ── A quantity's settings ────────────────────────────────────────────────
+
+    def _show_quantity_settings(self, device: _Device, head: str, show: bool) -> None:
+        key = device.key(head)
+        settings = device.quantity_settings.get(head)
+        if settings is None:
+            if not show:
+                return
+            values = {'wait_time': self.model.quantity_setting(key, 'wait_time')}
+            settings = _QuantitySettings(f'{self.model.row_name(key)} settings', values, self.settings_dock)
+            settings.tree.child('acquisition', 'wait_time').sigValueChanged.connect(
+                lambda param, value, key=key: self.model.set_quantity_setting(key, 'wait_time', value))
+            settings.widget.sig_close.connect(lambda device=device, head=head:
+                                              self._show_quantity_settings(device, head, False))
+            device.quantity_settings[head] = settings
+        settings.show(show)
+        row = device.rows.get(head)
+        if row is not None:
+            row.set_settings_checked(show)
+
+    def _close_quantity_settings(self, device: _Device, head: str) -> None:
+        settings = device.quantity_settings.pop(head, None)
+        if settings is not None:
+            settings.shown = False
+            settings.panel.close()
+
+    def _on_quantity_setting_changed(self, row_key: str, name: str, _value) -> None:
+        device, head = self._device_of_key(row_key)
+        if device is None:
+            return
+        value = self.model.quantity_setting(row_key, name)
+        if name == 'wait_time' and head in device.rows:
+            device.rows[head].set_grab_period(value)
+        settings = device.quantity_settings.get(head)
+        if settings is not None and settings.tree.child('acquisition', name).value() != value:
+            settings.tree.child('acquisition', name).setValue(value)
+
     def _remove_row(self, device: _Device, head: str) -> None:
         for channel in [channel for channel, slot in device.open_viewers.items() if slot.head == head]:
             self._close_viewer(device, channel)
         self._unplace_row(device, head)
+        self._close_quantity_settings(device, head)
         row = device.rows.pop(head)
         row.detach()
         row.toolbar.deleteLater()
@@ -509,6 +577,7 @@ class DeviceHost(QObject):
             self._close_viewer(device, channel)
         old_row = device.rows.pop(old)
         placement = device.placed.pop(old)
+        self._close_quantity_settings(device, old)
         row = device.rows[new] = self._make_row(device, new)
         device.placed[new] = placement
         row.set_module_look(placement == Placement.COMMON)

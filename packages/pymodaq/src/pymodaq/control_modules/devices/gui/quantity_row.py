@@ -61,6 +61,7 @@ class QuantityRow(QObject, ActionManager):
     message = Signal(str)                   # a status line for the host: 'error: ...'
     show_graph_toggled = Signal(str, bool)  # (channel, shown): the host shows or hides that view
     source_clicked = Signal()               # the source button: the host shows where the row comes from
+    settings_toggled = Signal(bool)         # its gear: the host shows or hides the quantity's settings
 
     def __init__(self, controller: Controller, quantity: Quantity, quantities: dict[str, Quantity],
                  merged: list[Quantity] | None = None, name_width: int = 0, grab_period_ms: float = 200.0,
@@ -128,7 +129,7 @@ class QuantityRow(QObject, ActionManager):
         self._module_look = on
         self.led.set_size(LEGACY_LED_SIZE if on else LED_SIZE)
         if self.source_button is not None:
-            for slot in ('source', 'ini_slot', 'gear_slot'):
+            for slot in ('source', 'ini_slot'):
                 self.set_action_visible(f'{self.name}_{slot}', on)
         label = self.caption_label
         if on:
@@ -158,12 +159,13 @@ class QuantityRow(QObject, ActionManager):
         source button, which stay enabled (nothing else is safe to click before the device opens); the lock
         leaves what only shows enabled"""
         always = {self.caption_label, self.led, self.source_button}
+        settings = self.get_action(f'{self.name}_settings')  # settings are set while closed, and locked
         shows = set(self.displays.values())
         graphs = {self.get_action(f'{channel}_show_graph') for channel in self.channels
                   if self.has_action(f'{channel}_show_graph')}
         for action in self.toolbar.actions():
             widget = self.toolbar.widgetForAction(action)
-            if widget in always:
+            if widget in always or action is settings:
                 continue
             locked = self._locked and widget not in shows and action not in graphs
             action.setEnabled(connected and not locked)
@@ -229,12 +231,16 @@ class QuantityRow(QObject, ActionManager):
             tool = QtWidgets.QToolButton()
             tool.setIconSize(self.toolbar.iconSize())
             tool.setIcon(create_icon('settings'))
-            for slot in ('ini_slot', 'gear_slot'):
-                spacer = QtWidgets.QWidget()
-                spacer.setFixedWidth(tool.sizeHint().width())
-                self.add_widget(f'{row}_{slot}', spacer, toolbar=row)
-            for slot in ('source', 'ini_slot', 'gear_slot'):
+            spacer = QtWidgets.QWidget()
+            spacer.setFixedWidth(tool.sizeHint().width())
+            self.add_widget(f'{row}_ini_slot', spacer, toolbar=row)
+            for slot in ('source', 'ini_slot'):
                 self.set_action_visible(f'{row}_{slot}', False)  # in the module look only
+        # its quantity's settings (not the device's: those are in the Instruments panel), as a legacy row's gear
+        self.add_action(f'{row}_settings', 'Settings', 'settings', 'Show the settings of this quantity',
+                        checkable=True, toolbar=row)
+        self.connect_action(f'{row}_settings', lambda *_: self.settings_toggled.emit(  # no argument on PySide6
+            self.get_action(f'{row}_settings').isChecked()))
 
         widgets = _row_widgets(quantity, self._quantities)
         bar = self.toolbar
@@ -482,6 +488,27 @@ class QuantityRow(QObject, ActionManager):
                 self.grabbing.discard(name)
                 self._set_grab_checked(name, False)
                 self._refused(name, exc)
+
+    def set_settings_checked(self, checked: bool) -> None:
+        """Its gear, when the host shows or hides the quantity's settings some other way"""
+        action = self.get_action(f'{self.name}_settings')
+        action.blockSignals(True)
+        action.setChecked(checked)
+        action.blockSignals(False)
+
+    def set_grab_period(self, period_ms: float) -> None:
+        """The wait from the end of a reading to the next while grabbed: a running grab goes on with it"""
+        if period_ms == self._grab_period_ms:
+            return
+        self._grab_period_ms = period_ms
+        for name in list(self.grabbing):
+            if not self.controller.connected:
+                continue  # restarted with it when the device opens
+            try:
+                self.controller.stop_poll(name)
+            except OwnershipError:
+                continue  # another owner drives it: its period is that owner's
+            self._start_grab(name)
 
     def uncheck_grabs(self) -> None:
         """Before the device closes: every Grab button unchecked (closing releases every poll anyway)."""
