@@ -14,6 +14,7 @@ import numpy as np
 from collections import OrderedDict
 
 
+from pymodaq.control_modules.devices.controller import Owner, OwnershipError
 from pymodaq.utils.managers.modules.modules_manager import ModulesManager
 from pymodaq_gui.messenger import messagebox
 from pymodaq_utils import utils
@@ -148,9 +149,28 @@ class DataToSave:
     dte: DataToExport
 
 
+class ChannelRequests(QtCore.QObject):
+    """Runs, in the thread it lives in (the GUI's), the requests the runner makes from its own thread: the
+    ModulesManager and its requests' timers live there"""
+    requested = QtCore.Signal(object)
+
+    def __init__(self):
+        super().__init__()
+        self.requested.connect(self._run)
+
+    @QtCore.Slot(object)
+    def _run(self, request):
+        request()
+
+
+class _Answered(QtCore.QObject):
+    answered = QtCore.Signal()
+
+
 class OptimizationRunner(QtCore.QObject):
     algo_live_plot_signal = QtCore.Signal(DataToExport)
     algo_finished = QtCore.Signal(DataToExport)
+    algo_failed = QtCore.Signal(str)  # a step could not move or read: the loop stopped (why)
     saver_signal = QtCore.Signal(DataToSave)
 
     runner_command = QtCore.Signal(utils.ThreadCommand)
@@ -174,6 +194,7 @@ class OptimizationRunner(QtCore.QObject):
         self._ind_iter = -1
 
         self.optimization_algorithm: GenericAlgorithm = algorithm
+        self.requests = ChannelRequests()  # made in the GUI thread, before the runner moves to its own
 
 
     def queue_command(self, command: utils.ThreadCommand):
@@ -205,19 +226,12 @@ class OptimizationRunner(QtCore.QObject):
 
         Parameters
         ----------
-        sync_detectors: (bool) if True will make sure all selected detectors (if any) all got their data before calling
-            the model
-        sync_acts: (bool) if True will make sure all selected actuators (if any) all reached their target position
-         before calling the model
+        sync_detectors, sync_acts: ignored, kept for backward compatibility: each step waits for the actuators to
+            settle and for every detector's data (a failed or missing one stops the loop, see algo_failed)
         """
         self.running = True
         self.converged = False
         try:
-            if sync_detectors:
-                self.modules_manager.connect_detectors()
-            if sync_acts:
-                self.modules_manager.connect_actuators()
-
             self.current_time = time.perf_counter()
             logger.info('Optimisation loop starting')
             while self.running:
@@ -234,12 +248,14 @@ class OptimizationRunner(QtCore.QObject):
                 for dwa in self.output_to_actuators:
                     dwa.origin = DataNames.Actuators
 
-                self.modules_manager.move_actuators(self.output_to_actuators,
-                                                    self.output_to_actuators.mode,
-                                                    polling=sync_acts)
-
-                # Do the evaluation (measurements)
-                self.det_done_datas = self.modules_manager.grab_data()
+                failure = self._move(self.output_to_actuators, self.output_to_actuators.mode)
+                if failure is None:  # Do the evaluation (measurements)
+                    self.det_done_datas, failure = self._read()
+                if failure is not None:
+                    logger.error(f'Optimisation stopped: {failure}')
+                    self.running = False
+                    self.algo_failed.emit(failure)
+                    break
                 self.input_from_dets = self.model_class.convert_input(self.det_done_datas)
 
                 #log data
@@ -286,14 +302,41 @@ class OptimizationRunner(QtCore.QObject):
                 # delivered to process_commands() until the loop exits on its own.
                 QtWidgets.QApplication.processEvents()
             logger.info('Optimisation loop exiting')
-            self.modules_manager.connect_actuators(False)
-            self.modules_manager.connect_detectors(False)
 
             if self.converged:
                 self.algo_finished.emit(dte_algo)
 
         except Exception as e:
             logger.exception(str(e))
+
+
+    def _wait(self, request) -> tuple[DataToExport, dict]:
+        """Have *request(on_done)*, a write or a read, made in the GUI thread, and wait for its answer in a local
+        event loop of the runner's thread (commands - pause, stop... - are still delivered meanwhile)"""
+        answer: dict = {}
+        loop = QtCore.QEventLoop()
+        answered = _Answered()
+        answered.answered.connect(loop.quit, QtCore.Qt.ConnectionType.QueuedConnection)
+
+        def done(data: DataToExport, failed: dict):  # in the GUI thread
+            answer.update(data=data, failed=failed)
+            answered.answered.emit()
+        self.requests.requested.emit(lambda: request(done))
+        loop.exec()  # a quit queued before it starts ends it at once
+        return answer['data'], answer['failed']
+
+    def _move(self, positions: DataToActuators, mode) -> Optional[str]:
+        """Move the selected actuators to *positions*, as the Optimizer, until they settle; why it failed, or None"""
+        _positions, failed = self._wait(
+            lambda done: self.modules_manager.write(positions, done, mode=mode, owner=Owner.OPTIMIZER))
+        return f'could not move {failed}' if failed else None
+
+    def _read(self) -> tuple[DataToExport, Optional[str]]:
+        """One reading of the selected detectors, as the Optimizer; and why it failed, or None"""
+        data, missing = self._wait(lambda done: self.modules_manager.read(
+            self.modules_manager.selected_detectors_name, done, owner=Owner.OPTIMIZER))
+        dte = DataToExport(name='ModulesManager', control_module='DAQ_Viewer', data=list(data))
+        return dte, (f'no data from {missing}' if missing else None)
 
 
 class GenericOptimization(CustomExt):
@@ -316,6 +359,7 @@ class GenericOptimization(CustomExt):
         super().__init__(dockarea, dashboard, add_toolbar_break=False)
 
         self._ini_runner = False
+        self._claim = None  # the run's channels, claimed while it runs (see _claim_channels)
 
         self.algorithm: Optional[GenericAlgorithm] = None
         self.viewer_observable: Optional[ViewerDispatcher] = None
@@ -637,9 +681,7 @@ class GenericOptimization(CustomExt):
                                           for ind in range(len(best_individual))
                                       ],
                                       mode='abs')
-            self.modules_manager.connect_actuators(True)
-            self.modules_manager.move_actuators(dte_act, polling=True)
-            self.modules_manager.connect_actuators(False)
+            self._write(dte_act)
 
     def allow_go_to(self, enable=True):
         if len(self.live_plotter.viewers) > 0:
@@ -658,12 +700,59 @@ class GenericOptimization(CustomExt):
                                       for ind in range(len(positions))
                                   ],
                                   mode='abs')
-        self.modules_manager.connect_actuators(True)
-        self.modules_manager.move_actuators(dte_act, polling=True)
-        self.modules_manager.connect_actuators(False)
+        self._write(dte_act)
+
+    def _write(self, positions: DataToActuators):
+        """Move the actuators to *positions*, as the Optimizer (refused if another owner drives one)"""
+        def done(_positions: DataToExport, failed: dict):
+            if failed:
+                logger.error(f'{type(self).__name__}: could not move {failed}')
+                self._status_message_label.setText(f'Could not move: {", ".join(failed)}')
+        self.modules_manager.write(positions, done, mode='abs', owner=Owner.OPTIMIZER)
+
+    def _claim_channels(self) -> bool:
+        """Claim the run's channels: every selected actuator (another owner of a device's control refuses the run),
+        and the selected detectors nobody else drives (one another owner drives is read passively, taking its
+        owner's next reading)"""
+        manager = self.modules_manager
+        keys = manager.selected_actuators_name + [key for key in manager.selected_detectors_name
+                                                  if manager.owner_of(key) in (None, Owner.OPTIMIZER)]
+        try:
+            self._claim = manager.claim(keys, Owner.OPTIMIZER)
+        except (OwnershipError, KeyError) as error:  # driven by someone else, or a channel gone
+            logger.error(f'{type(self).__name__}: optimization not started: {error}')
+            self._status_message_label.setText(f'Not started: {error}')
+            return False
+        manager.ownership_lost.connect(self._on_ownership_lost)
+        return True
+
+    def _release_channels(self):
+        if self._claim is None:
+            return
+        try:
+            self.modules_manager.ownership_lost.disconnect(self._on_ownership_lost)
+        except (TypeError, RuntimeError):
+            pass
+        self._claim.release()
+        self._claim = None
+
+    def _on_ownership_lost(self, keys: list, previous: str, owner: str):
+        """Someone forced a takeover of channels the optimization drives: it pauses"""
+        if previous == Owner.OPTIMIZER and self.is_action_checked(OptimizerAction.RUN):
+            self._pause_run(f'{", ".join(keys)} taken over by {owner}')
+
+    def _on_algo_failed(self, message: str):
+        """A step could not move or read: the loop stopped, the run pauses"""
+        if self.is_action_checked(OptimizerAction.RUN):
+            self._pause_run(message)
+
+    def _pause_run(self, message: str):
+        self.get_action(OptimizerAction.RUN).trigger()
+        self._status_message_label.setText(f'Paused: {message}')
 
 
     def _quit_fun(self) -> bool:
+        self._release_channels()
         self.clean_h5_temp()
         self.close_file()
         return True
@@ -916,11 +1005,13 @@ class GenericOptimization(CustomExt):
                 self.runner_thread.runner = runner
                 runner.algo_live_plot_signal.connect(self.do_live_plot)
                 runner.algo_finished.connect(self.optimization_done)
+                runner.algo_failed.connect(self._on_algo_failed)
                 runner.runner_command.connect(self.thread_status)
                 runner.saver_signal.connect(self.add_data)
-                self.command_runner.connect(runner.queue_command)
-
                 runner.moveToThread(self.runner_thread)
+                # connected once moved: the commands, and the loop they start, run in the runner's thread (connected
+                # before, PyQt ran them in the GUI thread)
+                self.command_runner.connect(runner.queue_command)
                 self.runner_thread.start()
                 self.get_action('runner_led').set_state(ModelLedState.READY)
                 self.set_action_enabled(OptimizerAction.RUN, True)
@@ -1025,6 +1116,9 @@ class GenericOptimization(CustomExt):
 
     def run_optimization(self):
         if self.is_action_checked(OptimizerAction.RUN):
+            if not self._claim_channels():
+                self.set_action_checked(OptimizerAction.RUN, False)
+                return
             self._optimizing_done_LED.set_state(OptimizerLedState.RUNNING)
             self._status_message_label.setText('Running Optimization')
             self.set_action_enabled(OptimizerAction.SAVE, False)
@@ -1040,6 +1134,7 @@ class GenericOptimization(CustomExt):
             self.get_action(OptimizerAction.RUN).set_icon('run2')
             self.set_action_enabled(OptimizerAction.SAVE, True)
             self.command_runner.emit(utils.ThreadCommand(OptimizerToRunner.PAUSE))
+            self._release_channels()
             self.set_action_enabled(OptimizerAction.GO_TO_BEST, True)
             self.set_action_enabled(OptimizerAction.GO_TO, True)
             self.set_action_enabled(OptimizerAction.INI_RUNNER, True)
