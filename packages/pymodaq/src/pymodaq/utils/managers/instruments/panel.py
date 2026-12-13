@@ -280,7 +280,7 @@ class InstrumentsPanel(ParameterManager):
     def _row_param(self, instrument: DeviceInstrument, head: str) -> dict:
         """A device's row: its show action, checked while its toolbar is shown, and what else it shows under it"""
         item = instrument.item(quantity_key(instrument.title, head))
-        title = item.label
+        title = self._row_title(item)
         others = [instrument.item(quantity_key(instrument.title, name)) for name in instrument.channels(head)[1:]]
         return {'title': _owned(title, item.owner), 'name': self._param_name(item), 'type': SHOW_TOGGLE_TYPE,
                 'value': self.model.is_in_use(item.key), 'item_key': item.key, 'plain_title': title,
@@ -293,6 +293,11 @@ class InstrumentsPanel(ParameterManager):
                             [{'title': _owned(other.label, other.owner), 'name': self._param_name(other),
                               'type': 'str', 'value': 'in this row', 'readonly': True, 'item_key': other.key,
                               'plain_title': other.label} for other in others]}
+
+    def _row_title(self, item: Item) -> str:
+        """A device row's line: its quantity, after the name given to the row if any"""
+        given = self.model.given_row_name(item.key)
+        return f'{given} ({item.label})' if given else item.label
 
     def _module_param(self, item: Item) -> dict:
         """A legacy module: its status LED"""
@@ -372,6 +377,10 @@ class InstrumentsPanel(ParameterManager):
         param = self._names.get(key)
         if param is not None and param.value() != self.model.row_name(key):
             self._quietly(lambda: param.setValue(self.model.row_name(key)))
+        row = self._items.get(key)
+        if row is not None:
+            title = self._row_title(self.model.item(key))
+            row.setOpts(plain_title=title, title=_owned(title, self.model.item(key).owner))
 
     def _update_settings_shown(self, instrument: Instrument, shown: bool) -> None:
         group = self._instruments.get(instrument)

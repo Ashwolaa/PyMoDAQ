@@ -367,6 +367,9 @@ def test_a_row_is_named_on_its_name_line(panel, qtbot):
     qtbot.waitUntil(lambda: line.value() == 'stage X')
     panel.model.set_row_name('stage/x', 'Sample X')  # from the model: the line follows
     assert line.value() == 'Sample X'
+    assert panel.item_param('stage/x').title() == 'Sample X (X)'  # the row's line: its name, then its quantity
+    panel.model.set_row_name('stage/x', '')
+    assert panel.item_param('stage/x').title() == 'X'
 
 
 def test_row_names_given_at_adding_are_unique(stage, registry, caplog):
