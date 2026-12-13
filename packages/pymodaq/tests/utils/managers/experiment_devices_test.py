@@ -88,6 +88,20 @@ def test_devices_from_experiment_after_an_xml_round_trip(stage_installed, tmp_pa
                               in_use={'x'}, names={'x': 'Delay'})
 
 
+def test_quantity_settings_are_written_in_the_entry_only_when_set(stage_installed):
+    from pymodaq.utils.managers.experiment.devices import set_quantity_setting_in_entry
+    settings = experiment()
+    group = settings.child(DEVICE_GROUP)
+    group.addNew('stage')
+    entry = group.children()[0]
+    set_quantity_setting_in_entry(entry, 'x', 'wait_time', None)  # a default: nothing to write
+    assert 'quantity_settings' not in [child.name() for child in entry.children()]
+    set_quantity_setting_in_entry(entry, 'x', 'wait_time', 25)
+    assert devices_from_experiment(settings)[0].quantity_settings == {'x': {'wait_time': 25}}
+    set_quantity_setting_in_entry(entry, 'x', 'wait_time', None)  # back to its default: taken out
+    assert devices_from_experiment(settings)[0].quantity_settings == {}
+
+
 def test_an_entry_saved_before_row_names_gets_them_when_one_is_given(stage_installed):
     from pymodaq.utils.managers.experiment.devices import set_row_name_in_entry
     settings = experiment()
