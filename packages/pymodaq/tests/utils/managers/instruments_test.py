@@ -343,6 +343,13 @@ def test_expanded_groups_stay_expanded_across_rebuilds(panel, registry):
     assert not panel.instrument_param(panel.model.instrument('stage2')).opts['expanded']
 
 
+def test_reveal_expands_and_selects_an_item(panel):
+    panel.reveal('stage/power')
+    assert panel.instrument_param(panel.model.instrument('stage')).opts['expanded']
+    [item] = list(panel.item_param('stage/power').items)
+    assert panel.tree.currentItem() is item
+
+
 def test_the_search_filters_the_tree(panel):
     panel.search_settings_slot('readback')
     assert tree(panel.settings) == {'stage': {'X': {'X readback': {}}}}

@@ -199,9 +199,42 @@ class TestQuantityRow:
     def test_a_row_is_disabled_until_its_device_opens(self, registry):
         ctrl = registry.attach(HardwareKey(hardware_class=Sensor, controller_id=3), Sensor)
         row = make_row(ctrl, 'gain')
-        assert not row.toolbar.isEnabled()
+        value = row.value_widgets['gain']
+        assert not value.isEnabled()
         ctrl.thread.ini_hardware()
-        assert row.toolbar.isEnabled()
+        assert value.isEnabled()
+
+    def test_the_lock_leaves_what_only_shows(self, ctrl, qtbot):
+        temperature = make_row(ctrl, 'temperature')
+        gain = make_row(ctrl, 'gain')
+        for row in (temperature, gain):
+            row.set_locked(True)
+        assert not gain.value_widgets['gain'].isEnabled()
+        assert not temperature.get_action('temperature_read').isEnabled()
+        assert temperature.displays['temperature'].isEnabled()
+        assert temperature.get_action('temperature_show_graph').isEnabled()
+        gain.set_locked(False)
+        assert gain.value_widgets['gain'].isEnabled()
+
+    def test_its_actions_for_the_dock_s_actions_on_all_rows(self, ctrl, qtbot):
+        temperature = make_row(ctrl, 'temperature')
+        assert temperature.collective_action('snap') is temperature.get_action('temperature_read')
+        assert temperature.collective_action('show_graphs') is temperature.get_action('temperature_show_graph')
+        assert temperature.collective_action('move_abs') is None
+
+    def test_its_source_button_works_while_the_device_is_closed(self, registry, qtbot):
+        """Shown among legacy modules only; it leads to where the row comes from, so it is never disabled"""
+        ctrl = registry.attach(HardwareKey(hardware_class=Sensor, controller_id=3), Sensor)
+        quantities = {q.name: q for q in ctrl.capabilities.measurements + ctrl.capabilities.controls}
+        row = QuantityRow(ctrl, quantities['gain'], quantities, source='sensor / gain')
+        assert not row.get_action('gain_source').action.isVisible()  # its compact look: among its device's rows
+        row.set_module_look(True)
+        assert row.get_action('gain_source').action.isVisible() and row.source_button.text() == 'sensor / gain'
+        assert row.source_button.isEnabled() and row.caption_label.isEnabled()
+        clicked = []
+        row.source_clicked.connect(lambda: clicked.append(True))
+        row.source_button.click()
+        assert clicked == [True]
 
     def test_a_closed_row_writes_nothing(self, ctrl):
         """Closing disables the row: a value box losing the focus then commits its edit, with nowhere to go"""

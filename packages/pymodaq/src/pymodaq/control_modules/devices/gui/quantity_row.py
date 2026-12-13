@@ -13,7 +13,7 @@ from pymodaq_data.data import DataWithAxes
 
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.parameter.utils import get_param_from_name
-from pymodaq_gui.utils.styling import ThemeColor
+from pymodaq_gui.utils.styling import ThemeColor, create_color, create_font, create_icon
 from pymodaq_gui.utils.widget_sync import SyncMode, ValueSync, make_property_getter, make_property_setter
 from pymodaq_gui.utils.widgets.multistate_led import MultistateLED
 
@@ -27,6 +27,12 @@ from pymodaq.control_modules.devices.gui.utils import (
     _format, _led_states, _range_of, _row_widgets, _viewer_type)
 
 __all__ = ['QuantityRow']
+
+# the compact docks' actions on all their rows (snap, grab...), by name: the suffix of this row's own action
+COLLECTIVE_ACTIONS = {'snap': 'read', 'grab': 'grab', 'refresh_value': 'grab',
+                      'show_graph': 'show_graph', 'show_graphs': 'show_graph'}
+LED_SIZE = 12  # among its device's rows
+LEGACY_LED_SIZE = 20  # among legacy modules: their LED's size (MultistateLED's default)
 
 class QuantityRow(QObject, ActionManager):
     """One row of a device, as a toolbar (:attr:`toolbar`) the host places wherever it wants.
@@ -45,14 +51,20 @@ class QuantityRow(QObject, ActionManager):
     status-line text (an error, a refusal), and :attr:`show_graph_toggled`, a Show Graph click - the
     host places the view (see :class:`QuantityViewer`) and calls :meth:`set_graph_checked` if the
     view is closed some other way.
+
+    *source*, for a row shown among legacy modules (see :meth:`set_module_look`): the text of its **source**
+    button (its device and quantity), shown in the module look only. A click on it goes out as
+    :attr:`source_clicked`: the host shows where the row comes from. The name, the LED and the source button stay
+    enabled while the device is closed; the rest of the row is disabled until it opens.
     """
 
     message = Signal(str)                   # a status line for the host: 'error: ...'
     show_graph_toggled = Signal(str, bool)  # (channel, shown): the host shows or hides that view
+    source_clicked = Signal()               # the source button: the host shows where the row comes from
 
     def __init__(self, controller: Controller, quantity: Quantity, quantities: dict[str, Quantity],
                  merged: list[Quantity] | None = None, name_width: int = 0, grab_period_ms: float = 200.0,
-                 parent: QObject | None = None, caption: str | None = None) -> None:
+                 parent: QObject | None = None, caption: str | None = None, source: str | None = None) -> None:
         QObject.__init__(self, parent)
         bar = QtWidgets.QToolBar(quantity.name)
         ActionManager.__init__(self, toolbar=bar)  # the row's toolbar is ActionManager's own `toolbar`
@@ -63,8 +75,12 @@ class QuantityRow(QObject, ActionManager):
         self._merged = list(merged or [])
         self._name_width = name_width
         self._caption = caption  # the text of the name slot; by default the quantity's own caption
+        self._source = source
+        self.source_button: QtWidgets.QToolButton | None = None
         self._grab_period_ms = grab_period_ms
         self._attached = True
+        self._module_look = False  # see set_module_look
+        self._locked = False  # see set_locked
         channel = quantity.readback or self.name
         self.channels: list[str] = [self.name] + ([channel] if channel != self.name else []) + \
             [m.name for m in self._merged]
@@ -84,7 +100,7 @@ class QuantityRow(QObject, ActionManager):
         self._fill_toolbar(quantity)
         # Closed from construction: a click while closed would reach the hardware thread's silent
         # no-op for a closed device, with no feedback at all - _on_status enables the row on connect.
-        self.toolbar.setEnabled(controller.connected)
+        self._enable(controller.connected)
 
         controller.device_status.connect(self._on_status)
         controller.written.connect(self._on_written)
@@ -104,6 +120,62 @@ class QuantityRow(QObject, ActionManager):
             name = f'{self.name}_{slot}_slot'
             if self.has_action(name):
                 self.set_action_visible(name, slot in slots)
+
+    def set_module_look(self, on: bool) -> None:
+        """Name the row as a legacy module names its own (*on*), among which a host can place it: the modules'
+        font, coloured green while the device is open. Off, the row's compact name (bold capitals in its access
+        colour), for a row among other rows of its device."""
+        self._module_look = on
+        self.led.set_size(LEGACY_LED_SIZE if on else LED_SIZE)
+        if self.source_button is not None:
+            for slot in ('source', 'ini_slot', 'gear_slot'):
+                self.set_action_visible(f'{self.name}_{slot}', on)
+        label = self.caption_label
+        if on:
+            label.setFont(create_font('Tahoma', 14, True, True))  # as ControlModuleUI._setup_name_widget
+            label.setMinimumWidth(0)  # its own width, until its host lines it up with others
+            label.setMaximumWidth(16777215)
+        else:
+            label.setFont(QtWidgets.QLabel().font())
+        self._refresh_name_color()
+
+    def collective_action(self, name: str) -> QtWidgets.QWidgetAction | None:
+        """This row's action for the dock's action *name* on all its rows (see :data:`COLLECTIVE_ACTIONS`), on
+        the channel it displays; None if it has none"""
+        suffix = COLLECTIVE_ACTIONS.get(name)
+        if suffix is None or not self.has_action(f'{self._channel}_{suffix}'):
+            return None
+        return self.get_action(f'{self._channel}_{suffix}')
+
+    def set_locked(self, locked: bool) -> None:
+        """The dock's lock: everything that reads or writes the device is disabled; what only shows (name, LED,
+        source, display, Show Graph) stays enabled"""
+        self._locked = locked
+        self._enable(self.controller.connected)
+
+    def _enable(self, connected: bool) -> None:
+        """Enable what can be clicked while the device is open and the row unlocked: all but the name, LED and
+        source button, which stay enabled (nothing else is safe to click before the device opens); the lock
+        leaves what only shows enabled"""
+        always = {self.caption_label, self.led, self.source_button}
+        shows = set(self.displays.values())
+        graphs = {self.get_action(f'{channel}_show_graph') for channel in self.channels
+                  if self.has_action(f'{channel}_show_graph')}
+        for action in self.toolbar.actions():
+            widget = self.toolbar.widgetForAction(action)
+            if widget in always:
+                continue
+            locked = self._locked and widget not in shows and action not in graphs
+            action.setEnabled(connected and not locked)
+
+    def _refresh_name_color(self) -> None:
+        label = self.caption_label
+        if self._module_look:
+            color = create_color(ThemeColor.GREEN if self.controller.connected else ThemeColor.TEXT)
+            label.setStyleSheet(f'color: {QColor(color).name()};')
+        else:
+            label.setStyleSheet(f'color: {self._name_color}; font-weight: bold; '
+                                f'letter-spacing: {CAPTION_LETTER_SPACING}px;')
 
     def set_name_width(self, width: int) -> None:
         """Resize the name slot: the host keeps its rows aligned as it adds and removes some"""
@@ -125,18 +197,39 @@ class QuantityRow(QObject, ActionManager):
         row = self.name
         is_measurement = quantity.access is Access.MEASUREMENT
         channel = quantity.readback or row
+        self._channel = channel  # the one its display, read, grab and Show Graph are on
         has_display = is_measurement or bool(quantity.readback)
 
-        self.led = MultistateLED(states=_led_states(), size=12, readonly=True)  # the row status: see led_state
-        self.add_widget(f'{row}_led', self.led, toolbar=row)
         label = QtWidgets.QLabel(self._caption or _caption(quantity))  # shown; the name stays the identifier
-        label.setStyleSheet(f'color: {_access_color(quantity)}; font-weight: bold; '
-                            f'letter-spacing: {CAPTION_LETTER_SPACING}px;')
-        label.setFixedWidth(self._name_width)
+        self._name_color = _access_color(quantity)
         self.caption_label = label
+        self._refresh_name_color()
+        label.setFixedWidth(self._name_width)
         kind = 'measurement: read from the device' if is_measurement else 'control: set on the device'
         label.setToolTip(f'{row} ({kind})')
         self.add_widget(f'{row}_name', label, toolbar=row)
+        self.led = MultistateLED(states=_led_states(), size=LED_SIZE, readonly=True)  # the row status: see led_state
+        self.add_widget(f'{row}_led', self.led, toolbar=row)  # after the name, as on a legacy module's row
+        if self._source is not None:
+            button = QtWidgets.QToolButton()
+            button.setIcon(create_icon('construction'))
+            button.setText(self._source)
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            button.setToolTip('Show it in the Experiment dock')
+            button.clicked.connect(self.source_clicked)
+            self.source_button = button
+            self.add_widget(f'{row}_source', button, toolbar=row)
+            # where a legacy row has its Ini. and Settings buttons: blank, so the columns after them line up
+            # (a device row's Ini. is in the Instruments panel; its settings gear comes with the quantity settings)
+            tool = QtWidgets.QToolButton()
+            tool.setIconSize(self.toolbar.iconSize())
+            tool.setIcon(create_icon('settings'))
+            for slot in ('ini_slot', 'gear_slot'):
+                spacer = QtWidgets.QWidget()
+                spacer.setFixedWidth(tool.sizeHint().width())
+                self.add_widget(f'{row}_{slot}', spacer, toolbar=row)
+            for slot in ('source', 'ini_slot', 'gear_slot'):
+                self.set_action_visible(f'{row}_{slot}', False)  # in the module look only
 
         widgets = _row_widgets(quantity, self._quantities)
         bar = self.toolbar
@@ -465,7 +558,8 @@ class QuantityRow(QObject, ActionManager):
     # ── Signals from the controller, for this row's channels only ───────────
 
     def _on_status(self, connected: bool, _info: str) -> None:
-        self.toolbar.setEnabled(connected)  # nothing in it is safe to click before this
+        self._enable(connected)
+        self._refresh_name_color()
         if not connected:
             # Any write, settle or one-shot read in flight when the device dropped has no watcher
             # left to ever confirm or fail it - unlike grabbing, which a reconnect below restarts

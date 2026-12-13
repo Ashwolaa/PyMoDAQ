@@ -225,6 +225,13 @@ class TestRelease:
 class TestViews:
 
     @pytest.fixture
+    def module(self, registry, qtbot):
+        """Open: Show Graph, as every action of a row but its name, LED and source, is disabled while closed"""
+        widget = make_module(registry, qtbot, initialize=True)
+        yield widget
+        widget.release()
+
+    @pytest.fixture
     def scope(self, registry, qtbot):
         class Scope(Camera):
             spectrum = measurement(shape=(4,))

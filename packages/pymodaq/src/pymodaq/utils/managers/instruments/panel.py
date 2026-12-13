@@ -153,6 +153,17 @@ class InstrumentsPanel(ParameterManager):
         """The group of *instrument*"""
         return self._instruments[instrument]
 
+    def reveal(self, key: str) -> None:
+        """Show the item *key*: its instrument expanded, the item selected and scrolled to"""
+        param = self.item_param(key)
+        parent = param.parent()
+        while parent is not None and parent is not self.settings:
+            parent.setOpts(expanded=True)
+            parent = parent.parent()
+        for item in list(param.items):
+            self.tree.setCurrentItem(item)
+            self.tree.scrollToItem(item)
+
     # ── Building ─────────────────────────────────────────────────────────────
 
     def _on_instrument_added(self, instrument: Instrument) -> None:
