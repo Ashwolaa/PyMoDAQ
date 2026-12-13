@@ -543,8 +543,7 @@ class TestScannerElt:
 
         callbacks = []
         modules_manager = mock.Mock()
-        modules_manager.move_actuators_with_callback.side_effect = (
-            lambda **kwargs: callbacks.append(kwargs['callback']))
+        modules_manager.write.side_effect = lambda positions, on_done, **kwargs: callbacks.append(on_done)
         elt._dashboard = mock.Mock(modules_manager=modules_manager)
         elt._parent_sequence = mock.Mock()
         saved = []
@@ -552,7 +551,7 @@ class TestScannerElt:
 
         for step in range(n_steps):
             elt._execute()
-            callbacks[-1](None)  # the move of this step is done
+            callbacks[-1](None, {})  # the move of this step is done
             assert saved[-1].data[0].data[0] == elt.scanner.positions[step][0]
 
 

@@ -6,6 +6,7 @@ from serializall import SerializableFactory
 from qtpy import QtCore, QtWidgets
 
 
+from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.control_modules.enums import MoveType
 from pymodaq.utils.managers.modules import ModuleType
 from pymodaq.utils.scanner.scanner import Orientation
@@ -119,12 +120,8 @@ class ScannerElt(SeqEltBase):
         if self._ind_execute < self.scanner.n_steps:
             step = self._ind_execute
             next_values = self.scanner.positions_at(step)
-            self.dashboard.modules_manager.move_actuators_with_callback(
-                dte_act = next_values,
-                mode= MoveType.ABS,
-                callback = functools.partial(self._on_move_done, step=step),
-                do_connect_modules=True,
-                detach_after_callback=True)
+            self.dashboard.modules_manager.write(next_values, functools.partial(self._on_move_done, step=step),
+                                                 mode=MoveType.ABS, owner=Owner.SEQUENCER)
 
             """ This will execute the children state and its bundled elements n_repeat times"""
             self._ind_execute += 1
@@ -136,7 +133,7 @@ class ScannerElt(SeqEltBase):
             self._ind_execute = 0
             self.done_signal.emit()
 
-    def _on_move_done(self, dte: DataToExport, step: int):
+    def _on_move_done(self, dte: DataToExport, failed: dict, step: int):
         """ Called once the current step is done
 
         Parameters
@@ -144,13 +141,22 @@ class ScannerElt(SeqEltBase):
         dte: DataToExport
             Contains the actuators dwa at the moment when the move has been set as done
             (may be slightly different from the actual target dwa due to epsilon)
+        failed: dict
+            The actuators that did not get there, and why: the run stops
         step: int
             Index of the scan step that has just been reached. It cannot be read from self._ind_execute that has
             already been incremented to prepare the next step (and is n_steps after the last one)
         """
+        if failed:
+            self._ind_execute = 0
+            self.fail(f'move of step {step} failed: {failed}')
+            return
         self.save_data(self.scanner.positions_at(step), done=False)
 
         self.children_signal.emit()  # triggers the execution of this elt's first child
+
+    def used_keys(self) -> list[str]:
+        return [actuator.title for actuator in self.scanner.actuators]
 
     def to_dict_custom(self) -> dict[str, Any]:
         """ adds attribute to a dict in order to produce a human readable

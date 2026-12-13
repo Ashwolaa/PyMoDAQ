@@ -327,6 +327,7 @@ class SequenceWorker(ExtensionWorker):
                                                           WorkFlowActions.LOG))
 
         self.app.main_sequence.sequence_finished.connect(self.stopped)
+        self.app.main_sequence.not_started.connect(self.stopped)  # refused: nothing runs, the Sequencer is idle
         self.app.main_sequence.get_action(WorkFlowActions.START).trigger()
 
     def _pause(self, do_pause: bool = True):
@@ -342,6 +343,11 @@ class SequenceWorker(ExtensionWorker):
         super().stop(msg)
 
     def _stop(self, msg: str = None):
+        for signal in (self.app.main_sequence.sequence_finished, self.app.main_sequence.not_started):
+            try:
+                signal.disconnect(self.stopped)
+            except (TypeError, RuntimeError):
+                pass
         for sequence in self.app.sequences:
             sequence.recursive_disconnect_elts()
 

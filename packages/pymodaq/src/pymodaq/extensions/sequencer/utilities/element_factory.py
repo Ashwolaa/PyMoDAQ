@@ -468,6 +468,21 @@ class SeqEltBase(QtCore.QObject, ActionManager):
         """ Custom method to reimplement to assert two elements are equals"""
         raise NotImplementedError
 
+    def used_keys(self) -> list[str]:
+        """The channels (keys of the Dashboard's ModulesManager) this element moves or acquires when executed: a
+        sequence claims them all when it starts (see :meth:`Sequence.start_sequence`). To be reimplemented by the
+        elements driving hardware"""
+        return []
+
+    def fail(self, message: str):
+        """This element could not do its job (a move refused, a detector not answering): the whole run stops (see
+        :meth:`Sequence.abort`) rather than going on, or waiting forever"""
+        message = f'{self}: {message}'
+        if self.parent_sequence is None:
+            logger.error(message)
+        else:
+            self.parent_sequence.abort(message)
+
     def do_things_with_dashboard(self):
         """ If this Element is using the Dashboard, once its setter has been called, this method will be executed
 

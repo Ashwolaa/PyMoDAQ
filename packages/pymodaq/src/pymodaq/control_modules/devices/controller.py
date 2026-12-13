@@ -51,6 +51,7 @@ class Owner(StrEnum):
     these members are plain strings too (``Owner.SCAN == 'DAQ_Scan'``)."""
     SCAN = 'DAQ_Scan'  # a scan drives its scanned channels
     STATE = 'State'  # a state moves its controls while it is applied
+    SEQUENCER = 'Sequencer'  # a sequence drives the channels its elements use while it runs
     USER = 'user'  # a takeover from the Instruments panel
 
 

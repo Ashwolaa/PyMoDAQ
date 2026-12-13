@@ -11,6 +11,7 @@ from pymodaq.extensions.sequencer.utilities.states import (
 from qtpy import QtWidgets, QtCore
 
 
+from pymodaq.control_modules.devices.controller import Owner, OwnershipError
 from pymodaq.extensions.sequencer.utilities.element_factory import SeqEltBase, ElementError
 from pymodaq.extensions.sequencer.utilities.sequencer.model_view import SequenceTreeView, SequenceTreeModel, \
     SequenceWidgetDelegate
@@ -28,7 +29,15 @@ main_config = GlobalConfig()
 
 
 class Sequence(CustomExt):
+    """A tree of elements run by a state machine.
+
+    Started from its own Start button (or the Sequencer's), it claims every channel its elements, and the sequences
+    it calls, move or acquire (owner ``Sequencer``): another owner holding one refuses the start, nothing runs. They
+    are released when it ends or is stopped; a takeover of one of them (from the Instruments panel) stops it. A
+    sequence started by a Sequence element runs under its caller's claim.
+    """
     sequence_finished = QtCore.Signal()
+    not_started = QtCore.Signal(str)  # (why): a start refused - an invalid element, a channel driven by another owner
     name_changed = QtCore.Signal(str, str)
     params = []
 
@@ -40,6 +49,8 @@ class Sequence(CustomExt):
         self._model: SequenceTreeModel = None
 
         self.log_callback: Callable = None
+        self._claim = None  # what the run holds, when started by the user (see start_sequence)
+        self._caller: Optional['Sequence'] = None  # the sequence that started this one, through a Sequence element
 
         self.machine = QStateMachine()
         self.done_state = MyQFinalState()
@@ -232,22 +243,88 @@ class Sequence(CustomExt):
         """ Set a Callback for all element to log (if any) their data into the log h5 file"""
         self.log_callback = log_callback
 
-    def start_sequence(self,):
+    def used_keys(self, _seen: Optional[set] = None) -> list[str]:
+        """The channels moved or acquired by this sequence's elements and by the sequences it calls, each once"""
+        from pymodaq.extensions.sequencer.utilities.elements.sequence import SequenceElt
+        seen = set() if _seen is None else _seen
+        seen.add(self.title)
+        keys: list[str] = []
+        for elt in self.root_elt.get_elts(without_types=(AddButtonPlaceholder,)):
+            keys.extend(elt.used_keys())
+            if isinstance(elt, SequenceElt) and elt.sequence_obj is not None and elt.sequence not in seen:
+                keys.extend(elt.sequence_obj.used_keys(seen))
+        return list(dict.fromkeys(keys))
+
+    def start_sequence(self, *_args):
+        """Start the sequence as its own run: its channels are claimed first (see the class docstring)"""
+        self._caller = None
+        self._start(claim=True)
+
+    def start_as_sub_sequence(self, caller: 'Sequence'):
+        """Start the sequence from *caller*'s Sequence element: it runs under *caller*'s claim"""
+        self._caller = caller
+        self._start(claim=False)
+
+    def _start(self, claim: bool):
         self.set_action_enabled('start', False)
         self.recursive_disconnect_elts()
         self.label.setText('Machine starting')
         self.recursive_connect_elts()
         self.setup_machine()
         if not self.is_valid():
-            self.label.setText('Some elements are not valid, check the log')
+            self._refuse_start('Some elements are not valid, check the log')
+            return
+        if claim and not self._claim_channels():
             return
 
         self.machine.start()
 
-    def sequence_stopped(self):
-
+    def _refuse_start(self, message: str):
+        self.label.setText(message)
         self.set_action_enabled('start', True)
-        self.label.setText('Machine finished')
+        self.not_started.emit(message)
+
+    def _claim_channels(self) -> bool:
+        manager = self.dashboard.modules_manager
+        keys = [key for key in self.used_keys() if key in manager.modules_name]  # unknown ones: see is_valid
+        try:
+            self._claim = manager.claim(keys, Owner.SEQUENCER)
+        except (OwnershipError, KeyError) as error:
+            logger.error(f'The sequence {self.title} is not started: {error}')
+            self._refuse_start(f'Not started: {error}')
+            return False
+        manager.ownership_lost.connect(self._on_ownership_lost)
+        return True
+
+    def _release_channels(self):
+        if self._claim is None:
+            return
+        try:
+            self.dashboard.modules_manager.ownership_lost.disconnect(self._on_ownership_lost)
+        except (TypeError, RuntimeError):
+            pass
+        self._claim.release()
+        self._claim = None
+
+    def _on_ownership_lost(self, keys: list, previous: str, owner: str):
+        if previous == Owner.SEQUENCER and self.machine.isRunning():
+            self.abort(f'{", ".join(keys)} taken over by {owner}')
+
+    def abort(self, message: str):
+        """Stop the run because something went wrong (*message* says what): the sequence that started it too"""
+        logger.error(f'Sequence {self.title} stopped: {message}')
+        caller = self._caller
+        self.get_action('stop').trigger()
+        self.label.setText(f'Stopped: {message}')
+        if caller is not None:
+            caller.abort(message)
+
+    def sequence_stopped(self):
+        self._release_channels()
+        self._caller = None
+        self.set_action_enabled('start', True)
+        if not self.label.text().startswith('Stopped:'):
+            self.label.setText('Machine finished')
         self.sequence_finished.emit()
 
     def pause_sequence(self):

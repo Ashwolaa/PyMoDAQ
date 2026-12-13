@@ -5,6 +5,7 @@ from serializall import SerializableFactory
 
 from qtpy import QtCore, QtGui
 
+from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.control_modules.enums import ActionIconNames
 
 from pymodaq_utils.enums import StrEnum
@@ -167,11 +168,7 @@ class GrabElt(SeqEltBase):
 
         elif self.status == Status.SNAP:
             # trigger an async snap (but state holds until data has been acquired)
-            self.modules_manager.selected_detectors_name = self.selected
-            self.modules_manager.grab_data_with_callback(
-                callback=self._data_snapped,
-                detach_after_callback=True,
-            )
+            self.dashboard.modules_manager.read(self.selected, self._data_snapped, owner=Owner.SEQUENCER)
         else:
             # trigger a grab and immediately move on to the next state!
             for mod in self.get_selected_detectors():
@@ -179,9 +176,15 @@ class GrabElt(SeqEltBase):
                 mod.grab()
             self.done_signal.emit()
 
-    def _data_snapped(self, dte: DataToExport):
+    def _data_snapped(self, dte: DataToExport, missing: dict):
+        if missing:
+            self.fail(f'no data from {missing}')
+            return
         dte.name = dte[0].origin
         self.save_data(dte)  # emits the done_signal
+
+    def used_keys(self) -> list[str]:
+        return list(self.selected)
 
     def _save_grabbed_data(self, dte: DataToExport):
         """ Log data of a running grab without emitting the done_signal
