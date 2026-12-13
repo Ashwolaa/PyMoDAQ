@@ -56,7 +56,7 @@ class FakeCommonDocks:
         self.rows: dict[Role, list] = {Role.CONTROL: [], Role.MEASUREMENT: []}
         self.viewers: dict[str, tuple[str, QtWidgets.QWidget]] = {}
 
-    def add_row(self, role, toolbar, name):
+    def add_row(self, role, toolbar, align):
         self.rows[role].append(toolbar)
 
     def remove_row(self, role, toolbar):
@@ -132,6 +132,18 @@ def test_a_common_row_is_named_as_a_module_and_lines_up_its_columns_across_devic
     model.set_placement('stage/x', Placement.DEVICE)
     assert not x.caption_label.font().italic()  # among its device's rows: the compact name again
     assert not gain.get_action('gain_display_slot').action.isVisible()
+
+
+def test_a_common_row_s_source_button_names_its_key(host):
+    host, model, common, area = host
+    keys = []
+    host.source_clicked.connect(keys.append)
+    row = host.device('stage').rows['x']
+    assert row.get_action('x_source').action.isVisible()  # among legacy modules
+    row.source_button.click()
+    assert keys == ['stage/x']
+    model.set_placement('stage/x', Placement.DEVICE)
+    assert not row.get_action('x_source').action.isVisible()  # under its device's header: no source to show
 
 
 def test_the_device_dock_header_plus_menu_shows_and_hides_rows(host):
@@ -355,6 +367,15 @@ def test_a_devices_quantities_are_in_the_modules_manager(dashboard):
 
     dashboard.remove_devices()
     assert manager.actuators_name == [] and manager.detectors_name == []
+
+
+def test_a_row_s_source_button_shows_the_experiment_dock_at_its_quantity(dashboard):
+    dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=45, in_use={'x'})])
+    dashboard.show_instruments(False)
+    dashboard.device_host.device('stage').rows['x'].source_button.click()
+    assert not dashboard.instruments_dock.isHidden() and dashboard.is_action_checked('show_instruments')
+    [item] = list(dashboard.instruments_panel.item_param('stage/x').items)
+    assert dashboard.instruments_panel.tree.currentItem() is item
 
 
 def test_a_title_already_taken_is_not_loaded(dashboard):

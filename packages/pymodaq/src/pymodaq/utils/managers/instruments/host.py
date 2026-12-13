@@ -50,9 +50,10 @@ DEVICE_DOCK_SIZE = (400, 300)
 class CommonDocks(Protocol):
     """The docks a common row or viewer goes to, shared with the legacy modules"""
 
-    def add_row(self, role: Role, toolbar: QtWidgets.QToolBar, name: QtWidgets.QWidget) -> None:
-        """Stack *toolbar*, a row, with the actuators (controls) or the detectors (measurements), its *name*
-        lined up with the other rows' names there, legacy modules' included"""
+    def add_row(self, role: Role, toolbar: QtWidgets.QToolBar, align: dict[str, QtWidgets.QWidget]) -> None:
+        """Stack *toolbar*, a row, with the actuators (controls) or the detectors (measurements), the widgets of
+        *align* lined up with the other rows' there, legacy modules' included: ``'name'``, and ``'selector'`` (a
+        legacy module's plugin selector, a device row's source button)"""
 
     def remove_row(self, role: Role, toolbar: QtWidgets.QToolBar) -> None:
         ...
@@ -192,6 +193,7 @@ class DeviceHost(QObject):
     """
 
     message = Signal(str)  # a row's status line, prefixed with its device: for the host's status bar
+    source_clicked = Signal(str)  # a row's source button, with the row's key: show where it comes from
 
     def __init__(self, model: InstrumentsModel, common: CommonDocks, dockarea: DockArea,
                  settings_dock: Dock | None = None, grab_period_ms: float = DEFAULT_GRAB_PERIOD_MS,
@@ -314,10 +316,12 @@ class DeviceHost(QObject):
             self._remove_row(device, head)
 
     def _add_row(self, device: _Device, head: str) -> None:
+        title = device.instrument.title
         row = QuantityRow(device.instrument.controller, device.quantities[head], device.quantities,
                           device.merged_into(head), grab_period_ms=self.grab_period_ms, parent=self,
-                          caption=device.caption(head))  # its block sizes its name slot
-        title = device.instrument.title
+                          caption=device.caption(head),  # its block sizes its name slot
+                          source=f'{title} / {quantity_label(device.quantities[head])}')
+        row.source_clicked.connect(lambda key=device.key(head): self.source_clicked.emit(key))
         row.message.connect(device.bar.show_message)
         row.message.connect(lambda text, title=title: self.message.emit(f'{title}: {text}'))
         row.show_graph_toggled.connect(lambda channel, shown, device=device, head=head:
@@ -343,7 +347,7 @@ class DeviceHost(QObject):
         else:
             role = quantity_role(device.quantities[head])
             self._common_rows[role].add(row)
-            self.common.add_row(role, row.toolbar, row.caption_label)
+            self.common.add_row(role, row.toolbar, {'name': row.caption_label, 'selector': row.source_button})
             row.toolbar.show()
         device.placed[head] = placement
 
@@ -459,9 +463,8 @@ class DashboardCommonDocks:
         self.dashboard = dashboard
         self._viewer_docks: dict[str, Dock] = {}
 
-    def add_row(self, role: Role, toolbar: QtWidgets.QToolBar, name: QtWidgets.QWidget) -> None:
-        self.dashboard.compact_manager(role == Role.CONTROL).add_widget(toolbar, create_toolbar=False,
-                                                                        align={'name': name})
+    def add_row(self, role: Role, toolbar: QtWidgets.QToolBar, align: dict[str, QtWidgets.QWidget]) -> None:
+        self.dashboard.compact_manager(role == Role.CONTROL).add_widget(toolbar, create_toolbar=False, align=align)
 
     def remove_row(self, role: Role, toolbar: QtWidgets.QToolBar) -> None:
         self.dashboard.remove_from_compact_manager(role == Role.CONTROL, toolbar)

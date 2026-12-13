@@ -1333,9 +1333,18 @@ class DashBoard(CustomApp, LECOComponentMixin):
         # bound methods, not lambdas capturing self: PySide6 hides the slots the model holds from the garbage
         # collector, so a lambda made a cycle (dashboard -> model -> lambda -> dashboard) that was never freed
         self.device_host.message.connect(self._log_device_message)
+        self.device_host.source_clicked.connect(self._show_device_source)
         self.instruments_model.placement_changed.connect(self.save_layout_state_auto)
         self.instruments_model.in_use_changed.connect(self._device_in_use_changed)
         self.instruments_model.open_at_load_changed.connect(self._device_open_at_load_changed)
+
+    def _show_device_source(self, key: str) -> None:
+        """A device row's source button: the Experiment dock, at the row's quantity"""
+        self.show_instruments(True)
+        container = self.instruments_dock.container()
+        if hasattr(container, 'raiseDock'):  # in a group of tabs: its tab to the front (other containers have none)
+            container.raiseDock(self.instruments_dock)
+        self.instruments_panel.reveal(key)
 
     def _log_device_message(self, text: str) -> None:
         self.update_status(text, log_type='log')
