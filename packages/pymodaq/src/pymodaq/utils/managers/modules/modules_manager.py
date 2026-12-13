@@ -893,8 +893,12 @@ class ModulesManager(QObject, ParameterManager):
         refused: driven or acquired by another owner)"""
         default = float(config('pymodaq', 'hardware_module', 'grab_period_ms'))
         periods = period_ms or {}
+
+        def period_of(key: str) -> float:
+            period = periods.get(key)
+            return default if period is None else period
         return self._each_channel(keys, lambda source, name, key: source.start_acquisition(
-            name, periods.get(key) if periods.get(key) is not None else default, owner=owner))
+            name, period_of(key), owner=owner))
 
     def stop_acquisition(self, keys: Sequence[str], owner: Optional[str] = None) -> dict[str, str]:
         """Stop acquiring each channel of *keys* (see :meth:`start_acquisition`). Returns {key: why} for the channels
