@@ -50,12 +50,12 @@ DEVICE_DOCK_SIZE = (400, 300)
 class CommonDocks(Protocol):
     """The docks a common row or viewer goes to, shared with the legacy modules"""
 
-    def add_row(self, role: Role, toolbar: QtWidgets.QToolBar, align: dict[str, QtWidgets.QWidget]) -> None:
-        """Stack *toolbar*, a row, with the actuators (controls) or the detectors (measurements), the widgets of
-        *align* lined up with the other rows' there, legacy modules' included: ``'name'``, and ``'selector'`` (a
-        legacy module's plugin selector, a device row's source button)"""
+    def add_row(self, role: Role, row: QuantityRow) -> None:
+        """Stack *row* with the actuators (controls) or the detectors (measurements), as a legacy module's row:
+        its name and source button lined up with the modules' names and plugin selectors, reached by the dock's
+        lock and its actions on all rows (see :meth:`QuantityRow.collective_action`)"""
 
-    def remove_row(self, role: Role, toolbar: QtWidgets.QToolBar) -> None:
+    def remove_row(self, role: Role, row: QuantityRow) -> None:
         ...
 
     def add_viewer(self, name: str, title: str, widget: QtWidgets.QWidget) -> None:
@@ -347,7 +347,7 @@ class DeviceHost(QObject):
         else:
             role = quantity_role(device.quantities[head])
             self._common_rows[role].add(row)
-            self.common.add_row(role, row.toolbar, {'name': row.caption_label, 'selector': row.source_button})
+            self.common.add_row(role, row)
             row.toolbar.show()
         device.placed[head] = placement
 
@@ -359,7 +359,7 @@ class DeviceHost(QObject):
         else:
             role = quantity_role(device.quantities[head])
             self._common_rows[role].remove(row)
-            self.common.remove_row(role, row.toolbar)
+            self.common.remove_row(role, row)
         self._close_device_dock_if_empty(device)
 
     # ── Viewers: opened and closed by a row's Show Graph ─────────────────────
@@ -463,11 +463,13 @@ class DashboardCommonDocks:
         self.dashboard = dashboard
         self._viewer_docks: dict[str, Dock] = {}
 
-    def add_row(self, role: Role, toolbar: QtWidgets.QToolBar, align: dict[str, QtWidgets.QWidget]) -> None:
-        self.dashboard.compact_manager(role == Role.CONTROL).add_widget(toolbar, create_toolbar=False, align=align)
+    def add_row(self, role: Role, row: QuantityRow) -> None:
+        self.dashboard.compact_manager(role == Role.CONTROL).add_widget(
+            row.toolbar, create_toolbar=False, align={'name': row.caption_label, 'selector': row.source_button},
+            collective=row)
 
-    def remove_row(self, role: Role, toolbar: QtWidgets.QToolBar) -> None:
-        self.dashboard.remove_from_compact_manager(role == Role.CONTROL, toolbar)
+    def remove_row(self, role: Role, row: QuantityRow) -> None:
+        self.dashboard.remove_from_compact_manager(role == Role.CONTROL, row.toolbar)
 
     def add_viewer(self, name: str, title: str, widget: QtWidgets.QWidget) -> None:
         dock = Dock(name, size=VIEWER_DOCK_SIZE)  # the name is what the layout file stores

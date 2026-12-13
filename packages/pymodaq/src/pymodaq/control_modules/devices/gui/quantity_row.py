@@ -28,6 +28,9 @@ from pymodaq.control_modules.devices.gui.utils import (
 
 __all__ = ['QuantityRow']
 
+# the compact docks' actions on all their rows (snap, grab...), by name: the suffix of this row's own action
+COLLECTIVE_ACTIONS = {'snap': 'read', 'grab': 'grab', 'refresh_value': 'grab',
+                      'show_graph': 'show_graph', 'show_graphs': 'show_graph'}
 LED_SIZE = 12  # among its device's rows
 LEGACY_LED_SIZE = 20  # among legacy modules: their LED's size (MultistateLED's default)
 
@@ -77,6 +80,7 @@ class QuantityRow(QObject, ActionManager):
         self._grab_period_ms = grab_period_ms
         self._attached = True
         self._module_look = False  # see set_module_look
+        self._locked = False  # see set_locked
         channel = quantity.readback or self.name
         self.channels: list[str] = [self.name] + ([channel] if channel != self.name else []) + \
             [m.name for m in self._merged]
@@ -135,13 +139,34 @@ class QuantityRow(QObject, ActionManager):
             label.setFont(QtWidgets.QLabel().font())
         self._refresh_name_color()
 
+    def collective_action(self, name: str) -> QtWidgets.QWidgetAction | None:
+        """This row's action for the dock's action *name* on all its rows (see :data:`COLLECTIVE_ACTIONS`), on
+        the channel it displays; None if it has none"""
+        suffix = COLLECTIVE_ACTIONS.get(name)
+        if suffix is None or not self.has_action(f'{self._channel}_{suffix}'):
+            return None
+        return self.get_action(f'{self._channel}_{suffix}')
+
+    def set_locked(self, locked: bool) -> None:
+        """The dock's lock: everything that reads or writes the device is disabled; what only shows (name, LED,
+        source, display, Show Graph) stays enabled"""
+        self._locked = locked
+        self._enable(self.controller.connected)
+
     def _enable(self, connected: bool) -> None:
-        """Enable what can be clicked while the device is open, all but the name, LED and source button (which
-        stay enabled): nothing else is safe to click before it opens"""
+        """Enable what can be clicked while the device is open and the row unlocked: all but the name, LED and
+        source button, which stay enabled (nothing else is safe to click before the device opens); the lock
+        leaves what only shows enabled"""
         always = {self.caption_label, self.led, self.source_button}
+        shows = set(self.displays.values())
+        graphs = {self.get_action(f'{channel}_show_graph') for channel in self.channels
+                  if self.has_action(f'{channel}_show_graph')}
         for action in self.toolbar.actions():
-            if self.toolbar.widgetForAction(action) not in always:
-                action.setEnabled(connected)
+            widget = self.toolbar.widgetForAction(action)
+            if widget in always:
+                continue
+            locked = self._locked and widget not in shows and action not in graphs
+            action.setEnabled(connected and not locked)
 
     def _refresh_name_color(self) -> None:
         label = self.caption_label
@@ -172,6 +197,7 @@ class QuantityRow(QObject, ActionManager):
         row = self.name
         is_measurement = quantity.access is Access.MEASUREMENT
         channel = quantity.readback or row
+        self._channel = channel  # the one its display, read, grab and Show Graph are on
         has_display = is_measurement or bool(quantity.readback)
 
         label = QtWidgets.QLabel(self._caption or _caption(quantity))  # shown; the name stays the identifier

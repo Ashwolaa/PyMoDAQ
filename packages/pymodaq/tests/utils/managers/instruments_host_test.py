@@ -56,11 +56,11 @@ class FakeCommonDocks:
         self.rows: dict[Role, list] = {Role.CONTROL: [], Role.MEASUREMENT: []}
         self.viewers: dict[str, tuple[str, QtWidgets.QWidget]] = {}
 
-    def add_row(self, role, toolbar, align):
-        self.rows[role].append(toolbar)
+    def add_row(self, role, row):
+        self.rows[role].append(row.toolbar)
 
-    def remove_row(self, role, toolbar):
-        self.rows[role].remove(toolbar)
+    def remove_row(self, role, row):
+        self.rows[role].remove(row.toolbar)
 
     def add_viewer(self, name, title, widget):
         self.viewers[name] = (title, widget)
@@ -376,6 +376,23 @@ def test_a_row_s_source_button_shows_the_experiment_dock_at_its_quantity(dashboa
     assert not dashboard.instruments_dock.isHidden() and dashboard.is_action_checked('show_instruments')
     [item] = list(dashboard.instruments_panel.item_param('stage/x').items)
     assert dashboard.instruments_panel.tree.currentItem() is item
+
+
+def test_the_dock_s_lock_and_grab_all_reach_device_rows(dashboard, qtbot):
+    [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=46,
+                                                 in_use={'x', 'power'})])
+    qtbot.waitUntil(lambda: stage.initialized, timeout=3000)
+    rows = dashboard.device_host.device('stage').rows
+    detectors = dashboard.compact_detector_manager
+    detectors.get_action('grab').trigger()  # grab all
+    assert rows['power'].get_action('power_grab').isChecked()
+    detectors.get_action('grab').trigger()
+    assert not rows['power'].get_action('power_grab').isChecked()
+    dashboard.compact_actuator_manager.get_action('lock').trigger()
+    assert not rows['x'].value_widgets['x'].isEnabled()
+    assert rows['power'].get_action('power_read').isEnabled()  # another dock, its own lock
+    dashboard.compact_actuator_manager.get_action('lock').trigger()
+    assert rows['x'].value_widgets['x'].isEnabled()
 
 
 def test_a_title_already_taken_is_not_loaded(dashboard):

@@ -575,6 +575,28 @@ class TestModuleCompactDock:
         mgr.remove_widget(toolbar)
         assert short.width() == short.sizeHint().width()  # back to the longest name still there
 
+    def test_a_row_that_is_not_a_module_gets_the_collective_actions_and_the_lock(self, qtbot):
+        mgr = make_manager(qtbot, cls=DetectorCompactDock)
+        grab = _make_mock_action(checkable=True, checked=False)
+        row = MagicMock()
+        row.collective_action.side_effect = lambda name: grab if name == 'grab' else None
+        toolbar = QtWidgets.QToolBar()
+        mgr.add_widget(toolbar, create_toolbar=False, collective=row)
+        mgr._apply_to_modules('grab', checked=True)
+        grab.trigger.assert_called_once()
+        mgr._apply_to_modules('snap')  # it has no snap: nothing
+        mgr.toggle_lock(True)
+        row.set_locked.assert_called_with(True)
+        mgr.remove_widget(toolbar)
+        row.set_locked.assert_called_with(False)  # out of the dock, out of its lock
+
+    def test_a_row_added_to_a_locked_dock_is_locked(self, qtbot):
+        mgr = make_manager(qtbot, cls=DetectorCompactDock)
+        mgr.toggle_lock(True)
+        row = MagicMock()
+        mgr.add_widget(QtWidgets.QToolBar(), create_toolbar=False, collective=row)
+        row.set_locked.assert_called_with(True)
+
 
 # ── LOCKABLE_ACTIONS completeness ─────────────────────────────────────────────
 

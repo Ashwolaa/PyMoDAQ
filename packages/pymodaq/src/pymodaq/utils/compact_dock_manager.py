@@ -103,6 +103,7 @@ class _RowData:
     toolbar: QtWidgets.QWidget
     module: object = None   # DAQ_Move | DAQ_Viewer | None
     align: dict = field(default_factory=dict)  # {group_name: widget}, for a row that is not a module's
+    collective: object = None  # a row that is not a module's, reached by the collective actions and the lock
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -267,7 +268,7 @@ class CompactDockManager(QtCore.QObject, ActionManager):
 
     def add_widget(self, widget: QtWidgets.QWidget,
                    create_toolbar: bool = True,
-                   module=None, align: Optional[dict] = None):
+                   module=None, align: Optional[dict] = None, collective=None):
         """Add a row to the compact dock.
 
         Parameters
@@ -284,6 +285,10 @@ class CompactDockManager(QtCore.QObject, ActionManager):
         align:
             For a row that is not a module's: ``{group_name: widget}``, lined up with the modules' widgets of
             the same group (``'name'``...) by a subclass that aligns its rows.
+        collective:
+            For a row that is not a module's: an object with ``collective_action(name) -> QAction | None`` (its
+            action for the dock's action *name* on all rows: ``'snap'``, ``'grab'``...) and
+            ``set_locked(locked)``, reached by a subclass's collective actions and lock.
         """
         if create_toolbar:
             toolbar = QtWidgets.QToolBar()
@@ -297,7 +302,8 @@ class CompactDockManager(QtCore.QObject, ActionManager):
             self.main_window.addToolBarBreak(self.toolbar_area)
         self.main_window.addToolBar(self.toolbar_area, toolbar)
 
-        self._rows[widget] = _RowData(toolbar=toolbar, module=module, align=dict(align or {}))
+        self._rows[widget] = _RowData(toolbar=toolbar, module=module, align=dict(align or {}),
+                                      collective=collective)
 
     def remove_widget(self, widget: QtWidgets.QWidget) -> bool:
         """Remove a row from the compact dock.
@@ -482,16 +488,21 @@ class ModuleCompactDock(CompactDockManager):
         return is_empty
 
     def add_widget(self, widget: QtWidgets.QWidget, create_toolbar: bool = True, module=None,
-                   align: Optional[dict] = None):
-        super().add_widget(widget, create_toolbar=create_toolbar, module=module, align=align)
+                   align: Optional[dict] = None, collective=None):
+        super().add_widget(widget, create_toolbar=create_toolbar, module=module, align=align,
+                           collective=collective)
         if align:
             self._update_alignment()
+        if collective is not None and self.is_locked:
+            collective.set_locked(True)
 
     def remove_widget(self, widget: QtWidgets.QWidget) -> bool:
-        aligned = widget in self._rows and bool(self._rows[widget].align)
+        row = self._rows.get(widget)
         is_empty = super().remove_widget(widget)
-        if aligned:
+        if row is not None and row.align:
             self._update_alignment()
+        if row is not None and row.collective is not None:
+            row.collective.set_locked(False)  # the lock is this dock's
         return is_empty
 
     # ── Alignment hook ────────────────────────────────────────────────────────
@@ -538,10 +549,12 @@ class ModuleCompactDock(CompactDockManager):
             slot is always called with the correct value.
             Pass ``None`` for non-checkable (one-shot) actions.
         """
-        for module in self.modules:
-            if not module.ui.has_action(action_name):
+        actions = [module.ui.get_action(action_name) for module in self.modules if module.ui.has_action(action_name)]
+        actions += [row.collective.collective_action(action_name) for row in self._rows.values()
+                    if row.collective is not None]
+        for action in actions:
+            if action is None:
                 continue
-            action = module.ui.get_action(action_name)
             if checked is None:
                 action.trigger()
             elif action.isChecked() != checked:
@@ -563,6 +576,9 @@ class ModuleCompactDock(CompactDockManager):
                 widget = getattr(module.ui.get_action(name), 'widget', None)
                 if widget is not None:
                     widget.setEnabled(not locked)
+        for row in self._rows.values():
+            if row.collective is not None:
+                row.collective.set_locked(locked)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
