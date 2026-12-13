@@ -380,6 +380,41 @@ def test_row_names_given_at_adding_are_unique(stage, registry, caplog):
     assert model.row_name('stage2/x') == 'Delay'
 
 
+class GainStage(Stage):
+    gain = control(lo=0, hi=5)  # a second control with a row of its own: one a row can switch to
+
+
+@pytest.fixture
+def gain_stage(registry):
+    controller = registry.attach(HardwareKey(hardware_class=GainStage, controller_id=9), GainStage)
+    return DeviceInstrument(controller, 'stage')
+
+
+def test_switching_a_row_moves_its_name_tick_and_placement(gain_stage):
+    stage = gain_stage
+    model = InstrumentsModel()
+    model.add(stage, in_use={'x'}, names={'x': 'Delay'})
+    model.set_placement('stage/x', Placement.DEVICE)
+    events = []
+    model.row_switched.connect(lambda old, new: events.append(('switched', old, new)))
+    model.in_use_changed.connect(lambda key, used: events.append(('in use', key, used)))
+    model.switch_row('stage/x', 'stage/gain')
+    assert events[:3] == [('switched', 'stage/x', 'stage/gain'), ('in use', 'stage/x', False),
+                          ('in use', 'stage/gain', True)]  # moved first, then the usual write-backs
+    assert model.row_name('stage/gain') == 'Delay' and model.given_row_name('stage/x') == ''
+    assert model.placement('stage/gain') == Placement.DEVICE
+
+
+def test_a_row_switches_only_to_a_free_quantity_of_its_device_and_role(gain_stage):
+    stage = gain_stage
+    model = InstrumentsModel()
+    model.add(stage, in_use={'x', 'gain', 'power'})
+    with pytest.raises(ValueError, match='already shown'):
+        model.switch_row('stage/x', 'stage/gain')
+    with pytest.raises(ValueError, match='role'):
+        model.switch_row('stage/x', 'stage/power')
+
+
 def test_the_search_filters_the_tree(panel):
     panel.search_settings_slot('readback')
     assert tree(panel.settings) == {'stage': {'X': {'X readback': {}}}}

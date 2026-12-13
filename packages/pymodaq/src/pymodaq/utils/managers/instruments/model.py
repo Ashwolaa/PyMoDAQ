@@ -458,6 +458,7 @@ class InstrumentsModel(QObject):
     in_use_changed = Signal(str, bool)  # (quantity key, in use)
     placement_changed = Signal(str, str)  # (row key, Placement)
     row_name_changed = Signal(str, str)  # (row key, its name as given: '' for its default one)
+    row_switched = Signal(str, str)  # (old row key, new row key): a row now shows another quantity, see switch_row
     details_changed = Signal(object)  # a LegacyInstrument whose details changed
     open_at_load_changed = Signal(str, bool)  # (device title, open at load)
 
@@ -649,6 +650,44 @@ class InstrumentsModel(QObject):
         else:
             self._names.pop(row_key, None)
         self.row_name_changed.emit(row_key, name)
+
+    def switch_row(self, row_key: str, new_key: str) -> None:
+        """Show another quantity of the same device and role in the row *row_key*: the row keeps its name and its
+        place, *row_key* is no longer in use, *new_key* is
+
+        :attr:`row_switched` goes first, so that a host moves the row instead of removing one and adding another;
+        then the usual :attr:`in_use_changed`, :attr:`placement_changed` and :attr:`row_name_changed`, for those
+        that write them back.
+
+        Raises
+        ------
+        ValueError
+            if *new_key* is another device's, of another role, or already in use
+        """
+        if row_key == new_key:
+            return
+        old_title, _ = split_key(row_key)
+        new_title, _ = split_key(new_key)
+        if new_key not in self._placement or row_key not in self._placement or old_title != new_title:
+            raise ValueError(f'{row_key} cannot show {new_key}: not a row of the same device')
+        if self.item(new_key).role != self.item(row_key).role:
+            raise ValueError(f'{row_key} cannot show {new_key}: not the same role')
+        if self.is_in_use(new_key):
+            raise ValueError(f'{new_key} is already shown, in the row {self.row_name(new_key)!r}')
+        old_placement, new_placement = self._placement[row_key], self._placement[new_key]
+        old_given, new_given = self._names.pop(row_key, ''), self._names.pop(new_key, '')
+        if old_given:
+            self._names[new_key] = old_given
+        self._in_use[row_key], self._in_use[new_key] = False, True
+        self._placement[new_key] = old_placement
+        self.row_switched.emit(row_key, new_key)
+        self.in_use_changed.emit(row_key, False)
+        self.in_use_changed.emit(new_key, True)
+        if new_placement != old_placement:
+            self.placement_changed.emit(new_key, str(old_placement))
+        if old_given or new_given:
+            self.row_name_changed.emit(row_key, '')
+            self.row_name_changed.emit(new_key, old_given)
 
     # ── Placement ────────────────────────────────────────────────────────────
 

@@ -305,6 +305,22 @@ class CompactDockManager(QtCore.QObject, ActionManager):
         self._rows[widget] = _RowData(toolbar=toolbar, module=module, align=dict(align or {}),
                                       collective=collective)
 
+    def replace_widget(self, old: QtWidgets.QWidget, new: QtWidgets.QToolBar, module=None,
+                       align: Optional[dict] = None, collective=None) -> None:
+        """Put the toolbar *new* in place of the row *old*, where it is in the dock (the arguments as for
+        :meth:`add_widget`, *new* being a toolbar)"""
+        row = self._rows[old]
+        self._configure_toolbar(new)
+        self.main_window.insertToolBar(row.toolbar, new)  # just before it, after the break before it
+        self.main_window.removeToolBar(row.toolbar)
+        if old is not row.toolbar:
+            row.toolbar.deleteLater()
+        self._rows = {(new if widget is old else widget):
+                      (_RowData(toolbar=new, module=module, align=dict(align or {}), collective=collective)
+                       if widget is old else data)
+                      for widget, data in self._rows.items()}
+        new.show()
+
     def remove_widget(self, widget: QtWidgets.QWidget) -> bool:
         """Remove a row from the compact dock.
 
@@ -493,6 +509,16 @@ class ModuleCompactDock(CompactDockManager):
                            collective=collective)
         if align:
             self._update_alignment()
+        if collective is not None and self.is_locked:
+            collective.set_locked(True)
+
+    def replace_widget(self, old: QtWidgets.QWidget, new: QtWidgets.QToolBar, module=None,
+                       align: Optional[dict] = None, collective=None) -> None:
+        previous = self._rows[old]
+        super().replace_widget(old, new, module=module, align=align, collective=collective)
+        self._update_alignment()
+        if previous.collective is not None:
+            previous.collective.set_locked(False)
         if collective is not None and self.is_locked:
             collective.set_locked(True)
 
