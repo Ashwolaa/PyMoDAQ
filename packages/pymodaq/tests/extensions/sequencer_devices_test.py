@@ -379,3 +379,19 @@ def test_a_sequence_on_a_device_is_saved_and_loaded_by_keys(sequencer_with_a_dev
     logged = run(sequencer, qtbot)
     assert Stage.writes == [('x', 3.), ('x', 0.), ('x', 1.)]
     assert [float(dwa.value()) for dte in logged for dwa in dte if dwa.name == 'power'] == [0., 10.]
+
+
+def test_the_move_editor_offers_and_edits_a_device_control(sequencer_with_a_device, qtbot):
+    _dashboard, sequencer = sequencer_with_a_device
+    move: MoveElt = add_element(sequencer, 'move')
+    editor = move.create_widget()
+    qtbot.addWidget(editor)
+    settings = editor.settings
+
+    settings.addNew(('stage/x',))  # as the editor's Add menu does
+    settings.child('stage/x').setValue(0.0025)  # shown in SI units with a prefix (2.5 mm), as for a DAQ_Move
+
+    assert settings.child('stage/x').opts['suffix'] == 'm'
+    assert move.used_keys() == ['stage/x']
+    run(sequencer, qtbot)
+    assert Stage.writes == [('x', pytest.approx(2.5))]  # in the control's own units
