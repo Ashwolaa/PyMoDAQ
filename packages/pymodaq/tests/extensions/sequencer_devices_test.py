@@ -6,13 +6,21 @@ import numpy as np
 import pytest
 from qtpy import QtCore
 
+from pymodaq_gui.managers.settings.subentries import SubEntry
+from pymodaq_gui.parameter import Parameter
+from pymodaq_gui.parameter.utils import ParameterWithPath
+
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control, measurement
+from pymodaq.control_modules.enums import DAQTypesEnum
 from pymodaq.extensions.sequencer.sequencer import Sequencer
 from pymodaq.extensions.sequencer.utilities.elements.grab import GrabElt, Status
 from pymodaq.extensions.sequencer.utilities.elements.move import MoveElt
 from pymodaq.extensions.sequencer.utilities.elements.scanner import ScannerElt
 from pymodaq.utils.managers.experiment.devices import DeviceInfo
+from pymodaq.utils.managers.state import state_manager as state_manager_module
+from pymodaq.utils.managers.state.state_manager import StateManager
+from pymodaq.utils.managers.state.subentries import StateSubEntryHandlerTypes
 from pymodaq.utils.plugin_testing import loaded_extension
 
 
@@ -192,7 +200,6 @@ def test_a_failed_move_stops_the_run(sequencer_with_a_device, qtbot, monkeypatch
 
 def test_legacy_modules_are_driven_as_before(sequencer_with_a_device, qtbot):
     """Move and Grab on a legacy DAQ_Move / DAQ_Viewer (the mock plugins) go through the same interface"""
-    from pymodaq.control_modules.enums import DAQTypesEnum
     dashboard, sequencer = sequencer_with_a_device
     creator = dashboard.module_creator
     mover = creator.create_actuator('mover', 'Mock', None)
@@ -292,3 +299,61 @@ def test_a_threshold_condition_reads_a_device_measurement_as_the_run(sequencer_w
     assert len(inside) == 2  # 10, 20: below; 30: done
     assert set(readings) == {'Sequencer'}
     assert controller.owner_of('power') is None
+
+
+@pytest.fixture
+def a_state(sequencer_with_a_device, monkeypatch):
+    """a_state(steps, experiment='default'): the state 'to_four' of these steps, offered by the state manager as if
+    saved for the loaded experiment *experiment*"""
+    dashboard, _sequencer = sequencer_with_a_device
+    state_manager = dashboard.state_manager
+    dashboard.experiment_manager.set_entry_applied(True)
+    monkeypatch.setattr(state_manager, 'save_new_history_entry', lambda: None)
+    monkeypatch.setattr(StateManager, 'experiment_filename', property(lambda self: 'default'))
+    monkeypatch.setattr(StateManager, 'entries', property(lambda self: ['to_four']))
+
+    def make(steps: list, experiment: str = 'default'):
+        monkeypatch.setattr(type(state_manager.experiment_manager), 'applied_entry_name',
+                            property(lambda self: experiment))
+        monkeypatch.setattr(state_manager_module, 'read_binary_and_deserialize', lambda path: [False] + steps)
+    return make
+
+
+def actuator_step(key: str, value: float):
+    return SubEntry(StateSubEntryHandlerTypes.ACTUATOR_VALUE, key, setting=ParameterWithPath(
+        parameter=Parameter.create(title='Actuator Value', name='ActuatorValue', type='float', value=value,
+                                   suffix='mm'), path=()))
+
+
+def test_a_state_element_moves_the_controls_the_run_holds(sequencer_with_a_device, a_state, qtbot):
+    dashboard, sequencer = sequencer_with_a_device
+    controller = dashboard.devices[0].controller
+    a_state([actuator_step('stage/x', 4.)])
+    move: MoveElt = add_element(sequencer, 'move')
+    move._actuator_and_value.add_update_actuator('stage/x', 1., 'mm')
+    state = add_element(sequencer, 'state')
+    state.state = 'to_four'
+    owners = []
+    state.done_signal.connect(lambda: owners.append(controller.owner_of('x')))
+
+    assert sequencer.main_sequence.used_keys() == ['stage/x']
+    run(sequencer, qtbot)
+
+    assert Stage.writes == [('x', 1.), ('x', 4.)]
+    assert owners == ['Sequencer']  # the state did not take it, nor let go of it
+    assert controller.owner_of('x') is None
+    assert 'Stopped' not in sequencer.main_sequence.label.text()
+
+
+def test_a_refused_state_stops_the_run(sequencer_with_a_device, a_state, qtbot):
+    _dashboard, sequencer = sequencer_with_a_device
+    a_state([actuator_step('stage/x', 4.)], experiment='another one')
+    state = add_element(sequencer, 'state')
+    state.state = 'to_four'
+    move: MoveElt = add_element(sequencer, 'move')
+    move._actuator_and_value.add_update_actuator('stage/x', 1., 'mm')
+
+    run(sequencer, qtbot)
+
+    assert Stage.writes == []
+    assert 'Stopped' in sequencer.main_sequence.label.text()

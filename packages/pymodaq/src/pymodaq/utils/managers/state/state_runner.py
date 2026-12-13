@@ -12,7 +12,7 @@ from pymodaq_gui.managers.settings.subentries import SubEntry, SubEntryHandler, 
 from pymodaq_gui.parameter import Parameter
 
 from pymodaq.utils.managers.state.concepts import StateConcept
-from pymodaq.utils.managers.state.subentries import StateSubEntryHandler, StateSubEntryHandlerTypes
+from pymodaq.utils.managers.state.subentries import STATE_OWNER, StateSubEntryHandler, StateSubEntryHandlerTypes
 
 ser_factory = SerializableFactory()
 
@@ -153,8 +153,10 @@ class StateRunner(SubEntryRunner):
                  parallel: bool = False,
                  state_name: str = None,
                  entry_folder: Path = None,
-                 state_stack: tuple[str, ...] = ()):
+                 state_stack: tuple[str, ...] = (),
+                 owner: str = STATE_OWNER):
         self.state_name = state_name
+        self.owner = owner
         self.state_stack = tuple(state_stack) + ((state_name,) if state_name is not None else ())
         self.entry_folder = entry_folder
         self.actuators = actuators
@@ -172,7 +174,7 @@ class StateRunner(SubEntryRunner):
     def _handler_kwargs(self, ind: int) -> dict:
         return dict(actuators=self.actuators, detectors=self.detectors, extensions=self.extensions,
                     devices=self.devices, dashboard=self.dashboard, blocking=self.blocking,
-                    entry_folder=self.entry_folder, state_stack=self.state_stack)
+                    entry_folder=self.entry_folder, state_stack=self.state_stack, owner=self.owner)
 
     @property
     def writing(self) -> bool:

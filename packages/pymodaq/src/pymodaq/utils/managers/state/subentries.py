@@ -88,6 +88,7 @@ class StateSubEntryHandler(SubEntryHandler):
                  blocking: bool = True,
                  entry_folder: Path = None,
                  state_stack: tuple[str, ...] = (),
+                 owner: str = STATE_OWNER,
                  **kwargs,
                  ):
 
@@ -104,6 +105,7 @@ class StateSubEntryHandler(SubEntryHandler):
         # sub-entries referring to other states
         self.entry_folder = entry_folder
         self.state_stack = tuple(state_stack)
+        self.owner = owner  # who moves the controls: the state, or the run applying it (a sequence)
 
     @property
     def modules_and_devices(self) -> list[str]:
@@ -219,7 +221,7 @@ class ActuatorValueSubEntryHandler(StateSubEntryHandler):
         dwa = DataActuator(entry.module_name, data=entry.setting.parameter.value(), units=units)
         self.writing = True
         self._reported = False  # whether the state was told this sub-entry is over (executed or failed)
-        manager.write(DataToExport('state', data=[dwa]), self._on_written, owner=STATE_OWNER,
+        manager.write(DataToExport('state', data=[dwa]), self._on_written, owner=self.owner,
                       timeout_s=config('pymodaq', 'actuator', 'polling_timeout_s'))
         if not self.blocking and not self._reported:  # started: the state goes on
             self._report()
@@ -550,7 +552,7 @@ class StateEntryHandler(StateSubEntryHandler):
             subentries, SubEntryHandlerFactory(), self.model, self.settings,
             actuators=self.actuators, detectors=self.detectors, extensions=self.extensions,
             devices=self.devices, dashboard=dashboard, blocking=blocking, parallel=parallel,
-            state_name=name, entry_folder=self.entry_folder, state_stack=self.state_stack)
+            state_name=name, entry_folder=self.entry_folder, state_stack=self.state_stack, owner=self.owner)
         self._runner.finished.connect(self._on_state_applied)
         self._runner.write_ended.connect(self.write_ended)
         self._runner.start()

@@ -137,6 +137,7 @@ class StateManager(DashboardMixin, SettingsManager):
     settings_handler = StateSubEntryHandlerTypes.SETTINGS
     actuator_moved = QtCore.Signal(DataActuator)
     concept_changed = QtCore.Signal(object)  # the StateConcept of the state, or None, once the user changed it
+    not_applied = QtCore.Signal(str)  # (why) a state refused: nothing applied (another experiment, controls driven)
     own_modules_manager = False  # only looks modules up: the ones of the dashboard
     blocking_execution = True  # initial state of the 'blocking_execution' action
     _blocking_subentries = True  # whether the sub-entries wait for their modules, see execute_entry
@@ -144,6 +145,7 @@ class StateManager(DashboardMixin, SettingsManager):
     _shown_settings_signature: bytes | str | None = None  # settings of the modules the tree was built from
     _blocking_in_parallel = True  # value of the 'blocking_execution' action to restore in parallel mode
     _claim = None  # the controls held while a state is applied, see _claim_controls
+    _owner: str = STATE_OWNER  # who applies the current state: itself, or a run (see execute_entry's owner)
     _concept: StateConcept | None = None  # what the state is about, saved in its header
 
     def __init__(self,
@@ -281,6 +283,9 @@ class StateManager(DashboardMixin, SettingsManager):
             When blocking the caller, stop waiting after this number of seconds (the state keeps being applied, a
             warning is logged and ``entry_applied`` stays False until it is). Default to the ``execution_timeout_s``
             entry of the ``state`` section of the configuration (0, the default, means no timeout).
+        owner: str
+            (keyword) Who applies the state, when a run does it (a sequence: ``Sequencer``): see
+            :meth:`_execute_entry`. A refused state emits ``not_applied``.
         """
         if self._execution_pending:
             logger.warning(f'The state {self.entry} is still being applied, '
@@ -351,24 +356,31 @@ class StateManager(DashboardMixin, SettingsManager):
         if self._execution_pending:
             logger.warning(f'The state {self.entry} is not applied yet after {timeout} s')
 
-    def _execute_entry(self, entry_path: Path = None, **kwargs) -> None | bool:
+    def _execute_entry(self, entry_path: Path = None, owner: str | None = None, **kwargs) -> None | bool:
         """Applies the entry from the given file in the manager.
 
         Parameters:
         -----------
         file : Path
             The path to the state file to be applied.
+        owner: str
+            Who applies it (``execute_entry(owner=...)``): a run holding some of its controls (a sequence) moves
+            them as itself; the state claims, as that owner, only the others, and releases only those. Default:
+            the state itself (``State``)
         """
         if entry_path is None:
             entry_path = self.entry_filepath
+        self._owner = owner if owner is not None else STATE_OWNER
 
         # the entry has just been loaded: the actions reflect the options stored in it
         self._resolve_blocking()
         self.config_subentries = self._subentries_from_data(read_binary_and_deserialize(entry_path))
 
         if self.experiment_manager.applied_entry_name != self.experiment_filename:
-            logger.warning(f'The current state is referring to the experiment: {self.experiment_filename} '
-                           f'while the current applied experiment is: {self.experiment_manager.applied_entry_name}')
+            message = (f'The current state is referring to the experiment: {self.experiment_filename} '
+                       f'while the current applied experiment is: {self.experiment_manager.applied_entry_name}')
+            logger.warning(message)
+            self.not_applied.emit(message)
             return False
 
         if not self._claim_controls():
@@ -386,21 +398,34 @@ class StateManager(DashboardMixin, SettingsManager):
         self.runner.start()
         return None
 
+    def controls_moved_by(self, name: str) -> list[str]:
+        """The Dashboard's controls the state *name* (and the states it includes) moves; [] if it cannot be read"""
+        try:
+            subentries = self._subentries_from_data(read_binary_and_deserialize(self.entry_path_from_name(name)))
+        except Exception as error:
+            logger.warning(f'The state {name} could not be read: {error}')
+            return []
+        actuators = self.dashboard.modules_manager.actuators_name
+        return [key for key in moved_actuators(subentries, self.get_entry_folder(), (name,)) if key in actuators]
+
     def _claim_controls(self) -> bool:
-        """Claim the controls the state and the ones it includes move, as ``State``, until they are all moved (see :meth:`_release_controls`).
-        Refused, nothing is applied: another owner (a scan...) drives one of them."""
+        """Claim the controls the state and the ones it includes move, as ``State`` (or the run applying it), until they
+        are all moved (see :meth:`_release_controls`). Refused, nothing is applied: another owner (a scan...) drives
+        one of them."""
         manager = self.dashboard.modules_manager
         keys = [name for name in moved_actuators(self.config_subentries, self.get_entry_folder(), (self.entry,))
                 if name in manager.actuators_name]  # unknown ones fail alone
         if self._claim is not None:  # a move of the previous execution still under way: this one takes over
             self._claim.release()
             self._claim = None
+        keys = [key for key in keys if manager.owner_of(key) != self._owner]  # the run applying it holds the rest
         if not keys:
             return True
         try:
-            self._claim = manager.claim(keys, STATE_OWNER)
+            self._claim = manager.claim(keys, self._owner)
         except OwnershipError as error:
             logger.error(f'The state {self.entry} is not applied: {error}')
+            self.not_applied.emit(f'The state {self.entry} is not applied: {error}')
             return False
         return True
 
@@ -419,7 +444,7 @@ class StateManager(DashboardMixin, SettingsManager):
                            actuators=self.actuators, detectors=self.detectors, extensions=self.extensions,
                            devices=self.devices, dashboard=self.dashboard, blocking=self._blocking_subentries,
                            parallel=self.is_action_checked('parallel_execution'),
-                           state_name=self.entry, entry_folder=self.get_entry_folder())
+                           state_name=self.entry, entry_folder=self.get_entry_folder(), owner=self._owner)
 
     @staticmethod
     def _subentries_from_data(data: list) -> list:
