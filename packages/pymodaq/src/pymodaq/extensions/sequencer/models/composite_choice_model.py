@@ -110,6 +110,10 @@ class CompositeChoiceModel(ChoiceModelBase):
         else:  # XOR: true if an odd number of conditions are true
             return sum(results) % 2 == 1
 
+    def used_keys(self) -> list[str]:
+        return list(dict.fromkeys(key for row in self._condition_rows()
+                                  for key in self._conditions[row.name()].used_keys()))
+
     def check_set_is_valid(self):
         """ Check if the current settings of this model are valid """
         if len(self._condition_rows()) == 0:

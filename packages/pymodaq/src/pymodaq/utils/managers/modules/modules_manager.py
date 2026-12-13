@@ -3,7 +3,7 @@ from functools import partial
 import itertools
 import warnings
 import numpy as np
-from typing import List, Union, TYPE_CHECKING, Optional, Sequence, Callable, Any, Iterator, cast
+from typing import List, Union, TYPE_CHECKING, Optional, Sequence, Callable, Any, Iterator, Mapping, cast
 
 from pymodaq.control_modules.enums import MoveType
 from pymodaq.control_modules.viewer_utility_classes import HW_SETTINGS_KEY as DETECTOR_SETTINGS_KEY
@@ -883,6 +883,37 @@ class ModulesManager(QObject, ParameterManager):
         """Who triggers the channel *key* now, None if nobody claimed it"""
         source, name = self.source_of(key)
         return source.owner_of(name)
+
+    def start_acquisition(self, keys: Sequence[str], owner: Optional[str] = None,
+                          period_ms: Optional[Mapping[str, Optional[float]]] = None) -> dict[str, str]:
+        """Acquire each channel of *keys* continuously, until :meth:`stop_acquisition`: a device's quantity is polled
+        by *owner* every *period_ms[key]* ms (from the end of a reading to the next; by default the config's
+        ``hardware_module/grab_period_ms``), and stops with *owner*'s claim; a legacy detector grabs with its own
+        settings. Readings reach :meth:`listen`'s callbacks. Returns {key: why} for the channels not started (unknown,
+        refused: driven or acquired by another owner)"""
+        default = float(config('pymodaq', 'hardware_module', 'grab_period_ms'))
+        periods = period_ms or {}
+
+        def period_of(key: str) -> float:
+            period = periods.get(key)
+            return default if period is None else period
+        return self._each_channel(keys, lambda source, name, key: source.start_acquisition(
+            name, period_of(key), owner=owner))
+
+    def stop_acquisition(self, keys: Sequence[str], owner: Optional[str] = None) -> dict[str, str]:
+        """Stop acquiring each channel of *keys* (see :meth:`start_acquisition`). Returns {key: why} for the channels
+        not stopped (unknown, refused: another owner's acquisition)"""
+        return self._each_channel(keys, lambda source, name, key: source.stop_acquisition(name, owner=owner))
+
+    def _each_channel(self, keys: Sequence[str], do: Callable[[Source, str, str], Any]) -> dict[str, str]:
+        failed: dict[str, str] = {}
+        for key in keys:
+            try:
+                source, name = self.source_of(key)
+                do(source, name, key)
+            except Exception as e:  # reported, not raised: the others go on
+                failed[key] = str(e)
+        return failed
 
     def listen(self, key: str, callback: Callable[[DataWithAxes], Any]) -> Callable[[], None]:
         """Call *callback(data)* with every reading of the channel *key*, whoever triggered it (passive: it triggers

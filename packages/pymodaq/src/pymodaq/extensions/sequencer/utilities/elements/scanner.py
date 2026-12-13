@@ -6,6 +6,7 @@ from serializall import SerializableFactory
 from qtpy import QtCore, QtWidgets
 
 
+from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.control_modules.enums import MoveType
 from pymodaq.utils.managers.modules import ModuleType
 from pymodaq.utils.scanner.scanner import Orientation
@@ -45,6 +46,7 @@ class ScannerElt(SeqEltBase):
 
         self._actuators_all_to_restore: list[str] = None
         self._actuators_selected_to_restore: list[str] = None
+        self._scanner_dict_to_restore: dict[str, Any] | None = None  # loaded before its actuators exist
 
     def initialize_element(self):
         self._ind_execute = 0
@@ -70,8 +72,13 @@ class ScannerElt(SeqEltBase):
                                                                          mod=ModuleType.Actuator))
             self._actuators_selected_to_restore = None
 
-        self.scanner.actuators_all = act_all_to_restore
-        self.scanner.actuators = act_selected_to_restore
+        if self._scanner_dict_to_restore is not None:
+            # changing the actuators rebuilds the scanner with its defaults: the loaded settings come back after
+            loaded, self._scanner_dict_to_restore = self._scanner_dict_to_restore, None
+            self.scanner.from_dict(dict(loaded, actuators=act_all_to_restore, selected=act_selected_to_restore))
+        else:
+            self.scanner.actuators_all = act_all_to_restore
+            self.scanner.actuators = act_selected_to_restore
 
     def _create_widget(self, base_widget: WidgetWithToolbar) -> WidgetWithToolbar:
         self._editor_scanner = Scanner(actuators=self.scanner.actuators_all,
@@ -119,12 +126,8 @@ class ScannerElt(SeqEltBase):
         if self._ind_execute < self.scanner.n_steps:
             step = self._ind_execute
             next_values = self.scanner.positions_at(step)
-            self.dashboard.modules_manager.move_actuators_with_callback(
-                dte_act = next_values,
-                mode= MoveType.ABS,
-                callback = functools.partial(self._on_move_done, step=step),
-                do_connect_modules=True,
-                detach_after_callback=True)
+            self.dashboard.modules_manager.write(next_values, functools.partial(self._on_move_done, step=step),
+                                                 mode=MoveType.ABS, owner=Owner.SEQUENCER)
 
             """ This will execute the children state and its bundled elements n_repeat times"""
             self._ind_execute += 1
@@ -136,7 +139,7 @@ class ScannerElt(SeqEltBase):
             self._ind_execute = 0
             self.done_signal.emit()
 
-    def _on_move_done(self, dte: DataToExport, step: int):
+    def _on_move_done(self, dte: DataToExport, failed: dict, step: int):
         """ Called once the current step is done
 
         Parameters
@@ -144,13 +147,22 @@ class ScannerElt(SeqEltBase):
         dte: DataToExport
             Contains the actuators dwa at the moment when the move has been set as done
             (may be slightly different from the actual target dwa due to epsilon)
+        failed: dict
+            The actuators that did not get there, and why: the run stops
         step: int
             Index of the scan step that has just been reached. It cannot be read from self._ind_execute that has
             already been incremented to prepare the next step (and is n_steps after the last one)
         """
+        if failed:
+            self._ind_execute = 0
+            self.fail(f'move of step {step} failed: {failed}')
+            return
         self.save_data(self.scanner.positions_at(step), done=False)
 
         self.children_signal.emit()  # triggers the execution of this elt's first child
+
+    def used_keys(self) -> list[str]:
+        return [actuator.title for actuator in self.scanner.actuators]
 
     def to_dict_custom(self) -> dict[str, Any]:
         """ adds attribute to a dict in order to produce a human readable
@@ -167,6 +179,7 @@ class ScannerElt(SeqEltBase):
         #loading from file implies actuators is a list of str but at the moment of restoring the elt, the dashboard has
         # not been set yet and self.scanner has also no actuators yet...
         if len(dict_config['actuators']) > 0 and isinstance(dict_config['actuators'][0], str):
+            self._scanner_dict_to_restore = dict(dict_config)
             self._actuators_all_to_restore = dict_config['actuators']
             dict_config['actuators'] = []  # will be restored later, when dashboard is set
 

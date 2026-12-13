@@ -5,6 +5,7 @@ import weakref
 from qtpy import QtCore
 from serializall import SerializableFactory
 
+from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.utils.data import DataActuator
 from pymodaq_utils.logger import set_logger, get_module_name
 
@@ -122,8 +123,24 @@ class StateElt(SeqEltBase):
     def _execute(self, dte: DataToExport = None):
         self.state_manager.entry = self.state
         # the state is executed with the options saved in it (sequential/parallel, waiting for the modules or not),
-        # but never blocking this call: done_signal is emitted from the applied_entry signal
-        self.state_manager.execute_entry(block_caller=False)
+        # but never blocking this call: done_signal is emitted from the applied_entry signal. It is applied as the
+        # run, which holds its controls (see used_keys); a refused state stops the run
+        refused: list[str] = []
+
+        def on_refused(message: str):
+            refused.append(message)
+        self.state_manager.not_applied.connect(on_refused)
+        try:
+            self.state_manager.execute_entry(block_caller=False, owner=Owner.SEQUENCER)
+        finally:
+            self.state_manager.not_applied.disconnect(on_refused)
+        if refused:
+            self.fail(refused[0])
+
+    def used_keys(self) -> list[str]:
+        if self.state_manager is None or self.state not in self.state_manager.entries:
+            return []
+        return self.state_manager.controls_moved_by(self.state)
 
     def _on_state_executed(self):
 

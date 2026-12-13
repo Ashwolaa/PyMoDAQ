@@ -7,6 +7,7 @@ from serializall import SerializableFactory
 
 from qtpy import QtCore, QtWidgets
 
+from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.control_modules.enums import MoveType
 from pymodaq.control_modules.units import get_unit_to_display
 from pymodaq.utils.data import DataActuator
@@ -192,19 +193,21 @@ class MoveElt(SeqEltBase):
             ) for act_name in self._actuator_and_value.actuators
             if act_name in self.dashboard.modules_manager.actuators_name
         ])
-        self.dashboard.modules_manager.move_actuators_with_callback(
-            dte_move,
-            mode=MoveType.ABS,
-            callback=self._on_move_done,
-            do_connect_modules=True,
-            detach_after_callback=True)
+        self.dashboard.modules_manager.write(dte_move, self._on_move_done, mode=MoveType.ABS,
+                                             owner=Owner.SEQUENCER)
         if not self._wait_move_done:
             self.done_signal.emit()
 
-    def _on_move_done(self, dte: DataToExport):
+    def _on_move_done(self, dte: DataToExport, failed: dict):
+        if failed:
+            self.fail(f'move failed: {failed}')
+            return
         self.save_data(dte, done=False)  # to log the data, done_signal handled below
         if self._wait_move_done:
             self.done_signal.emit()
+
+    def used_keys(self) -> list[str]:
+        return self._actuator_and_value.actuators
 
     def to_dict_custom(self) -> dict[str, Any]:
         """ adds attribute to a dict in order to produce a human readable

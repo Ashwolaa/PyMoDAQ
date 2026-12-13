@@ -14,6 +14,8 @@ A *source* is one device (:class:`DeviceSource`, over its
 - :meth:`Source.read_step`: read some of its channels once, together, answering once with the readings and the
   channels that did not answer;
 - :meth:`Source.write`: write a control, answering once it is done (settled) or failed;
+- :meth:`Source.start_acquisition` / :meth:`Source.stop_acquisition`: acquire a measurement continuously (a device's
+  poll, a legacy detector's grab);
 - :meth:`Source.claim` / :meth:`Source.release`: who triggers a channel during a run. Enforced for a device (its
   Controller refuses another owner), only warned about for a legacy module, whose own buttons bypass it anyway.
 
@@ -92,6 +94,15 @@ class Source(QObject):
         """Write the control *name*; *on_done(position)* once done, or *on_failed(message)*, exactly once"""
         raise NotImplementedError(f'{self.title}: {name} cannot be written')
 
+    def start_acquisition(self, name: str, period_ms: float, owner: Optional[str] = None) -> None:
+        """Acquire *name* continuously, *period_ms* from the end of a reading to the next, until
+        :meth:`stop_acquisition`; its readings reach the hub. Raises if refused"""
+        raise NotImplementedError(f'{self.title}: {name} cannot be acquired')
+
+    def stop_acquisition(self, name: str, owner: Optional[str] = None) -> None:
+        """Stop acquiring *name*. Raises if refused"""
+        raise NotImplementedError(f'{self.title}: {name} cannot be acquired')
+
     def claim(self, names: list[str], owner: str, force: bool = False) -> None:
         raise NotImplementedError
 
@@ -151,6 +162,13 @@ class DeviceSource(Source):
               mode: MoveType = MoveType.ABS, owner: Optional[str] = None) -> None:
         """A discrete control is written by index into its ``values``: its label goes to the device"""
         self.device.write(name, value, on_done, on_failed, relative=mode == MoveType.REL, owner=owner)
+
+    def start_acquisition(self, name: str, period_ms: float, owner: Optional[str] = None) -> None:
+        """The quantity's poll, started by *owner*: it ends with *owner*'s claim too (see ``Controller.release``)"""
+        self.controller.poll(name, period_ms, owner=owner)
+
+    def stop_acquisition(self, name: str, owner: Optional[str] = None) -> None:
+        self.controller.stop_poll(name, owner=owner)
 
     def claim(self, names: list[str], owner: str, force: bool = False) -> None:
         self.controller.claim(names, owner, force=force)
@@ -273,6 +291,13 @@ class LegacyViewerSource(_LegacySource):
         self.module.command_hardware.emit(ThreadCommand(
             ControlToHardwareViewer.SINGLE,
             dict(grab_kwargs, Naverage=naverage if naverage is not None else self.module.Naverage)))
+
+    def start_acquisition(self, name: str, period_ms: float, owner: Optional[str] = None) -> None:
+        """The module's own continuous grab, with its own settings (*period_ms* is not used)"""
+        self.module.grab()
+
+    def stop_acquisition(self, name: str, owner: Optional[str] = None) -> None:
+        self.module.stop()
 
     def forget(self, on_done: ReadDone) -> None:
         """A request that timed out: its grab, if it comes, will answer the next one"""

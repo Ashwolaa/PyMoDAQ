@@ -5,11 +5,12 @@ from serializall import SerializableFactory
 
 from qtpy import QtCore, QtGui
 
+from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.control_modules.enums import ActionIconNames
 
 from pymodaq_utils.enums import StrEnum
 
-from pymodaq_data import DataToExport
+from pymodaq_data import DataToExport, DataWithAxes
 from pymodaq_gui.parameter.pymodaq_ptypes.itemselect import ItemSelect
 
 
@@ -49,6 +50,7 @@ class GrabElt(SeqEltBase):
         self._status = Status.SNAP
 
         self._items: weakref.ref[ItemSelect] = None
+        self._stop_listening: list = []  # while a Grab started by this element runs: what stops logging its data
         # GrabElt only deals with detectors, so hide everything actuator-related in the
         # shared ModulesManager widget (it previously referenced settings children -
         # 'probe_data'/'test_actuator' - that don't exist in ModulesManager, which raised a
@@ -144,11 +146,13 @@ class GrabElt(SeqEltBase):
             self.selected = self._items().get_value()['selected']
 
     def clean_signals(self):
-        for mod in self.get_selected_detectors():
-            try:
-                mod.grab_done_signal.disconnect(self._save_grabbed_data)
-            except TypeError as e:
-                pass
+        """Stop logging the data of the Grab this element started"""
+        stops, self._stop_listening = self._stop_listening, []
+        for stop in stops:
+            stop()
+
+    def run_ended(self):
+        self.clean_signals()
 
     def get_selected_detectors(self) -> list['DAQ_Viewer']:
         return [self.modules_manager.get_mod_from_name(det, mod=ModuleType.Detector) for det in self.selected]
@@ -160,28 +164,48 @@ class GrabElt(SeqEltBase):
         if len(self.selected) == 0:
             self.done_signal.emit()
         elif self.status == Status.STOP:
-            for mod in self.get_selected_detectors():
-                mod.stop()
-            self.clean_signals()
+            failed = self.dashboard.modules_manager.stop_acquisition(self.selected, owner=Owner.SEQUENCER)
+            if failed:
+                self.fail(f'not stopped: {failed}')
+                return
             self.done_signal.emit()
 
         elif self.status == Status.SNAP:
             # trigger an async snap (but state holds until data has been acquired)
-            self.modules_manager.selected_detectors_name = self.selected
-            self.modules_manager.grab_data_with_callback(
-                callback=self._data_snapped,
-                detach_after_callback=True,
-            )
+            self.dashboard.modules_manager.read(self.selected, self._data_snapped, owner=Owner.SEQUENCER)
         else:
-            # trigger a grab and immediately move on to the next state!
-            for mod in self.get_selected_detectors():
-                mod.grab_done_signal.connect(self._save_grabbed_data)
-                mod.grab()
+            # trigger a grab and immediately move on to the next state! A device's is the run's: it stops at its end
+            manager = self.dashboard.modules_manager
+            self._stop_listening = [manager.listen(key, self._save_grabbed_dwa) for key in self.selected]
+            failed = manager.start_acquisition(self.selected, owner=Owner.SEQUENCER,
+                                               period_ms={key: self._wait_time(key) for key in self.selected})
+            if failed:
+                self.clean_signals()
+                self.fail(f'not grabbing: {failed}')
+                return
             self.done_signal.emit()
 
-    def _data_snapped(self, dte: DataToExport):
+    def _wait_time(self, key: str) -> float | None:
+        """The wait time set on a device quantity's row (its quantity settings), None for a legacy detector"""
+        model = getattr(self.dashboard, 'instruments_model', None)
+        try:
+            title, name = key.split('/', 1)
+            return model.quantity_setting(model.instrument(title).row_key(name), 'wait_time')
+        except (ValueError, KeyError, AttributeError):
+            return None
+
+    def _save_grabbed_dwa(self, dwa: DataWithAxes):
+        self._save_grabbed_data(DataToExport(dwa.origin, data=[dwa]))
+
+    def _data_snapped(self, dte: DataToExport, missing: dict):
+        if missing:
+            self.fail(f'no data from {missing}')
+            return
         dte.name = dte[0].origin
         self.save_data(dte)  # emits the done_signal
+
+    def used_keys(self) -> list[str]:
+        return list(self.selected)
 
     def _save_grabbed_data(self, dte: DataToExport):
         """ Log data of a running grab without emitting the done_signal

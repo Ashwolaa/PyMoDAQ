@@ -127,7 +127,7 @@ class SequenceElt(SeqEltBase):
         return base_widget
 
     def _execute(self, dte: DataToExport = None):
-        self.sequence_obj.start_sequence()
+        self.sequence_obj.start_as_sub_sequence(self.parent_sequence)
 
     def to_dict_custom(self) -> dict[str, Any]:
         """ adds attribute to a dict in order to produce a human readable
