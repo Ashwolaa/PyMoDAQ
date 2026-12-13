@@ -13,8 +13,9 @@ Each row is placed **common** - controls with the actuators, measurements with t
 the detectors' docks, as legacy modules are - or in its **device**'s own dock. In a common dock a row is a row of
 its own, as a legacy module's is, with no device header: the device's Ini. and Settings are in the Instruments
 panel. In its own dock, the device's rows sit under its instrument bar (name, Ini., Settings, a + menu showing or
-hiding each of its rows as the panel's ticks do, status line). Each row's name starts with its device's. A row's
-viewers go where the row goes. :class:`CommonDocks` is the host's view of the common docks; the Dashboard
+hiding each of its rows as the panel's ticks do, status line). A row shows its name (see
+:meth:`~.model.InstrumentsModel.row_name`), its device's title then its quantity's by default. A row's viewers go
+where the row goes. :class:`CommonDocks` is the host's view of the common docks; the Dashboard
 implements it.
 """
 from __future__ import annotations
@@ -34,7 +35,7 @@ from pymodaq_utils.logger import get_module_name, set_logger
 
 from pymodaq.control_modules.devices.capabilities import Quantity
 from pymodaq.control_modules.devices.gui import InstrumentBar, QuantityRow, QuantityViewer
-from pymodaq.control_modules.devices.gui.utils import _caption, caption_width
+from pymodaq.control_modules.devices.gui.utils import caption_width
 from pymodaq.utils.managers.instruments.model import (
     DeviceInstrument, Instrument, InstrumentsModel, Placement, Role, quantity_key, quantity_label, quantity_role,
     split_key)
@@ -57,6 +58,12 @@ class CommonDocks(Protocol):
 
     def remove_row(self, role: Role, row: QuantityRow) -> None:
         ...
+
+    def update_alignment(self, role: Role) -> None:
+        """Line up the rows of *role*'s dock again: a row's name changed"""
+
+    def replace_row(self, role: Role, old: QuantityRow, new: QuantityRow) -> None:
+        """Put *new* in place of *old*, in the same place of *role*'s dock: the row shows another quantity"""
 
     def add_viewer(self, name: str, title: str, widget: QtWidgets.QWidget) -> None:
         """A dock named *name* holding *widget*, next to the detectors' docks"""
@@ -106,6 +113,13 @@ class _AlignedRows:
         self.rows.remove(row)
         self._align()
 
+    def replace(self, old: QuantityRow, new: QuantityRow) -> None:
+        self.rows[self.rows.index(old)] = new
+        self._align()
+
+    def realign(self) -> None:
+        self._align()
+
     def _align(self) -> None:
         width = caption_width(row.caption_label.text() for row in self.rows)
         used = set().union(*(row.used_slots for row in self.rows))
@@ -137,6 +151,13 @@ class _Block(_AlignedRows):
         row.toolbar.setParent(None)
         super().remove(row)
 
+    def replace(self, old: QuantityRow, new: QuantityRow) -> None:
+        self.layout.insertWidget(self.layout.indexOf(old.toolbar), new.toolbar)
+        new.toolbar.show()
+        self.layout.removeWidget(old.toolbar)
+        old.toolbar.setParent(None)
+        super().replace(old, new)
+
 
 class _Device:
     """What the host built for one device"""
@@ -161,10 +182,6 @@ class _Device:
         settings panel): disconnected by :meth:`DeviceHost._on_instrument_removed`"""
         signal.connect(slot)
         self.instrument_slots.append((signal, slot))
-
-    def caption(self, head: str) -> str:
-        """A row's name: its device's, then its quantity's"""
-        return f'{self.instrument.title} · {_caption(self.quantities[head])}'
 
     def merged_into(self, head: str) -> list[Quantity]:
         quantity = self.quantities[head]
@@ -211,6 +228,8 @@ class DeviceHost(QObject):
         model.instrument_removed.connect(self._on_instrument_removed)
         model.in_use_changed.connect(self._on_in_use_changed)
         model.placement_changed.connect(self._on_placement_changed)
+        model.row_name_changed.connect(self._on_row_name_changed)
+        model.row_switched.connect(self._on_row_switched)
         for instrument in model.devices:
             self._on_instrument_added(instrument)
 
@@ -316,18 +335,47 @@ class DeviceHost(QObject):
             self._remove_row(device, head)
 
     def _add_row(self, device: _Device, head: str) -> None:
+        device.rows[head] = self._make_row(device, head)
+        self._place_row(device, head)
+
+    def _make_row(self, device: _Device, head: str) -> QuantityRow:
         title = device.instrument.title
         row = QuantityRow(device.instrument.controller, device.quantities[head], device.quantities,
                           device.merged_into(head), grab_period_ms=self.grab_period_ms, parent=self,
-                          caption=device.caption(head),  # its block sizes its name slot
+                          caption=self.model.row_name(device.key(head)),
                           source=f'{title} / {quantity_label(device.quantities[head])}')
         row.source_clicked.connect(lambda key=device.key(head): self.source_clicked.emit(key))
         row.message.connect(device.bar.show_message)
         row.message.connect(lambda text, title=title: self.message.emit(f'{title}: {text}'))
         row.show_graph_toggled.connect(lambda channel, shown, device=device, head=head:
                                        self._on_show_graph(device, head, channel, shown))
-        device.rows[head] = row
-        self._place_row(device, head)
+        self._add_source_menu(device, head, row)
+        return row
+
+    def _add_source_menu(self, device: _Device, head: str, row: QuantityRow) -> None:
+        """The source button's arrow: the quantities of the same device and role this row can show instead"""
+        button = row.source_button
+        menu = QtWidgets.QMenu(button)
+        button.setMenu(menu)
+        button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        menu.aboutToShow.connect(lambda device=device, head=head, menu=menu: self._fill_source_menu(device, head, menu))
+
+    def _fill_source_menu(self, device: _Device, head: str, menu: QtWidgets.QMenu) -> None:
+        menu.clear()
+        role = quantity_role(device.quantities[head])
+        for other in device.instrument.row_heads:
+            if quantity_role(device.quantities[other]) != role:
+                continue
+            key = device.key(other)
+            used = other != head and self.model.is_in_use(key)
+            text = quantity_label(device.quantities[other])
+            action = menu.addAction(f'{text}   (used by {self.model.row_name(key)})' if used else text)
+            action.setCheckable(True)
+            action.setChecked(other == head)
+            action.setEnabled(not used)
+            if other != head and not used:
+                action.triggered.connect(lambda _checked=False, old=device.key(head), new=key:
+                                         self.model.switch_row(old, new))
 
     def _remove_row(self, device: _Device, head: str) -> None:
         for channel in [channel for channel, slot in device.open_viewers.items() if slot.head == head]:
@@ -441,9 +489,42 @@ class DeviceHost(QObject):
         if device is not None:
             self._sync_row(device, head)
 
-    def _on_placement_changed(self, row_key: str, _placement: str) -> None:
+    def _on_row_name_changed(self, row_key: str, _name: str) -> None:
         device, head = self._device_of_key(row_key)
         if device is None or head not in device.rows:
+            return
+        device.rows[head].set_caption(self.model.row_name(row_key))
+        if device.placed[head] == Placement.DEVICE:
+            device.rows_block.realign()
+        else:
+            self.common.update_alignment(quantity_role(device.quantities[head]))
+
+    def _on_row_switched(self, old_key: str, new_key: str) -> None:
+        """The row of *old_key* now shows *new_key*'s quantity: a new row, in the old one's place"""
+        device, old = self._device_of_key(old_key)
+        _, new = self._device_of_key(new_key)
+        if device is None or old not in device.rows or new in device.rows:
+            return  # nothing shown to move: in_use_changed follows, which syncs the rows
+        for channel in [channel for channel, slot in device.open_viewers.items() if slot.head == old]:
+            self._close_viewer(device, channel)
+        old_row = device.rows.pop(old)
+        placement = device.placed.pop(old)
+        row = device.rows[new] = self._make_row(device, new)
+        device.placed[new] = placement
+        row.set_module_look(placement == Placement.COMMON)
+        if placement == Placement.DEVICE:
+            device.rows_block.replace(old_row, row)
+        else:
+            role = quantity_role(device.quantities[new])
+            self._common_rows[role].replace(old_row, row)
+            self.common.replace_row(role, old_row, row)
+        old_row.detach()
+        old_row.toolbar.deleteLater()
+        old_row.deleteLater()
+
+    def _on_placement_changed(self, row_key: str, _placement: str) -> None:
+        device, head = self._device_of_key(row_key)
+        if device is None or head not in device.rows or device.placed[head] == self.model.placement(row_key):
             return
         channels = [channel for channel, slot in device.open_viewers.items() if slot.head == head]
         old = device.placed[head]
@@ -470,6 +551,17 @@ class DashboardCommonDocks:
 
     def remove_row(self, role: Role, row: QuantityRow) -> None:
         self.dashboard.remove_from_compact_manager(role == Role.CONTROL, row.toolbar)
+
+    def update_alignment(self, role: Role) -> None:
+        compact = self.dashboard.compact_actuator_manager if role == Role.CONTROL else \
+            self.dashboard.compact_detector_manager
+        if compact is not None:
+            compact.update_alignment()
+
+    def replace_row(self, role: Role, old: QuantityRow, new: QuantityRow) -> None:
+        self.dashboard.compact_manager(role == Role.CONTROL).replace_widget(
+            old.toolbar, new.toolbar, align={'name': new.caption_label, 'selector': new.source_button},
+            collective=new)
 
     def add_viewer(self, name: str, title: str, widget: QtWidgets.QWidget) -> None:
         dock = Dock(name, size=VIEWER_DOCK_SIZE)  # the name is what the layout file stores

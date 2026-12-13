@@ -23,6 +23,8 @@ and the row's own toolbar can launch it again.
 """
 from __future__ import annotations
 
+from functools import partial
+
 from qtpy import QtCore, QtWidgets
 
 from pymodaq_gui.managers.parameter_manager import ParameterManager
@@ -41,6 +43,7 @@ __all__ = ['InstrumentsPanel']
 STATUSES = [Status.OFF, Status.IDLE, Status.RUNNING, Status.ERROR]
 TAKE_OVER = 'take_over:'  # + a quantity's name: the context-menu entry taking its launching over
 DETAILS = 'details'
+ROW_NAME = 'row_name'  # a device row's Name line
 CONNECTION_PREFIX = 'connection__'  # + its path joined by '__': a connection setting's name in the Details
 COPIED_OPTS = ('title', 'type', 'limits', 'min', 'max', 'step', 'suffix', 'siPrefix', 'decimals', 'units', 'tip')
 
@@ -92,6 +95,7 @@ class InstrumentsPanel(ParameterManager):
         self.model = model
         self._updating = False
         self._items: dict[str, Parameter] = {}  # an item's parameter, by key
+        self._names: dict[str, Parameter] = {}  # a device row's Name line, by row key
         self._instruments: dict[Instrument, Parameter] = {}  # an instrument's group
         self._expanded: set[str] = set()  # the groups left open, by title, kept across rebuilds
         self._following: list = []  # (model signal, slot): disconnected when the widget is destroyed
@@ -122,6 +126,7 @@ class InstrumentsPanel(ParameterManager):
                            (model.item_changed, self._update_item),
                            (model.in_use_changed, self._update_tick),
                            (model.placement_changed, self._update_placements),
+                           (model.row_name_changed, self._update_row_name),
                            (model.details_changed, self._rebuild)]
         for signal, slot in self._following:
             signal.connect(slot)
@@ -141,6 +146,7 @@ class InstrumentsPanel(ParameterManager):
         # left for the garbage collector to free after the widget (PySide6 then aborts)
         self._quietly(self.settings.clearChildren)
         self._items.clear()
+        self._names.clear()
         self._instruments.clear()
 
     # ── Finding ──────────────────────────────────────────────────────────────
@@ -183,6 +189,7 @@ class InstrumentsPanel(ParameterManager):
     def _rebuild(self, *_args) -> None:
         self._remember_expanded()
         self._items.clear()
+        self._names.clear()
         self._instruments.clear()
         children = [self._instrument_group(index, instrument) for index, instrument in enumerate(self.model.instruments)]
         self._updating = True
@@ -211,6 +218,8 @@ class InstrumentsPanel(ParameterManager):
         for child in param.children():
             if 'item_key' in child.opts:
                 self._items[child.opts['item_key']] = child
+            if 'row_name_of' in child.opts:
+                self._names[child.opts['row_name_of']] = child
             if 'instrument_index' in child.opts:
                 self._instruments[self.model.instruments[child.opts['instrument_index']]] = child
                 child.sig_ini_requested.connect(self._on_ini_requested)
@@ -278,7 +287,10 @@ class InstrumentsPanel(ParameterManager):
                 'context': self._row_menu(instrument, head),
                 'tip': f'{item.key}: show its toolbar',
                 'expanded': False,
-                'children': [{'title': _owned(other.label, other.owner), 'name': self._param_name(other),
+                'children': [{'title': 'Name', 'name': ROW_NAME, 'type': 'str', 'value': self.model.row_name(item.key),
+                              'row_name_of': item.key,
+                              'tip': 'The name of the row, unique among all rows: empty for its default one'}] +
+                            [{'title': _owned(other.label, other.owner), 'name': self._param_name(other),
                               'type': 'str', 'value': 'in this row', 'readonly': True, 'item_key': other.key,
                               'plain_title': other.label} for other in others]}
 
@@ -356,6 +368,11 @@ class InstrumentsPanel(ParameterManager):
         if param is not None and param.value() != used:
             self._quietly(lambda: param.setValue(used))
 
+    def _update_row_name(self, key: str, _name: str) -> None:
+        param = self._names.get(key)
+        if param is not None and param.value() != self.model.row_name(key):
+            self._quietly(lambda: param.setValue(self.model.row_name(key)))
+
     def _update_settings_shown(self, instrument: Instrument, shown: bool) -> None:
         group = self._instruments.get(instrument)
         if group is not None:
@@ -378,6 +395,17 @@ class InstrumentsPanel(ParameterManager):
         key = param.opts.get('item_key')
         if key is not None and param.type() == SHOW_TOGGLE_TYPE:
             self.model.set_in_use(key, param.value())
+        elif 'row_name_of' in param.opts:
+            key = param.opts['row_name_of']
+            if param.value() == self.model.row_name(key):
+                return
+            try:
+                self.model.set_row_name(key, param.value())
+            except ValueError as error:
+                self.tell(str(error))
+            # the line shows the name kept (the old one if refused, the default one if emptied) once its editor is
+            # done: set at once, the editor's own pending value came back over it
+            QtCore.QTimer.singleShot(0, partial(self._update_row_name, key, ''))
         elif param.parent() is not None and param.parent().name() == DETAILS:
             device = self._instrument_of(param.parent().parent())
             if not isinstance(device, DeviceInstrument):

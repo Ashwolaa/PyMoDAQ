@@ -75,6 +75,7 @@ def test_devices_from_experiment_after_an_xml_round_trip(stage_installed, tmp_pa
     entry.child('settings', 'port').setValue('COM3')
     entry.child('quantities', 'power').setValue(False)
     entry.child('info', 'init').setValue(False)
+    entry.child('row_names', 'x').setValue('Delay')
 
     path = tmp_path / 'with_devices.xml'
     ioxml.parameter_to_xml_file(settings, path)
@@ -84,7 +85,22 @@ def test_devices_from_experiment_after_an_xml_round_trip(stage_installed, tmp_pa
     [info] = devices_from_experiment(loaded)
     assert info == DeviceInfo(title='stage_00', device='stage', controller_id=0, do_init=False,
                               settings_state={'children': {'port': {'value': 'COM3'}}},
-                              in_use={'x'})
+                              in_use={'x'}, names={'x': 'Delay'})
+
+
+def test_an_entry_saved_before_row_names_gets_them_when_one_is_given(stage_installed):
+    from pymodaq.utils.managers.experiment.devices import set_row_name_in_entry
+    settings = experiment()
+    group = settings.child(DEVICE_GROUP)
+    group.addNew('stage')
+    entry = group.children()[0]
+    entry.removeChild(entry.child('row_names'))  # as saved before rows had names
+    assert devices_from_experiment(settings)[0].names == {}
+    set_row_name_in_entry(entry, 'x', '')  # a default name: nothing to write
+    assert 'row_names' not in [child.name() for child in entry.children()]
+    set_row_name_in_entry(entry, 'x', 'Delay')
+    assert devices_from_experiment(settings)[0].names == {'x': 'Delay'}
+    assert entry.child('row_names', 'x').title() == entry.child('quantities', 'x').title()
 
 
 @pytest.mark.parametrize('titles, match', [(['a/b'], "cannot hold a '/'"), (['a', 'a'], 'unique')])

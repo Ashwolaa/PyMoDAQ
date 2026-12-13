@@ -89,6 +89,34 @@ def test_a_tick_is_written_in_the_loaded_experiment_not_the_selected_one(manager
     assert selected is not manager.loaded and titles(selected) == []
 
 
+def test_the_window_leaves_the_loaded_experiment_s_devices_to_the_experiment_dock(manager):
+    def devices_shown(settings):
+        shown = []
+        for item in list(settings.child(DEVICE_GROUP).items):
+            try:
+                if item.treeWidget() is manager.tree:
+                    shown.append(not item.isHidden())
+            except RuntimeError:  # an item of a view since gone
+                pass
+        return shown
+
+    manager.set_loaded(manager.settings, FIRST)
+    manager.update_entry(SECOND)
+    assert devices_shown(manager.settings) == [True]  # another experiment: its devices, from its file
+    manager.update_entry(FIRST)
+    assert manager.settings is manager.loaded and devices_shown(manager.loaded) == [False]
+    assert not manager.has_unsaved_loaded()  # hidden in the window only: nothing written in the file
+
+
+def test_a_row_name_is_written_in_the_loaded_experiment(manager):
+    manager.set_loaded(manager.settings, FIRST)
+    manager.set_device_row_name('probe_00/power', 'Laser power')
+    assert devices_from_experiment(manager.loaded)[0].names == {'power': 'Laser power'}
+    assert manager.has_unsaved_loaded()
+    manager.set_device_row_name('probe_00/power', '')
+    assert devices_from_experiment(manager.loaded)[0].names == {}
+
+
 def test_unsaved_changes_of_the_loaded_experiment(manager):
     manager.set_loaded(manager.settings, FIRST)
     assert not manager.has_unsaved_loaded()

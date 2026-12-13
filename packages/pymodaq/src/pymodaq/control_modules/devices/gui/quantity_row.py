@@ -177,6 +177,11 @@ class QuantityRow(QObject, ActionManager):
             label.setStyleSheet(f'color: {self._name_color}; font-weight: bold; '
                                 f'letter-spacing: {CAPTION_LETTER_SPACING}px;')
 
+    def set_caption(self, text: str) -> None:
+        """The text of the name slot: its host renamed the row"""
+        self._caption = text
+        self.caption_label.setText(text)
+
     def set_name_width(self, width: int) -> None:
         """Resize the name slot: the host keeps its rows aligned as it adds and removes some"""
         self._name_width = width

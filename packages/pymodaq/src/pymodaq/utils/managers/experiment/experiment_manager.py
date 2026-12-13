@@ -284,6 +284,20 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         with self.tree_batch_update():
             self.tree.setParameters(self._settings, showTop=False)
         self.connect_tree()
+        self._hide_loaded_devices()
+
+    def _hide_loaded_devices(self) -> None:
+        """The loaded experiment's devices are not shown in this window: the Experiment dock shows and edits them,
+        with the Dashboard (rows shown, their names, connection settings...); an edit here would not reach it.
+
+        Hidden in this window's tree only, not with the group's ``visible`` option: options are saved in the file.
+        """
+        for item in list(self._settings.child(DEVICE_GROUP).items):
+            try:
+                if item.treeWidget() is self.tree:
+                    item.setHidden(True)
+            except RuntimeError:  # an item of a view since gone: listed until the garbage collector frees it
+                pass
 
     # ── The lists: the state of each experiment ──────────────────────────────
 
@@ -515,6 +529,25 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         if entry is None or name not in [child.name() for child in entry.child('quantities').children()]:
             return
         entry.child('quantities', name).setValue(in_use)
+
+    def set_device_row_name(self, key: str, name: str):
+        """Write a device row's name in the loaded experiment, as unsaved changes
+
+        Parameters
+        ----------
+        key : str
+            ``'device/quantity'``, the row's key
+        name : str
+            The name given to the row, '' for its default one
+        """
+        from pymodaq.utils.managers.experiment.devices import set_row_name_in_entry
+        from pymodaq.utils.managers.instruments.model import split_key
+        if self._loaded is None:
+            return
+        title, head = split_key(key)
+        entry = device_entry_of(self._loaded, title)
+        if entry is not None:
+            set_row_name_in_entry(entry, head, name)
 
     def get_entry_folder(self, **kwargs_to_entry_folder) -> Path:
         """Get the folder path where the managed entries are stored."""

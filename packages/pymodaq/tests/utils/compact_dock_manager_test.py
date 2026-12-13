@@ -590,6 +590,21 @@ class TestModuleCompactDock:
         mgr.remove_widget(toolbar)
         row.set_locked.assert_called_with(False)  # out of the dock, out of its lock
 
+    def test_a_replaced_row_keeps_its_place(self, qtbot):
+        mgr = make_manager(qtbot, cls=DetectorCompactDock)
+        first, middle, last, new = (QtWidgets.QToolBar(name) for name in ('first', 'middle', 'last', 'new'))
+        for toolbar in (first, middle, last):
+            mgr.add_widget(toolbar, create_toolbar=False)
+        old_row, new_row = MagicMock(), MagicMock()
+        mgr._rows[middle].collective = old_row
+        mgr.toggle_lock(True)
+        mgr.replace_widget(middle, new, collective=new_row)
+        assert list(mgr._rows) == [first, new, last]
+        assert mgr.main_window.toolBarBreak(new) and mgr.main_window.toolBarBreak(last)  # each on its own line
+        assert mgr.main_window.toolBarArea(middle) == Qt.ToolBarArea.NoToolBarArea
+        old_row.set_locked.assert_called_with(False)
+        new_row.set_locked.assert_called_with(True)
+
     def test_a_row_added_to_a_locked_dock_is_locked(self, qtbot):
         mgr = make_manager(qtbot, cls=DetectorCompactDock)
         mgr.toggle_lock(True)

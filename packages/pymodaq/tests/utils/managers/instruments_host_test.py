@@ -62,6 +62,13 @@ class FakeCommonDocks:
     def remove_row(self, role, row):
         self.rows[role].remove(row.toolbar)
 
+    def update_alignment(self, role):
+        pass
+
+    def replace_row(self, role, old, new):
+        rows = self.rows[role]
+        rows[rows.index(old.toolbar)] = new.toolbar
+
     def add_viewer(self, name, title, widget):
         self.viewers[name] = (title, widget)
 
@@ -118,7 +125,7 @@ def test_a_common_row_is_a_row_of_its_own_named_after_its_device(host, qtbot):
     device = host.device('stage')
     assert common.rows[Role.CONTROL] == [device.rows['x'].toolbar]  # no device header in the common docks
     caption = device.rows['x'].get_action('x_name').widget
-    assert caption.text() == 'stage · X'
+    assert caption.text() == 'stage X'  # its default name: its device's title, then its quantity's label
     assert caption.width() > 0  # the name is not squeezed out
 
 
@@ -132,6 +139,47 @@ def test_a_common_row_is_named_as_a_module_and_lines_up_its_columns_across_devic
     model.set_placement('stage/x', Placement.DEVICE)
     assert not x.caption_label.font().italic()  # among its device's rows: the compact name again
     assert not gain.get_action('gain_display_slot').action.isVisible()
+
+
+def test_a_renamed_row_shows_its_new_name(host):
+    host, model, common, area = host
+    row = host.device('stage').rows['x']
+    model.set_row_name('stage/x', 'Delay')
+    assert row.caption_label.text() == 'Delay'
+    model.set_placement('stage/x', Placement.DEVICE)  # its name goes with it
+    assert row.caption_label.text() == 'Delay'
+    model.set_row_name('stage/x', '')
+    assert row.caption_label.text() == 'stage X'
+
+
+def test_the_source_arrow_switches_the_row_in_place(host):
+    host, model, common, area = host
+    model.set_in_use('stage/gain', True)
+    model.set_in_use('stage/x', False)
+    model.set_in_use('stage/x', True)  # now gain, then x
+    model.set_row_name('stage/gain', 'Delay')
+    device = host.device('stage')
+    menu = device.rows['gain'].source_button.menu()
+    menu.aboutToShow.emit()
+    entries = {action.text(): action for action in menu.actions()}
+    assert set(entries) == {'X   (used by stage X)', 'gain'}  # same role only; a used one names its row
+    assert entries['gain'].isChecked() and not entries['X   (used by stage X)'].isEnabled()
+    model.set_in_use('stage/x', False)
+    menu.aboutToShow.emit()
+    [x] = [action for action in menu.actions() if action.text() == 'X']
+    x.trigger()
+    assert set(device.rows) == {'x', 'power'} and common.rows[Role.CONTROL] == [device.rows['x'].toolbar]
+    assert device.rows['x'].caption_label.text() == 'Delay'  # the row kept its name
+
+
+def test_a_switched_row_keeps_its_place_among_others(host, registry):
+    host, model, common, area = host
+    controller = registry.attach(HardwareKey(hardware_class=Stage, controller_id=2), Stage)
+    model.add(DeviceInstrument(controller, 'other'), in_use={'x'})
+    before = list(common.rows[Role.CONTROL])
+    model.switch_row('stage/x', 'stage/gain')
+    rows = common.rows[Role.CONTROL]
+    assert rows[1] is before[1] and rows[0] is host.device('stage').rows['gain'].toolbar
 
 
 def test_a_common_row_s_source_button_names_its_key(host):
@@ -393,6 +441,32 @@ def test_the_dock_s_lock_and_grab_all_reach_device_rows(dashboard, qtbot):
     assert rows['power'].get_action('power_read').isEnabled()  # another dock, its own lock
     dashboard.compact_actuator_manager.get_action('lock').trigger()
     assert rows['x'].value_widgets['x'].isEnabled()
+
+
+def test_row_names_load_from_and_are_written_to_the_experiment(dashboard):
+    [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=47, in_use={'x'},
+                                                 names={'x': 'Delay', 'vanished': 'Gone'})])
+    model = dashboard.instruments_model
+    assert model.row_name('stage/x') == 'Delay' and model.row_name('stage/power') == 'stage power'
+    written = []
+    dashboard.experiment_manager.set_device_row_name = lambda key, name: written.append((key, name))
+    model.set_row_name('stage/power', 'Laser power')
+    model.set_row_name('stage/x', '')
+    assert written == [('stage/power', 'Laser power'), ('stage/x', '')]
+
+
+def test_a_switched_row_keeps_its_place_and_the_lock_in_the_dashboard(dashboard, qtbot):
+    [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=48, in_use={'x'})])
+    qtbot.waitUntil(lambda: stage.initialized, timeout=3000)
+    actuators = dashboard.compact_actuator_manager
+    actuators.get_action('lock').trigger()
+    index = list(actuators._rows).index(dashboard.device_host.device('stage').rows['x'].toolbar)
+    dashboard.instruments_model.switch_row('stage/x', 'stage/gain')
+    gain = dashboard.device_host.device('stage').rows['gain']
+    assert list(actuators._rows).index(gain.toolbar) == index
+    assert not gain.value_widgets['gain'].isEnabled()  # locked, as the dock is
+    actuators.get_action('lock').trigger()
+    assert gain.value_widgets['gain'].isEnabled()
 
 
 def test_a_title_already_taken_is_not_loaded(dashboard):

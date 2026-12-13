@@ -457,6 +457,8 @@ class InstrumentsModel(QObject):
     item_changed = Signal(object)  # an Item whose status or owner changed
     in_use_changed = Signal(str, bool)  # (quantity key, in use)
     placement_changed = Signal(str, str)  # (row key, Placement)
+    row_name_changed = Signal(str, str)  # (row key, its name as given: '' for its default one)
+    row_switched = Signal(str, str)  # (old row key, new row key): a row now shows another quantity, see switch_row
     details_changed = Signal(object)  # a LegacyInstrument whose details changed
     open_at_load_changed = Signal(str, bool)  # (device title, open at load)
 
@@ -465,6 +467,7 @@ class InstrumentsModel(QObject):
         self.instruments: list[Instrument] = []
         self._in_use: dict[str, bool] = {}
         self._placement: dict[str, Placement] = {}
+        self._names: dict[str, str] = {}  # the names given to device rows, by row key (see set_row_name)
         self._status_slots: dict[Instrument, Callable[[], None]] = {}  # undone on remove
 
     # ── Instruments ──────────────────────────────────────────────────────────
@@ -497,8 +500,11 @@ class InstrumentsModel(QObject):
     def has_title(self, title: str) -> bool:
         return title in [instrument.title for instrument in self.instruments]
 
-    def add(self, instrument: Instrument, in_use: Iterable[str] = ()) -> Instrument:
-        """Add *instrument*; for a device, *in_use* holds the names of its rows in use (others are ignored)"""
+    def add(self, instrument: Instrument, in_use: Iterable[str] = (), names: dict[str, str] | None = None
+            ) -> Instrument:
+        """Add *instrument*; for a device, *in_use* holds the names of its rows in use (others are ignored) and
+        *names* the names given to its rows, by the quantity heading each (see :meth:`set_row_name`; one already
+        taken is dropped, with a warning)"""
         if self.has_title(instrument.title):
             raise ValueError(f'An instrument is already titled {instrument.title!r}')
         self.instruments.append(instrument)
@@ -509,6 +515,16 @@ class InstrumentsModel(QObject):
                     self._in_use[item.key] = item.name in in_use
             for head in instrument.row_heads:
                 self._placement[quantity_key(instrument.title, head)] = Placement.COMMON
+            for head, name in (names or {}).items():
+                key = quantity_key(instrument.title, head)
+                if key not in self._placement or not name:
+                    continue
+                try:
+                    self._check_row_name(key, name)
+                except ValueError as error:
+                    logger.warning(f'{key} keeps its default name: {error}')
+                    continue
+                self._names[key] = name
         self._status_slots[instrument] = lambda instrument=instrument: self.instrument_changed.emit(instrument)
         instrument.status_changed.connect(self._status_slots[instrument])
         instrument.item_changed.connect(self.item_changed)
@@ -522,6 +538,7 @@ class InstrumentsModel(QObject):
         for item in instrument.items:
             self._in_use.pop(item.key, None)
             self._placement.pop(item.key, None)
+            self._names.pop(item.key, None)
         self.instrument_removed.emit(instrument)
         instrument.status_changed.disconnect(self._status_slots.pop(instrument))
         instrument.item_changed.disconnect(self.item_changed)
@@ -585,6 +602,92 @@ class InstrumentsModel(QObject):
         if device.open_at_load != value:
             device.open_at_load = value
             self.open_at_load_changed.emit(device.title, value)
+
+    # ── Row names ────────────────────────────────────────────────────────────
+
+    def default_row_name(self, row_key: str) -> str:
+        """A device row's name until one is given: its device's title, then its quantity's label"""
+        return f'{split_key(row_key)[0]} {self.item(row_key).label}'
+
+    def row_name(self, row_key: str) -> str:
+        """A device row's name: the one given, else its default one"""
+        return self._names.get(row_key) or self.default_row_name(row_key)
+
+    def given_row_name(self, row_key: str) -> str:
+        """The name given to a device row, '' if none (it then has its default one): what the experiment stores"""
+        return self._names.get(row_key, '')
+
+    def _row_names(self, but: str | None = None) -> set[str]:
+        """The names of all rows, a legacy module's being its title; *but* that row's left out"""
+        names = {self.row_name(key) for key in self._placement if key != but}
+        return names | {item.key for instrument in self.legacy for item in instrument.items}
+
+    def _check_row_name(self, row_key: str, name: str) -> None:
+        if name in self._row_names(but=row_key):
+            raise ValueError(f'{name!r} is already the name of another row: a row name must be unique')
+
+    def set_row_name(self, row_key: str, name: str) -> None:
+        """Name a device row; '' (or its default name) gives it back its default one
+
+        Raises
+        ------
+        KeyError
+            if *row_key* is not a device row
+        ValueError
+            if another row, a legacy module's included, has that name
+        """
+        if row_key not in self._placement:
+            raise KeyError(f'{row_key} is not a row of a device')
+        name = name.strip()
+        if name == self.default_row_name(row_key):
+            name = ''
+        if name:
+            self._check_row_name(row_key, name)
+        if self._names.get(row_key, '') == name:
+            return
+        if name:
+            self._names[row_key] = name
+        else:
+            self._names.pop(row_key, None)
+        self.row_name_changed.emit(row_key, name)
+
+    def switch_row(self, row_key: str, new_key: str) -> None:
+        """Show another quantity of the same device and role in the row *row_key*: the row keeps its name and its
+        place, *row_key* is no longer in use, *new_key* is
+
+        :attr:`row_switched` goes first, so that a host moves the row instead of removing one and adding another;
+        then the usual :attr:`in_use_changed`, :attr:`placement_changed` and :attr:`row_name_changed`, for those
+        that write them back.
+
+        Raises
+        ------
+        ValueError
+            if *new_key* is another device's, of another role, or already in use
+        """
+        if row_key == new_key:
+            return
+        old_title, _ = split_key(row_key)
+        new_title, _ = split_key(new_key)
+        if new_key not in self._placement or row_key not in self._placement or old_title != new_title:
+            raise ValueError(f'{row_key} cannot show {new_key}: not a row of the same device')
+        if self.item(new_key).role != self.item(row_key).role:
+            raise ValueError(f'{row_key} cannot show {new_key}: not the same role')
+        if self.is_in_use(new_key):
+            raise ValueError(f'{new_key} is already shown, in the row {self.row_name(new_key)!r}')
+        old_placement, new_placement = self._placement[row_key], self._placement[new_key]
+        old_given, new_given = self._names.pop(row_key, ''), self._names.pop(new_key, '')
+        if old_given:
+            self._names[new_key] = old_given
+        self._in_use[row_key], self._in_use[new_key] = False, True
+        self._placement[new_key] = old_placement
+        self.row_switched.emit(row_key, new_key)
+        self.in_use_changed.emit(row_key, False)
+        self.in_use_changed.emit(new_key, True)
+        if new_placement != old_placement:
+            self.placement_changed.emit(new_key, str(old_placement))
+        if old_given or new_given:
+            self.row_name_changed.emit(row_key, '')
+            self.row_name_changed.emit(new_key, old_given)
 
     # ── Placement ────────────────────────────────────────────────────────────
 
