@@ -2,7 +2,10 @@ from typing import Any
 
 from serializall import SerializableFactory
 
+from qtpy import QtCore
+
 from pymodaq_data import DataToExport, DataDim
+from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.extensions.sequencer.utilities.choice_models.factory import ChoiceModelFactory
 from pymodaq.extensions.sequencer.utilities.choice_models.model import ChoiceModelBase
 from pymodaq.extensions.sequencer.utilities.element_factory import ElementError
@@ -46,14 +49,34 @@ class ThresholdChoiceModel(ChoiceModelBase):
 
     def evaluate(self, dte: DataToExport) -> bool:
         if len(self.settings['detectors']['selected']) > 0:
-            self.modules_manager.selected_detectors_name = self.settings['detectors']['selected']
-            self.modules_manager.connect_detectors()
-            dte = self.modules_manager.grab_data()
-            self.modules_manager.connect_detectors(False)
+            dte = self._read(self.settings['detectors']['selected'])
+            if dte is None:
+                return False  # the run is stopping
         else:
             dte = DataToExport('Grab')
 
         return self.process_dte(dte)
+
+    def _read(self, keys: list[str]) -> DataToExport | None:
+        """One reading of *keys*, as the Sequencer (they are its run's). A condition answers at once, so this waits
+        for the reading in a local event loop (the deprecated blocking grab_data did the same); None if a detector did
+        not answer: the run is stopped"""
+        answer: dict = {}
+        loop = QtCore.QEventLoop()
+
+        def done(data: DataToExport, missing: dict):
+            answer.update(data=data, missing=missing)
+            loop.quit()
+        self.parent_elt.dashboard.modules_manager.read(keys, done, owner=Owner.SEQUENCER)
+        if not answer:
+            loop.exec()
+        if answer['missing']:
+            self.parent_elt.fail(f'no data from {answer["missing"]}')
+            return None
+        return answer['data']
+
+    def used_keys(self) -> list[str]:
+        return list(self.settings['detectors']['selected'])
 
     def process_dte(self, dte: DataToExport) -> bool:
         dwa = dte.get_data_from_full_name(self.settings['data_name'])

@@ -53,6 +53,9 @@ class WhileElt(GroupElt):
             return False
         return self.condition.eq(other.condition)
 
+    def used_keys(self) -> list[str]:
+        return self.choice_model.used_keys()
+
     def check_set_is_valid(self):
         self.condition.check_set_is_valid()
 

@@ -138,6 +138,9 @@ class ChoiceElt(SeqEltBase):
     def _execute(self, dte: DataToExport=None):
         self.choice_model.execute(dte)
 
+    def used_keys(self) -> list[str]:
+        return self.choice_model.used_keys()
+
     def check_set_is_valid(self) -> bool:
         self.branches.check_set_is_valid()
         self.condition.check_set_is_valid()

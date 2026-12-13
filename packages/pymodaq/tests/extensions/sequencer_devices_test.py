@@ -261,3 +261,34 @@ def test_a_grab_started_by_the_run_ends_with_it(sequencer_with_a_device, qtbot):
 
     assert not controller.is_polled('power') and controller.owner_of('power') is None
     assert len(logged) == n_logged  # nothing logged once the run is over
+
+
+def test_a_threshold_condition_reads_a_device_measurement_as_the_run(sequencer_with_a_device, qtbot, monkeypatch):
+    """While power < 25: power goes up by 10 at each reading, so the loop runs 3 times; the run holds power"""
+    dashboard, sequencer = sequencer_with_a_device
+    controller = dashboard.devices[0].controller
+    readings = []
+
+    def rising(self, names=None, fresh=True):
+        readings.append(controller.owner_of('power'))
+        return _Reading({name: 10. * len(readings) for name in names})
+    monkeypatch.setattr(Stage, 'read', rising)
+    dashboard.experiment_manager.set_entry_applied(True)  # the threshold condition wants one (loaded here by hand)
+    loop = add_element(sequencer, 'while')
+    loop.choice_model = 'threshold'
+    model = loop.choice_model
+    model.settings['detectors'] = dict(all_items=['stage/power'], selected=['stage/power'])
+    model.settings.child('data_name').setLimits(['stage/power'])
+    model.settings['data_name'] = 'stage/power'
+    model.settings['direction'] = 'Below'
+    model.settings['threshold'] = 25.
+    inside = []
+    wait = add_element(sequencer, 'wait', parent=loop)
+    wait.wait_time = 10
+    wait.done_signal.connect(lambda: inside.append(1))
+
+    run(sequencer, qtbot)
+
+    assert len(inside) == 2  # 10, 20: below; 30: done
+    assert set(readings) == {'Sequencer'}
+    assert controller.owner_of('power') is None

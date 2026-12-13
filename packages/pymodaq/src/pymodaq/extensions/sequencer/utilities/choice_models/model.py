@@ -63,6 +63,13 @@ class ChoiceModelBase(ParameterManager):
         """
         return False
 
+    def used_keys(self) -> list[str]:
+        """The channels this condition acquires when evaluated: claimed by the run (see SeqEltBase.used_keys)
+
+        To be reimplemented by the models reading detectors
+        """
+        return []
+
     def check_set_is_valid(self):
         """ Check if the current settings of this model are valid
 
