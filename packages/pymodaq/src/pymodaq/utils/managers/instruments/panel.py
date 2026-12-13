@@ -262,25 +262,25 @@ class InstrumentsPanel(ParameterManager):
 
     @staticmethod
     def _legacy_details(instrument) -> dict:
-        """A legacy controller's Details, read-only: one group per module, or its module's alone"""
-        def leaves(shown: list) -> list[dict]:
-            return [{'title': title, 'name': f'detail{index}', 'type': 'bool' if isinstance(value, bool) else 'str',
-                     'value': value if isinstance(value, bool) else str(value), 'readonly': True}
-                    for index, (title, value) in enumerate(shown)]
+        """A legacy controller's Details, as its experiment entries hold them (its plugin and dimension
+        read-only): one group per module, or its module's alone. An edit goes to the loaded experiment, applied at
+        the next load."""
+        def leaves(module: str, shown: list[dict]) -> list[dict]:
+            return [dict(detail, name=f'detail{index}', legacy_module=module) for index, detail in enumerate(shown)]
 
         if len(instrument.details) == 1:
-            [shown] = instrument.details.values()
-            children = leaves(shown)
+            [(module, shown)] = instrument.details.items()
+            children = leaves(module, shown)
         else:
-            children = [{'title': title, 'name': title, 'type': 'group', 'children': leaves(shown)}
+            children = [{'title': title, 'name': title, 'type': 'group', 'children': leaves(title, shown)}
                         for title, shown in instrument.details.items()]
         return {'title': 'Details', 'name': DETAILS, 'type': 'group', 'expanded': False, 'children': children,
-                'tip': 'What the experiment says of its modules: changed in the Experiment Manager'}
+                'tip': 'What the experiment says of its modules: an edit is applied at the next load'}
 
     def _row_param(self, instrument: DeviceInstrument, head: str) -> dict:
         """A device's row: its show action, checked while its toolbar is shown, and what else it shows under it"""
         item = instrument.item(quantity_key(instrument.title, head))
-        title = item.label
+        title = self._row_title(item)
         others = [instrument.item(quantity_key(instrument.title, name)) for name in instrument.channels(head)[1:]]
         return {'title': _owned(title, item.owner), 'name': self._param_name(item), 'type': SHOW_TOGGLE_TYPE,
                 'value': self.model.is_in_use(item.key), 'item_key': item.key, 'plain_title': title,
@@ -293,6 +293,11 @@ class InstrumentsPanel(ParameterManager):
                             [{'title': _owned(other.label, other.owner), 'name': self._param_name(other),
                               'type': 'str', 'value': 'in this row', 'readonly': True, 'item_key': other.key,
                               'plain_title': other.label} for other in others]}
+
+    def _row_title(self, item: Item) -> str:
+        """A device row's line: its quantity, after the name given to the row if any"""
+        given = self.model.given_row_name(item.key)
+        return f'{given} ({item.label})' if given else item.label
 
     def _module_param(self, item: Item) -> dict:
         """A legacy module: its status LED"""
@@ -372,6 +377,10 @@ class InstrumentsPanel(ParameterManager):
         param = self._names.get(key)
         if param is not None and param.value() != self.model.row_name(key):
             self._quietly(lambda: param.setValue(self.model.row_name(key)))
+        row = self._items.get(key)
+        if row is not None:
+            title = self._row_title(self.model.item(key))
+            row.setOpts(plain_title=title, title=_owned(title, self.model.item(key).owner))
 
     def _update_settings_shown(self, instrument: Instrument, shown: bool) -> None:
         group = self._instruments.get(instrument)
@@ -395,6 +404,8 @@ class InstrumentsPanel(ParameterManager):
         key = param.opts.get('item_key')
         if key is not None and param.type() == SHOW_TOGGLE_TYPE:
             self.model.set_in_use(key, param.value())
+        elif 'detail_path' in param.opts:  # a legacy module's Detail: for the experiment
+            self.model.set_legacy_detail(param.opts['legacy_module'], param.opts['detail_path'], param.value())
         elif 'row_name_of' in param.opts:
             key = param.opts['row_name_of']
             if param.value() == self.model.row_name(key):

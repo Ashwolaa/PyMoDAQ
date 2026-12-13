@@ -469,6 +469,96 @@ def test_a_switched_row_keeps_its_place_and_the_lock_in_the_dashboard(dashboard,
     assert gain.value_widgets['gain'].isEnabled()
 
 
+def test_a_module_added_by_the_user_is_named_and_written_in_the_loaded_experiment(dashboard, qtbot):
+    from pymodaq.utils.managers.experiment.experiment_manager import legacy_details
+    dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=49)])
+    creator = dashboard.module_creator
+    answers, told, suggested = ['stage', 'My camera'], [], []
+    creator.ask_name = lambda suggestion: (suggested.append(suggestion), answers.pop(0))[1]
+    creator.tell = told.append
+    creator._add_detector(['DAQ0D', 'Mock', 'Master'])
+    assert suggested[0] == 'Mock' and len(told) == 1  # 'stage' is a device's title: refused, asked again
+    qtbot.waitUntil(lambda: 'My camera' in dashboard.modules_manager.detectors_name, timeout=10000)
+    qtbot.waitUntil(lambda: dashboard.experiment_manager.loaded is not None and
+                    bool(legacy_details(dashboard.experiment_manager.loaded, 'My camera')), timeout=5000)
+    details = dict(legacy_details(dashboard.experiment_manager.loaded, 'My camera'))
+    assert details['Type:'] == 'Mock' and details['Dim:'] == 'DAQ0D' and details['Controller Status:'] == 'Master'
+    assert dashboard.experiment_manager.has_unsaved_loaded()
+
+
+def test_a_module_removed_by_the_user_leaves_the_loaded_experiment(dashboard, qtbot):
+    from pymodaq.utils.managers.experiment.experiment_manager import legacy_details
+    dashboard.experiment_manager.execute_entry()  # the default experiment's legacy modules
+    qtbot.waitUntil(lambda: dashboard.experiment_manager.entry_applied, timeout=20000)
+    loaded = dashboard.experiment_manager.loaded
+    [module] = [module for module in dashboard.modules_manager.actuators_all if module.title == 'Theta']
+    assert legacy_details(loaded, 'Theta')
+    module.ui.get_action('remove').trigger()
+    assert legacy_details(loaded, 'Theta') == [] and 'Theta' not in [m.title for m in dashboard.modules_manager.actuators_all]
+    assert dashboard.experiment_manager.has_unsaved_loaded()
+
+
+def test_a_plugin_chosen_by_the_user_is_written_in_the_loaded_experiment(dashboard, qtbot):
+    from pymodaq.control_modules.instruments import ACTUATOR_NAMES
+    from pymodaq.utils.managers.experiment.experiment_manager import legacy_details
+    dashboard.experiment_manager.execute_entry()  # the default experiment's legacy modules
+    qtbot.waitUntil(lambda: dashboard.experiment_manager.entry_applied, timeout=20000)
+    loaded = dashboard.experiment_manager.loaded
+    [module] = [module for module in dashboard.modules_manager.actuators_all if module.title == 'Theta']
+    before = dict(legacy_details(loaded, 'Theta'))
+    other = next(name for name in ACTUATOR_NAMES if name != module.actuator)
+    module.actuator = other
+    after = dict(legacy_details(loaded, 'Theta'))
+    assert after['Type:'] == other
+    assert after['Controller ID:'] == before['Controller ID:']  # kept
+    assert after['Controller Status:'] == before['Controller Status:']
+    assert dashboard.experiment_manager.has_unsaved_loaded()
+
+
+def test_a_legacy_detail_edited_in_the_dock_is_written_in_the_loaded_experiment(dashboard, qtbot):
+    from pymodaq.utils.managers.experiment.experiment_manager import legacy_details
+    dashboard.experiment_manager.execute_entry()  # the default experiment's legacy modules
+    qtbot.waitUntil(lambda: dashboard.experiment_manager.entry_applied, timeout=20000)
+    loaded = dashboard.experiment_manager.loaded
+    group = dashboard.instruments_panel.instrument_param(dashboard.instruments_model.instrument('Theta'))
+    details = group.child('details')
+    theta = details.child('Theta') if 'Theta' in [child.name() for child in details.children()] else details
+    [open_at_load] = [child for child in theta.children() if child.title() == 'Init?:']
+    open_at_load.setValue(not open_at_load.value())
+    assert dict(legacy_details(loaded, 'Theta'))['Init?:'] == open_at_load.value()
+    assert dashboard.experiment_manager.has_unsaved_loaded()
+
+
+def test_removing_a_master_removes_its_slaves_once_confirmed(dashboard, qtbot):
+    from pymodaq.utils.managers.experiment.experiment_manager import legacy_details
+    dashboard.experiment_manager.execute_entry()  # the default experiment's legacy modules
+    qtbot.waitUntil(lambda: dashboard.experiment_manager.entry_applied, timeout=20000)
+    creator = dashboard.module_creator
+    creator.ask_name = lambda suggestion: 'Theta slave'
+    creator._add_actuator(['Mock', 'default_axis', 'Slave', 'Theta'])
+    qtbot.waitUntil(lambda: 'Theta slave' in [m.title for m in dashboard.actuators_modules], timeout=10000)
+    loaded = dashboard.experiment_manager.loaded
+    qtbot.waitUntil(lambda: bool(legacy_details(loaded, 'Theta slave')), timeout=5000)
+    [theta] = [m for m in dashboard.actuators_modules if m.title == 'Theta']
+    asked = []
+    creator.confirm_remove_with_slaves = lambda master, slaves: (asked.append((master, slaves)), False)[1]
+    theta.ui.get_action('remove').trigger()  # cancelled: nothing removed
+    assert asked == [('Theta', ['Theta slave'])] and legacy_details(loaded, 'Theta')
+    creator.confirm_remove_with_slaves = lambda master, slaves: True
+    theta.ui.get_action('remove').trigger()
+    titles = [m.title for m in dashboard.actuators_modules]
+    assert 'Theta' not in titles and 'Theta slave' not in titles
+    assert legacy_details(loaded, 'Theta') == [] and legacy_details(loaded, 'Theta slave') == []
+
+
+def test_adding_a_module_can_be_cancelled(dashboard):
+    dashboard.module_creator.ask_name = lambda suggestion: None
+    loaders = []
+    dashboard.module_creator.load_created_modules = lambda *args, **kwargs: loaders.append(args)
+    dashboard.module_creator._add_detector(['DAQ0D', 'Mock', 'Master'])
+    assert loaders == []
+
+
 def test_a_title_already_taken_is_not_loaded(dashboard):
     [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=42)])
     assert dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=43)]) == []

@@ -27,6 +27,7 @@ from pymodaq_gui.managers.manager_base import ManagerBase
 from pymodaq.utils.dashboard_mixin import DashboardMixin
 from pymodaq.utils.managers.modules.utils import ModuleType
 from pymodaq.utils.managers.modules.loader import PluginInfo, ModuleLoader
+from pymodaq_utils.categorizing import find_last_index
 
 from pymodaq.control_modules.utils import ControllerStatus
 from pymodaq.utils.daq_utils import copy_experiment
@@ -57,9 +58,10 @@ ENTRY_LOOKS = {EntryState.SAVED: (ThemeColor.GREEN, 'as in its file'),
                EntryState.INSTRUMENTS: (ThemeColor.MAGENTA, 'unsaved changes: instruments added or removed')}
 
 
-def legacy_details(settings: Parameter, title: str) -> list[tuple[str, object]]:
-    """What the experiment *settings* says of the legacy module titled *title*: ``(title, value)`` of each leaf of
-    its entry's Info and Controller groups (an axis by its name); none if it has no entry"""
+def legacy_detail_params(settings: Parameter, title: str) -> list[dict]:
+    """What the experiment *settings* says of the legacy module titled *title*: a parameter dict for each leaf of
+    its entry's Info and Controller groups, with its ``detail_path`` in the entry (``('controller', 'axis')``...),
+    read-only where the entry's is (its plugin, its dimension); none if it has no entry"""
     names = [child.name() for child in settings.children()]
     for group in (ModuleType.Actuator.value, ModuleType.Detector.value):
         if group not in names:
@@ -74,13 +76,25 @@ def legacy_details(settings: Parameter, title: str) -> list[tuple[str, object]]:
                 for leaf in iter_children_params(entry.child(part), []):
                     if leaf.hasChildren() or leaf.type() == 'group':
                         continue
-                    value = leaf.value()
-                    limits = leaf.opts.get('limits')
-                    if isinstance(limits, dict):  # an axis: its name, not its index
-                        value = next((name for name, index in limits.items() if index == value), value)
-                    shown.append((leaf.title(), value))
+                    detail = {'title': leaf.title(), 'type': leaf.type(), 'value': leaf.value(),
+                              'readonly': leaf.opts.get('readonly', False),
+                              'detail_path': tuple(entry.childPath(leaf))}
+                    if 'limits' in leaf.opts:
+                        detail['limits'] = leaf.opts['limits']
+                    shown.append(detail)
             return shown
     return []
+
+
+def legacy_details(settings: Parameter, title: str) -> list[tuple[str, object]]:
+    """``(title, value)`` of each of :func:`legacy_detail_params` (an axis by its name)"""
+    shown = []
+    for detail in legacy_detail_params(settings, title):
+        value, limits = detail['value'], detail.get('limits')
+        if isinstance(limits, dict):  # an axis: its name, not its index
+            value = next((name for name, index in limits.items() if index == value), value)
+        shown.append((detail['title'], value))
+    return shown
 
 
 def _instruments(settings: Parameter) -> list[tuple]:
@@ -470,6 +484,61 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             Tells apart two devices of the same class.
         """
         add_device_entry(self._start_unnamed().child(DEVICE_GROUP), device, title, controller_id)
+
+    def add_legacy_entry(self, info: PluginInfo) -> None:
+        """Write a legacy module the user added in the Dashboard in the loaded experiment (a new unnamed one if
+        nothing is loaded), as the Add of its group would, filled with what the module was created with"""
+        from pymodaq.utils.managers.experiment.utils import legacy_entry
+        group = self._start_unnamed().child(info.type.value)
+        index = find_last_index(group.children(), info.type.value, format_string='02.0f')
+        group.addChild(legacy_entry(info, f'{info.type.value}{index}'))
+
+    def _legacy_entry_of(self, title: str) -> Parameter | None:
+        """The entry of the legacy module titled *title* in the loaded experiment, if any"""
+        if self._loaded is None:
+            return None
+        for group in (ModuleType.Actuator.value, ModuleType.Detector.value):
+            if group not in [child.name() for child in self._loaded.children()]:
+                continue
+            for entry in self._loaded.child(group).children():
+                if entry['name'] == title:
+                    return entry
+        return None
+
+    def set_legacy_plugin(self, title: str, class_name: str, daq_type=None) -> None:
+        """The legacy module titled *title* now uses the plugin *class_name* (of dimension *daq_type*, a detector):
+        its entry in the loaded experiment follows, keeping its name, controller ID and Master or Slave (the
+        plugin's default axis and display, as a new entry of that plugin)"""
+        from pymodaq.utils.managers.experiment.utils import legacy_entry
+        entry = self._legacy_entry_of(title)
+        if entry is None:
+            return
+        info_names = [child.name() for child in entry.child('info').children()]
+        same_dim = daq_type is None or ('dim' in info_names and entry['info', 'dim'] == daq_type.name)
+        if entry['info', 'type'] == class_name and same_dim:
+            return
+        group = entry.parent()
+        info = PluginInfo(id=entry['controller', 'controller_ID'], name=title, class_name=class_name,
+                          type=ModuleType(group.name()), settings=None,
+                          is_master=entry['controller', 'controller_status'] == ControllerStatus.MASTER.value,
+                          do_init=entry['info', 'init'], ui=None, daq_type=daq_type)
+        position = group.children().index(entry)
+        name = entry.name()
+        entry.remove()
+        group.insertChild(position, legacy_entry(info, name))
+
+    def set_legacy_detail(self, title: str, path: tuple[str, ...], value) -> None:
+        """Write a Detail of the legacy module titled *title* (*path* in its entry, see
+        :func:`legacy_detail_params`) in the loaded experiment: applied at the next load"""
+        entry = self._legacy_entry_of(title)
+        if entry is not None:
+            entry.child(*path).setValue(value)
+
+    def remove_legacy_entry(self, title: str) -> None:
+        """Remove the legacy module titled *title* from the loaded experiment, if it is there"""
+        entry = self._legacy_entry_of(title)
+        if entry is not None:
+            entry.remove()
 
     def remove_device_entry(self, title: str) -> None:
         """Remove the device titled *title* from the loaded experiment, if it is there"""

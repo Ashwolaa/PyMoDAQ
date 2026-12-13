@@ -1,6 +1,7 @@
 from pymodaq.utils.managers.modules import ModuleType
 from pymodaq.utils.managers.modules.loader import ModuleLoader, PluginInfo
 from pymodaq_utils.enums import StrEnum, enum_checker
+from functools import partial
 from typing import TYPE_CHECKING, Callable
 
 from qtpy import QtWidgets
@@ -36,12 +37,34 @@ class ModuleTypeInPath(StrEnum):
 ADD_MENU_TITLES = {ModuleTypeInPath.ACTUATOR: 'Add actuator', ModuleTypeInPath.DETECTOR: 'Add detector'}
 
 
+def _ask_module_name(suggestion: str) -> str | None:
+    name, ok = QtWidgets.QInputDialog.getText(None, 'Add', 'Name of the new module:', text=suggestion)
+    return name if ok else None
+
+
+def _tell(text: str) -> None:
+    QtWidgets.QMessageBox.warning(None, 'Add', text)
+
+
+def _confirm_remove_with_slaves(master: str, slaves: list[str]) -> bool:
+    answer = QtWidgets.QMessageBox.question(
+        None, 'Remove', f'{master} is the Master of {", ".join(slaves)}: they share its controller and cannot stay '
+                        f'without it.\n\nRemove all {len(slaves) + 1}?',
+        QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.Cancel,
+        QtWidgets.QMessageBox.StandardButton.Cancel)
+    return answer == QtWidgets.QMessageBox.StandardButton.Yes
+
+
 class ModuleCreator:
 
     def __init__(self, dashboard: 'DashBoard'):
         self.dashboard = dashboard
         self.module_loader: ModuleLoader = None
         self._loaders: list[ModuleLoader] = []  # all the loaders currently creating modules
+        self.ask_name = _ask_module_name  # callable(suggestion) -> str | None (cancelled), replaceable (tests)
+        self.tell = _tell  # callable(text), replaceable (tests)
+        # callable(master title, slave titles) -> bool: remove them all, replaceable (tests)
+        self.confirm_remove_with_slaves = _confirm_remove_with_slaves
 
     def _get_masters(self):
         return [mod.title for mod in self.dashboard.modules_manager.modules_all if mod.master]
@@ -65,6 +88,39 @@ class ModuleCreator:
         else:
             self._add_detector(path[1:])
 
+    def suggest_name(self, base: str) -> str:
+        """*base*, numbered if a row or an instrument already has that name"""
+        taken = self.dashboard.instruments_model.is_name_taken
+        suggestion, index = base, 1
+        while taken(suggestion):
+            index += 1
+            suggestion = f'{base}_{index}'
+        return suggestion
+
+    def choose_name(self, base: str, refused: Callable[[str], str | None] = lambda name: None) -> str | None:
+        """The name of an instrument the user adds: asked, with *base* as a suggestion (numbered if taken); a name
+        already taken by a row or an instrument is refused, and so is one for which *refused* gives a reason. None
+        if the user cancels."""
+        taken = self.dashboard.instruments_model.is_name_taken
+        suggestion = self.suggest_name(base)
+        while True:
+            name = self.ask_name(suggestion)
+            if name is None:
+                return None
+            name = name.strip()
+            reason = ('A name is needed' if not name else
+                      f'{name!r} is already the name of a module or a row: a name must be unique' if taken(name) else
+                      refused(name))
+            if reason is None:
+                return name
+            self.tell(reason)
+            suggestion = name or suggestion
+
+    def _write_added(self, info: PluginInfo, modules: list) -> None:
+        """A module the user added was created: an unsaved change of the loaded experiment"""
+        if modules and self.dashboard.experiment_manager is not None:
+            self.dashboard.experiment_manager.add_legacy_entry(info)
+
     def _add_actuator(self, path: list[str]):
         actuator_class = path[0]
         axis = path[1] if path[1] != 'default_axis' else None
@@ -77,10 +133,13 @@ class ModuleCreator:
         else:
             controller = None
             id = self.dashboard.modules_manager.get_random_id()
+        name = self.choose_name(actuator_class)
+        if name is None:
+            return
 
         module_info = PluginInfo(
             id=id,
-            name=f'ActWithID_{id}' if master else f'ActSlaveOf_{path[3]}',
+            name=name,
             class_name=actuator_class,
             type=ModuleType.Actuator,
             settings=None,
@@ -91,7 +150,7 @@ class ModuleCreator:
             controller=controller,
             axis_name=axis
         )
-        self.load_created_modules([[module_info]])
+        self.load_created_modules([[module_info]], callback=partial(self._write_added, module_info))
 
     def _add_detector(self, path: list[str]):
         daq_type = enum_checker(DAQTypesEnum, path[0])
@@ -105,10 +164,13 @@ class ModuleCreator:
         else:
             controller = None
             id = self.dashboard.modules_manager.get_random_id()
+        name = self.choose_name(detector_class)
+        if name is None:
+            return
 
         module_info = PluginInfo(
             id=id,
-            name=f'DetWithID_{id}' if master else f'DetSlaveOf_{path[3]}',
+            name=name,
             class_name=detector_class,
             type=ModuleType.Detector,
             settings=None,
@@ -118,7 +180,7 @@ class ModuleCreator:
             daq_type=daq_type,
             controller=controller
         )
-        self.load_created_modules([[module_info]])
+        self.load_created_modules([[module_info]], callback=partial(self._write_added, module_info))
 
     def load_created_modules(self, modules_info: list[list[PluginInfo]],
                              callback: Callable = None, ):
@@ -185,7 +247,8 @@ class ModuleCreator:
 
         actuator.ui.add_action('remove', 'RemoveActuator', 'remove', icon_color=ThemeColor.BLUE,
                                toolbar=actuator.ui.toolbar,)
-        actuator.ui.connect_action('remove', lambda: self.remove_actuators([actuator]))
+        actuator.ui.connect_action('remove', lambda: self.remove_by_user(actuator))
+        actuator.instrument_changed.connect(lambda: self._plugin_changed(actuator))
 
         return actuator
 
@@ -336,7 +399,8 @@ class ModuleCreator:
         detector.ui.add_action('remove', 'RemoveDetector', 'remove',
                                icon_color=ThemeColor.BLUE,
                                toolbar=detector.ui.toolbar, )
-        detector.ui.connect_action('remove', lambda: self.remove_detectors([detector]))
+        detector.ui.connect_action('remove', lambda: self.remove_by_user(detector))
+        detector.instrument_changed.connect(lambda: self._plugin_changed(detector))
         return detector
 
     def set_detector_type(self, detector: DAQ_Viewer,
@@ -384,6 +448,30 @@ class ModuleCreator:
             except Exception as e:
                 logger.exception(str(e))
         self.dashboard.update_instruments()
+
+    def _plugin_changed(self, module: DAQ_Move | DAQ_Viewer) -> None:
+        """The user chose another plugin in *module*'s selector: its entry in the loaded experiment follows. Not
+        while modules are being created: the experiment is what sets their plugins then."""
+        if self._loaders or self.dashboard.experiment_manager is None:
+            return
+        if isinstance(module, DAQ_Move):
+            self.dashboard.experiment_manager.set_legacy_plugin(module.title, module.actuator)
+        else:
+            self.dashboard.experiment_manager.set_legacy_plugin(module.title, module.detector.module_name,
+                                                                module.daq_type)
+
+    def remove_by_user(self, module: DAQ_Move | DAQ_Viewer) -> None:
+        """Remove *module*, as the user asked with its own Remove button: from the loaded experiment too (an
+        unsaved change). Loading another experiment removes modules through :meth:`remove_modules`, which leaves
+        the experiment alone. A Master's Slaves share its controller: they go with it, once confirmed."""
+        slaves = [other for other in self.dashboard.actuators_modules + self.dashboard.detector_modules
+                  if module.master and other is not module and not other.master and other.id == module.id]
+        if slaves and not self.confirm_remove_with_slaves(module.title, [slave.title for slave in slaves]):
+            return  # a Master's Slaves go with it: they share its controller
+        for removed in [module] + slaves:
+            if self.dashboard.experiment_manager is not None:
+                self.dashboard.experiment_manager.remove_legacy_entry(removed.title)
+        self.remove_modules([module] + slaves)
 
     def remove_detectors(self, detector_modules: list[DAQ_Viewer] = None):
         """

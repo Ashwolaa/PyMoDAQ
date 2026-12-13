@@ -131,6 +131,18 @@ class TestInstrumentsButton:
         return next(action.menu() for action in dashboard.instruments_button.menu().actions()
                     if action.text() == title)
 
+    def test_the_experiment_manager_window_is_not_in_the_dashboard(self, dashboard):
+        from pymodaq_gui.managers.manager_base import ManagerActions
+        manager = dashboard.experiment_manager
+        toolbar = dashboard.get_toolbar('experiment')
+        for name in (ManagerActions.OPEN, ManagerActions.EXECUTE):
+            assert manager.get_action(name) not in toolbar.actions()
+        assert not any(isinstance(toolbar.widgetForAction(action), QtWidgets.QComboBox)
+                       for action in toolbar.actions())  # no experiment list
+        menu = dashboard.get_menu('experiment')
+        assert manager.get_action(ManagerActions.OPEN) not in menu.actions()
+        assert [action.text() for action in menu.actions() if action.menu()] == ['Load Experiments']  # still loads
+
     def test_it_replaces_add_module_in_the_toolbar_and_is_in_view(self, dashboard):
         toolbar = dashboard.get_toolbar('experiment')
         assert any(toolbar.widgetForAction(action) is dashboard.instruments_button for action in toolbar.actions())
@@ -167,12 +179,16 @@ class TestInstrumentsButton:
             ['Add device', 'Add actuator', 'Add detector']
         assert dashboard.instruments_button.popupMode() == QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup
 
-    def test_adding_a_device_names_it_after_the_device_and_shows_the_panel(self, dashboard):
+    def test_adding_a_device_asks_its_title_after_the_device_and_shows_the_panel(self, dashboard):
         dashboard.get_action('show_instruments').trigger()  # the panel hidden
         [entry] = self.submenu(dashboard, 'Add device').actions()
         assert entry.text() == 'thermometer'
+        answers, told = ['a/b', 'thermometer'], []  # refused (a '/'), then asked again; then the suggestion taken
+        dashboard.module_creator.ask_name = lambda suggestion: answers.pop(0) if answers else suggestion
+        dashboard.module_creator.tell = told.append
 
         entry.trigger()
+        assert len(told) == 1 and "'/'" in told[0]
         entry.trigger()
         assert [device.title for device in dashboard.devices] == ['thermometer', 'thermometer_2']
         ids = {dashboard._device_keys[title].controller_id for title in ('thermometer', 'thermometer_2')}
