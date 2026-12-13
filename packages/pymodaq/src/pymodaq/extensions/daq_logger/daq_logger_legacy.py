@@ -157,7 +157,7 @@ class DAQ_Logger(CustomExt):
         if logger_interface == 'H5 File':
             self.logger = H5Logger(self.modules_manager)
         elif logger_interface == 'SQL DataBase':
-            self.logger = DataBaseLogger(self.dashboard.experiment_file.stem)
+            self.logger = DataBaseLogger(self.dashboard.loaded_name or self.dashboard.selected_name)
         else:
             return
 

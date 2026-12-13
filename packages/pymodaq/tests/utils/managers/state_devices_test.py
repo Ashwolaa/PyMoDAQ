@@ -28,7 +28,8 @@ STOPPED = []  # the quantities whose stop action ran
 
 
 class Stage:
-    params = [{'title': 'Speed:', 'name': 'speed', 'type': 'float', 'value': 10.0}]
+    params = [{'title': 'Port:', 'name': 'port', 'type': 'str', 'value': 'COM1', 'connection': True},
+              {'title': 'Speed:', 'name': 'speed', 'type': 'float', 'value': 10.0}]
     x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01, stop=lambda plugin: STOPPED.append('x'))
     mode = control(values=['slow', 'fast', 'turbo'])
     power = measurement(units='W')
@@ -127,6 +128,7 @@ def test_a_device_settings_are_in_the_state_tree(dashboard):
     state_manager.show()
     group = state_manager.settings.child('device').children()[0]
     assert group['name'] == 'stage' and group['speed'] == 10.
+    assert 'port' not in [child.name() for child in group.children()]  # a connection setting: the experiment's
     assert state_manager.get_module_from_param(ParameterWithPath(group.child('speed'))) == 'stage'
     assert 'stage' in state_manager.devices
 
@@ -135,6 +137,13 @@ def test_a_settings_step_writes_the_device_settings(dashboard, apply_state, qtbo
     path = ['control_modules_settings', 'device', 'device_000', 'speed']
     assert apply_state([step(StateSubEntryHandlerTypes.SETTINGS, 'stage', 3., path)])
     assert dashboard.devices[0].controller.settings['speed'] == 3.
+
+
+def test_an_older_state_leaves_a_connection_setting_alone(dashboard, apply_state, caplog):
+    path = ['control_modules_settings', 'device', 'device_000', 'port']
+    assert apply_state([step(StateSubEntryHandlerTypes.SETTINGS, 'stage', 3., path)])
+    assert dashboard.devices[0].controller.settings['port'] == 'COM1'
+    assert 'port' in caplog.text
 
 
 def test_init_steps_close_and_open_a_device(dashboard, apply_state, qtbot):
@@ -206,3 +215,15 @@ def test_a_move_an_included_state_does_not_wait_for_is_released_at_its_end(dashb
 def test_an_included_state_opens_and_closes_a_device(dashboard, apply_state, included_state):
     assert apply_state([included_state([step(StateSubEntryHandlerTypes.INIT, 'stage', False)])])
     assert not dashboard.devices[0].initialized
+
+
+def test_settings_read_from_a_file_leave_the_connection_out_by_path():
+    from pymodaq.utils.managers.state.state_manager import add_device_settings
+    read = Parameter.create(name='settings', type='group', children=[  # as from a file: no 'connection' mark
+        {'name': 'port', 'type': 'str', 'value': 'COM3'},
+        {'name': 'speed', 'type': 'float', 'value': 3.}])
+    settings = Parameter.create(name='state', type='group', children=[])
+    add_device_settings(settings, [('stage', read)], connection_paths={'stage': [('port',)]})
+    group = settings.child('device').children()[0]
+    assert [child.name() for child in group.children()] == ['name', 'speed']
+    assert [child.name() for child in read.children()] == ['port', 'speed']  # the source left as it was

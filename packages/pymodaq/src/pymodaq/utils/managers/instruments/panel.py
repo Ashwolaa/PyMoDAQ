@@ -5,49 +5,44 @@ Each instrument is a group, collapsed until opened. Its title line holds the but
 
 - **Ini.** opens and closes the instrument;
 - **Settings** shows its settings in the Dashboard's Settings dock while checked;
-- its status LED (the :class:`~pymodaq_gui.utils.status_palette.Status` names: off, idle, running, error).
+- its status LED (the :class:`~pymodaq_gui.utils.status_palette.Status` names: off, idle, running, error);
+- a device's **Own dock**: its rows in its own dock while checked, with the actuators and detectors otherwise;
+- a device's **Remove**.
 
-Under it, a device's **Placement** and its rows, one per toolbar, each with a show action checked while its toolbar
-is shown, its readback and the controls merged into it under it; or a legacy controller's modules, each with its
-status LED. **Open all** / **Close all** open or close every instrument.
-
-Two views of the same model: **by device**, and **by role** (Controls / Measurements, the extensions' actuators
-and detectors, each row named with its instrument). Showing a row in one shows it in the other: the views only
-read the model and ask it for changes, and are rebuilt from it when switched. The search box (Ctrl+F) filters the
-tree. Right-click a device row to place it with its role or in its device's own dock, or a device's Placement to
-place all its rows at once. Only launching is owned - moving a control, acquiring a measurement - never
+Under it, a device's **Details**, what its experiment says of it: its controller ID, whether it opens at load, and
+its **connection settings** (see :mod:`~pymodaq.control_modules.devices.connection`), editable while it is closed and
+read-only while it is open, since they apply at opening; an edit is the device's settings', written back to the
+experiment by the Dashboard. Then its rows, one per toolbar, each with a show action checked while its toolbar is shown, its readback
+and the controls merged into it under it; or a legacy controller's Details (what its experiment says of each module, read-only) and its modules, each
+with its status LED. **Open all** /
+**Close all** open or close every instrument. The tree only reads the model and asks it for changes. The search box
+(Ctrl+F) filters it. Only launching is owned - moving a control, acquiring a measurement - never
 showing readings: while an extension launches a quantity of a row, its title names the owner and the row's menu
 offers **Take over** for that quantity. Once confirmed, the owner loses it (PyMoDAQ's extensions stop their run)
 and the row's own toolbar can launch it again.
 """
 from __future__ import annotations
 
-from qtpy import QtCore, QtGui, QtWidgets
+from qtpy import QtCore, QtWidgets
 
 from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.utils.status_palette import Status
 from pymodaq_gui.utils.styling import ThemeColor, create_icon
-from pymodaq_utils.enums import StrEnum
 
+from pymodaq.control_modules.devices.connection import connection_settings, is_connection
 from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.utils.managers.instruments.model import (
     DeviceInstrument, Instrument, InstrumentsModel, Item, Placement, Role, quantity_key)
 from pymodaq.utils.managers.instruments.panel_items import INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE, InstrumentParameter
 
-__all__ = ['InstrumentsPanel', 'ViewMode']
+__all__ = ['InstrumentsPanel']
 
-ROLE_TITLES = {Role.CONTROL: 'Controls', Role.MEASUREMENT: 'Measurements'}
 STATUSES = [Status.OFF, Status.IDLE, Status.RUNNING, Status.ERROR]
-PLACEMENT_MENU = {str(Placement.COMMON): 'Place with its role (common docks)',
-                  str(Placement.DEVICE): "Place in the device's own dock"}
-PLACEMENT_TEXTS = {Placement.COMMON: 'with its role', Placement.DEVICE: 'own dock'}
 TAKE_OVER = 'take_over:'  # + a quantity's name: the context-menu entry taking its launching over
-
-
-class ViewMode(StrEnum):
-    BY_DEVICE = 'by device'
-    BY_ROLE = 'by role'
+DETAILS = 'details'
+CONNECTION_PREFIX = 'connection__'  # + its path joined by '__': a connection setting's name in the Details
+COPIED_OPTS = ('title', 'type', 'limits', 'min', 'max', 'step', 'suffix', 'siPrefix', 'decimals', 'units', 'tip')
 
 
 def _what_is_launched(label: str, role: Role) -> str:
@@ -95,10 +90,9 @@ class InstrumentsPanel(ParameterManager):
 
     def __init__(self, model: InstrumentsModel) -> None:
         self.model = model
-        self._view = ViewMode.BY_DEVICE
         self._updating = False
         self._items: dict[str, Parameter] = {}  # an item's parameter, by key
-        self._instruments: dict[Instrument, Parameter] = {}  # an instrument's group (by device only)
+        self._instruments: dict[Instrument, Parameter] = {}  # an instrument's group
         self._expanded: set[str] = set()  # the groups left open, by title, kept across rebuilds
         self._following: list = []  # (model signal, slot): disconnected when the widget is destroyed
         self.confirm_take_over = _ask_take_over  # callable(label, role, owner) -> bool, replaceable (tests)
@@ -107,14 +101,6 @@ class InstrumentsPanel(ParameterManager):
         super().__init__(action_list=('search',))
 
         self.toolbar = QtWidgets.QToolBar('Instruments')
-        group = QtGui.QActionGroup(self.toolbar)
-        self.by_device_action = self.toolbar.addAction('By device')
-        self.by_role_action = self.toolbar.addAction('By role')
-        for action in (self.by_device_action, self.by_role_action):
-            action.setCheckable(True)
-            group.addAction(action)
-        self.by_device_action.setChecked(True)
-        self.toolbar.addSeparator()
         self.init_all_action = self.toolbar.addAction(create_icon(ActionIconNames.INI, ThemeColor.GREEN), 'Open all')
         self.init_all_action.setToolTip('Open every instrument')
         self.close_all_action = self.toolbar.addAction(create_icon(ActionIconNames.INI, ThemeColor.RED), 'Close all')
@@ -127,8 +113,6 @@ class InstrumentsPanel(ParameterManager):
         layout.addWidget(self.toolbar)
         layout.addWidget(self.settings_tree)
 
-        self.by_device_action.triggered.connect(lambda: self.set_view(ViewMode.BY_DEVICE))
-        self.by_role_action.triggered.connect(lambda: self.set_view(ViewMode.BY_ROLE))
         self.init_all_action.triggered.connect(model.init_all)
         self.close_all_action.triggered.connect(model.close_all)
 
@@ -137,7 +121,8 @@ class InstrumentsPanel(ParameterManager):
                            (model.instrument_changed, self._update_instrument),
                            (model.item_changed, self._update_item),
                            (model.in_use_changed, self._update_tick),
-                           (model.placement_changed, self._update_placements)]
+                           (model.placement_changed, self._update_placements),
+                           (model.details_changed, self._rebuild)]
         for signal, slot in self._following:
             signal.connect(slot)
         for instrument in model.instruments:
@@ -158,23 +143,14 @@ class InstrumentsPanel(ParameterManager):
         self._items.clear()
         self._instruments.clear()
 
-    # ── Views ────────────────────────────────────────────────────────────────
-
-    @property
-    def view_mode(self) -> ViewMode:
-        return self._view
-
-    def set_view(self, mode: ViewMode | str) -> None:
-        self._view = ViewMode(mode)
-        (self.by_device_action if self._view == ViewMode.BY_DEVICE else self.by_role_action).setChecked(True)
-        self._rebuild()
+    # ── Finding ──────────────────────────────────────────────────────────────
 
     def item_param(self, key: str) -> Parameter:
-        """The parameter of the item *key* in the current view"""
+        """The parameter of the item *key*"""
         return self._items[key]
 
     def instrument_param(self, instrument: Instrument) -> Parameter:
-        """The group of *instrument* (by device)"""
+        """The group of *instrument*"""
         return self._instruments[instrument]
 
     # ── Building ─────────────────────────────────────────────────────────────
@@ -187,16 +163,17 @@ class InstrumentsPanel(ParameterManager):
         slot = lambda shown, instrument=instrument: self._update_settings_shown(instrument, shown)  # noqa: E731
         instrument.settings_shown_changed.connect(slot)
         self._following.append((instrument.settings_shown_changed, slot))
+        if isinstance(instrument, DeviceInstrument):
+            changed = lambda _param, changes, instrument=instrument: (  # noqa: E731
+                self._update_connection(instrument, changes))
+            instrument.controller.settings.sigTreeStateChanged.connect(changed)
+            self._following.append((instrument.controller.settings.sigTreeStateChanged, changed))
 
     def _rebuild(self, *_args) -> None:
         self._remember_expanded()
         self._items.clear()
         self._instruments.clear()
-        if self._view == ViewMode.BY_DEVICE:
-            children = [self._instrument_group(index, instrument)
-                        for index, instrument in enumerate(self.model.instruments)]
-        else:
-            children = [self._role_group(role) for role in ROLE_TITLES]
+        children = [self._instrument_group(index, instrument) for index, instrument in enumerate(self.model.instruments)]
         self._updating = True
         try:
             # the root stays: its children are replaced, so the tree removes each item as its parameter goes
@@ -227,45 +204,68 @@ class InstrumentsPanel(ParameterManager):
                 self._instruments[self.model.instruments[child.opts['instrument_index']]] = child
                 child.sig_ini_requested.connect(self._on_ini_requested)
                 child.sig_settings_requested.connect(self._on_settings_requested)
+                child.sig_own_dock_requested.connect(self._on_own_dock_requested)
                 child.sig_remove_requested.connect(self._on_remove_requested)
             self._index_params(child)
 
     def _instrument_group(self, index: int, instrument: Instrument) -> dict:
-        children = []
-        if isinstance(instrument, DeviceInstrument):
-            children.append({'title': 'Placement', 'name': 'placement', 'type': 'str', 'readonly': True,
-                             'value': self._placement_text(instrument), 'context': PLACEMENT_MENU,
-                             'tip': 'Where its rows are shown; right-click to place all of them'})
-            children += [self._row_param(instrument, head, with_device=False) for head in instrument.row_heads]
+        device = isinstance(instrument, DeviceInstrument)
+        if device:
+            children = [self._details(instrument)] + [self._row_param(instrument, head)
+                                                      for head in instrument.row_heads]
         else:
-            children += [self._module_param(item) for item in instrument.items]
+            children = ([self._legacy_details(instrument)] if instrument.details else []) + \
+                [self._module_param(item) for item in instrument.items]
         return {'title': instrument.title, 'name': f'instrument{index}', 'type': INSTRUMENT_TYPE,
                 'initialized': instrument.initialized, 'settings_shown': instrument.settings_shown,
                 'status': instrument.status, 'limits': STATUSES,
+                'own_dock': device and self.model.device_placement(instrument) == Placement.DEVICE,
                 'removable': isinstance(instrument, DeviceInstrument),
                 'expanded': instrument.title in self._expanded, 'instrument_index': index, 'children': children}
 
-    def _role_group(self, role: Role) -> dict:
-        children = []
-        for instrument in self.model.instruments:
-            if isinstance(instrument, DeviceInstrument):
-                children += [self._row_param(instrument, head, with_device=True) for head in instrument.row_heads
-                             if instrument.item(quantity_key(instrument.title, head)).role == role]
-            else:
-                children += [self._module_param(item) for item in instrument.items if item.role == role]
-        title = ROLE_TITLES[role]
-        return {'title': title, 'name': str(role), 'type': 'group', 'expanded': title in self._expanded,
-                'children': children}
+    @staticmethod
+    def _details(device: DeviceInstrument) -> dict:
+        """A device's Details: what its experiment says of it, its connection settings copied from its own"""
+        children = [
+            {'title': 'Controller ID:', 'name': 'controller_id', 'type': 'int', 'value': device.controller_id,
+             'readonly': True, 'tip': 'Tells apart two devices of the same class, set when the device is added'},
+            {'title': 'Open at load:', 'name': 'open_at_load', 'type': 'bool', 'value': device.open_at_load,
+             'tip': 'Open it when the experiment loads'}]
+        for path, param in connection_settings(device.controller.settings):
+            opts = {key: param.opts[key] for key in COPIED_OPTS if key in param.opts}
+            opts.update(name=CONNECTION_PREFIX + '__'.join(path), value=param.value(), readonly=device.initialized,
+                        connection_path=path)
+            opts['tip'] = (opts.get('tip', '') + '\n' if opts.get('tip') else '') + \
+                'Applied at opening: read-only while the device is open'
+            children.append(opts)
+        return {'title': 'Details', 'name': DETAILS, 'type': 'group', 'expanded': False, 'children': children}
 
-    def _row_param(self, instrument: DeviceInstrument, head: str, with_device: bool) -> dict:
+    @staticmethod
+    def _legacy_details(instrument) -> dict:
+        """A legacy controller's Details, read-only: one group per module, or its module's alone"""
+        def leaves(shown: list) -> list[dict]:
+            return [{'title': title, 'name': f'detail{index}', 'type': 'bool' if isinstance(value, bool) else 'str',
+                     'value': value if isinstance(value, bool) else str(value), 'readonly': True}
+                    for index, (title, value) in enumerate(shown)]
+
+        if len(instrument.details) == 1:
+            [shown] = instrument.details.values()
+            children = leaves(shown)
+        else:
+            children = [{'title': title, 'name': title, 'type': 'group', 'children': leaves(shown)}
+                        for title, shown in instrument.details.items()]
+        return {'title': 'Details', 'name': DETAILS, 'type': 'group', 'expanded': False, 'children': children,
+                'tip': 'What the experiment says of its modules: changed in the Experiment Manager'}
+
+    def _row_param(self, instrument: DeviceInstrument, head: str) -> dict:
         """A device's row: its show action, checked while its toolbar is shown, and what else it shows under it"""
         item = instrument.item(quantity_key(instrument.title, head))
-        title = f'{instrument.title}/{item.label}' if with_device else item.label
+        title = item.label
         others = [instrument.item(quantity_key(instrument.title, name)) for name in instrument.channels(head)[1:]]
         return {'title': _owned(title, item.owner), 'name': self._param_name(item), 'type': SHOW_TOGGLE_TYPE,
                 'value': self.model.is_in_use(item.key), 'item_key': item.key, 'plain_title': title,
                 'context': self._row_menu(instrument, head),
-                'tip': f'{item.key}: show its toolbar; right-click to place it',
+                'tip': f'{item.key}: show its toolbar',
                 'expanded': False,
                 'children': [{'title': _owned(other.label, other.owner), 'name': self._param_name(other),
                               'type': 'str', 'value': 'in this row', 'readonly': True, 'item_key': other.key,
@@ -278,8 +278,8 @@ class InstrumentsPanel(ParameterManager):
 
     @staticmethod
     def _row_menu(instrument: DeviceInstrument, head: str) -> dict:
-        """A row's context menu: its placements, and a Take over for each of its quantities someone launches"""
-        menu = dict(PLACEMENT_MENU)
+        """A row's context menu: a Take over for each of its quantities someone launches (none: no menu)"""
+        menu = {}
         for name, owner in instrument.claimed(head).items():
             item = instrument.item(quantity_key(instrument.title, name))
             menu[TAKE_OVER + name] = f'Take over {_what_is_launched(item.label, item.role)} from {owner}'
@@ -288,10 +288,6 @@ class InstrumentsPanel(ParameterManager):
     @staticmethod
     def _param_name(item: Item) -> str:
         return item.key.replace('/', '__')  # the key itself is in the options: the name only has to be unique
-
-    def _placement_text(self, device: DeviceInstrument) -> str:
-        placements = {self.model.placement(quantity_key(device.title, head)) for head in device.row_heads}
-        return PLACEMENT_TEXTS[placements.pop()] if len(placements) == 1 else 'mixed'
 
     # ── Following the model ──────────────────────────────────────────────────
 
@@ -305,8 +301,31 @@ class InstrumentsPanel(ParameterManager):
 
     def _update_instrument(self, instrument: Instrument) -> None:
         group = self._instruments.get(instrument)
-        if group is not None:
-            group.setOpts(status=instrument.status, initialized=instrument.initialized)
+        if group is None:
+            return
+        group.setOpts(status=instrument.status, initialized=instrument.initialized)
+        for setting in self._connection_params(group):  # applied at opening: read-only while open
+            setting.setOpts(readonly=instrument.initialized)
+
+    @staticmethod
+    def _connection_params(group: Parameter) -> list[Parameter]:
+        """The connection settings in the Details of an instrument's *group* (none for a legacy one)"""
+        if DETAILS not in [child.name() for child in group.children()]:
+            return []
+        return [child for child in group.child(DETAILS).children() if 'connection_path' in child.opts]
+
+    def _update_connection(self, device: DeviceInstrument, changes) -> None:
+        """The device's own settings changed: its Details follow"""
+        group = self._instruments.get(device)
+        if group is None:
+            return
+        shown = {setting.opts['connection_path']: setting for setting in self._connection_params(group)}
+        for param, change, data in changes:
+            if change != 'value' or not is_connection(param):
+                continue
+            setting = shown.get(tuple(device.controller.settings.childPath(param)))
+            if setting is not None and setting.value() != data:
+                self._quietly(lambda setting=setting, data=data: setting.setValue(data))
 
     def _update_item(self, item: Item) -> None:
         param = self._items.get(item.key)
@@ -334,8 +353,7 @@ class InstrumentsPanel(ParameterManager):
     def _update_placements(self, *_args) -> None:
         for instrument, group in self._instruments.items():
             if isinstance(instrument, DeviceInstrument):
-                text = self._placement_text(instrument)
-                self._quietly(lambda group=group, text=text: group.child('placement').setValue(text))
+                group.setOpts(own_dock=self.model.device_placement(instrument) == Placement.DEVICE)
 
     # ── From the tree ────────────────────────────────────────────────────────
 
@@ -349,6 +367,14 @@ class InstrumentsPanel(ParameterManager):
         key = param.opts.get('item_key')
         if key is not None and param.type() == SHOW_TOGGLE_TYPE:
             self.model.set_in_use(key, param.value())
+        elif param.parent() is not None and param.parent().name() == DETAILS:
+            device = self._instrument_of(param.parent().parent())
+            if not isinstance(device, DeviceInstrument):
+                return
+            if 'connection_path' in param.opts:  # the device's own setting: the Dashboard writes it back
+                device.controller.settings.child(*param.opts['connection_path']).setValue(param.value())
+            elif param.name() == 'open_at_load':
+                self.model.set_open_at_load(device, param.value())
 
     def _on_ini_requested(self, group: InstrumentParameter, opened: bool) -> None:
         instrument = self._instrument_of(group)
@@ -359,6 +385,11 @@ class InstrumentsPanel(ParameterManager):
         instrument = self._instrument_of(group)
         if instrument is not None:
             instrument.show_settings(shown)
+
+    def _on_own_dock_requested(self, group: InstrumentParameter, own: bool) -> None:
+        device = self._instrument_of(group)
+        if isinstance(device, DeviceInstrument):
+            self.model.set_device_placement(device, Placement.DEVICE if own else Placement.COMMON)
 
     def _on_remove_requested(self, group: InstrumentParameter) -> None:
         """Remove a device, once confirmed. Not while something launches one of its quantities: it would be pulled
@@ -377,20 +408,13 @@ class InstrumentsPanel(ParameterManager):
             self.model.request_remove(device)
 
     def menu_changed(self, param: Parameter, data: str) -> None:
-        """From the context menu of a device's row (a placement, or Take over), or of its Placement (all its rows)"""
+        """From the context menu of a device's row: Take over"""
         key = param.opts.get('item_key')
-        if key is not None:
-            item = self.model.item(key)
-            if not isinstance(item.instrument, DeviceInstrument):
-                return
-            if data.startswith(TAKE_OVER):
-                self._take_over(item.instrument, data[len(TAKE_OVER):])
-            else:
-                self.model.set_placement(item.instrument.row_key(item.name), data)
-        elif param.name() == 'placement':
-            device = self._instrument_of(param.parent())
-            if isinstance(device, DeviceInstrument):
-                self.model.set_device_placement(device, data)
+        if key is None or not data.startswith(TAKE_OVER):
+            return
+        item = self.model.item(key)
+        if isinstance(item.instrument, DeviceInstrument):
+            self._take_over(item.instrument, data[len(TAKE_OVER):])
 
     def _take_over(self, device: DeviceInstrument, name: str) -> None:
         owner = device.controller.owner_of(name)

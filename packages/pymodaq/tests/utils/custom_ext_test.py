@@ -113,6 +113,7 @@ def experiment_already_applied(monkeypatch):
     """The Dashboard tells that an experiment is applied, as when an extension is opened from a loaded Dashboard"""
     from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
     monkeypatch.setattr(ExperimentManager, 'entry_applied', property(lambda self: True, lambda self, value: None))
+    monkeypatch.setattr(ExperimentManager, 'applied_entry_name', property(lambda self: 'default'))  # applied: loaded
 
 
 def test_experiment_hook_called_after_the_ui_when_an_experiment_is_already_applied(experiment_already_applied):

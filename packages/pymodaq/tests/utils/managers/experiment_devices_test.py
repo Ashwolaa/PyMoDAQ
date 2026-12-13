@@ -12,7 +12,8 @@ from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManag
 
 
 class Stage:
-    params = [{'title': 'Speed:', 'name': 'speed', 'type': 'float', 'value': 10.0}]
+    params = [{'title': 'Port:', 'name': 'port', 'type': 'str', 'value': 'COM1', 'connection': True},
+              {'title': 'Speed:', 'name': 'speed', 'type': 'float', 'value': 10.0}]
 
     enable = control(values=['disabled', 'enabled'], merge_into='x')
     x = control(units='mm', lo=0, hi=10, readback=True, label='X axis')
@@ -50,7 +51,7 @@ def test_an_entry_holds_info_settings_and_quantities():
                                             device_class=Stage))
     assert entry['name'] == 'stage_00'
     assert (entry['info', 'type'], entry['info', 'init'], entry['info', 'controller_ID']) == ('stage', True, 3)
-    assert entry['settings', 'speed'] == 10.0
+    assert [child.name() for child in entry.child('settings').children()] == ['port']  # the connection only
     quantities = {child.name(): (child.title(), child.value()) for child in entry.child('quantities').children()}
     assert quantities == {'power': ('power', True), 'x': ('X axis', True), 'mode': ('mode', False)}
 
@@ -71,7 +72,7 @@ def test_devices_from_experiment_after_an_xml_round_trip(stage_installed, tmp_pa
     group = settings.child(DEVICE_GROUP)
     group.addNew('stage')
     entry = group.children()[0]
-    entry.child('settings', 'speed').setValue(25.0)
+    entry.child('settings', 'port').setValue('COM3')
     entry.child('quantities', 'power').setValue(False)
     entry.child('info', 'init').setValue(False)
 
@@ -82,7 +83,7 @@ def test_devices_from_experiment_after_an_xml_round_trip(stage_installed, tmp_pa
     assert loaded.child(DEVICE_GROUP).type() == 'groupdevice'
     [info] = devices_from_experiment(loaded)
     assert info == DeviceInfo(title='stage_00', device='stage', controller_id=0, do_init=False,
-                              settings_state={'children': {'speed': {'value': 25.0}}},
+                              settings_state={'children': {'port': {'value': 'COM3'}}},
                               in_use={'x'})
 
 
@@ -138,7 +139,7 @@ def test_a_device_entry_is_saved(stage_installed, tmp_path, qtbot):
 
 
 def test_device_entry_loads_the_class_from_its_entry_point(stage_installed):
-    assert Parameter.create(**device_entry('stage', 'a', 'device00'))['settings', 'speed'] == 10.0
+    assert Parameter.create(**device_entry('stage', 'a', 'device00'))['settings', 'port'] == 'COM1'
 
 
 def test_the_module_registers_the_parameter_type():
@@ -151,9 +152,10 @@ def test_a_tick_from_the_panel_is_written_in_the_experiment(stage_installed, qtb
     qtbot.addWidget(manager.mainwindow)
     manager.settings = experiment()
     manager.settings.child(DEVICE_GROUP).addNew('stage')
+    manager.set_loaded(manager.settings, 'with a stage')
     manager.set_device_in_use('stage_00/power', False)
     manager.set_device_in_use('stage_00/x_readback', True)  # not a row: nothing to write
     manager.set_device_in_use('other/power', True)  # not a device of this experiment
-    [info] = devices_from_experiment(manager.settings)
+    [info] = devices_from_experiment(manager.loaded)
     assert info.in_use == {'x'}
     manager.quit_fun()

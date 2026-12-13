@@ -17,6 +17,7 @@ class TestExtensions:
         then called right after the UI is set up"""
         from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
         monkeypatch.setattr(ExperimentManager, 'entry_applied', property(lambda self: True, lambda self, value: None))
+        monkeypatch.setattr(ExperimentManager, 'applied_entry_name', property(lambda self: 'default'))  # applied: loaded
         with loaded_extension(extensions[ext_name].klass) as (dashboard, ext):
             QtWidgets.QApplication.processEvents()
 
@@ -27,5 +28,6 @@ def test_workflow_enabled_when_opened_with_an_experiment_applied(ext_name, monke
     from pymodaq_gui.utils.custom_app import WorkFlowActions
     from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
     monkeypatch.setattr(ExperimentManager, 'entry_applied', property(lambda self: True, lambda self, value: None))
+    monkeypatch.setattr(ExperimentManager, 'applied_entry_name', property(lambda self: 'default'))  # applied: loaded
     with loaded_extension(extensions[ext_name].klass) as (dashboard, ext):
         assert ext.is_action_enabled(WorkFlowActions.START)

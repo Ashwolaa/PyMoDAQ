@@ -1,13 +1,15 @@
 """The Instruments panel's own tree items
 
-- ``'instrument_group'`` (:class:`InstrumentParameter`): an instrument's group, its **Ini.**, **Settings** and
-  status LED on its title line, so that they are there with the group collapsed. The two buttons are those of a
+- ``'instrument_group'`` (:class:`InstrumentParameter`): an instrument's group, its **Ini.**, **Settings**, status
+  LED, and for a device **Own dock** and **Remove**, on its title line, so that they are there with the group
+  collapsed. The two buttons are those of a
   device's :class:`~pymodaq.control_modules.devices.gui.instrument_bar.InstrumentBar`: same icons, same colours.
 - ``'show_toggle'`` (:class:`ShowToggleParameter`): a row's show action, checked while its toolbar is shown.
 
 A click only asks: :attr:`InstrumentParameter.sig_ini_requested` and :attr:`~InstrumentParameter.sig_settings_requested`
-carry the request, and the buttons show what the model then sets with ``setOpts(initialized=..., status=...,
-settings_shown=...)`` - a refused request puts the button back.
+and :attr:`~InstrumentParameter.sig_own_dock_requested` carry the request, and the buttons show what the model then
+sets with ``setOpts(initialized=..., status=..., settings_shown=..., own_dock=...)`` - a refused request puts the
+button back.
 """
 from __future__ import annotations
 
@@ -40,7 +42,7 @@ def _checkable_button(icon: QtGui.QIcon, text: str, tip: str) -> tuple[QtWidgets
 
 
 class InstrumentHeader(QtWidgets.QWidget):
-    """An instrument's title line: **Ini.**, **Settings** and its status LED"""
+    """An instrument's title line: **Ini.**, **Settings**, its status LED, **Own dock** and **Remove**"""
 
     def __init__(self, limits) -> None:
         super().__init__()
@@ -55,6 +57,9 @@ class InstrumentHeader(QtWidgets.QWidget):
             "Show or hide its settings in the Dashboard's Settings dock")
         self.led = MultistateLED(states=resolve_limits(limits), readonly=True)
         self.led.setToolTip('Its status')
+        self.own_dock_button, self.own_dock = _checkable_button(
+            create_icon('dock_to_bottom', icon_checked_color=ThemeColor.GREEN), 'Own dock',
+            "Show its rows in its own dock (uncheck: with the actuators and detectors)")
         self.remove_button = QtWidgets.QToolButton()
         self.remove_button.setAutoRaise(True)
         self.remove = QtGui.QAction(create_icon('remove', ThemeColor.BLUE), 'Remove', self.remove_button)
@@ -63,6 +68,7 @@ class InstrumentHeader(QtWidgets.QWidget):
         layout.addWidget(ini_button)
         layout.addWidget(settings_button)
         layout.addWidget(self.led)
+        layout.addWidget(self.own_dock_button)
         layout.addWidget(self.remove_button)
         layout.addStretch()
 
@@ -74,10 +80,22 @@ class InstrumentItem(GroupParameterItem):
         self.header = None  # optsChanged is called while the group is built, before the header exists
         super().__init__(param, depth)
         self.header = InstrumentHeader(param.opts.get('limits'))
-        self.header.ini.triggered.connect(param.request_ini)  # triggered: a click only, not setChecked
+        self.header.ini.triggered.connect(self._on_ini_clicked)  # triggered: a click only, not setChecked
         self.header.settings.triggered.connect(param.request_settings)
+        self.header.own_dock.triggered.connect(self._on_own_dock_clicked)
         self.header.remove.triggered.connect(param.request_remove)
         self._show(param.opts)
+
+    def _on_ini_clicked(self, checked: bool) -> None:
+        """A click only asks: the button shows whether the instrument is open, which it says once it is (an
+        opening may fail)"""
+        self.param.request_ini(checked)
+        self.header.ini.setChecked(bool(self.param.opts.get('initialized', False)))
+
+    def _on_own_dock_clicked(self, checked: bool) -> None:
+        """A click only asks: the button shows where the rows are, once the model has placed them"""
+        self.param.request_own_dock(checked)
+        self.header.own_dock.setChecked(bool(self.param.opts.get('own_dock', False)))
 
     def treeWidgetChanged(self) -> None:
         super().treeWidgetChanged()
@@ -99,8 +117,11 @@ class InstrumentItem(GroupParameterItem):
             self.header.settings.setChecked(bool(opts['settings_shown']))
         if 'status' in opts:
             self.header.led.set_state(opts['status'])
-        if 'removable' in opts:
+        if 'own_dock' in opts:
+            self.header.own_dock.setChecked(bool(opts['own_dock']))
+        if 'removable' in opts:  # a device's: a legacy module has its own Remove, and no rows to place
             self.header.remove_button.setVisible(bool(opts['removable']))
+            self.header.own_dock_button.setVisible(bool(opts['removable']))
 
 
 class InstrumentParameter(GroupParameter):
@@ -116,24 +137,32 @@ class InstrumentParameter(GroupParameter):
         The LED's state, one of *limits*.
     limits : list
         The LED's states (see :class:`~pymodaq_gui.parameter.pymodaq_ptypes.led.LedParameter`).
+    own_dock : bool
+        Whether its rows are in its own dock: **Own dock** is checked.
     removable : bool
-        Whether its title line has a **Remove** button (a device's: a legacy module has its own).
+        Whether its title line has **Own dock** and **Remove** (a device's: a legacy module has its own dock and
+        its own Remove).
     """
 
     itemClass = InstrumentItem
     sig_ini_requested = QtCore.Signal(object, bool)  # (this group, open)
     sig_settings_requested = QtCore.Signal(object, bool)  # (this group, shown)
+    sig_own_dock_requested = QtCore.Signal(object, bool)  # (this group, in its own dock)
     sig_remove_requested = QtCore.Signal(object)  # (this group)
 
     def request_ini(self, opened: bool) -> None:
-        """**Ini.** clicked. The option is set quietly: the model's answer, even the same as before, then shows"""
-        self.opts['initialized'] = bool(opened)
+        """**Ini.** clicked: a request only. ``initialized`` changes once the instrument says it is open or closed
+        (an opening may fail)"""
         self.sig_ini_requested.emit(self, bool(opened))
 
     def request_settings(self, shown: bool) -> None:
         """**Settings** clicked"""
         self.opts['settings_shown'] = bool(shown)
         self.sig_settings_requested.emit(self, bool(shown))
+
+    def request_own_dock(self, own: bool) -> None:
+        """**Own dock** clicked: a request only. ``own_dock`` changes once the rows are placed"""
+        self.sig_own_dock_requested.emit(self, bool(own))
 
     def request_remove(self, *_args) -> None:
         """**Remove** clicked"""
