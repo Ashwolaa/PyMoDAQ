@@ -79,6 +79,7 @@ class ChannelRun(QObject):
         self.parent_run = parent_run
         self.reason: Optional[str] = None  # why it stopped, once it did
         self._claim: Optional['Claim'] = None
+        self._keys: list[str] = []
         self._state = 'new'  # new -> running -> stopped
 
     @property
@@ -88,7 +89,7 @@ class ChannelRun(QObject):
     @property
     def keys(self) -> list[str]:
         """The channels this run claimed (none for a child)"""
-        return list(self._claim.keys) if self._claim is not None else []
+        return list(self._keys)
 
     def start(self, actuators: Sequence[str], detectors: Sequence[str] = ()) -> 'ChannelRun':
         """Claim *actuators* and the *detectors* nobody else drives, all or nothing.
@@ -117,9 +118,11 @@ class ChannelRun(QObject):
         keys = list(actuators) + [key for key in detectors
                                   if key not in mixed and manager.owner_of(key) in (None, self.owner)]
         try:
-            return manager.claim(keys, self.owner)
+            claim = manager.claim(keys, self.owner)
         except (OwnershipError, KeyError) as error:  # driven by someone else, or a channel gone
             raise RunRefused(str(error).strip('\'"')) from error
+        self._keys = keys
+        return claim
 
     def stop(self, reason: str = ENDED) -> None:
         """Stop the run, releasing what it holds; ``stopped(reason)`` is emitted the first time only"""
