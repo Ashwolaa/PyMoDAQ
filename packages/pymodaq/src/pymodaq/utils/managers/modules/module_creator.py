@@ -46,6 +46,15 @@ def _tell(text: str) -> None:
     QtWidgets.QMessageBox.warning(None, 'Add', text)
 
 
+def _confirm_remove_with_slaves(master: str, slaves: list[str]) -> bool:
+    answer = QtWidgets.QMessageBox.question(
+        None, 'Remove', f'{master} is the Master of {", ".join(slaves)}: they share its controller and cannot stay '
+                        f'without it.\n\nRemove all {len(slaves) + 1}?',
+        QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.Cancel,
+        QtWidgets.QMessageBox.StandardButton.Cancel)
+    return answer == QtWidgets.QMessageBox.StandardButton.Yes
+
+
 class ModuleCreator:
 
     def __init__(self, dashboard: 'DashBoard'):
@@ -54,6 +63,8 @@ class ModuleCreator:
         self._loaders: list[ModuleLoader] = []  # all the loaders currently creating modules
         self.ask_name = _ask_module_name  # callable(suggestion) -> str | None (cancelled), replaceable (tests)
         self.tell = _tell  # callable(text), replaceable (tests)
+        # callable(master title, slave titles) -> bool: remove them all, replaceable (tests)
+        self.confirm_remove_with_slaves = _confirm_remove_with_slaves
 
     def _get_masters(self):
         return [mod.title for mod in self.dashboard.modules_manager.modules_all if mod.master]
@@ -443,13 +454,15 @@ class ModuleCreator:
     def remove_by_user(self, module: DAQ_Move | DAQ_Viewer) -> None:
         """Remove *module*, as the user asked with its own Remove button: from the loaded experiment too (an
         unsaved change). Loading another experiment removes modules through :meth:`remove_modules`, which leaves
-        the experiment alone."""
-        if self.dashboard.experiment_manager is not None:
-            self.dashboard.experiment_manager.remove_legacy_entry(module.title)
-        if isinstance(module, DAQ_Move):
-            self.remove_actuators([module])
-        else:
-            self.remove_detectors([module])
+        the experiment alone. A Master's Slaves share its controller: they go with it, once confirmed."""
+        slaves = [other for other in self.dashboard.actuators_modules + self.dashboard.detector_modules
+                  if module.master and other is not module and not other.master and other.id == module.id]
+        if slaves and not self.confirm_remove_with_slaves(module.title, [slave.title for slave in slaves]):
+            return  # a Master's Slaves go with it: they share its controller
+        for removed in [module] + slaves:
+            if self.dashboard.experiment_manager is not None:
+                self.dashboard.experiment_manager.remove_legacy_entry(removed.title)
+        self.remove_modules([module] + slaves)
 
     def remove_detectors(self, detector_modules: list[DAQ_Viewer] = None):
         """

@@ -529,6 +529,28 @@ def test_a_legacy_detail_edited_in_the_dock_is_written_in_the_loaded_experiment(
     assert dashboard.experiment_manager.has_unsaved_loaded()
 
 
+def test_removing_a_master_removes_its_slaves_once_confirmed(dashboard, qtbot):
+    from pymodaq.utils.managers.experiment.experiment_manager import legacy_details
+    dashboard.experiment_manager.execute_entry()  # the default experiment's legacy modules
+    qtbot.waitUntil(lambda: dashboard.experiment_manager.entry_applied, timeout=20000)
+    creator = dashboard.module_creator
+    creator.ask_name = lambda suggestion: 'Theta slave'
+    creator._add_actuator(['Mock', 'default_axis', 'Slave', 'Theta'])
+    qtbot.waitUntil(lambda: 'Theta slave' in [m.title for m in dashboard.actuators_modules], timeout=10000)
+    loaded = dashboard.experiment_manager.loaded
+    qtbot.waitUntil(lambda: bool(legacy_details(loaded, 'Theta slave')), timeout=5000)
+    [theta] = [m for m in dashboard.actuators_modules if m.title == 'Theta']
+    asked = []
+    creator.confirm_remove_with_slaves = lambda master, slaves: (asked.append((master, slaves)), False)[1]
+    theta.ui.get_action('remove').trigger()  # cancelled: nothing removed
+    assert asked == [('Theta', ['Theta slave'])] and legacy_details(loaded, 'Theta')
+    creator.confirm_remove_with_slaves = lambda master, slaves: True
+    theta.ui.get_action('remove').trigger()
+    titles = [m.title for m in dashboard.actuators_modules]
+    assert 'Theta' not in titles and 'Theta slave' not in titles
+    assert legacy_details(loaded, 'Theta') == [] and legacy_details(loaded, 'Theta slave') == []
+
+
 def test_adding_a_module_can_be_cancelled(dashboard):
     dashboard.module_creator.ask_name = lambda suggestion: None
     loaders = []
