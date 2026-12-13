@@ -260,9 +260,10 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.experiment_manager.loaded_changed.connect(self.show_loaded_experiment)
         self.show_loaded_experiment()
         self.state_manager = StateManager(dashboard=self)
-        self.experiment_manager.get_external_toolbar_menu(toolbar=self.get_toolbar('experiment'),
-                                                          menu=self.get_menu('experiment'))
+        # the Experiment dock shows, edits and loads the experiment: the Experiment Manager window (in the Launcher)
+        # and its list and Execute are not in the Dashboard; its menu still loads one
         self.experiment_manager.update_menu(self.get_menu('experiment'))
+        self.get_menu('experiment').removeAction(self.experiment_manager.get_action(ManagerActions.OPEN))
         self.state_manager.get_external_toolbar_menu(toolbar=self.get_toolbar('state'),
                                                      menu=self.get_menu('state'))
         self.state_manager.update_menu(self.get_menu('state'))
@@ -544,7 +545,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         menu = QtWidgets.QMenu('Add device', self.mainwindow)
         names = discovery.get_device_names()
         for name in names:
-            menu.addAction(name).triggered.connect(lambda _checked=False, name=name: self.add_device(name))
+            menu.addAction(name).triggered.connect(lambda _checked=False, name=name: self.add_device_asking(name))
         if not names:
             menu.addAction('No device installed').setEnabled(False)
         return menu
@@ -558,13 +559,21 @@ class DashBoard(CustomApp, LECOComponentMixin):
         for menu in old:
             menu.deleteLater()
 
-    def add_device(self, name: str) -> DeviceInstrument | None:
-        """Add the device *name* (its discovery name), opened, titled after it (with a number if taken), and show
-        the Instruments panel to tick its rows"""
-        title, index = name, 1
-        while self.instruments_model.has_title(title):
-            index += 1
-            title = f'{name}_{index}'
+    def add_device_asking(self, name: str) -> DeviceInstrument | None:
+        """Add the device *name* (its discovery name) as the user does from the Add device menu: its title asked,
+        with its name as a suggestion (numbered if taken). None if the user cancels."""
+        title = self.module_creator.choose_name(
+            name, refused=lambda title: "A device's title cannot hold a '/'" if '/' in title else None)
+        return None if title is None else self.add_device(name, title)
+
+    def add_device(self, name: str, title: str | None = None) -> DeviceInstrument | None:
+        """Add the device *name* (its discovery name), opened, titled *title* (by default after its name, with a
+        number if taken), and show the Instruments panel to tick its rows"""
+        if title is None:
+            title = self.module_creator.suggest_name(name)
+        elif self.instruments_model.is_name_taken(title) or '/' in title:
+            logger.warning(f'The device {name} is not added: {title!r} is taken, or holds a /')
+            return None
         used = {module.id for module in self.modules_manager.modules_all}
         used |= {key.controller_id for key in self._device_keys.values()}
         controller_id = next(i for i in range(1, len(used) + 2) if i not in used)

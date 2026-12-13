@@ -88,23 +88,32 @@ class ModuleCreator:
         else:
             self._add_detector(path[1:])
 
-    def _choose_name(self, class_name: str) -> str | None:
-        """The name of a module the user adds: asked, with its plugin's name as a suggestion (numbered if taken);
-        a name already taken by a row or an instrument is refused. None if the user cancels."""
+    def suggest_name(self, base: str) -> str:
+        """*base*, numbered if a row or an instrument already has that name"""
         taken = self.dashboard.instruments_model.is_name_taken
-        suggestion, index = class_name, 1
+        suggestion, index = base, 1
         while taken(suggestion):
             index += 1
-            suggestion = f'{class_name}_{index}'
+            suggestion = f'{base}_{index}'
+        return suggestion
+
+    def choose_name(self, base: str, refused: Callable[[str], str | None] = lambda name: None) -> str | None:
+        """The name of an instrument the user adds: asked, with *base* as a suggestion (numbered if taken); a name
+        already taken by a row or an instrument is refused, and so is one for which *refused* gives a reason. None
+        if the user cancels."""
+        taken = self.dashboard.instruments_model.is_name_taken
+        suggestion = self.suggest_name(base)
         while True:
             name = self.ask_name(suggestion)
             if name is None:
                 return None
             name = name.strip()
-            if name and not taken(name):
+            reason = ('A name is needed' if not name else
+                      f'{name!r} is already the name of a module or a row: a name must be unique' if taken(name) else
+                      refused(name))
+            if reason is None:
                 return name
-            self.tell(f'{name!r} is already the name of a module or a row: a name must be unique' if name else
-                      'A module needs a name')
+            self.tell(reason)
             suggestion = name or suggestion
 
     def _write_added(self, info: PluginInfo, modules: list) -> None:
@@ -124,7 +133,7 @@ class ModuleCreator:
         else:
             controller = None
             id = self.dashboard.modules_manager.get_random_id()
-        name = self._choose_name(actuator_class)
+        name = self.choose_name(actuator_class)
         if name is None:
             return
 
@@ -155,7 +164,7 @@ class ModuleCreator:
         else:
             controller = None
             id = self.dashboard.modules_manager.get_random_id()
-        name = self._choose_name(detector_class)
+        name = self.choose_name(detector_class)
         if name is None:
             return
 

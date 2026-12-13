@@ -420,7 +420,7 @@ def test_execute_loads_the_file_after_one_question(qtbot, dashboard, thermometer
     assert device_titles(manager.loaded) == [] and dashboard.devices == []  # discarded: not loaded
 
 
-def test_legacy_modules_show_their_experiment_entry_read_only(qtbot, dashboard):
+def test_legacy_modules_show_their_experiment_entry_editable_but_their_plugin(qtbot, dashboard):
     load(qtbot, dashboard, LOADED)
     module = dashboard.actuators_modules[0]
     group = dashboard.instruments_panel.instrument_param(dashboard.instruments_model.instrument(module.title))
@@ -428,7 +428,8 @@ def test_legacy_modules_show_their_experiment_entry_read_only(qtbot, dashboard):
     shown = details.child(module.title) if module.title in [c.name() for c in details.children()] else details
     titles = [leaf.title() for leaf in shown.children()]
     assert 'Init?:' in titles and 'Controller ID:' in titles
-    assert all(leaf.opts['readonly'] for leaf in shown.children())
+    readonly = {leaf.title() for leaf in shown.children() if leaf.opts['readonly']}
+    assert 'Type:' in readonly and 'Init?:' not in readonly and 'Controller ID:' not in readonly
 
 
 def test_a_dashboard_quit_after_a_loading_is_freed(qtbot, tmp_path, monkeypatch):
