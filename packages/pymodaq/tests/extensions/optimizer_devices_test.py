@@ -185,3 +185,22 @@ def test_legacy_modules_are_optimized_as_before(optimizer_with_a_device, qtbot):
     assert status(optimizer) == 'Optimization Done'
     assert optimizer.enl_index >= 4  # one live plot per step
     dashboard.remove_modules([mover, viewer])
+
+
+def test_a_pause_keeps_the_channels_and_resume_goes_on(optimizer_with_a_device, qtbot):
+    _dashboard, optimizer = optimizer_with_a_device
+    manager = optimizer.modules_manager
+    prepare(optimizer, ['stage/x'], ['stage/power'], niter=500)
+    run(optimizer)
+    qtbot.waitUntil(lambda: len(Stage.writes) >= 2, timeout=10000)
+
+    optimizer.get_action(OptimizerAction.RUN).trigger()  # pause: the step in progress ends
+    qtbot.wait(300)
+    paused_at = len(Stage.writes)
+    qtbot.wait(300)
+    assert len(Stage.writes) == paused_at
+    assert manager.owner_of('stage/x') == manager.owner_of('stage/power') == Owner.OPTIMIZER
+
+    optimizer.get_action(OptimizerAction.RUN).trigger()  # resume
+    qtbot.waitUntil(lambda: len(Stage.writes) >= paused_at + 2, timeout=10000)
+    assert optimizer.enl_index >= paused_at  # one live plot per step, on from where it was

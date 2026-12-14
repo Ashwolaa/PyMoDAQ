@@ -5,7 +5,7 @@ from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils.utils import ThreadCommand
 
 from pymodaq.extensions.optimizers_base.optimizer import (
-    GenericOptimization, OptimizationRunner, optimizer_params, OptimizerAction, StopType)
+    GenericOptimization, optimizer_params, OptimizerAction, StopType)
 from pymodaq.extensions.optimizers_base.utils import find_key_in_nested_dict
 
 from pymodaq.extensions.optimizers_base.thread_commands import OptimizerToRunner
@@ -35,29 +35,11 @@ PREDICTION_PARAMS = (
 )
 
 
-class AdaptiveOptimizationRunner(OptimizationRunner):
-
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-
-    def queue_command(self, command: ThreadCommand):
-        """
-        """
-        if command.command == OptimizerToRunner.PREDICTION:
-            kind = command.attribute.pop('kind')
-            lossdim = command.attribute.pop('lossdim')
-            self.optimization_algorithm.set_prediction_function(lossdim, kind, **command.attribute)
-        else:
-            super().queue_command(command)
-
-
 class AdaptiveOptimisation(GenericOptimization):
     """ PyMoDAQ extension of the DashBoard to perform the optimization of a target signal
     taken form the detectors as a function of one or more parameters controlled by the actuators.
     """
 
-    runner = AdaptiveOptimizationRunner
     params = optimizer_params(PREDICTION_PARAMS)
     config_saver = AdaptiveConfig
 
@@ -71,6 +53,15 @@ class AdaptiveOptimisation(GenericOptimization):
         self.settings.child('main_settings', 'stopping', 'npoints').hide()
         self.settings.child('main_settings', 'stopping', 'stop_type').setLimits(
             [StopType.NONE.value, StopType.ITER.value])
+
+    def queue_command(self, command: ThreadCommand):
+        """The loss function (PREDICTION); the others: see GenericOptimization"""
+        if command.command == OptimizerToRunner.PREDICTION:
+            kind = command.attribute.pop('kind')
+            lossdim = command.attribute.pop('lossdim')
+            self.algorithm.set_prediction_function(lossdim, kind, **command.attribute)
+        else:
+            super().queue_command(command)
 
     def ini_custom_attributes(self):
         """ Here you can reimplement specific attributes"""

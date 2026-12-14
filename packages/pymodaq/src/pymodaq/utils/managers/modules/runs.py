@@ -19,9 +19,10 @@ A third-party extension uses it as::
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, Union
 
-from qtpy.QtCore import QObject, Signal
+from qtpy.QtCore import QObject, QTimer, Signal, Slot
 
 from pymodaq.control_modules.devices.controller import OwnershipError
 from pymodaq_utils.logger import get_module_name, set_logger
@@ -33,7 +34,7 @@ if TYPE_CHECKING:
 
 logger = set_logger(get_module_name(__file__))
 
-__all__ = ['ChannelRun', 'RunRefused']
+__all__ = ['ChannelRun', 'Pending', 'RunRefused', 'StepRun']
 
 
 class RunRefused(OwnershipError):
@@ -158,6 +159,12 @@ class ChannelRun(QObject):
         self._check_running()
         return self.manager.write(positions, on_done, owner=self.owner, **kwargs)
 
+    def in_worker(self, fn: Callable[..., Any], *args, **kwargs) -> 'Pending':
+        """Compute *fn(\*args, \*\*kwargs)* in a worker thread, for a heavy compute that must not freeze the GUI
+        (a Bayesian ask); returns its :class:`Pending` result, delivered in the GUI thread. *fn* must not touch Qt
+        objects (settings, plots...): those stay in the GUI thread."""
+        return in_worker(fn, *args, **kwargs)
+
     def _check_running(self) -> None:
         if not self.running:
             raise RuntimeError(f'The run of {self.owner} is not running')
@@ -167,6 +174,229 @@ class ChannelRun(QObject):
 
     def __exit__(self, exc_type, exc, _tb) -> None:
         self.stop(str(exc) if exc is not None else self.ENDED)
+
+
+# ── Results computed in a worker ─────────────────────────────────────────────
+
+
+class Pending:
+    """A result to come: :meth:`on_done` calls back with it (or with why it failed), in the GUI thread
+
+    A plain Python object, not a Qt one: the worker computing it may drop the last reference to it.
+    """
+
+    def __init__(self) -> None:
+        self._settled = False
+        self._value: Any = None
+        self._error: Optional[str] = None
+        self._callbacks: list[tuple[Callable[[Any], Any], Optional[Callable[[str], Any]]]] = []
+
+    @classmethod
+    def resolved(cls, value: Any) -> 'Pending':
+        pending = cls()
+        pending.resolve(value)
+        return pending
+
+    @property
+    def settled(self) -> bool:
+        return self._settled
+
+    def on_done(self, on_value: Callable[[Any], Any], on_error: Optional[Callable[[str], Any]] = None) -> None:
+        """Call *on_value(value)* once the result is there, or *on_error(message)* if it failed; at once if it is"""
+        if self._settled:
+            self._call(on_value, on_error)
+        else:
+            self._callbacks.append((on_value, on_error))
+
+    def then(self, fn: Callable[[Any], Any]) -> 'Pending':
+        """The result of *fn(value)*, called in the GUI thread once this one is there; *fn* may return a Pending,
+        awaited in turn. A failure, here or in *fn*, fails the result"""
+        chained = Pending()
+
+        def call(value: Any) -> None:
+            try:
+                result = fn(value)
+            except Exception as error:
+                logger.exception(f'{error}')
+                chained.reject(str(error))
+                return
+            if isinstance(result, Pending):
+                result.on_done(chained.resolve, chained.reject)
+            else:
+                chained.resolve(result)
+        self.on_done(call, chained.reject)
+        return chained
+
+    def resolve(self, value: Any) -> None:
+        self._settle(value, None)
+
+    def reject(self, message: str) -> None:
+        self._settle(None, message)
+
+    def _settle(self, value: Any, error: Optional[str]) -> None:
+        if self._settled:
+            return
+        self._settled, self._value, self._error = True, value, error
+        callbacks, self._callbacks = self._callbacks, []
+        for on_value, on_error in callbacks:
+            self._call(on_value, on_error)
+
+    def _call(self, on_value: Callable[[Any], Any], on_error: Optional[Callable[[str], Any]]) -> None:
+        if self._error is None:
+            on_value(self._value)
+        elif on_error is not None:
+            on_error(self._error)
+
+
+class _Relay(QObject):
+    """Brings a worker's result back to the GUI thread: one for the application, never deleted"""
+    deliver = Signal(object)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.deliver.connect(self._call)
+
+    @Slot(object)
+    def _call(self, call: Callable[[], None]) -> None:
+        call()
+
+
+_relay: Optional[_Relay] = None
+_workers: Optional[ThreadPoolExecutor] = None
+
+
+def in_worker(fn: Callable[..., Any], *args, **kwargs) -> Pending:
+    """Compute *fn(\*args, \*\*kwargs)* in a worker thread; its :class:`Pending` result is delivered in the GUI
+    thread. Call it from the GUI thread."""
+    global _relay, _workers
+    if _relay is None:
+        _relay = _Relay()
+        _workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix='pymodaq-run')
+    relay = _relay
+    pending = Pending()
+
+    def work() -> None:
+        try:
+            value = fn(*args, **kwargs)
+        except Exception as error:
+            logger.exception(f'{error}')
+            message = str(error)  # error is gone once the except block ends
+            relay.deliver.emit(lambda: pending.reject(message))
+            return
+        relay.deliver.emit(lambda: pending.resolve(value))
+    assert _workers is not None
+    _workers.submit(work)
+    return pending
+
+
+# ── Drivers ──────────────────────────────────────────────────────────────────
+
+
+Positions = Any  # what a run writes: a DataToActuators (its ``mode`` used), or anything its manager takes
+StepResult = Union[Positions, Pending, None]
+
+
+class StepRun(QObject):
+    """The Step driver: write the positions, wait for them, read the detectors, compute the next positions, as fast
+    as the hardware answers (an optimizer, an adaptive scan)
+
+    *first()* gives the first positions, *next(readings)* the next ones from the last step's readings, or None when
+    done (``finished`` is then emitted; the run goes on, for a last move maybe: the extension stops it). Either may
+    return a :class:`Pending` (``run.in_worker(...)``), awaited without blocking.
+
+    A failed or late write or read, or a hook raising, stops the run with the reason. :meth:`pause` finishes the
+    step in progress and holds its next positions (the run keeps its claim); :meth:`resume` writes them.
+    :meth:`cancel` drops the driver, leaving the run (a restart with new hooks).
+    """
+
+    finished = Signal()
+
+    def __init__(self, run: ChannelRun, detectors: Sequence[str], first: Callable[[], StepResult],
+                 next: Callable[['DataToExport'], StepResult]) -> None:
+        super().__init__()
+        self.run = run
+        self.detectors = list(detectors)
+        self._first = first
+        self._next = next
+        self.paused = False
+        self._active = False
+        self._held: Optional[Positions] = None
+        self._has_held = False
+        self._write_timer = QTimer(self)  # each step starts from the event loop: no recursion, the GUI breathes
+        self._write_timer.setSingleShot(True)
+        self._write_timer.timeout.connect(self._write_held)
+
+    def start(self) -> None:
+        self._active = True
+        self._advance(self._first)
+
+    def pause(self) -> None:
+        self.paused = True
+
+    def resume(self) -> None:
+        self.paused = False
+        if self._has_held:
+            self._write_timer.start(0)
+
+    def cancel(self) -> None:
+        self._active = False
+        self._write_timer.stop()
+        self._has_held = False
+
+    @property
+    def _live(self) -> bool:
+        return self._active and self.run.running
+
+    def _advance(self, hook: Callable[..., StepResult], *args) -> None:
+        try:
+            result = hook(*args)
+        except Exception as error:
+            logger.exception(f'{error}')
+            self._fail(str(error))
+            return
+        if isinstance(result, Pending):
+            result.on_done(self._on_positions, self._fail)
+        else:
+            self._on_positions(result)
+
+    def _on_positions(self, positions: Optional[Positions]) -> None:
+        if not self._live:
+            return
+        if positions is None:
+            self._active = False
+            self.finished.emit()
+            return
+        self._held, self._has_held = positions, True
+        if not self.paused:
+            self._write_timer.start(0)
+
+    def _write_held(self) -> None:
+        if not self._live or not self._has_held or self.paused:
+            return
+        positions, self._held, self._has_held = self._held, None, False
+        self.run.write(positions, self._on_written, mode=getattr(positions, 'mode', 'abs'))
+
+    def _on_written(self, _positions: 'DataToExport', failed: dict) -> None:
+        if not self._live:
+            return
+        if failed:
+            self._fail(f'could not move {failed}')
+            return
+        self.run.read(self.detectors, self._on_read)
+
+    def _on_read(self, data: 'DataToExport', missing: dict) -> None:
+        if not self._live:
+            return
+        if missing:
+            self._fail(f'no data from {missing}')
+            return
+        self._advance(self._next, data)
+
+    def _fail(self, message: str) -> None:
+        if not self._live:
+            return
+        self._active = False
+        self.run.stop(message)
 
 
 def _disconnect(signal, slot) -> None:

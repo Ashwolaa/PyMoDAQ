@@ -241,3 +241,173 @@ class TestNesting:
         parent = started(manager, stops)
         with pytest.raises(ValueError):
             ChannelRun(manager, 'Other', parent_run=parent)
+
+
+# ── Workers and the Step driver ──────────────────────────────────────────────
+
+import threading
+
+from pymodaq.utils.managers.modules.runs import Pending, StepRun
+
+
+class AnsweringManager(FakeManager):
+    """Answers each write and read at once (synchronously), or fails the keys in *fail_writes* / *fail_reads*"""
+
+    def __init__(self):
+        super().__init__()
+        self.fail_writes: dict = {}
+        self.fail_reads: dict = {}
+
+    def read(self, keys, on_done, owner=None, **kwargs):
+        super().read(keys, on_done, owner=owner)
+        on_done([f'{key}@{len(self.writes)}' for key in keys if key not in self.fail_reads], dict(self.fail_reads))
+        return 1
+
+    def write(self, positions, on_done, mode='abs', owner=None, **kwargs):
+        super().write(positions, on_done, owner=owner)
+        on_done(positions, dict(self.fail_writes))
+        return 2
+
+
+@pytest.fixture
+def answering():
+    return AnsweringManager()
+
+
+class TestInWorker:
+    def test_a_result_computed_in_a_worker_is_delivered_in_the_gui_thread(self, manager, stops, qtbot):
+        run = started(manager, stops)
+        threads, results = [], []
+        pending = run.in_worker(lambda: threads.append(threading.current_thread()) or 42)
+        pending.on_done(lambda value: results.append((value, threading.current_thread())))
+        qtbot.waitUntil(lambda: bool(results), timeout=3000)
+        assert results == [(42, threading.main_thread())]
+        assert threads[0] is not threading.main_thread()
+
+    def test_an_exception_in_the_worker_rejects_the_result(self, manager, stops, qtbot):
+        run = started(manager, stops)
+        failures = []
+        run.in_worker(lambda: 1 / 0).on_done(lambda value: None, failures.append)
+        qtbot.waitUntil(lambda: bool(failures), timeout=3000)
+        assert 'division by zero' in failures[0]
+
+    def test_then_chains_on_the_gui_thread_and_flattens_a_pending(self, manager, stops, qtbot):
+        run = started(manager, stops)
+        results = []
+        run.in_worker(lambda: 2).then(lambda value: run.in_worker(lambda: value * 10)).then(
+            lambda value: value + 1).on_done(results.append)
+        qtbot.waitUntil(lambda: bool(results), timeout=3000)
+        assert results == [21]
+
+    def test_a_settled_pending_calls_back_at_once(self):
+        results = []
+        Pending.resolved(3).on_done(results.append)
+        assert results == [3]
+
+
+class Climb:
+    """Step hooks: moves to 0, 1, 2... reading 'pm' each time, done after *n* steps"""
+
+    def __init__(self, n=3, run=None, in_worker=False, fail_at=None):
+        self.n = n
+        self.run = run
+        self.in_worker = in_worker
+        self.fail_at = fail_at
+        self.readings = []
+
+    def first(self):
+        return self._value(0)
+
+    def next(self, readings):
+        self.readings.append(list(readings))
+        if len(self.readings) == self.fail_at:
+            raise ValueError('the model choked')
+        if len(self.readings) >= self.n:
+            return None
+        return self._value(len(self.readings))
+
+    def _value(self, value):
+        return self.run.in_worker(lambda: value) if self.in_worker else value
+
+
+def stepping(manager, stops, hooks, detectors=('pm',)) -> StepRun:
+    run = started(manager, stops, detectors=detectors)
+    hooks.run = run
+    steps = StepRun(run, list(detectors), hooks.first, hooks.next)
+    return steps
+
+
+class TestStepRun:
+    def test_it_writes_reads_and_steps_until_next_says_done(self, answering, stops, qtbot):
+        hooks = Climb(n=3)
+        steps = stepping(answering, stops, hooks)
+        with qtbot.waitSignal(steps.finished, timeout=3000):
+            steps.start()
+        assert [positions for positions, _ in answering.writes] == [0, 1, 2]
+        assert {owner for _, owner in answering.writes + answering.reads} == {'Scan'}
+        assert hooks.readings == [['pm@1'], ['pm@2'], ['pm@3']]
+        assert steps.run.running  # done stepping: the extension ends the run (a last move first, maybe)
+
+    def test_hooks_computing_in_a_worker_are_awaited(self, answering, stops, qtbot):
+        hooks = Climb(n=3, in_worker=True)
+        steps = stepping(answering, stops, hooks)
+        with qtbot.waitSignal(steps.finished, timeout=3000):
+            steps.start()
+        assert [positions for positions, _ in answering.writes] == [0, 1, 2]
+
+    def test_a_failed_write_stops_the_run(self, answering, stops, qtbot):
+        answering.fail_writes = {'x': 'out of range'}
+        steps = stepping(answering, stops, Climb())
+        steps.start()
+        qtbot.waitUntil(lambda: bool(stops), timeout=3000)
+        assert stops == ["could not move {'x': 'out of range'}"]
+        assert answering.reads == []
+
+    def test_a_missing_reading_stops_the_run(self, answering, stops, qtbot):
+        answering.fail_reads = {'pm': 'no answer'}
+        hooks = Climb()
+        steps = stepping(answering, stops, hooks)
+        steps.start()
+        qtbot.waitUntil(lambda: bool(stops), timeout=3000)
+        assert stops == ["no data from {'pm': 'no answer'}"]
+        assert hooks.readings == []
+
+    def test_a_hook_raising_stops_the_run(self, answering, stops, qtbot):
+        steps = stepping(answering, stops, Climb(fail_at=2))
+        steps.start()
+        qtbot.waitUntil(lambda: bool(stops), timeout=3000)
+        assert stops == ['the model choked']
+
+    def test_a_pause_finishes_the_step_in_progress_then_holds(self, answering, stops, qtbot):
+        hooks = Climb(n=5, in_worker=True)
+        steps = stepping(answering, stops, hooks)
+        steps.start()
+        steps.pause()
+        qtbot.wait(200)
+        assert [positions for positions, _ in answering.writes] == []  # the first positions are held
+        assert steps.paused and steps.run.running  # the claim is kept
+        with qtbot.waitSignal(steps.finished, timeout=3000):
+            steps.resume()
+        assert [positions for positions, _ in answering.writes] == [0, 1, 2, 3, 4]
+
+    def test_a_stopped_run_steps_no_more(self, answering, stops, qtbot):
+        hooks = Climb(n=50, in_worker=True)
+        steps = stepping(answering, stops, hooks)
+        steps.start()
+        qtbot.waitUntil(lambda: len(answering.writes) >= 2, timeout=3000)
+        answering.take_over(['x'], 'user')
+        written = len(answering.writes)
+        qtbot.wait(200)
+        assert len(answering.writes) == written
+        assert stops == ['x taken over by user']
+
+    def test_a_cancelled_driver_steps_no_more_and_leaves_the_run(self, answering, stops, qtbot):
+        hooks = Climb(n=50, in_worker=True)
+        steps = stepping(answering, stops, hooks)
+        steps.start()
+        qtbot.waitUntil(lambda: len(answering.writes) >= 2, timeout=3000)
+        steps.cancel()
+        written = len(answering.writes)
+        qtbot.wait(200)
+        assert len(answering.writes) == written
+        assert steps.run.running and stops == []
