@@ -289,7 +289,7 @@ class Sequence(CustomExt):
 
     def _start_run(self) -> bool:
         """Start the run holding the sequence's channels: all of them, as the Sequencer; a sub-sequence's is a child
-        of its caller's run, claiming nothing (the caller stops it on a takeover)"""
+        of its caller's run, delegated them, claiming nothing (the caller stops it on a takeover)"""
         manager = self.dashboard.modules_manager
         caller_run = self._caller.run if self._caller is not None else None
         if self._caller is not None and caller_run is None:
@@ -298,7 +298,7 @@ class Sequence(CustomExt):
         run = ChannelRun(manager, Owner.SEQUENCER, parent_run=caller_run)
         keys = [key for key in self.used_keys() if key in manager.modules_name]  # unknown ones: see is_valid
         try:
-            run.start(keys if caller_run is None else [])  # detectors too: the sequence drives every one it uses
+            run.start(keys)  # detectors too: the sequence drives every one it uses (a sub-sequence: delegated them)
         except RunRefused as error:
             logger.error(f'The sequence {self.title} is not started: {error}')
             self._refuse_start(f'Not started: {error}')

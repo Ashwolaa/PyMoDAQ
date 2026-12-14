@@ -6,7 +6,7 @@ from serializall import SerializableFactory
 from qtpy import QtCore, QtWidgets
 
 
-from pymodaq.control_modules.devices.controller import Owner
+from pymodaq.utils.managers.modules.runs import ChannelRun
 from pymodaq.control_modules.enums import MoveType
 from pymodaq.utils.managers.modules import ModuleType
 from pymodaq.utils.scanner.scanner import Orientation
@@ -40,6 +40,7 @@ class ScannerElt(SeqEltBase):
         super().__init__(*args, **kwargs)
 
         self._ind_execute = 0
+        self._scan_run: ChannelRun | None = None  # delegated the scanned actuators by the sequence's run, while scanning
         self.scanner = Scanner()
         # Scanner backing the editor popup: strongly held while the editor exists, as nothing else owns it
         self._editor_scanner: Scanner | None = None
@@ -50,6 +51,15 @@ class ScannerElt(SeqEltBase):
 
     def initialize_element(self):
         self._ind_execute = 0
+        self._end_scan_run()
+
+    def _end_scan_run(self):
+        if self._scan_run is not None:
+            run, self._scan_run = self._scan_run, None
+            run.stop()
+
+    def run_ended(self):
+        self._end_scan_run()
 
     def do_things_with_dashboard(self):
         if self._actuators_all_to_restore is not None:
@@ -120,14 +130,26 @@ class ScannerElt(SeqEltBase):
                                                         [QtCore.Qt.ItemDataRole.DisplayRole])
 
     def _execute(self, dte: DataToExport=None):
+        """One step of the scan: its actuators move, then the children execute; the sequence's state machine paces
+        the steps. The scan moves through a child of the sequence's run, delegated the scanned actuators"""
         if self._ind_execute == 0:
             self.scanner.set_scan()
+            self._end_scan_run()
+            try:
+                self._scan_run = ChannelRun(self.run.manager, parent_run=self.run).start(self.used_keys())
+            except RuntimeError as error:  # not in a running sequence, or an actuator the sequence does not hold
+                self.fail(f'scan not started: {error}')
+                return
 
         if self._ind_execute < self.scanner.n_steps:
             step = self._ind_execute
             next_values = self.scanner.positions_at(step)
-            self.dashboard.modules_manager.write(next_values, functools.partial(self._on_move_done, step=step),
-                                                 mode=MoveType.ABS, owner=Owner.SEQUENCER)
+            try:
+                self._scan_run.write(next_values, functools.partial(self._on_move_done, step=step), mode=MoveType.ABS)
+            except RuntimeError as error:  # the sequence stopped meanwhile
+                self._ind_execute = 0
+                self.fail(f'move of step {step} refused: {error}')
+                return
 
             """ This will execute the children state and its bundled elements n_repeat times"""
             self._ind_execute += 1
@@ -137,6 +159,7 @@ class ScannerElt(SeqEltBase):
                                                         [QtCore.Qt.ItemDataRole.DisplayRole])
         else:
             self._ind_execute = 0
+            self._end_scan_run()
             self.done_signal.emit()
 
     def _on_move_done(self, dte: DataToExport, failed: dict, step: int):
@@ -155,6 +178,7 @@ class ScannerElt(SeqEltBase):
         """
         if failed:
             self._ind_execute = 0
+            self._end_scan_run()
             self.fail(f'move of step {step} failed: {failed}')
             return
         self.save_data(self.scanner.positions_at(step), done=False)

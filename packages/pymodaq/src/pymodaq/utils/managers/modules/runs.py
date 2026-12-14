@@ -4,6 +4,16 @@ A :class:`ChannelRun` is the ownership lifecycle every run shares: it claims its
 refused and keeps nothing; it acts on them as its owner; it stops once - ended, stopped, taken over or failed - and
 releases what it holds whatever the way out. Drivers (a step loop, a feedback loop...) stand on it.
 
+Three roles, kept apart:
+
+- **owner**: a run claims channels and controls them directly (:attr:`ChannelRun.owned`);
+- **delegate**: a child run controls some of its parent's channels, named at its start, under its parent's claim
+  (a sub-sequence, a sequence's scanner element, a state applied by a sequence);
+- **listener**: follows readings only, controlling nothing - a run's detectors another owner drives
+  (:attr:`ChannelRun.listened`), a :class:`ReactiveRun` without a run (the DataMixer).
+
+A run writes and acquires only the channels it owns (or was delegated); it reads any.
+
 A third-party extension uses it as::
 
     run = ChannelRun(dashboard.modules_manager, 'MyExtension')
@@ -55,8 +65,9 @@ class ChannelRun(QObject):
     owner: str
         Who the run acts as (an :class:`~pymodaq.control_modules.devices.controller.Owner` or any name).
     parent_run: ChannelRun, optional
-        Makes this run a child: it claims nothing, acts under its parent's claim and owner, and stops when its parent
-        stops (a sub-sequence, a scan within an optimization). Stopping a child leaves its parent running.
+        Makes this run a delegate of *parent_run*: it claims nothing, controls the channels of its parent it names at
+        :meth:`start`, as its parent's owner, and stops when its parent stops (a sub-sequence, a sequence's scanner
+        element). Stopping a child leaves its parent running.
 
     Signals
     -------
@@ -83,7 +94,8 @@ class ChannelRun(QObject):
         self.parent_run = parent_run
         self.reason: Optional[str] = None  # why it stopped, once it did
         self._claim: Optional['Claim'] = None
-        self._keys: list[str] = []
+        self._owned: list[str] = []
+        self._listened: list[str] = []
         self._state = 'new'  # new -> running -> stopped
 
     @property
@@ -91,24 +103,32 @@ class ChannelRun(QObject):
         return self._state == 'running'
 
     @property
-    def keys(self) -> list[str]:
-        """The channels this run claimed (none for a child)"""
-        return list(self._keys)
+    def owned(self) -> list[str]:
+        """The channels this run controls: claimed, or delegated by its parent"""
+        return list(self._owned)
+
+    keys = owned
+
+    @property
+    def listened(self) -> list[str]:
+        """The detectors this run only listens to: another owner drives them (or a DataMixer triggers them), a read
+        takes their next reading"""
+        return list(self._listened)
 
     def start(self, actuators: Sequence[str], detectors: Sequence[str] = ()) -> 'ChannelRun':
-        """Claim *actuators* and the *detectors* nobody else drives, all or nothing.
+        """Claim *actuators* and the *detectors* nobody else drives, all or nothing; listen to the other detectors.
 
         A detector another owner drives is not claimed: a read takes its owner's next reading (passive); neither is
-        one a selected DataMixer triggers itself. A child run claims nothing. Returns the run, a context manager.
+        one a selected DataMixer triggers itself. A child run claims nothing: it is delegated *actuators* and the
+        *detectors* its parent owns, and listens to the others. Returns the run, a context manager.
 
-        Raises :class:`RunRefused` (nothing claimed) if another owner drives an actuator or a channel is unknown, or
-        if the parent run is not running.
+        Raises :class:`RunRefused` (nothing claimed) if another owner drives an actuator or a channel is unknown; for
+        a child, if its parent is not running or does not own one of the *actuators*.
         """
         if self._state != 'new':
             raise RuntimeError(f'The run of {self.owner} already started')
         if self.parent_run is not None:
-            if not self.parent_run.running:
-                raise RunRefused(f'The run of {self.owner} is not running')
+            self._delegate(actuators, detectors)
             self.parent_run.stopped.connect(self.stop)
         else:
             self._claim = self._claim_channels(actuators, detectors)
@@ -119,14 +139,26 @@ class ChannelRun(QObject):
     def _claim_channels(self, actuators: Sequence[str], detectors: Sequence[str]) -> 'Claim':
         manager = self.manager
         mixed = set(manager.overridden_detectors(list(detectors)))
-        keys = list(actuators) + [key for key in detectors
-                                  if key not in mixed and manager.owner_of(key) in (None, self.owner)]
+        claimed = [key for key in detectors if key not in mixed and manager.owner_of(key) in (None, self.owner)]
+        keys = list(actuators) + claimed
         try:
             claim = manager.claim(keys, self.owner)
         except (OwnershipError, KeyError) as error:  # driven by someone else, or a channel gone
             raise RunRefused(str(error).strip('\'"')) from error
-        self._keys = keys
+        self._owned = keys
+        self._listened = [key for key in detectors if key not in claimed]
         return claim
+
+    def _delegate(self, actuators: Sequence[str], detectors: Sequence[str]) -> None:
+        parent = self.parent_run
+        if not parent.running:
+            raise RunRefused(f'The run of {self.owner} is not running')
+        held = set(parent.owned)
+        missing = [key for key in actuators if key not in held]
+        if missing:
+            raise RunRefused(f'{", ".join(missing)} not held by the run of {self.owner}')
+        self._owned = list(actuators) + [key for key in detectors if key in held]
+        self._listened = [key for key in detectors if key not in held]
 
     def stop(self, reason: str = ENDED) -> None:
         """Stop the run, releasing what it holds; ``stopped(reason)`` is emitted the first time only"""
@@ -149,7 +181,7 @@ class ChannelRun(QObject):
         self.stop()
 
     def _on_ownership_lost(self, keys: list, previous: str, owner: str) -> None:
-        if previous == self.owner and set(keys) & set(self.keys):
+        if previous == self.owner and set(keys) & set(self._owned):
             self.stop(f'{", ".join(keys)} taken over by {owner}')
 
     def read(self, keys: Sequence[str], on_done: Callable[['DataToExport', dict], Any], **kwargs) -> int:
@@ -158,12 +190,32 @@ class ChannelRun(QObject):
         return self.manager.read(keys, on_done, owner=self.owner, **kwargs)
 
     def write(self, positions: 'DataToExport', on_done: Callable[['DataToExport', dict], Any], **kwargs) -> int:
-        """:meth:`ModulesManager.write` as the run's owner (same arguments)"""
+        """:meth:`ModulesManager.write` as the run's owner (same arguments). Raises OwnershipError, writing nothing,
+        if one of *positions* is not a channel the run owns"""
         self._check_running()
+        names = positions.get_names() if hasattr(positions, 'get_names') else []
+        self._check_owned(names)
         return self.manager.write(positions, on_done, owner=self.owner, **kwargs)
 
+    def start_acquisition(self, keys: Sequence[str], **kwargs) -> dict[str, str]:
+        """:meth:`ModulesManager.start_acquisition` as the run's owner (same arguments; the run's channels only)"""
+        self._check_running()
+        self._check_owned(keys)
+        return self.manager.start_acquisition(keys, owner=self.owner, **kwargs)
+
+    def stop_acquisition(self, keys: Sequence[str]) -> dict[str, str]:
+        """:meth:`ModulesManager.stop_acquisition` as the run's owner (the run's channels only)"""
+        self._check_running()
+        self._check_owned(keys)
+        return self.manager.stop_acquisition(keys, owner=self.owner)
+
+    def _check_owned(self, keys: Sequence[str]) -> None:
+        foreign = [key for key in keys if key not in self._owned]
+        if foreign:
+            raise OwnershipError(f'{", ".join(foreign)} not held by the run of {self.owner}: it can only read them')
+
     def in_worker(self, fn: Callable[..., Any], *args, **kwargs) -> 'Pending':
-        """Compute *fn(\*args, \*\*kwargs)* in a worker thread, for a heavy compute that must not freeze the GUI
+        """Compute *fn(*args, **kwargs)* in a worker thread, for a heavy compute that must not freeze the GUI
         (a Bayesian ask); returns its :class:`Pending` result, delivered in the GUI thread. *fn* must not touch Qt
         objects (settings, plots...): those stay in the GUI thread."""
         return in_worker(fn, *args, **kwargs)
@@ -269,7 +321,7 @@ _workers: Optional[ThreadPoolExecutor] = None
 
 
 def in_worker(fn: Callable[..., Any], *args, **kwargs) -> Pending:
-    """Compute *fn(\*args, \*\*kwargs)* in a worker thread; its :class:`Pending` result is delivered in the GUI
+    """Compute *fn(*args, **kwargs)* in a worker thread; its :class:`Pending` result is delivered in the GUI
     thread. Call it from the GUI thread."""
     global _relay, _workers
     if _relay is None:

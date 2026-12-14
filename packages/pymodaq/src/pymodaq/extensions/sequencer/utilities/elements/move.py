@@ -7,7 +7,6 @@ from serializall import SerializableFactory
 
 from qtpy import QtCore, QtWidgets
 
-from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.control_modules.enums import MoveType
 from pymodaq.control_modules.units import get_unit_to_display
 from pymodaq.utils.data import DataActuator
@@ -193,8 +192,11 @@ class MoveElt(SeqEltBase):
             ) for act_name in self._actuator_and_value.actuators
             if act_name in self.dashboard.modules_manager.actuators_name
         ])
-        self.dashboard.modules_manager.write(dte_move, self._on_move_done, mode=MoveType.ABS,
-                                             owner=Owner.SEQUENCER)
+        try:
+            self.run.write(dte_move, self._on_move_done, mode=MoveType.ABS)
+        except RuntimeError as error:  # an OwnershipError too: a key the sequence does not hold
+            self.fail(f'move refused: {error}')
+            return
         if not self._wait_move_done:
             self.done_signal.emit()
 

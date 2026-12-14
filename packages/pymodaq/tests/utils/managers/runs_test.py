@@ -67,6 +67,13 @@ class FakeManager(QObject):
         self.writes.append((positions, owner))
         return 2
 
+    def start_acquisition(self, keys, owner=None, period_ms=None):
+        self.acquisitions = getattr(self, 'acquisitions', []) + [(list(keys), owner)]
+        return {}
+
+    def stop_acquisition(self, keys, owner=None):
+        return {}
+
 
 @pytest.fixture
 def manager():
@@ -201,6 +208,55 @@ class TestReadWrite:
         with pytest.raises(RuntimeError):
             run.write('positions', lambda *_: None)
         assert manager.reads == manager.writes == []
+
+
+class TestRoles:
+    """Owned: claimed, controlled directly; delegated: controlled under a parent's claim; listened: data only"""
+
+    def test_a_run_owns_what_it_claimed_and_listens_to_the_detectors_others_drive(self, manager, stops):
+        manager.owners['pm'] = 'PID'
+        run = started(manager, stops, actuators=('x',), detectors=('cam', 'pm'))
+        assert run.owned == ['x', 'cam']
+        assert run.listened == ['pm']
+
+    def test_a_run_writes_only_what_it_owns(self, manager, stops):
+        run = started(manager, stops, actuators=('x',), detectors=('cam',))
+        with pytest.raises(OwnershipError, match='y'):
+            run.write(positions('y'), lambda *_: None)
+        assert manager.writes == []
+        run.write(positions('x'), lambda *_: None)
+        assert len(manager.writes) == 1
+
+    def test_a_run_acquires_only_what_it_owns(self, manager, stops):
+        manager.owners['pm'] = 'PID'
+        run = started(manager, stops, actuators=('x',), detectors=('cam', 'pm'))
+        with pytest.raises(OwnershipError, match='pm'):
+            run.start_acquisition(['pm'])
+        run.start_acquisition(['cam'])
+        assert manager.acquisitions == [(['cam'], 'Scan')]
+
+    def test_a_child_is_delegated_only_the_keys_it_names(self, manager, stops):
+        parent = started(manager, stops, actuators=('x', 'y'), detectors=('cam',))
+        child = ChannelRun(manager, parent_run=parent).start(['x'], ['cam'])
+        assert child.owned == ['x', 'cam']
+        with pytest.raises(OwnershipError, match='y'):
+            child.write(positions('y'), lambda *_: None)
+
+    def test_a_child_naming_a_key_its_parent_does_not_own_is_refused(self, manager, stops):
+        parent = started(manager, stops, actuators=('x',), detectors=())
+        with pytest.raises(RunRefused, match='y'):
+            ChannelRun(manager, parent_run=parent).start(['x', 'y'])
+
+    def test_a_childs_detector_its_parent_only_listens_to_is_listened(self, manager, stops):
+        manager.owners['pm'] = 'PID'
+        parent = started(manager, stops, actuators=('x',), detectors=('pm',))
+        child = ChannelRun(manager, parent_run=parent).start([], ['pm'])
+        assert child.owned == [] and child.listened == ['pm']
+
+
+def positions(*keys):
+    from pymodaq.utils.data import DataActuator, DataToActuators
+    return DataToActuators('positions', data=[DataActuator(key, data=1.) for key in keys], mode='abs')
 
 
 class TestNesting:

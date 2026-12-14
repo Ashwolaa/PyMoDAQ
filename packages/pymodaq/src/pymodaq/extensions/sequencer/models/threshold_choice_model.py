@@ -5,7 +5,6 @@ from serializall import SerializableFactory
 from qtpy import QtCore
 
 from pymodaq_data import DataToExport, DataDim
-from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.extensions.sequencer.utilities.choice_models.factory import ChoiceModelFactory
 from pymodaq.extensions.sequencer.utilities.choice_models.model import ChoiceModelBase
 from pymodaq.extensions.sequencer.utilities.element_factory import ElementError
@@ -67,7 +66,11 @@ class ThresholdChoiceModel(ChoiceModelBase):
         def done(data: DataToExport, missing: dict):
             answer.update(data=data, missing=missing)
             loop.quit()
-        self.parent_elt.dashboard.modules_manager.read(keys, done, owner=Owner.SEQUENCER)
+        try:
+            self.parent_elt.run.read(keys, done)
+        except RuntimeError as error:
+            self.parent_elt.fail(f'not read: {error}')
+            return None
         if not answer:
             loop.exec()
         if answer['missing']:
