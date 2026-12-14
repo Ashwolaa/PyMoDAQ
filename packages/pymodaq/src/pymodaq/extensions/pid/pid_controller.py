@@ -7,7 +7,7 @@ from collections import deque
 import numpy as np
 
 from qtpy import QtWidgets
-from qtpy.QtCore import QObject, Slot, QThread, Signal
+from qtpy.QtCore import QObject, Slot, Signal
 
 from simple_pid import PID
 
@@ -28,10 +28,9 @@ from pymodaq_gui.utils.dock import Dock
 from pymodaq_data.data import DataToExport, DataCalculated, DataRaw
 from pymodaq_utils.config import GlobalConfig as Config
 
-from pymodaq.control_modules.devices.controller import Owner, OwnershipError
-from pymodaq.utils.managers.modules.modules_manager import ModulesManager, NO_ANSWER
-from pymodaq.utils.managers.modules.sources import SUPERSEDED
-from pymodaq.utils.managers.modules.thread_requests import ChannelRequests
+from pymodaq.control_modules.devices.controller import Owner
+from pymodaq.utils.managers.modules.modules_manager import ModulesManager
+from pymodaq.utils.managers.modules.runs import ChannelRun, FeedbackRun, RunRefused
 from pymodaq.extensions.pid.utils import get_models
 from pymodaq.utils.data import DataActuator, DataToActuators
 from pymodaq.extensions.pid.actuator_controller import PIDController
@@ -267,7 +266,9 @@ class DAQ_PID(CustomExt):
         self.title = "PyMoDAQ PID"
 
         self.initialized_state = False
-        self._claim = None  # the loop's channels, claimed while it runs (see _claim_channels)
+        self._run: ChannelRun | None = None  # holds the loop's channels while it runs (see _start_run)
+        self._feedback: FeedbackRun | None = None  # ticks pid_loop while it runs
+        self.pid_loop: PIDLoop | None = None  # the PID computation, made by Init the PID loop
         self.model_class: PIDModelGeneric = None
         self._curr_points = dict([])
         self._setpoints = dict([])
@@ -288,8 +289,7 @@ class DAQ_PID(CustomExt):
         if self.is_action_checked("ini_pid"):
             output_limits = self.get_output_limits()
             self.update_queues(refresh=True)
-            self.runner_thread = QThread(self)
-            pid_runner = PIDRunner(
+            pid_loop = PIDLoop(
                 self.model_class,
                 self.modules_manager,
                 setpoints=self.setpoints,
@@ -312,21 +312,18 @@ class DAQ_PID(CustomExt):
                 ),
             )
 
-            self.runner_thread.pid_runner = pid_runner
-            pid_runner.pid_output_signal.connect(self.process_output)
-            pid_runner.time_elapsed_signal.connect(self.display_time_elapsed)
-            pid_runner.status_sig.connect(self.thread_status)
-            pid_runner.pid_failed.connect(self._on_pid_failed)
-            pid_runner.moveToThread(self.runner_thread)
-            self.command_pid.connect(pid_runner.queue_command)
+            self.pid_loop = pid_loop  # prepared: Run ticks it from the GUI thread
+            pid_loop.pid_output_signal.connect(self.process_output)
+            pid_loop.time_elapsed_signal.connect(self.display_time_elapsed)
+            pid_loop.status_sig.connect(self.thread_status)
+            self.command_pid.connect(pid_loop.queue_command)
 
-            self.runner_thread.start()
             self.get_action("pid_led").set_state(PidLedState.RUNNING)
             self.enable_controls_pid_run(True)
 
         else:
-            if hasattr(self, "runner_thread"):
-                self.exit_runner_thread()
+            if self.pid_loop is not None:
+                self.exit_loop()
             self.get_action("pid_led").set_state(PidLedState.IDLE)
             self.enable_controls_pid_run(False)
 
@@ -588,57 +585,62 @@ class DAQ_PID(CustomExt):
             params = getattr(model_class, "params")
             self.settings.child("models", "model_params").addChildren(params)
 
-    def exit_runner_thread(self):
-        """Stop the loop, if it runs, and its thread"""
+    def exit_loop(self):
+        """Stop the loop, if it runs, and drop it"""
         if self.is_action_checked("run"):
             self.get_action("run").trigger()
         try:
             self.command_pid.disconnect()
         except (TypeError, RuntimeError):
             pass
-        self.runner_thread.quit()
-        if not self.runner_thread.wait(5000):
-            self.runner_thread.terminate()
-            self.runner_thread.wait()
-        # the thread is this extension's child: kept, it would keep the runner, its ModulesManager and the Dashboard
-        self.runner_thread.pid_runner = None
-        self.runner_thread.deleteLater()
-        del self.runner_thread
+        loop, self.pid_loop = self.pid_loop, None
+        loop.killTimer(loop.timer)
+        loop.deleteLater()
 
-    def _claim_channels(self) -> bool:
-        """Claim the loop's channels: every selected actuator (another owner of a device's control refuses the
-        loop), and the selected detectors nobody else drives (one another owner drives is read passively)"""
+    def _start_run(self) -> bool:
+        """Start the run holding the loop's channels: every selected actuator (another owner of a device's control
+        refuses the loop), and the selected detectors nobody else drives (one another owner drives is read
+        passively). It holds them until the loop stops, fails or is taken over; a pause keeps them."""
         manager = self.modules_manager
-        keys = manager.selected_actuators_name + [key for key in manager.selected_detectors_name
-                                                  if manager.owner_of(key) in (None, Owner.PID)]
+        run = ChannelRun(manager, Owner.PID)
         try:
-            self._claim = manager.claim(keys, Owner.PID)
-        except (OwnershipError, KeyError) as error:  # driven by someone else, or a channel gone
+            run.start(manager.selected_actuators_name, manager.selected_detectors_name)
+        except RunRefused as error:  # driven by someone else, or a channel gone
             logger.error(f'The PID loop is not started: {error}')
             self.get_action("pid_status").setText(f'Not started: {error}')
             return False
-        manager.ownership_lost.connect(self._on_ownership_lost)
+        run.stopped.connect(self._on_run_stopped)
+        self._run = run
+        # the outputs are relative moves: from where the actuators are (a device's control must have been read)
+        self._feedback = FeedbackRun(run, manager.selected_detectors_name, self.pid_loop.sample_time,
+                                     self.pid_loop.step, read_first=manager.selected_actuators_name)
+        self.pid_loop.feedback = self._feedback
         return True
 
-    def _release_channels(self):
-        if self._claim is None:
-            return
-        try:
-            self.modules_manager.ownership_lost.disconnect(self._on_ownership_lost)
-        except (TypeError, RuntimeError):
-            pass
-        self._claim.release()
-        self._claim = None
+    def _stop_loop(self):
+        """Stop ticking and end the run, releasing its channels"""
+        if self.pid_loop is not None:
+            self.pid_loop.feedback = None
+        if self._feedback is not None:
+            self._feedback.stop()
+            self._feedback.deleteLater()
+            self._feedback = None
+        if self._run is not None:
+            run, self._run = self._run, None
+            try:
+                run.stopped.disconnect(self._on_run_stopped)
+            except (TypeError, RuntimeError):
+                pass
+            run.stop()
+            logger.info("PID loop exiting")
 
-    def _on_ownership_lost(self, keys: list, previous: str, owner: str):
-        """Someone forced a takeover of channels the loop drives: it stops"""
-        if previous == Owner.PID and self.is_action_checked("run"):
-            self._stop_run(f'{", ".join(keys)} taken over by {owner}')
-
-    def _on_pid_failed(self, message: str):
-        """A step could not read or move: the loop stopped"""
+    def _on_run_stopped(self, reason: str):
+        """The run stopped under the loop (its channels taken over, a step failed): the loop stops"""
+        self._run = None
         if self.is_action_checked("run"):
-            self._stop_run(message)
+            self._stop_run(reason)
+        else:
+            self._stop_loop()
 
     def _stop_run(self, message: str):
         self.get_action("run").trigger()
@@ -646,19 +648,18 @@ class DAQ_PID(CustomExt):
 
     def run_PID(self):
         if self.is_action_checked("run"):
-            if not self._claim_channels():
+            if not self._start_run():
                 self.set_action_checked("run", False)
                 return
             self.get_action("pid_status").setText('')
             self.get_action("run").set_icon("stop")
-            self.command_pid.emit(ThreadCommand("start_PID", []))
-            self.command_pid.emit(
-                ThreadCommand("run_PID", [np.zeros_like(self.model_class.curr_output)]),
-                )
+            self.pid_loop.run_PID(np.zeros_like(self.model_class.curr_output))
+            self.pid_loop.pause_PID(self.is_action_checked("pause"))
+            self.pid_loop.start()
+            self._feedback.start()
         else:
             self.get_action("run").set_icon("run2")
-            self.command_pid.emit(ThreadCommand("stop_PID"))
-            self._release_channels()
+            self._stop_loop()
 
     def pause_PID(self):
         for setp in self.setpoints_sb:
@@ -823,7 +824,7 @@ class DAQ_PID(CustomExt):
 
     def _quit_fun(self) -> bool:
         """ """
-        self._release_channels()
+        self._stop_loop()
         if self.model_class is not None:
             self.dashboard.remove_modules([setp for setp in self.model_class.setpoints_names if setp in self.dashboard.modules_manager.actuators_name])
         return True
@@ -839,11 +840,13 @@ class DAQ_PID(CustomExt):
         pass
 
 
-class PIDRunner(QObject):
+class PIDLoop(QObject):
+    """The PID computation of a DAQ_PID: from each reading of the detectors, the outputs to the actuators (see
+    :meth:`step`). Lives in the GUI thread: a :class:`~pymodaq.utils.managers.modules.runs.FeedbackRun` ticks it every
+    sample time while the loop runs (:attr:`feedback`), and :meth:`queue_command` takes the extension's settings"""
     status_sig = Signal(list)
     pid_output_signal = Signal(DataToExport)
     time_elapsed_signal = Signal(float)
-    pid_failed = Signal(str)  # a step could not read or move: the loop stopped (why)
 
     def __init__(
         self,
@@ -864,8 +867,7 @@ class PIDRunner(QObject):
         super().__init__()
         self.model_class = model_class
         self.modules_manager = modules_manager
-        self.requests = ChannelRequests()  # made in the GUI thread, before the runner moves to its own
-        self._move_failure = None  # why the last move was refused, set from the GUI thread
+        self.feedback: FeedbackRun | None = None  # ticks the loop while it runs, set by the extension
         Nsetpoints = model_class.Nsetpoints
         self.current_time = 0
         self.time_elapsed = 0  # Time elapsed in the running loop
@@ -902,7 +904,6 @@ class PIDRunner(QObject):
         for pid in self.pids:
             pid.set_auto_mode(False)
         self.refreshing_ouput_time = 200
-        self.running = True
         self.timer = self.startTimer(self.refreshing_ouput_time)
 
         self.paused = True
@@ -930,17 +931,12 @@ class PIDRunner(QObject):
     @Slot(ThreadCommand)
     def queue_command(self, command: ThreadCommand):
         """ """
-        if command.command == "start_PID":
-            self.start_PID(*command.attribute)
-
-        elif command.command == "run_PID":
+        if command.command == "run_PID":
             self.run_PID(*command.attribute)
 
         elif command.command == "pause_PID":
             self.pause_PID(*command.attribute)
 
-        elif command.command == "stop_PID":
-            self.stop_PID()
 
         elif command.command == "update_options":
             self.set_option(**command.attribute)
@@ -964,94 +960,31 @@ class PIDRunner(QObject):
     def update_input(self, measurements: DataToExport):
         self.inputs_from_dets = self.model_class.convert_input(measurements)
 
-    def start_PID(self, sync_detectors=True, sync_acts=False):
-        """Start the pid controller loop
+    def step(self, det_done_datas: DataToExport) -> DataToActuators:
+        """One tick of the loop, from the detectors' reading: the PID outputs, as (relative) positions of the actuators.
+        Paused, they are computed but not written (see :meth:`pause_PID`)"""
+        self.det_done_datas = det_done_datas
+        self.inputs_from_dets: DataToExport = self.model_class.convert_input(det_done_datas)
+        now = time.perf_counter()
+        self.time_elapsed = now - self.current_time  # since the last tick's outputs
+        self.current_time = now
+        self.outputs = []
+        for ind, pid in enumerate(self.pids):
+            self.outputs.append(pid(float(self.inputs_from_dets[ind][0][0])))
+        self.outputs_to_actuators: DataToActuators = (
+            self.model_class.convert_output(self.outputs, dt=self.time_elapsed)
+        )
+        if self.clear_queues:
+            [queue_input.clear() for queue_input in self.queue_inputs]
+            self.clear_queues = False
+        for data_input, queue_input in zip(self.inputs_from_dets.data, self.queue_inputs):
+            queue_input.append(data_input[0][0])
+        return self.outputs_to_actuators
 
-        Parameters
-        ----------
-        sync_detectors, sync_acts: ignored, kept for backward compatibility: each step waits for every detector's data
-            (a missing one stops the loop, see pid_failed), and applies the outputs without waiting for the actuators
-        """
-        self.running = True
-        self._move_failure = None
-        try:
-            # the outputs are relative moves: from where the actuators are (a device's control must have been read)
-            _positions, missing = self.requests.wait(lambda done: self.modules_manager.read(
-                self.modules_manager.selected_actuators_name, done, owner=Owner.PID))
-            if missing:
-                self.running = False
-                logger.error(f'PID loop not started: no position from {missing}')
-                self.pid_failed.emit(f'no position from {missing}')
-            self.current_time = time.perf_counter()
-            logger.info("PID loop starting")
-            while self.running:
-                # # GRAB DATA FIRST AND WAIT ALL DETECTORS RETURNED
-                failure = self._move_failure
-                if failure is None:
-                    self.det_done_datas, failure = self._read()
-                if failure is not None:
-                    logger.error(f'PID loop stopped: {failure}')
-                    self.running = False
-                    self.pid_failed.emit(failure)
-                    break
-
-                self.inputs_from_dets: DataToExport = self.model_class.convert_input(
-                    self.det_done_datas,
-                )
-                # # CHECK TIME ELAPSED FROM LAST LOOP
-                self.time_elapsed = (
-                    time.perf_counter() - self.current_time
-                )  # Time elapsed since last loop
-                sleep_time = self.sample_time - self.time_elapsed
-                if sleep_time > 0:
-                    QThread.msleep(int(sleep_time * 1000))
-                # # EXECUTE THE PID
-                self.outputs = []
-                for ind, pid in enumerate(self.pids):
-                    self.outputs.append(pid(float(self.inputs_from_dets[ind][0][0])))
-
-                self.current_time = time.perf_counter()  # Update current time
-
-                # # APPLY THE PID OUTPUT TO THE ACTUATORS
-                self.outputs_to_actuators: DataToActuators = (
-                    self.model_class.convert_output(self.outputs, dt=self.time_elapsed)
-                )
-                if self.clear_queues:
-                    [queue_input.clear() for queue_input in self.queue_inputs]
-                    self.clear_queues = False
-                for data_input, queue_input in zip(self.inputs_from_dets.data, self.queue_inputs):
-                    queue_input.append(data_input[0][0])
-
-                if not self.paused:
-                    self._move(self.outputs_to_actuators, self.outputs_to_actuators.mode)
-                # This loop runs on its own thread and never returns to that thread's own event
-                # loop between iterations, so without this, a queued command from the GUI thread
-                # (pause/stop) would never be delivered until the loop exits on its own.
-                QtWidgets.QApplication.processEvents()
-
-            logger.info("PID loop exiting")
-
-        except Exception as e:
-            logger.exception(str(e))
-
-    def _read(self) -> tuple[DataToExport, str | None]:
-        """One reading of the selected detectors, as the PID; and why it failed, or None"""
-        data, missing = self.requests.wait(lambda done: self.modules_manager.read(
-            self.modules_manager.selected_detectors_name, done, owner=Owner.PID))
-        dte = DataToExport(name='ModulesManager', control_module='DAQ_Viewer', data=list(data))
-        return dte, (f'no data from {missing}' if missing else None)
-
-    def _move(self, positions: DataToActuators, mode):
-        """Apply *positions* to the actuators, as the PID, without waiting for them (as before); a refused move
-        stops the loop at its next step. One still moving when the actuators' timeout fires is only logged, one
-        replaced by the next step's move (a legacy actuator) is expected"""
-        def done(_positions: DataToExport, failed: dict):  # in the GUI thread
-            refused = {key: why for key, why in failed.items() if why not in (NO_ANSWER, SUPERSEDED)}
-            if refused:
-                self._move_failure = f'could not move {refused}'
-            elif failed:
-                logger.warning(f'PID: {", ".join(failed)} still moving after the timeout')
-        self.requests.send(lambda: self.modules_manager.write(positions, done, mode=mode, owner=Owner.PID))
+    def start(self):
+        """The loop starts: the first tick's elapsed time counts from now"""
+        self.current_time = time.perf_counter()
+        logger.info("PID loop starting")
 
     def update_setpoints(self, setpoints):
         for ind, pid in enumerate(self.pids):
@@ -1069,6 +1002,8 @@ class PIDRunner(QObject):
                         self.sample_time = option[key] / 1000
                         setattr(pid, key, self.sample_time)
                         self.refresh_queues()
+                        if self.feedback is not None:
+                            self.feedback.set_period(self.sample_time)
                     else:
                         setattr(pid, key, option[key])
 
@@ -1086,10 +1021,11 @@ class PIDRunner(QObject):
                 pid.set_auto_mode(True, self.outputs[ind])
                 logger.info("Stabilization restarted from pause")
         self.paused = pause_state
-
-    def stop_PID(self):
-        self.running = False
-        logger.info("PID loop exiting")
+        if self.feedback is not None:
+            if pause_state:
+                self.feedback.pause()  # it keeps reading and computing, writing nothing
+            else:
+                self.feedback.resume()
 
 
 if __name__ == "__main__":

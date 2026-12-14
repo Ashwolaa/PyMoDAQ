@@ -544,8 +544,11 @@ class TestScannerElt:
         callbacks = []
         modules_manager = mock.Mock()
         modules_manager.write.side_effect = lambda positions, on_done, **kwargs: callbacks.append(on_done)
+        modules_manager.overridden_detectors.return_value = []
         elt._dashboard = mock.Mock(modules_manager=modules_manager)
-        elt._parent_sequence = mock.Mock()
+        from pymodaq.utils.managers.modules.runs import ChannelRun
+        run = ChannelRun(modules_manager, 'Sequencer').start(['act_0'])  # the sequence's: the scan moves through it
+        elt._parent_sequence = mock.Mock(run=run)
         saved = []
         elt.save_data = lambda dte, done=True: saved.append(dte)
 
@@ -553,6 +556,12 @@ class TestScannerElt:
             elt._execute()
             callbacks[-1](None, {})  # the move of this step is done
             assert saved[-1].data[0].data[0] == elt.scanner.positions[step][0]
+
+        assert elt._scan_run.parent_run is run and elt._scan_run.owned == ['act_0']  # a delegate of the sequence
+        done = []
+        elt.done_signal.connect(lambda: done.append(True))
+        elt._execute()  # past the last step: the scan ends, and its run with it
+        assert done == [True] and elt._scan_run is None and run.running
 
 
 class TestSequenceElt:

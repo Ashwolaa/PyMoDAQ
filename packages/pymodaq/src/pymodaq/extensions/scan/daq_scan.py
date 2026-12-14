@@ -21,7 +21,7 @@ from qtpy.QtCore import Signal, QDateTime, QDate, QTime, QTimer
 
 from pymodaq_gui.managers.h5manager import FileAction
 from pymodaq.control_modules.enums import MoveType
-from pymodaq.control_modules.devices.controller import Owner, OwnershipError
+from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.utils.custom_ext import CustomExt
 from pymodaq_data.plotting.utils import PlotColors
 from pymodaq_gui.utils.styling import color_to_rgba, ThemeColor
@@ -52,6 +52,7 @@ from pymodaq.utils.scanner.scan_selector import ScanSelector, SelectorItem
 from pymodaq.utils.data import DataActuator
 from pymodaq.extensions.scan.manager.scan_manager import ScanManager
 from pymodaq.utils.managers.modules.modules_manager import NO_ANSWER
+from pymodaq.utils.managers.modules.runs import ChannelRun, RunRefused
 from pymodaq_gui.utils.widgets.spinbox import QSpinBox_ro
 
 from pymodaq_gui.utils.app_worker import ExtensionWorker, SaverWorker
@@ -1465,7 +1466,7 @@ class DAQScanAcquisition(ExtensionWorker):
 
         self._current_dte_to_be_plotted: DataToExport = None
         self._current_indexes: tuple[int] = None
-        self._claim = None  # the scanned channels, claimed for the run (see _claim_channels)
+        self._run: Optional[ChannelRun] = None  # holds the scanned channels while scanning (see _claim_channels)
 
         # single shot timers (instead of QTimer.singleShot) so that pending steps can be cancelled when the scan
         # is stopped: otherwise they fire in the next scan and consume its first step (skipped pixels)
@@ -1516,36 +1517,32 @@ class DAQScanAcquisition(ExtensionWorker):
             self.set_ini_positions()
 
     def _claim_channels(self) -> bool:
-        """Claim the scanned channels for the run: every actuator (another owner of a device's control - a ramp, a
-        PID - refuses the scan, which stops; a legacy module is only warned about), and the detectors nobody else
+        """Start the run holding the scanned channels: every actuator (another owner of a device's control - a ramp,
+        a PID - refuses the scan, which stops; a legacy module is only warned about), and the detectors nobody else
         drives. A detector another owner drives is recorded passively: each step takes its owner's next reading; so
-        is one a selected DataMixer triggers itself, left unclaimed for it."""
+        is one a selected DataMixer triggers itself, left unclaimed for it. A takeover of one of them stops the
+        scan, even paused, keeping what it acquired."""
         manager = self.modules_manager
-        triggered_by_a_mixer = set(manager.overridden_detectors(manager.selected_detectors_name))
-        keys = manager.selected_actuators_name + [key for key in manager.selected_detectors_name
-                                                  if manager.owner_of(key) in (None, self.OWNER)
-                                                  and key not in triggered_by_a_mixer]
+        self._run = ChannelRun(manager, self.OWNER)
         try:
-            self._claim = self.modules_manager.claim(keys, self.OWNER)
-        except (OwnershipError, KeyError) as e:  # driven by someone else, or a channel gone
+            self._run.start(manager.selected_actuators_name, manager.selected_detectors_name)
+        except RunRefused as e:
+            self._run = None
             self.stop(msg=f'Scan not started: {e}')
             return False
-        self.modules_manager.ownership_lost.connect(self._on_ownership_lost)
+        self._run.stopped.connect(self._on_run_stopped)
         return True
 
     def _release_channels(self) -> None:
-        try:
-            self.modules_manager.ownership_lost.disconnect(self._on_ownership_lost)
-        except (TypeError, RuntimeError):
-            pass
-        if self._claim is not None:
-            self._claim.release()
-            self._claim = None
+        if self._run is not None:
+            run, self._run = self._run, None
+            run.stopped.disconnect(self._on_run_stopped)
+            run.stop()
 
-    def _on_ownership_lost(self, keys: list, previous: str, owner: str) -> None:
-        """Someone forced a takeover of channels this scan drives: it stops, keeping what it acquired"""
-        if previous == self.OWNER and self._running:
-            self.stop(msg=f'Scan stopped: {", ".join(keys)} taken over by {owner}')
+    def _on_run_stopped(self, reason: str) -> None:
+        """The run stopped under the scan (its channels taken over): the scan stops"""
+        self._run = None
+        self.stop(msg=f'Scan stopped: {reason}')
 
     def _pause(self, do_pause: bool = True):
         if do_pause:
@@ -1590,8 +1587,7 @@ class DAQScanAcquisition(ExtensionWorker):
 
     def set_ini_positions(self):
         """ Set the actuators's positions to their initial value as defined in the scanner  """
-        self.modules_manager.write(self.scanner.positions_at(0), self._on_ini_positions, mode=MoveType.ABS,
-                                   owner=self.OWNER)
+        self._run.write(self.scanner.positions_at(0), self._on_ini_positions, mode=MoveType.ABS)
 
     def _on_ini_positions(self, dte: DataToExport, failed: dict):
         if not self._moved(failed):
@@ -1650,7 +1646,7 @@ class DAQScanAcquisition(ExtensionWorker):
 
             positions = self.get_next_position()
 
-            self.modules_manager.write(positions, self._on_move_done, mode=MoveType.ABS, owner=self.OWNER)
+            self._run.write(positions, self._on_move_done, mode=MoveType.ABS)
 
         except Exception as e:
             self.scan_step_failed_signal.emit(ScanStepError(f"Error at advance step:\n"
@@ -1686,8 +1682,7 @@ class DAQScanAcquisition(ExtensionWorker):
         try:
             if not self._running:
                 return
-            self.modules_manager.read(self.modules_manager.selected_detectors_name, self._on_grab_done,
-                                      owner=self.OWNER)
+            self._run.read(self.modules_manager.selected_detectors_name, self._on_grab_done)
         except Exception as e:
             self.scan_step_failed_signal.emit(ScanStepError(f"Error at grab step:\n"
                                                             f"ind_step: {self._ind_scan}:\n"

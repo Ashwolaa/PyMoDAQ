@@ -5,7 +5,6 @@ import weakref
 from qtpy import QtCore
 from serializall import SerializableFactory
 
-from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.utils.data import DataActuator
 from pymodaq_utils.logger import set_logger, get_module_name
 
@@ -131,7 +130,8 @@ class StateElt(SeqEltBase):
             refused.append(message)
         self.state_manager.not_applied.connect(on_refused)
         try:
-            self.state_manager.execute_entry(block_caller=False, owner=Owner.SEQUENCER)
+            run = self.parent_sequence.run if self.parent_sequence is not None else None
+            self.state_manager.execute_entry(block_caller=False, run=run)
         finally:
             self.state_manager.not_applied.disconnect(on_refused)
         if refused:

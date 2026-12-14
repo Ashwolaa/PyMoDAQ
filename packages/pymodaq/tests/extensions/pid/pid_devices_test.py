@@ -199,3 +199,25 @@ def test_legacy_modules_are_driven_as_before(pid_with_a_device, monkeypatch, qtb
     pid.set_action_checked('ini_pid', False)
     pid.ini_PID()
     dashboard.remove_modules([mover, viewer])
+
+
+def test_a_pause_keeps_the_channels_and_reading_moving_nothing(pid_with_a_device, monkeypatch, qtbot):
+    _dashboard, pid = pid_with_a_device
+    manager = pid.modules_manager
+    use_model(pid, monkeypatch, StageModel)
+    run(pid)
+    qtbot.waitUntil(lambda: Stage.position > 1.2, timeout=10000)
+
+    pid.set_action_checked('pause', True)
+    pid.pause_PID()
+    qtbot.wait(200)  # a move in flight lands
+    paused_at = Stage.position
+    readings = []
+    stop_listening = manager.listen('stage/power', readings.append)
+    qtbot.wait(300)
+    stop_listening()
+
+    assert Stage.position == paused_at
+    assert manager.owner_of('stage/x') == manager.owner_of('stage/power') == Owner.PID
+    assert len(readings) >= 3  # still reading, every sample time (20 ms)
+    assert running(pid)

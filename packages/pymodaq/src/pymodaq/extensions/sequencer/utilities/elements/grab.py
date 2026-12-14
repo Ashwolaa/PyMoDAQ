@@ -5,7 +5,6 @@ from serializall import SerializableFactory
 
 from qtpy import QtCore, QtGui
 
-from pymodaq.control_modules.devices.controller import Owner
 from pymodaq.control_modules.enums import ActionIconNames
 
 from pymodaq_utils.enums import StrEnum
@@ -164,7 +163,10 @@ class GrabElt(SeqEltBase):
         if len(self.selected) == 0:
             self.done_signal.emit()
         elif self.status == Status.STOP:
-            failed = self.dashboard.modules_manager.stop_acquisition(self.selected, owner=Owner.SEQUENCER)
+            try:
+                failed = self.run.stop_acquisition(self.selected)
+            except RuntimeError as error:  # an OwnershipError too
+                failed = str(error)
             if failed:
                 self.fail(f'not stopped: {failed}')
                 return
@@ -172,13 +174,19 @@ class GrabElt(SeqEltBase):
 
         elif self.status == Status.SNAP:
             # trigger an async snap (but state holds until data has been acquired)
-            self.dashboard.modules_manager.read(self.selected, self._data_snapped, owner=Owner.SEQUENCER)
+            try:
+                self.run.read(self.selected, self._data_snapped)
+            except RuntimeError as error:
+                self.fail(f'not snapped: {error}')
         else:
             # trigger a grab and immediately move on to the next state! A device's is the run's: it stops at its end
             manager = self.dashboard.modules_manager
             self._stop_listening = [manager.listen(key, self._save_grabbed_dwa) for key in self.selected]
-            failed = manager.start_acquisition(self.selected, owner=Owner.SEQUENCER,
-                                               period_ms={key: self._wait_time(key) for key in self.selected})
+            try:
+                failed = self.run.start_acquisition(self.selected,
+                                                    period_ms={key: self._wait_time(key) for key in self.selected})
+            except RuntimeError as error:  # an OwnershipError too
+                failed = str(error)
             if failed:
                 self.clean_signals()
                 self.fail(f'not grabbing: {failed}')

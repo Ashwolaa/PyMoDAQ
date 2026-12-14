@@ -7,7 +7,7 @@ from pymodaq.extensions.bayesian.utils import BayesianAlgorithm, BayesianConfig
 from pymodaq.extensions.bayesian.acquisition import GenericAcquisitionFunctionFactory
 
 from pymodaq.extensions.optimizers_base.optimizer import (
-    GenericOptimization, OptimizationRunner, optimizer_params, OptimizerAction)
+    GenericOptimization, optimizer_params, OptimizerAction)
 from pymodaq.extensions.optimizers_base.utils import find_key_in_nested_dict
 from pymodaq.extensions.optimizers_base.thread_commands import OptimizerToRunner, OptimizerThreadStatus
 
@@ -29,31 +29,23 @@ PREDICTION_PARAMS = ([{'title': 'Kind', 'name': 'kind', 'type': 'list',
                      )
 
 
-class BayesianOptimizationRunner(OptimizationRunner):
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-
-    def queue_command(self, command: ThreadCommand):
-        """
-        """
-        if command.command == OptimizerToRunner.PREDICTION:
-            kind = command.attribute.pop('kind')
-            self.optimization_algorithm.set_acquisition_function(
-                kind,
-                **command.attribute)
-        else:
-            super().queue_command(command)
-
-
 class BayesianOptimization(GenericOptimization):
     """ PyMoDAQ extension of the DashBoard to perform the optimization of a target signal
     taken form the detectors as a function of one or more parameters controlled by the actuators.
     """
 
-    runner = BayesianOptimizationRunner
     params = optimizer_params(PREDICTION_PARAMS)
     config_saver = BayesianConfig
+
+    def queue_command(self, command: ThreadCommand):
+        """The acquisition function (PREDICTION); the others: see GenericOptimization"""
+        if command.command == OptimizerToRunner.PREDICTION:
+            kind = command.attribute.pop('kind')
+            self.algorithm.set_acquisition_function(
+                kind,
+                **command.attribute)
+        else:
+            super().queue_command(command)
 
     def ini_custom_attributes(self):
         """ Here you can reimplement specific attributes"""

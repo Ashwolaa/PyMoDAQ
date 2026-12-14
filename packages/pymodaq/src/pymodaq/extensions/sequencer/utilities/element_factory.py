@@ -28,6 +28,7 @@ logger = set_logger(get_module_name(__file__))
 
 if TYPE_CHECKING:
     from pymodaq.dashboard import DashBoard
+    from pymodaq.utils.managers.modules.runs import ChannelRun
     from pymodaq.extensions.sequencer.utilities.sequencer.sequence import Sequence
 
 ser_factory = SerializableFactory()
@@ -290,6 +291,15 @@ class SeqEltBase(QtCore.QObject, ActionManager):
 
     def set_parent_sequence(self, parent_sequence: 'Sequence'):
         self.parent_sequence = parent_sequence
+
+    @property
+    def run(self) -> 'ChannelRun':
+        """The run of the sequence this element executes in: it moves, reads and acquires through it, as its owner.
+        Raises RuntimeError outside a running sequence"""
+        run = self.parent_sequence.run if self.parent_sequence is not None else None
+        if run is None or not run.running:
+            raise RuntimeError('not running in a sequence')
+        return run
 
     def __eq__(self, other: 'SeqEltBase'):
         if not isinstance(other, self.__class__):

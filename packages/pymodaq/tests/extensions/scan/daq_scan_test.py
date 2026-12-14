@@ -155,6 +155,13 @@ class TestClaims:
         scan_acquisition.modules_manager.ownership_lost.emit(['stage/x'], 'DAQ_Scan', 'PID')
         assert not scan_acquisition.is_running and claims.released == ['DAQ_Scan']
 
+    def test_a_takeover_stops_a_paused_scan_too(self, scan_acquisition, claims):
+        scan_acquisition._running = True
+        scan_acquisition._start()
+        scan_acquisition._running = False  # paused: the scan keeps its channels
+        scan_acquisition.modules_manager.ownership_lost.emit(['stage/x'], 'DAQ_Scan', 'PID')
+        assert scan_acquisition._run is None and claims.released == ['DAQ_Scan']
+
 
 @pytest.mark.skip
 class TestTimeout:
