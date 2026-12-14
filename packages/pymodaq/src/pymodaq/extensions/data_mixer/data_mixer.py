@@ -1,10 +1,10 @@
 from qtpy import QtWidgets, QtCore
-from functools import partial
 from pathlib import Path
 
 from typing import Optional, TYPE_CHECKING
 
 from pymodaq.control_modules.devices.controller import Owner
+from pymodaq.utils.managers.modules.runs import ReactiveRun, read_once
 from pymodaq.control_modules.enums import DAQTypesEnum
 from pymodaq.control_modules.utils import ControllerAndThread, QThreadProxy
 from pymodaq.utils.managers.modules import ModuleType
@@ -66,10 +66,7 @@ class DataMixer(CustomExt):
 
         self.model_class: Optional[DataMixerModel] = None
         self._mixing = False  # once the model is initialized: mixing what the selected detectors acquire
-        self._stop_listening: list = []
-        self._listened: list[str] = []  # the detectors listened to (the selection when mixing started)
-        self._latest: dict[str, DataToExport] = {}  # a new reading of each selected detector, since the last mix
-        self._snapping = False  # a snap of its own answers itself: the readings it triggers are not mixed twice
+        self._reactive: Optional[ReactiveRun] = None  # mixes the selected detectors' readings while mixing
         self.datamixer_config = DataMixerConfig()
         self.setup_ui()
 
@@ -172,27 +169,24 @@ class DataMixer(CustomExt):
         self._snap_requested.emit()
 
     def _snap(self):
-        self._snapping = True
-        self.modules_manager.read(self.modules_manager.selected_detectors_name, self._on_snapped,
-                                  owner=Owner.DATA_MIXER, check_do_override=False)
+        if self._reactive is not None:  # a snap of its own answers itself: the readings it triggers are not mixed twice
+            self._reactive.pause()
+        read_once(self.modules_manager, Owner.DATA_MIXER, self.modules_manager.selected_detectors_name,
+                  self._on_snapped, check_do_override=False)
 
     def _on_snapped(self, dte: DataToExport, missing: dict):
-        self._snapping = False
-        self._latest = {}
+        if self._reactive is not None:
+            self._reactive.resume()
         if missing:
             logger.warning(f'DataMixer: no data from {missing}')
         self.process_data(dte)
 
-    def _on_reading(self, key: str, dte: DataToExport):
-        if self._snapping or key not in self._listened:
-            return
-        self._latest[key] = dte
-        if len(self._latest) == len(self._listened):
-            mixed = DataToExport('DataMixer')
-            for reading in (self._latest[key] for key in self._listened):
-                mixed.append(reading)
-            self._latest = {}
-            self.process_data(mixed)
+    def _mix(self, readings: dict[str, DataToExport]) -> None:
+        """A new reading of every selected detector: mixed"""
+        mixed = DataToExport('DataMixer')
+        for reading in readings.values():
+            mixed.append(reading)
+        self.process_data(mixed)
 
     def create_computed_detectors(self):
         id = self.dashboard.modules_manager.get_random_id()
@@ -229,16 +223,15 @@ class DataMixer(CustomExt):
             self.connect_detectors()
 
     def connect_detectors(self, connect=True):
-        """Listen to the selected detectors' readings to mix them (or stop, if not *connect*)"""
-        stops, self._stop_listening = self._stop_listening, []
-        for stop in stops:
-            stop()
-        self._latest = {}
-        self._listened = []
+        """Listen to the selected detectors' readings to mix them (or stop, if not *connect*): passive, claiming
+        nothing, a mix once each has a new reading"""
+        if self._reactive is not None:
+            self._reactive.stop()
+            self._reactive.deleteLater()
+            self._reactive = None
         if connect:
-            self._listened = list(self.modules_manager.selected_detectors_name)
-            self._stop_listening = [self.modules_manager.listen(key, partial(self._on_reading, key), whole=True)
-                                    for key in self._listened]
+            self._reactive = ReactiveRun(self.modules_manager, self.modules_manager.selected_detectors_name, self._mix)
+            self._reactive.start()
 
     def plot_computed_results(self, dte):
         self.dte_computed_viewer.show_data(dte)

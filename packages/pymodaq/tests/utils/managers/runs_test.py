@@ -540,3 +540,126 @@ class TestFeedbackRun:
 
 def steps_running(loop: FeedbackRun) -> bool:
     return loop.run.running and loop.active
+
+
+# ── The Reactive driver and one-shots ────────────────────────────────────────
+
+from pymodaq.utils.managers.modules.runs import ReactiveRun, read_once, write_once
+
+
+class ListenedManager(AnsweringManager):
+    """Its listeners get what :meth:`publish` sends"""
+
+    def __init__(self):
+        super().__init__()
+        self.listeners: dict[str, list] = {}
+
+    def listen(self, key, callback, whole=False):
+        self.listeners.setdefault(key, []).append(callback)
+        return lambda: self.listeners[key].remove(callback)
+
+    def publish(self, key, data):
+        for callback in list(self.listeners.get(key, [])):
+            callback(data)
+
+
+@pytest.fixture
+def listened():
+    return ListenedManager()
+
+
+class TestReactiveRun:
+    def test_together_it_reacts_once_every_key_has_a_new_reading(self, listened):
+        rounds = []
+        reactive = ReactiveRun(listened, ['cam', 'pm'], lambda readings: rounds.append(dict(readings)))
+        reactive.start()
+        listened.publish('cam', 'c1')
+        listened.publish('cam', 'c2')  # the latest one counts
+        assert rounds == []
+        listened.publish('pm', 'p1')
+        assert rounds == [{'cam': 'c2', 'pm': 'p1'}]
+        listened.publish('pm', 'p2')
+        assert len(rounds) == 1
+
+    def test_one_by_one_it_reacts_to_each_reading(self, listened):
+        seen = []
+        reactive = ReactiveRun(listened, ['cam', 'pm'], lambda readings: seen.append(dict(readings)), together=False)
+        reactive.start()
+        listened.publish('cam', 'c1')
+        listened.publish('pm', 'p1')
+        assert seen == [{'cam': 'c1'}, {'pm': 'p1'}]
+
+    def test_it_claims_nothing_and_stop_stops_listening(self, listened):
+        rounds = []
+        reactive = ReactiveRun(listened, ['cam'], rounds.append)
+        reactive.start()
+        assert listened.owners == {}
+        reactive.stop()
+        listened.publish('cam', 'c1')
+        assert rounds == [] and listened.listeners == {'cam': []}
+
+    def test_a_pause_drops_the_readings_and_the_round_in_progress(self, listened):
+        rounds = []
+        reactive = ReactiveRun(listened, ['cam', 'pm'], rounds.append)
+        reactive.start()
+        listened.publish('cam', 'c1')
+        reactive.pause()
+        listened.publish('pm', 'p1')
+        reactive.resume()
+        listened.publish('pm', 'p2')
+        assert rounds == []
+        listened.publish('cam', 'c2')
+        assert rounds == [{'cam': 'c2', 'pm': 'p2'}]
+
+    def test_with_a_run_what_it_returns_is_written_as_the_runs_owner(self, listened, stops):
+        run = started(listened, stops, owner='Interlock')
+        reactive = ReactiveRun(listened, ['pm'], lambda readings: 'safe position', run=run)
+        reactive.start()
+        listened.publish('pm', 'too hot')
+        assert listened.writes == [('safe position', 'Interlock')]
+
+    def test_without_a_run_it_cannot_write(self, listened):
+        reactive = ReactiveRun(listened, ['pm'], lambda readings: 'a position')
+        reactive.start()
+        with pytest.raises(RuntimeError):
+            listened.publish('pm', 'p1')
+
+    def test_a_refused_write_stops_the_run_and_the_listening(self, listened, stops):
+        listened.fail_writes = {'x': 'driven by user'}
+        run = started(listened, stops, owner='Interlock')
+        reactive = ReactiveRun(listened, ['pm'], lambda readings: 'safe position', run=run)
+        reactive.start()
+        listened.publish('pm', 'too hot')
+        assert stops == ["could not move {'x': 'driven by user'}"]
+        listened.publish('pm', 'still hot')
+        assert len(listened.writes) == 1
+
+    def test_its_run_stopping_stops_the_listening(self, listened, stops):
+        run = started(listened, stops, owner='Interlock')
+        reactive = ReactiveRun(listened, ['pm'], lambda readings: None, run=run)
+        reactive.start()
+        run.stop()
+        assert listened.listeners == {'pm': []}
+
+
+class TestOneShots:
+    def test_a_read_once_reads_as_its_owner_claiming_nothing(self, answering):
+        answers = []
+        read_once(answering, 'DataMixer', ['pm'], lambda data, missing: answers.append((data, missing)))
+        assert answering.reads == [(['pm'], 'DataMixer')] and answering.claims == []
+        assert answers == [(['pm@0'], {})]
+
+    def test_a_claimed_write_once_holds_its_keys_until_answered(self, answering):
+        seen = []
+
+        def done(positions, failed):
+            seen.append(dict(answering.owners))
+        write_once(answering, 'State', 'positions', done, claim=['x'])
+        assert seen == [{'x': 'State'}]  # held while it moved
+        assert answering.owners == {}  # released once answered
+
+    def test_a_refused_claim_raises_and_moves_nothing(self, answering):
+        answering.owners['x'] = 'PID'
+        with pytest.raises(RunRefused):
+            write_once(answering, 'State', 'positions', lambda *_: None, claim=['x'])
+        assert answering.writes == []

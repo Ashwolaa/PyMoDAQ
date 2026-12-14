@@ -36,7 +36,8 @@ if TYPE_CHECKING:
 
 logger = set_logger(get_module_name(__file__))
 
-__all__ = ['ChannelRun', 'FeedbackRun', 'Pending', 'RunRefused', 'StepRun']
+__all__ = ['ChannelRun', 'FeedbackRun', 'Pending', 'ReactiveRun', 'RunRefused', 'StepRun', 'read_once',
+           'write_once']
 
 
 class RunRefused(OwnershipError):
@@ -509,6 +510,119 @@ class FeedbackRun(QObject):
             return
         self.stop()
         self.run.stop(message)
+
+
+class ReactiveRun(QObject):
+    """The Reactive driver: react to the readings of *keys*, whoever triggers them (passive: it triggers nothing,
+    claims nothing): a DataMixer, an interlock
+
+    With *together*, *react(readings)* is called once every key has a new reading since the last call, with the
+    latest of each ({key: DataToExport}); else with each reading alone. What it returns, if not None, is written as
+    the *run*'s owner, without waiting: only with a *run* (a refused write stops it); without one, returning
+    positions raises. :meth:`pause` ignores the readings (and drops the round in progress) until :meth:`resume`.
+    """
+
+    def __init__(self, manager: 'ModulesManager', keys: Sequence[str],
+                 react: Callable[[dict], Optional[Positions]], run: Optional[ChannelRun] = None,
+                 together: bool = True) -> None:
+        super().__init__()
+        self.manager = manager
+        self.keys = list(keys)
+        self.run = run
+        self.together = together
+        self.paused = False
+        self._react = react
+        self._latest: dict[str, Any] = {}
+        self._stops: list[Callable[[], None]] = []
+        if run is not None:
+            run.stopped.connect(self._on_run_stopped)
+
+    @property
+    def listening(self) -> bool:
+        return bool(self._stops)
+
+    def start(self) -> None:
+        self.stop()
+        self._stops = [self.manager.listen(key, lambda data, key=key: self._on_reading(key, data), whole=True)
+                       for key in self.keys]
+
+    def stop(self) -> None:
+        stops, self._stops = self._stops, []
+        for stop in stops:
+            stop()
+        self._latest = {}
+
+    def pause(self) -> None:
+        self.paused = True
+        self._latest = {}
+
+    def resume(self) -> None:
+        self.paused = False
+
+    def _on_run_stopped(self, _reason: str) -> None:
+        self.stop()
+
+    def _on_reading(self, key: str, data: Any) -> None:
+        if self.paused or not self._stops:
+            return
+        if not self.together:
+            self._call({key: data})
+            return
+        self._latest[key] = data
+        if len(self._latest) == len(self.keys):
+            readings = {key: self._latest[key] for key in self.keys}
+            self._latest = {}
+            self._call(readings)
+
+    def _call(self, readings: dict) -> None:
+        positions = self._react(readings)
+        if positions is None:
+            return
+        if self.run is None:
+            raise RuntimeError('A ReactiveRun writes only within a run: give it one')
+        if self.run.running:
+            self.run.write(positions, self._on_written, mode=getattr(positions, 'mode', 'abs'))
+
+    def _on_written(self, _positions: 'DataToExport', failed: dict) -> None:
+        refused = {key: why for key, why in failed.items() if why not in (NO_ANSWER, SUPERSEDED)}
+        if refused and self.run is not None and self.run.running:
+            self.run.stop(f'could not move {refused}')
+
+
+# ── One-shots ────────────────────────────────────────────────────────────────
+
+
+def read_once(manager: 'ModulesManager', owner: str, keys: Sequence[str],
+              on_done: Callable[['DataToExport', dict], Any], claim: Sequence[str] = (), **kwargs) -> int:
+    """One read of *keys* as *owner* (:meth:`ModulesManager.read`'s arguments), outside any run (a snap). *claim*
+    keys are held for its duration (raises :class:`RunRefused` if another owner drives one, reading nothing)"""
+    return _once(manager, owner, claim, lambda done: manager.read(keys, done, owner=owner, **kwargs), on_done)
+
+
+def write_once(manager: 'ModulesManager', owner: str, positions: 'DataToExport',
+               on_done: Callable[['DataToExport', dict], Any], claim: Sequence[str] = (), **kwargs) -> int:
+    """One write of *positions* as *owner* (:meth:`ModulesManager.write`'s arguments), outside any run (a Go to).
+    *claim* keys are held until it answers (raises :class:`RunRefused` if another owner drives one, moving
+    nothing)"""
+    return _once(manager, owner, claim, lambda done: manager.write(positions, done, owner=owner, **kwargs), on_done)
+
+
+def _once(manager: 'ModulesManager', owner: str, claim: Sequence[str], request: Callable[[Callable], int],
+          on_done: Callable[['DataToExport', dict], Any]) -> int:
+    if not claim:
+        return request(on_done)
+    run = ChannelRun(manager, owner).start(list(claim))
+
+    def done(data: 'DataToExport', failed: dict) -> None:
+        try:
+            on_done(data, failed)
+        finally:
+            run.stop()
+    try:
+        return request(done)
+    except Exception:
+        run.stop()
+        raise
 
 
 def _disconnect(signal, slot) -> None:

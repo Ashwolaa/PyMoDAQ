@@ -15,7 +15,7 @@ from collections import OrderedDict
 
 
 from pymodaq.control_modules.devices.controller import Owner
-from pymodaq.utils.managers.modules.runs import ChannelRun, Pending, RunRefused, StepRun
+from pymodaq.utils.managers.modules.runs import ChannelRun, Pending, RunRefused, StepRun, write_once
 from pymodaq_gui.messenger import messagebox
 from pymodaq_utils import utils
 
@@ -528,7 +528,7 @@ class GenericOptimization(CustomExt):
         if self._run is not None:
             self._run.write(positions, done, mode='abs')
         else:
-            self.modules_manager.write(positions, done, mode='abs', owner=Owner.OPTIMIZER)
+            write_once(self.modules_manager, Owner.OPTIMIZER, positions, done, mode='abs')
 
     def _start_run(self) -> bool:
         """Start the run holding the channels: every selected actuator (another owner of a device's control refuses
