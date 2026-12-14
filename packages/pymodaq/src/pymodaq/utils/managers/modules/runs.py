@@ -22,9 +22,11 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, Union
 
-from qtpy.QtCore import QObject, QTimer, Signal, Slot
+from qtpy.QtCore import QObject, Qt, QTimer, Signal, Slot
 
 from pymodaq.control_modules.devices.controller import OwnershipError
+from pymodaq.control_modules.devices.data_device import SUPERSEDED
+from pymodaq.utils.managers.modules.modules_manager import NO_ANSWER
 from pymodaq_utils.logger import get_module_name, set_logger
 
 if TYPE_CHECKING:
@@ -34,7 +36,7 @@ if TYPE_CHECKING:
 
 logger = set_logger(get_module_name(__file__))
 
-__all__ = ['ChannelRun', 'Pending', 'RunRefused', 'StepRun']
+__all__ = ['ChannelRun', 'FeedbackRun', 'Pending', 'RunRefused', 'StepRun']
 
 
 class RunRefused(OwnershipError):
@@ -396,6 +398,116 @@ class StepRun(QObject):
         if not self._live:
             return
         self._active = False
+        self.run.stop(message)
+
+
+class FeedbackRun(QObject):
+    """The Feedback driver: every *period_s*, read the detectors, compute the positions, write them without waiting
+    (a PID loop)
+
+    *next(readings)* gives the positions to write, or None to write nothing this tick. A tick whose previous read has
+    not answered is skipped (counted in :attr:`skipped`), never queued. *read_first* keys are read once before the
+    first tick (a relative output needs the actuators' positions known).
+
+    A failed read, a refused write or a hook raising stops the run with the reason; a write still moving at the
+    actuators' timeout, or replaced by the next tick's, is only logged. :meth:`pause` keeps reading and computing,
+    writing nothing (the run keeps its claim); :meth:`stop` stops ticking, leaving the run.
+    """
+
+    def __init__(self, run: ChannelRun, detectors: Sequence[str], period_s: float,
+                 next: Callable[['DataToExport'], Optional[Positions]], read_first: Sequence[str] = ()) -> None:
+        super().__init__()
+        self.run = run
+        self.detectors = list(detectors)
+        self.read_first = list(read_first)
+        self._next = next
+        self.paused = False
+        self.active = False
+        self.skipped = 0  # ticks skipped: the previous read had not answered
+        self._reading = False
+        self._timer = QTimer(self)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._timer.timeout.connect(self._tick)
+        self.set_period(period_s)
+        run.stopped.connect(self._on_run_stopped)
+
+    def set_period(self, period_s: float) -> None:
+        self._timer.setInterval(max(1, int(round(period_s * 1000))))
+
+    def start(self) -> None:
+        self.active = True
+        if self.read_first:
+            self.run.read(self.read_first, self._on_first_read)
+        else:
+            self._begin()
+
+    def _on_first_read(self, _data: 'DataToExport', missing: dict) -> None:
+        if not self._live:
+            return
+        if missing:
+            self._fail(f'no position from {missing}')
+            return
+        self._begin()
+
+    def _begin(self) -> None:
+        self._timer.start()
+        self._tick()
+
+    def pause(self) -> None:
+        self.paused = True
+
+    def resume(self) -> None:
+        self.paused = False
+
+    def stop(self) -> None:
+        self.active = False
+        self._timer.stop()
+
+    def _on_run_stopped(self, _reason: str) -> None:
+        self.stop()
+
+    @property
+    def _live(self) -> bool:
+        return self.active and self.run.running
+
+    def _tick(self) -> None:
+        if not self._live:
+            return
+        if self._reading:
+            self.skipped += 1
+            return
+        self._reading = True
+        self.run.read(self.detectors, self._on_read)
+
+    def _on_read(self, data: 'DataToExport', missing: dict) -> None:
+        self._reading = False
+        if not self._live:
+            return
+        if missing:
+            self._fail(f'no data from {missing}')
+            return
+        try:
+            positions = self._next(data)
+        except Exception as error:
+            logger.exception(f'{error}')
+            self._fail(str(error))
+            return
+        if positions is not None and not self.paused:
+            self.run.write(positions, self._on_written, mode=getattr(positions, 'mode', 'abs'))
+
+    def _on_written(self, _positions: 'DataToExport', failed: dict) -> None:
+        if not self._live:
+            return
+        refused = {key: why for key, why in failed.items() if why not in (NO_ANSWER, SUPERSEDED)}
+        if refused:
+            self._fail(f'could not move {refused}')
+        elif failed:
+            logger.warning(f'{self.run.owner}: {", ".join(failed)} still moving after the timeout')
+
+    def _fail(self, message: str) -> None:
+        if not self._live:
+            return
+        self.stop()
         self.run.stop(message)
 
 

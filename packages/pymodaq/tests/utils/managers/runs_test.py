@@ -411,3 +411,132 @@ class TestStepRun:
         qtbot.wait(200)
         assert len(answering.writes) == written
         assert steps.run.running and stops == []
+
+
+# ── The Feedback driver ──────────────────────────────────────────────────────
+
+from pymodaq.utils.managers.modules.modules_manager import NO_ANSWER
+from pymodaq.utils.managers.modules.runs import FeedbackRun
+from pymodaq.utils.managers.modules.sources import SUPERSEDED
+
+
+class HoldingManager(AnsweringManager):
+    """Keeps the read callbacks of *held* keys, to answer them later"""
+
+    def __init__(self):
+        super().__init__()
+        self.held: list = []
+        self.holding = False
+
+    def read(self, keys, on_done, owner=None, **kwargs):
+        if self.holding:
+            FakeManager.read(self, keys, on_done, owner=owner)
+            self.held.append((keys, on_done))
+            return 1
+        return super().read(keys, on_done, owner=owner)
+
+
+class Follow:
+    """Feedback hook: writes the number of readings so far"""
+
+    def __init__(self):
+        self.readings = []
+
+    def next(self, readings):
+        self.readings.append(list(readings))
+        return len(self.readings)
+
+
+def feeding(manager, stops, hook, period_s=0.02, read_first=()) -> FeedbackRun:
+    run = started(manager, stops, detectors=('pm',))
+    return FeedbackRun(run, ['pm'], period_s, hook.next, read_first=read_first)
+
+
+class TestFeedbackRun:
+    def test_each_tick_reads_then_writes_without_waiting(self, answering, stops, qtbot):
+        hook = Follow()
+        loop = feeding(answering, stops, hook)
+        loop.start()
+        qtbot.waitUntil(lambda: len(answering.writes) >= 3, timeout=3000)
+        loop.stop()
+        assert [positions for positions, _ in answering.writes][:3] == [1, 2, 3]
+        assert {owner for _, owner in answering.writes + answering.reads} == {'Scan'}
+
+    def test_it_reads_the_read_first_keys_before_the_first_tick(self, answering, stops, qtbot):
+        loop = feeding(answering, stops, Follow(), read_first=['x'])
+        loop.start()
+        qtbot.waitUntil(lambda: len(answering.reads) >= 2, timeout=3000)
+        loop.stop()
+        assert answering.reads[0] == (['x'], 'Scan')
+
+    def test_a_missing_read_first_position_stops_the_run(self, answering, stops, qtbot):
+        answering.fail_reads = {'x': 'not open'}
+        loop = feeding(answering, stops, Follow(), read_first=['x'])
+        loop.start()
+        qtbot.waitUntil(lambda: bool(stops), timeout=3000)
+        assert stops == ["no position from {'x': 'not open'}"]
+
+    def test_a_tick_whose_previous_read_has_not_answered_is_skipped_and_counted(self, stops, qtbot):
+        manager = HoldingManager()
+        manager.holding = True
+        loop = feeding(manager, stops, Follow())
+        loop.start()
+        qtbot.waitUntil(lambda: loop.skipped >= 3, timeout=3000)
+        assert len(manager.held) == 1  # never queued
+        loop.stop()
+
+    def test_a_pause_keeps_reading_and_writes_nothing(self, answering, stops, qtbot):
+        hook = Follow()
+        loop = feeding(answering, stops, hook)
+        loop.pause()
+        loop.start()
+        qtbot.waitUntil(lambda: len(hook.readings) >= 3, timeout=3000)
+        assert answering.writes == [] and steps_running(loop)
+        loop.resume()
+        qtbot.waitUntil(lambda: len(answering.writes) >= 1, timeout=3000)
+        loop.stop()
+
+    def test_a_missing_reading_stops_the_run(self, answering, stops, qtbot):
+        answering.fail_reads = {'pm': 'unplugged'}
+        loop = feeding(answering, stops, Follow())
+        loop.start()
+        qtbot.waitUntil(lambda: bool(stops), timeout=3000)
+        assert stops == ["no data from {'pm': 'unplugged'}"]
+
+    def test_a_refused_write_stops_the_run(self, answering, stops, qtbot):
+        answering.fail_writes = {'x': 'driven by Ramping'}
+        loop = feeding(answering, stops, Follow())
+        loop.start()
+        qtbot.waitUntil(lambda: bool(stops), timeout=3000)
+        assert stops == ["could not move {'x': 'driven by Ramping'}"]
+
+    @pytest.mark.parametrize('why', [NO_ANSWER, SUPERSEDED])
+    def test_a_late_or_superseded_write_is_only_logged(self, answering, stops, qtbot, why):
+        answering.fail_writes = {'x': why}
+        loop = feeding(answering, stops, Follow())
+        loop.start()
+        qtbot.waitUntil(lambda: len(answering.writes) >= 3, timeout=3000)
+        loop.stop()
+        assert stops == []
+
+    def test_a_stopped_run_stops_the_ticks(self, answering, stops, qtbot):
+        loop = feeding(answering, stops, Follow())
+        loop.start()
+        qtbot.waitUntil(lambda: len(answering.writes) >= 2, timeout=3000)
+        answering.take_over(['x'], 'user')
+        reads = len(answering.reads)
+        qtbot.wait(150)
+        assert len(answering.reads) == reads
+
+    def test_stop_leaves_the_run(self, answering, stops, qtbot):
+        loop = feeding(answering, stops, Follow())
+        loop.start()
+        qtbot.waitUntil(lambda: len(answering.writes) >= 2, timeout=3000)
+        loop.stop()
+        reads = len(answering.reads)
+        qtbot.wait(150)
+        assert len(answering.reads) == reads and loop.run.running
+
+
+def steps_running(loop: FeedbackRun) -> bool:
+    return loop.run.running and loop.active
