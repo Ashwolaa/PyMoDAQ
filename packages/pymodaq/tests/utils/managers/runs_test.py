@@ -457,12 +457,12 @@ class TestStepRun:
         assert len(answering.writes) == written
         assert stops == ['x taken over by user']
 
-    def test_a_cancelled_driver_steps_no_more_and_leaves_the_run(self, answering, stops, qtbot):
+    def test_a_stopped_driver_steps_no_more_and_leaves_the_run(self, answering, stops, qtbot):
         hooks = Climb(n=50, in_worker=True)
         steps = stepping(answering, stops, hooks)
         steps.start()
         qtbot.waitUntil(lambda: len(answering.writes) >= 2, timeout=3000)
-        steps.cancel()
+        steps.stop()
         written = len(answering.writes)
         qtbot.wait(200)
         assert len(answering.writes) == written

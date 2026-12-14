@@ -560,7 +560,7 @@ class GenericOptimization(CustomExt):
 
     def _drop_steps(self):
         if self._steps is not None:
-            self._steps.cancel()
+            self._steps.stop()
             self._steps.finished.disconnect(self._on_steps_finished)
             self._steps = None
 

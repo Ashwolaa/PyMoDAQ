@@ -350,8 +350,76 @@ def in_worker(fn: Callable[..., Any], *args, **kwargs) -> Pending:
 Positions = Any  # what a run writes: a DataToActuators (its ``mode`` used), or anything its manager takes
 StepResult = Union[Positions, Pending, None]
 
+_FAILED = object()  # a hook raised: the driver already failed
 
-class StepRun(QObject):
+
+class _Driver(QObject):
+    """What every driver shares: the run it drives, :meth:`pause` / :meth:`resume`, :meth:`stop` (driving stops, the
+    run goes on; it also follows the run stopping), and a failure - a hook raising, a reading missing, a write refused -
+    stopping the run with the reason"""
+
+    def __init__(self, run: Optional[ChannelRun]) -> None:
+        super().__init__()
+        self.run = run
+        self.paused = False
+        self.active = False
+        if run is not None:
+            run.stopped.connect(self._on_run_stopped)
+
+    def pause(self) -> None:
+        self.paused = True
+
+    def resume(self) -> None:
+        self.paused = False
+
+    def stop(self) -> None:
+        """Stop driving, leaving the run"""
+        self.active = False
+
+    def _on_run_stopped(self, _reason: str) -> None:
+        self.stop()
+
+    @property
+    def _live(self) -> bool:
+        return self.active and self.run is not None and self.run.running
+
+    def _fail(self, message: str) -> None:
+        if not self._live:
+            return
+        self.stop()
+        self.run.stop(message)
+
+    def _compute(self, hook: Callable[..., Any], *args) -> Any:
+        """*hook(*args)*, or :data:`_FAILED` (the run stopped with why) if it raised"""
+        try:
+            return hook(*args)
+        except Exception as error:
+            logger.exception(f'{error}')
+            self._fail(str(error))
+            return _FAILED
+
+    def _write(self, positions: Positions, on_done: Callable[['DataToExport', dict], Any]) -> None:
+        self.run.write(positions, on_done, mode=getattr(positions, 'mode', 'abs'))
+
+    def _got_all(self, missing: dict, what: str = 'data') -> bool:
+        """Whether a read answered for every key; else the run stops"""
+        if missing:
+            self._fail(f'no {what} from {missing}')
+        return not missing
+
+    def _on_written_lenient(self, _positions: 'DataToExport', failed: dict) -> None:
+        """A write not waited for: refused stops the run; still moving at the timeout, or superseded by the next
+        write, is only logged"""
+        if not self._live:
+            return
+        refused = {key: why for key, why in failed.items() if why not in (NO_ANSWER, SUPERSEDED)}
+        if refused:
+            self._fail(f'could not move {refused}')
+        elif failed:
+            logger.warning(f'{self.run.owner}: {", ".join(failed)} still moving after the timeout')
+
+
+class StepRun(_Driver):
     """The Step driver: write the positions, wait for them, read the detectors, compute the next positions, as fast
     as the hardware answers (an optimizer, an adaptive scan)
 
@@ -361,20 +429,17 @@ class StepRun(QObject):
 
     A failed or late write or read, or a hook raising, stops the run with the reason. :meth:`pause` finishes the
     step in progress and holds its next positions (the run keeps its claim); :meth:`resume` writes them.
-    :meth:`cancel` drops the driver, leaving the run (a restart with new hooks).
+    :meth:`stop` drops the driver, leaving the run (a restart with new hooks).
     """
 
     finished = Signal()
 
     def __init__(self, run: ChannelRun, detectors: Sequence[str], first: Callable[[], StepResult],
                  next: Callable[['DataToExport'], StepResult]) -> None:
-        super().__init__()
-        self.run = run
+        super().__init__(run)
         self.detectors = list(detectors)
         self._first = first
         self._next = next
-        self.paused = False
-        self._active = False
         self._held: Optional[Positions] = None
         self._has_held = False
         self._write_timer = QTimer(self)  # each step starts from the event loop: no recursion, the GUI breathes
@@ -382,32 +447,22 @@ class StepRun(QObject):
         self._write_timer.timeout.connect(self._write_held)
 
     def start(self) -> None:
-        self._active = True
+        self.active = True
         self._advance(self._first)
 
-    def pause(self) -> None:
-        self.paused = True
-
     def resume(self) -> None:
-        self.paused = False
+        super().resume()
         if self._has_held:
             self._write_timer.start(0)
 
-    def cancel(self) -> None:
-        self._active = False
+    def stop(self) -> None:
+        super().stop()
         self._write_timer.stop()
-        self._has_held = False
-
-    @property
-    def _live(self) -> bool:
-        return self._active and self.run.running
+        self._held, self._has_held = None, False
 
     def _advance(self, hook: Callable[..., StepResult], *args) -> None:
-        try:
-            result = hook(*args)
-        except Exception as error:
-            logger.exception(f'{error}')
-            self._fail(str(error))
+        result = self._compute(hook, *args)
+        if result is _FAILED:
             return
         if isinstance(result, Pending):
             result.on_done(self._on_positions, self._fail)
@@ -418,7 +473,7 @@ class StepRun(QObject):
         if not self._live:
             return
         if positions is None:
-            self._active = False
+            self.active = False
             self.finished.emit()
             return
         self._held, self._has_held = positions, True
@@ -429,7 +484,7 @@ class StepRun(QObject):
         if not self._live or not self._has_held or self.paused:
             return
         positions, self._held, self._has_held = self._held, None, False
-        self.run.write(positions, self._on_written, mode=getattr(positions, 'mode', 'abs'))
+        self._write(positions, self._on_written)
 
     def _on_written(self, _positions: 'DataToExport', failed: dict) -> None:
         if not self._live:
@@ -440,21 +495,11 @@ class StepRun(QObject):
         self.run.read(self.detectors, self._on_read)
 
     def _on_read(self, data: 'DataToExport', missing: dict) -> None:
-        if not self._live:
-            return
-        if missing:
-            self._fail(f'no data from {missing}')
-            return
-        self._advance(self._next, data)
-
-    def _fail(self, message: str) -> None:
-        if not self._live:
-            return
-        self._active = False
-        self.run.stop(message)
+        if self._live and self._got_all(missing):
+            self._advance(self._next, data)
 
 
-class FeedbackRun(QObject):
+class FeedbackRun(_Driver):
     """The Feedback driver: every *period_s*, read the detectors, compute the positions, write them without waiting
     (a PID loop)
 
@@ -469,20 +514,16 @@ class FeedbackRun(QObject):
 
     def __init__(self, run: ChannelRun, detectors: Sequence[str], period_s: float,
                  next: Callable[['DataToExport'], Optional[Positions]], read_first: Sequence[str] = ()) -> None:
-        super().__init__()
-        self.run = run
+        super().__init__(run)
         self.detectors = list(detectors)
         self.read_first = list(read_first)
         self._next = next
-        self.paused = False
-        self.active = False
         self.skipped = 0  # ticks skipped: the previous read had not answered
         self._reading = False
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.timeout.connect(self._tick)
         self.set_period(period_s)
-        run.stopped.connect(self._on_run_stopped)
 
     def set_period(self, period_s: float) -> None:
         self._timer.setInterval(max(1, int(round(period_s * 1000))))
@@ -495,33 +536,16 @@ class FeedbackRun(QObject):
             self._begin()
 
     def _on_first_read(self, _data: 'DataToExport', missing: dict) -> None:
-        if not self._live:
-            return
-        if missing:
-            self._fail(f'no position from {missing}')
-            return
-        self._begin()
+        if self._live and self._got_all(missing, 'position'):
+            self._begin()
 
     def _begin(self) -> None:
         self._timer.start()
         self._tick()
 
-    def pause(self) -> None:
-        self.paused = True
-
-    def resume(self) -> None:
-        self.paused = False
-
     def stop(self) -> None:
-        self.active = False
+        super().stop()
         self._timer.stop()
-
-    def _on_run_stopped(self, _reason: str) -> None:
-        self.stop()
-
-    @property
-    def _live(self) -> bool:
-        return self.active and self.run.running
 
     def _tick(self) -> None:
         if not self._live:
@@ -534,88 +558,58 @@ class FeedbackRun(QObject):
 
     def _on_read(self, data: 'DataToExport', missing: dict) -> None:
         self._reading = False
-        if not self._live:
+        if not (self._live and self._got_all(missing)):
             return
-        if missing:
-            self._fail(f'no data from {missing}')
-            return
-        try:
-            positions = self._next(data)
-        except Exception as error:
-            logger.exception(f'{error}')
-            self._fail(str(error))
-            return
-        if positions is not None and not self.paused:
-            self.run.write(positions, self._on_written, mode=getattr(positions, 'mode', 'abs'))
-
-    def _on_written(self, _positions: 'DataToExport', failed: dict) -> None:
-        if not self._live:
-            return
-        refused = {key: why for key, why in failed.items() if why not in (NO_ANSWER, SUPERSEDED)}
-        if refused:
-            self._fail(f'could not move {refused}')
-        elif failed:
-            logger.warning(f'{self.run.owner}: {", ".join(failed)} still moving after the timeout')
-
-    def _fail(self, message: str) -> None:
-        if not self._live:
-            return
-        self.stop()
-        self.run.stop(message)
+        positions = self._compute(self._next, data)
+        if positions is not None and positions is not _FAILED and not self.paused:
+            self._write(positions, self._on_written_lenient)
 
 
-class ReactiveRun(QObject):
+class ReactiveRun(_Driver):
     """The Reactive driver: react to the readings of *keys*, whoever triggers them (passive: it triggers nothing,
     claims nothing): a DataMixer, an interlock
 
     With *together*, *react(readings)* is called once every key has a new reading since the last call, with the
     latest of each ({key: DataToExport}); else with each reading alone. What it returns, if not None, is written as
     the *run*'s owner, without waiting: only with a *run* (a refused write stops it); without one, returning
-    positions raises. :meth:`pause` ignores the readings (and drops the round in progress) until :meth:`resume`.
+    positions raises. :meth:`pause` ignores the readings (and drops the round in progress) until :meth:`resume`;
+    :meth:`stop` stops listening.
     """
 
     def __init__(self, manager: 'ModulesManager', keys: Sequence[str],
                  react: Callable[[dict], Optional[Positions]], run: Optional[ChannelRun] = None,
                  together: bool = True) -> None:
-        super().__init__()
+        super().__init__(run)
         self.manager = manager
         self.keys = list(keys)
-        self.run = run
         self.together = together
-        self.paused = False
         self._react = react
         self._latest: dict[str, Any] = {}
         self._stops: list[Callable[[], None]] = []
-        if run is not None:
-            run.stopped.connect(self._on_run_stopped)
 
     @property
     def listening(self) -> bool:
-        return bool(self._stops)
+        return self.active
 
     def start(self) -> None:
         self.stop()
         self._stops = [self.manager.listen(key, lambda data, key=key: self._on_reading(key, data), whole=True)
                        for key in self.keys]
+        self.active = True
 
     def stop(self) -> None:
+        super().stop()
         stops, self._stops = self._stops, []
         for stop in stops:
             stop()
         self._latest = {}
 
     def pause(self) -> None:
-        self.paused = True
+        super().pause()
         self._latest = {}
 
-    def resume(self) -> None:
-        self.paused = False
-
-    def _on_run_stopped(self, _reason: str) -> None:
-        self.stop()
-
     def _on_reading(self, key: str, data: Any) -> None:
-        if self.paused or not self._stops:
+        if self.paused or not self.active:
             return
         if not self.together:
             self._call({key: data})
@@ -627,18 +621,13 @@ class ReactiveRun(QObject):
             self._call(readings)
 
     def _call(self, readings: dict) -> None:
-        positions = self._react(readings)
+        positions = self._react(readings)  # raising here reaches whoever published the reading
         if positions is None:
             return
         if self.run is None:
             raise RuntimeError('A ReactiveRun writes only within a run: give it one')
         if self.run.running:
-            self.run.write(positions, self._on_written, mode=getattr(positions, 'mode', 'abs'))
-
-    def _on_written(self, _positions: 'DataToExport', failed: dict) -> None:
-        refused = {key: why for key, why in failed.items() if why not in (NO_ANSWER, SUPERSEDED)}
-        if refused and self.run is not None and self.run.running:
-            self.run.stop(f'could not move {refused}')
+            self._write(positions, self._on_written_lenient)
 
 
 # ── One-shots ────────────────────────────────────────────────────────────────
