@@ -236,7 +236,7 @@ class Quantity:
         # None: the default representation for (access, domain). Otherwise, the one alternative
         # representation to substitute for it - see _WIDGET_OVERRIDES and toolbar_widgets.
         self.widget = widget
-        # None: the representation's own default Qt class. Otherwise, a class HardwareModule builds
+        # None: the representation's own default Qt class. Otherwise, a class DeviceWindow builds
         # instead - see control()'s docstring for why this isn't checked here.
         self.widget_class = widget_class
         self.push = bool(push)
@@ -248,7 +248,7 @@ class Quantity:
         # Optional hooks around a write that otherwise needs nothing but storing the value: pre_set
         # runs first (raise to reject, same as set=/write() raising); the value is then stored as
         # plugin.<name> - always, for every control, regardless of set=/write()/neither, see
-        # HardwareThread.request_write; post_set runs after, so it can rely on plugin.<name> already
+        # DeviceThread.request_write; post_set runs after, so it can rely on plugin.<name> already
         # holding the new value. Mutually exclusive with set=, the escape hatch for a control that
         # needs to replace this whole shape instead of just hooking into it.
         self.pre_set = pre_set
@@ -442,7 +442,7 @@ def measurement(
 
     ``setting=<name>`` means this quantity's value lives in the plugin's own settings tree, at the
     entry named *name* (found by leaf name - see ``hardware/README.md``, "setting="), instead of a
-    plugin attribute; ``HardwareThread`` reads the ``Parameter`` directly, so ``get=`` isn't needed
+    plugin attribute; ``DeviceThread`` reads the ``Parameter`` directly, so ``get=`` isn't needed
     and raises if given. Also implies ``push=True`` - the settings-tree listener already fires on
     every real change - so an explicit ``push=`` alongside it raises too.
 
@@ -458,7 +458,7 @@ def measurement(
     several internal pieces, or one taking an argument of its own. :data:`STORED` is rejected here: a
     measurement is never written, so nothing stores its value.
 
-    What ``get``/``read`` return is normally a plain array or scalar, which ``HardwareModule`` wraps
+    What ``get``/``read`` return is normally a plain array or scalar, which ``DeviceWindow`` wraps
     into a single-array, single-label :class:`~pymodaq_data.data.DataWithAxes` on the way to the
     viewer. Either may instead return an already-built ``DataWithAxes``/``DataRaw`` directly - e.g.
     ``DataRaw(name, data=[ch_a, ch_b], labels=['ch_a', 'ch_b'])`` for two channels a spectrometer
@@ -530,7 +530,7 @@ def control(
     ``ui_add``/``ui_remove`` below, which are for additive companion widgets, never the representation
     itself.
 
-    ``widget_class`` substitutes the Qt class :mod:`~pymodaq.control_modules.devices.gui.hardware_module` builds for
+    ``widget_class`` substitutes the Qt class :mod:`~pymodaq.control_modules.devices.gui.device_window` builds for
     this control's representation (the ``value`` spinbox, or the ``selector``/``toggle`` a discrete
     control gets) - e.g. a styled ``QDoubleSpinBox`` subclass, or a custom-painted slider-like widget
     for a two-valued control. Not checked here: this module stays Qt-free on purpose (see
@@ -539,7 +539,7 @@ def control(
     ``isChecked()``, not ``checked()``), so there's nothing reliable to check without an actual Qt
     instance in hand. The real compatibility check - does the class actually expose the property and
     signal the representation needs - happens where Qt is already in scope, when
-    :mod:`~pymodaq.control_modules.devices.gui.hardware_module` builds the widget. Not serialized (a live class
+    :mod:`~pymodaq.control_modules.devices.gui.device_window` builds the widget. Not serialized (a live class
     reference, same as ``get``/``set``/``actions``). A ``slider`` companion widget (``ui_add=('slider',)``)
     isn't covered by this yet - it's a different slot from the representation, an easy follow-up with
     the same mechanism once something needs it.
@@ -912,14 +912,14 @@ def apply_write(plugin: Any, caps: Capabilities, name: str, value: Any, settings
 
     ``pre_set``, then ``set`` (or ``write(name, value)`` if the plugin defines it), then
     ``plugin.<name> = value``, then ``post_set``; the confirmed value is *value*. Any of them
-    raising stops the write and propagates. This is what ``HardwareThread.request_write`` runs on
-    the hardware thread; call it directly to drive a plugin from a plain script or test. A bare
+    raising stops the write and propagates. This is what ``DeviceThread.request_write`` runs on
+    the device thread; call it directly to drive a plugin from a plain script or test. A bare
     ``plugin.<name> = value`` only stores the value and runs none of the hooks.
 
     A ``setting=``-backed control writes the ``Parameter`` of that name in *settings* (the tree
     given to ``open()``) instead: *value* is checked against the control's domain first
     (pyqtgraph's ``setValue`` only coerces the type, it doesn't clip or reject), then set with the
-    tree's signals blocked (a listener, such as the hardware thread, must not take it for the plugin
+    tree's signals blocked (a listener, such as the device thread, must not take it for the plugin
     changing its own setting), then ``commit_settings(param)`` runs if the plugin defines it. The
     confirmed value is the ``Parameter``'s own afterwards (e.g. an ``'int'`` entry truncates a float).
 

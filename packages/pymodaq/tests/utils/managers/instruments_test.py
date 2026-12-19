@@ -8,7 +8,7 @@ from qtpy.QtCore import QObject, Signal
 from pymodaq_gui.utils.status_palette import Status
 
 from pymodaq.control_modules.devices.capabilities import control, measurement
-from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 from pymodaq.utils.managers.instruments import model as model_module
 from pymodaq.utils.managers.instruments.model import (
     TAKE_OVER_OWNER, DeviceInstrument, InstrumentsModel, LegacyInstrument, Placement, Role, group_legacy_modules)
@@ -45,14 +45,14 @@ class Stage:
 
 @pytest.fixture
 def registry():
-    registry = HardwareRegistry()
+    registry = DeviceRegistry()
     yield registry
     registry.close_all()
 
 
 @pytest.fixture
 def stage(registry):
-    controller = registry.attach(HardwareKey(hardware_class=Stage, controller_id=0), Stage)
+    controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=0), Stage)
     return DeviceInstrument(controller, 'stage')
 
 
@@ -197,7 +197,7 @@ def test_ticks_and_placements_of_a_device(stage):
 def test_titles_are_unique(stage, registry):
     model = InstrumentsModel()
     model.add(stage)
-    other = registry.attach(HardwareKey(hardware_class=Stage, controller_id=1), Stage)
+    other = registry.attach(DeviceKey(hardware_class=Stage, controller_id=1), Stage)
     with pytest.raises(ValueError, match='already titled'):
         model.add(DeviceInstrument(other, 'stage'))
 
@@ -337,7 +337,7 @@ def test_a_tick_from_the_model_shows_in_the_tree(panel):
 
 def test_expanded_groups_stay_expanded_across_rebuilds(panel, registry):
     panel.instrument_param(panel.model.instrument('stage')).setOpts(expanded=True)
-    other = registry.attach(HardwareKey(hardware_class=Stage, controller_id=5), Stage)
+    other = registry.attach(DeviceKey(hardware_class=Stage, controller_id=5), Stage)
     panel.model.add(DeviceInstrument(other, 'stage2'))  # rebuilds the tree
     assert panel.instrument_param(panel.model.instrument('stage')).opts['expanded']
     assert not panel.instrument_param(panel.model.instrument('stage2')).opts['expanded']
@@ -375,7 +375,7 @@ def test_a_row_is_named_on_its_name_line(panel, qtbot):
 def test_row_names_given_at_adding_are_unique(stage, registry, caplog):
     model = InstrumentsModel()
     model.add(stage, names={'x': 'Delay'})
-    other = registry.attach(HardwareKey(hardware_class=Stage, controller_id=6), Stage)
+    other = registry.attach(DeviceKey(hardware_class=Stage, controller_id=6), Stage)
     model.add(DeviceInstrument(other, 'stage2'), names={'x': 'Delay', 'power': 'Power'})
     assert model.row_name('stage2/x') == 'stage2 X' and model.row_name('stage2/power') == 'Power'
     model.remove(model.instrument('stage'))
@@ -389,7 +389,7 @@ class GainStage(Stage):
 
 @pytest.fixture
 def gain_stage(registry):
-    controller = registry.attach(HardwareKey(hardware_class=GainStage, controller_id=9), GainStage)
+    controller = registry.attach(DeviceKey(hardware_class=GainStage, controller_id=9), GainStage)
     return DeviceInstrument(controller, 'stage')
 
 
@@ -500,7 +500,7 @@ class Unplugged(Stage):
 
 def test_the_ini_button_turns_on_only_once_the_device_is_open(registry, qtbot):
     Unplugged.plugged = False
-    device = DeviceInstrument(registry.attach(HardwareKey(hardware_class=Unplugged, controller_id=0), Unplugged),
+    device = DeviceInstrument(registry.attach(DeviceKey(hardware_class=Unplugged, controller_id=0), Unplugged),
                               'unplugged')
     model = InstrumentsModel()
     model.add(device)
@@ -660,7 +660,7 @@ class Serial(Stage):
 
 @pytest.fixture
 def serial_panel(registry, qtbot):
-    controller = registry.attach(HardwareKey(hardware_class=Serial, controller_id=4), Serial)
+    controller = registry.attach(DeviceKey(hardware_class=Serial, controller_id=4), Serial)
     model = InstrumentsModel()
     model.add(DeviceInstrument(controller, 'serial', controller_id=4, open_at_load=False))
     panel = InstrumentsPanel(model)

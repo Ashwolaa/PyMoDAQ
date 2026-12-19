@@ -447,7 +447,7 @@ def check_device_class_declarations(klass: type) -> list[str]:
     if not caps.controls and not caps.measurements:
         return [f'{klass.__name__} declares no control() or measurement()']
     problems = []
-    for check in (check_device_class, controller_class):  # what HardwareRegistry.attach runs before the thread
+    for check in (check_device_class, controller_class):  # what DeviceRegistry.attach runs before the thread
         try:
             check(klass)
         except Exception as e:

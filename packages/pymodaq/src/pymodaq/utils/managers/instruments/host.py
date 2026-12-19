@@ -6,7 +6,7 @@ For each device of an :class:`~.model.InstrumentsModel`, :class:`DeviceHost` bui
 - a **row** (a :class:`QuantityRow`: a control with its readback and the controls merged into it, or a
   measurement) is shown while it is ticked in the Instruments panel;
 - a row's **Show Graph** opens a viewer of its channel (a :class:`QuantityViewer`, subscribed while open), as in a
-  standalone :class:`~pymodaq.control_modules.devices.gui.hardware_module.HardwareModule`; unchecking it closes the viewer, and
+  standalone :class:`~pymodaq.control_modules.devices.gui.device_window.DeviceWindow`; unchecking it closes the viewer, and
   so does unticking the row.
 
 Each row is placed **common** - controls with the actuators, measurements with the detectors, viewers next to
@@ -44,7 +44,7 @@ from pymodaq.utils.managers.instruments.model import (
 config = GlobalConfig()
 logger = set_logger(get_module_name(__file__))
 
-DEFAULT_GRAB_PERIOD_MS = config('pymodaq', 'hardware_module', 'grab_period_ms')
+DEFAULT_GRAB_PERIOD_MS = config('pymodaq', 'device_window', 'grab_period_ms')
 VIEWER_DOCK_SIZE = (350, 350)  # as a legacy detector's dock
 DEVICE_DOCK_SIZE = (400, 300)
 

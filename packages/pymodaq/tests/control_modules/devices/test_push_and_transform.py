@@ -1,7 +1,7 @@
 import numpy as np
 
 from pymodaq.control_modules.devices.capabilities import Capabilities, measurement
-from pymodaq.control_modules.devices.hardware_thread import HardwareThread
+from pymodaq.control_modules.devices.device_thread import DeviceThread
 from pymodaq.control_modules.devices.subscription import Subscription
 
 
@@ -33,7 +33,7 @@ class PushingPlugin:
 
 
 def make_thread():
-    thread_obj = HardwareThread(plugin_class=PushingPlugin)
+    thread_obj = DeviceThread(plugin_class=PushingPlugin)
     thread_obj.ini_hardware()
     return thread_obj, thread_obj._plugin
 

@@ -1,12 +1,12 @@
-"""Try HardwareModule with the simplest possible device. Run from packages/pymodaq:
+"""Try DeviceWindow with the simplest possible device. Run from packages/pymodaq:
 
-    python examples/hardware_module_minimal_example.py
+    python examples/device_window_minimal_example.py
 
 Start here. One control, one measurement, nothing else - no settings, no get/set shortcuts, no
 readback, no slider, no actions. The next two examples build on this one, feature by feature:
-1. hardware_module_minimal_example.py (this one): a control and a measurement, read()/write() only.
-2. hardware_module_example.py (spectrometer): adds get/set shortcuts and a plugin setting.
-3. hardware_module_stage_example.py (stage): adds a readback, settling, Stop, Enable, Home.
+1. device_window_minimal_example.py (this one): a control and a measurement, read()/write() only.
+2. device_window_example.py (spectrometer): adds get/set shortcuts and a plugin setting.
+3. device_window_stage_example.py (stage): adds a readback, settling, Stop, Enable, Home.
 
 What to try:
 - Ini. opens the device; the status line shows "open".
@@ -27,8 +27,8 @@ from pymodaq_gui.qt_utils import mkQApp
 from pymodaq_gui.utils.shared_ui import SharedUI
 
 from pymodaq.devices import control, measurement
-from pymodaq.control_modules.devices.gui.hardware_module import HardwareModule
-from pymodaq.control_modules.devices.hardware_registry import HardwareKey
+from pymodaq.control_modules.devices.gui.device_window import DeviceWindow
+from pymodaq.control_modules.devices.device_registry import DeviceKey
 
 
 class _Reading:
@@ -81,9 +81,9 @@ class FakeHeater:
 
 
 def main() -> int:
-    app = mkQApp('HardwareModule minimal example')  # applies the PyMoDAQ theme and style
-    key = HardwareKey(hardware_class=FakeHeater, controller_id=0)
-    module = HardwareModule(key, FakeHeater)
+    app = mkQApp('DeviceWindow minimal example')  # applies the PyMoDAQ theme and style
+    key = DeviceKey(hardware_class=FakeHeater, controller_id=0)
+    module = DeviceWindow(key, FakeHeater)
     module.resize(900, 400)
     shared_ui = SharedUI(module)  # adds Help, Preferences and a Toolbars visibility menu, as the
     shared_ui.affect_application(module)  # other standalone modules (daq_move.py, daq_viewer.py) do

@@ -1,7 +1,7 @@
-"""A device's GUI: the standalone window (:mod:`.hardware_module`) and the pieces it is built from.
+"""A device's GUI: the standalone window (:mod:`.device_window`) and the pieces it is built from.
 
 Each piece is driven by its device's :class:`Controller` only, so a host such as the Dashboard can place them wherever
-it wants. None of them touches the plugin or the hardware thread.
+it wants. None of them touches the plugin or the device thread.
 
 - :class:`InstrumentBar`: the device's name, Ini., Settings and status line, and its settings tree.
 - :class:`QuantityRow`: one row of a device - a control with its readback and the controls merged into it, or a

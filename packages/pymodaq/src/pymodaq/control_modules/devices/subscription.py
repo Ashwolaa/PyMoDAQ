@@ -1,4 +1,4 @@
-"""A consumer's request for readings of one channel, shared by the hardware thread and its consumers."""
+"""A consumer's request for readings of one channel, shared by the device thread and its consumers."""
 from __future__ import annotations
 
 import threading
@@ -13,15 +13,15 @@ logger = set_logger(get_module_name(__file__))
 class Subscription(QObject):
     """One consumer's request for periodic readings of one channel.
 
-    Created in the GUI thread and owned by the consumer. The hardware thread emits
+    Created in the GUI thread and owned by the consumer. The device thread emits
     ``data_ready`` on it, and Qt delivers the signal to the consumer's thread.
 
-    A subscription with ``period_ms=None`` is a one-shot read: the hardware thread reads the
+    A subscription with ``period_ms=None`` is a one-shot read: the device thread reads the
     channel once, sends the reading, and releases the subscription.
 
     ``transform`` selects what the consumer receives from the channel's data, for
     example a ROI slice, so a recording can keep only the region it needs. The
-    selection is applied on the hardware thread, before the signal is sent.
+    selection is applied on the device thread, before the signal is sent.
 
     ``policy`` sets what happens when the consumer is behind:
 
@@ -39,7 +39,7 @@ class Subscription(QObject):
     """
 
     data_ready = Signal(object, bool, float)  # (data of this channel, is_temp, wall-clock read time)
-    released = Signal()                       # emitted by the hardware thread once it has dropped this subscription
+    released = Signal()                       # emitted by the device thread once it has dropped this subscription
 
     POLICIES = ('all', 'latest')
 
@@ -85,7 +85,7 @@ class Subscription(QObject):
             return self._pending
 
     def try_claim(self) -> bool:
-        """Hardware thread: reserve a slot for one reading, or refuse it under the ``latest`` policy."""
+        """Device thread: reserve a slot for one reading, or refuse it under the ``latest`` policy."""
         with self._lock:
             if self.policy == 'latest' and self._pending > 0:
                 return False

@@ -1,4 +1,4 @@
-"""Tests for Controller: the GUI-side handle to a device, over a real hardware thread."""
+"""Tests for Controller: the GUI-side handle to a device, over a real device thread."""
 from __future__ import annotations
 
 import threading
@@ -9,7 +9,7 @@ import pytest
 from pymodaq.control_modules.devices import controller as controller_module
 from pymodaq.control_modules.devices.capabilities import Action, control, measurement
 from pymodaq.control_modules.devices.controller import Controller, controller_class
-from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 
 
 class _Reading:
@@ -43,13 +43,13 @@ class Spectrometer:
 
 @pytest.fixture
 def registry():
-    registry = HardwareRegistry()
+    registry = DeviceRegistry()
     yield registry
     registry.close_all()
 
 
 def attach(registry, hardware_class=Spectrometer, controller_id=0):
-    key = HardwareKey(hardware_class=hardware_class, controller_id=controller_id)
+    key = DeviceKey(hardware_class=hardware_class, controller_id=controller_id)
     return key, registry.attach(key, hardware_class)
 
 
@@ -302,7 +302,7 @@ class SettlingStage(Spectrometer):
 
 class TestSettle:
     """``settled`` is when a write has arrived, decided here and not in a GUI, so a script, a scan
-    and a HardwareModule all get the same answer."""
+    and a DeviceWindow all get the same answer."""
 
     @pytest.fixture(autouse=True)
     def fast_settle(self, monkeypatch):
@@ -434,8 +434,8 @@ class TestSettleConfig:
     def test_settle_settings_come_from_config(self):
         from pymodaq_utils.config import GlobalConfig as Config
         config = Config()
-        assert controller_module.SETTLE_POLL_MS == config('pymodaq', 'hardware_module', 'settle_poll_ms')
-        assert controller_module.SETTLE_TIMEOUT_S == config('pymodaq', 'hardware_module', 'settle_timeout_s')
+        assert controller_module.SETTLE_POLL_MS == config('pymodaq', 'device_window', 'settle_poll_ms')
+        assert controller_module.SETTLE_TIMEOUT_S == config('pymodaq', 'device_window', 'settle_timeout_s')
 
 
 class TestOwnership:
@@ -1023,8 +1023,8 @@ class TestPollPolicy:
 
 
 class TestClose:
-    """Controller.close() - called right before the hardware thread itself closes, see
-    HardwareRegistry._stop_thread."""
+    """Controller.close() - called right before the device thread itself closes, see
+    DeviceRegistry._stop_thread."""
 
     def test_pending_reads_are_failed_and_cleared(self, registry, qtbot):
         key, ctrl = attach(registry)
@@ -1080,8 +1080,8 @@ class TestNewReading:
         ctrl.stop_poll('spectrum')
 
     def test_the_reading_carries_a_real_wall_clock_read_time(self, registry, qtbot):
-        # Not time.monotonic() - HardwareThread deliberately switched to time.time() so this
-        # value can be used directly as a DataWithAxes.timestamp (see hardware_thread.py's note).
+        # Not time.monotonic() - DeviceThread deliberately switched to time.time() so this
+        # value can be used directly as a DataWithAxes.timestamp (see device_thread.py's note).
         import time as time_module
 
         key, ctrl = attach(registry)
@@ -1169,7 +1169,7 @@ class TestDeviceSettingsChanged:
 class TestGuiSettingsRelay:
     """The opposite direction from TestDeviceSettingsChanged above: a dock edit, relayed by
     Controller._relay_settings_change - connected once on Controller itself, not per
-    HardwareModule window (see that method's own docstring)."""
+    DeviceWindow window (see that method's own docstring)."""
 
     def test_a_dock_edit_reaches_the_device(self, registry, qtbot):
         key, ctrl = attach(registry, hardware_class=Gained, controller_id=40)
@@ -1190,7 +1190,7 @@ class TestGuiSettingsRelay:
             def commit_settings(self, param):
                 self.commit_calls.append((param.name(), param.value()))
 
-        key = HardwareKey(hardware_class=Tracked, controller_id=41)
+        key = DeviceKey(hardware_class=Tracked, controller_id=41)
         first = registry.attach(key, Tracked)
         second = registry.attach(key, Tracked)
         assert first is second
@@ -1247,16 +1247,16 @@ class TestGuiSettingsRelaySettingBacked:
 
 
 class TestConfigDefaults:
-    """WRITE_TIMEOUT_S/READ_TIMEOUT_S come from config_template.toml's [hardware_module] section,
+    """WRITE_TIMEOUT_S/READ_TIMEOUT_S come from config_template.toml's [device_window] section,
     not a hardcoded literal - but stay plain module globals (not read fresh on every call) so
     the rest of this file can monkeypatch them directly."""
 
     def test_write_timeout_comes_from_config(self):
         from pymodaq_utils.config import GlobalConfig as Config
         config = Config()
-        assert controller_module.WRITE_TIMEOUT_S == config('pymodaq', 'hardware_module', 'write_timeout_s')
+        assert controller_module.WRITE_TIMEOUT_S == config('pymodaq', 'device_window', 'write_timeout_s')
 
     def test_read_timeout_comes_from_config(self):
         from pymodaq_utils.config import GlobalConfig as Config
         config = Config()
-        assert controller_module.READ_TIMEOUT_S == config('pymodaq', 'hardware_module', 'read_timeout_s')
+        assert controller_module.READ_TIMEOUT_S == config('pymodaq', 'device_window', 'read_timeout_s')

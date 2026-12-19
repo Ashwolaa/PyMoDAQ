@@ -86,7 +86,7 @@ def _viewer_type(quantity: Quantity) -> ViewersEnum:
     dimensionality at all (it's pure declaration, with no consumer in view), but only
     ``Viewer0D``/``Viewer1D``/``Viewer2D`` are wired up - nothing past a plain scalar, a 1D array or
     a 2D image, so far. Called eagerly, once per measurement, while building a row's toolbar (see
-    :meth:`HardwareModule._fill_channel_toolbar`), so this fails at construction, before the device
+    :meth:`DeviceWindow._fill_channel_toolbar`), so this fails at construction, before the device
     even opens, rather than later as an uncaught ``ViewerError`` deep inside a Qt paint callback.
     """
     if quantity.dim is DataDim.DataND:

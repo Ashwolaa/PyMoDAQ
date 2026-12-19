@@ -197,7 +197,7 @@ class TestInstrumentsButton:
         assert dashboard.get_action('show_instruments').isChecked()
 
     def test_the_instruments_panel_removes_a_device(self, dashboard, monkeypatch):
-        from pymodaq.control_modules.devices.hardware_registry import HardwareRegistry
+        from pymodaq.control_modules.devices.device_registry import DeviceRegistry
         device = dashboard.add_device('thermometer')
         key = dashboard._device_keys['thermometer']
         assert 'thermometer/temperature' in dashboard.modules_manager.detectors_name
@@ -208,7 +208,7 @@ class TestInstrumentsButton:
 
         assert dashboard.devices == [] and not dashboard.instruments_model.has_title('thermometer')
         assert 'thermometer/temperature' not in dashboard.modules_manager.detectors_name
-        assert key not in HardwareRegistry.get()._entries  # its hardware thread let go of
+        assert key not in DeviceRegistry.get()._entries  # its hardware thread let go of
 
     def test_with_no_device_installed_the_entry_says_so(self, init_qt, monkeypatch):
         monkeypatch.setattr(discovery, 'get_device_names', lambda: [])

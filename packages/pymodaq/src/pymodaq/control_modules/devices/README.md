@@ -2,38 +2,38 @@
 
 Plugin authors import the declarations from `pymodaq.devices` (`control`, `measurement`...); the code lives here.
 
-**Part 1 (sections 1 to 10):** `capabilities.py`, `subscription.py`, `hardware_thread.py`,
-`hardware_registry.py`, `controller.py` and `data_device.py` - declaring a device's channels, and the
+**Part 1 (sections 1 to 10):** `capabilities.py`, `subscription.py`, `device_thread.py`,
+`device_registry.py`, `controller.py` and `data_device.py` - declaring a device's channels, and the
 thread/controller plumbing that runs them - plus `discovery.py`, finding the devices of the
 installed plugin packages (section 9), and `connection.py`, the connection settings (section 9).
 
-**Part 2 (sections 11 to 20):** `gui/` - `hardware_module.py`, the pieces (`instrument_bar.py`,
+**Part 2 (sections 11 to 20):** `gui/` - `device_window.py`, the pieces (`instrument_bar.py`,
 `quantity_row.py`, `quantity_viewer.py`, `utils.py`) and `representations.py`: the GUI layer, a
 `QMainWindow` built entirely from a device's declared `Capabilities`, talking to the device only
-through `Controller` - never calling the plugin directly, never touching the hardware thread.
+through `Controller` - never calling the plugin directly, never touching the device thread.
 
 # Part 1: declarations, the device thread and Controller
 
 ## 1. Layers and the thread boundary
 
-One hardware thread per physical device. Everything on the left runs on it; everything on the
+One device thread per physical device. Everything on the left runs on it; everything on the
 right runs on the GUI (or script) thread. The two only ever talk through queued Qt signals - never
 a direct call across the line.
 
 ```mermaid
 flowchart LR
-    subgraph HW["Hardware thread (one QThread per device)"]
+    subgraph HW["Device thread (one QThread per device)"]
         direction TB
         Plugin["Plugin instance<br/><i>open / close / read / write / commit_settings</i>"]
-        HT["HardwareThread<br/><i>request_write, request_action,<br/>subscribe, update_settings</i><br/><i>stores plugin.&lt;channel&gt; on every<br/>successful write, always</i>"]
+        HT["DeviceThread<br/><i>request_write, request_action,<br/>subscribe, update_settings</i><br/><i>stores plugin.&lt;channel&gt; on every<br/>successful write, always</i>"]
         Plugin <--> HT
     end
 
     subgraph GUI["GUI / script thread"]
         direction TB
-        Reg["HardwareRegistry<br/><i>attach / detach, ref-counts devices,<br/>one Controller shared per device</i>"]
+        Reg["DeviceRegistry<br/><i>attach / detach, ref-counts devices,<br/>one Controller shared per device</i>"]
         Ctrl["Controller<br/><i>one property per quantity,<br/>poll / read / read_blocking / run_action,<br/>write &amp; read timeouts, settling,<br/>trigger ownership</i>"]
-        HM["(HardwareModule - see<br/>Part 2)"]
+        HM["(DeviceWindow - see<br/>Part 2)"]
         Reg -. "builds &amp; returns" .-> Ctrl
         Ctrl -. "used by" .-> HM
     end
@@ -46,16 +46,16 @@ flowchart LR
 |---|---|---|---|
 | Declarations | `capabilities.py` | `Quantity`/`Capabilities`/`Action` - pure data, no Qt | class attributes (`measurement()`/`control()`) |
 | Subscription | `subscription.py` | one consumer's request for one channel's readings | `Controller.poll`/`read`/`read_blocking` |
-| Hardware thread | `hardware_thread.py` | the plugin instance, its settings tree, every poll timer | `HardwareRegistry._make_thread`, on first `attach` |
-| Registry | `hardware_registry.py` | one `(thread, Controller)` entry per `HardwareKey`, reference-counted | `HardwareRegistry.get()` (process-wide), or a test's own instance |
-| Controller | `controller.py` | the GUI/script-facing signal wiring and one property per quantity | `HardwareRegistry.attach`, on first attach |
+| Device thread | `device_thread.py` | the plugin instance, its settings tree, every poll timer | `DeviceRegistry._make_thread`, on first `attach` |
+| Registry | `device_registry.py` | one `(thread, Controller)` entry per `DeviceKey`, reference-counted | `DeviceRegistry.get()` (process-wide), or a test's own instance |
+| Controller | `controller.py` | the GUI/script-facing signal wiring and one property per quantity | `DeviceRegistry.attach`, on first attach |
 | Connection settings | `connection.py` | the params marked `'connection': True` (port, address...): kept in the experiment, left out of the states - pure data, no Qt | the experiment entry, `Dashboard.load_devices`, the state manager |
 | Data device | `data_device.py` | the Controller in PyMoDAQ data: writes of `DataActuator` (units, relative, a discrete control by index), done once settled; step reads as `DataWithAxes` | `DataDevice(controller, title)`, by whoever drives a device from outside its widgets (the extensions' `DeviceSource`, the shim's quantity modules) |
 
 `Controller` is deliberately the *only* object anything outside this subpackage is allowed to talk
 to. A script can use it exactly the way a GUI would (`Controller.read_blocking` exists for
 precisely that: no window, no event loop of its own needed on the caller's side), and several
-callers attaching to the same `HardwareKey` share the same `Controller` instance - so its cached
+callers attaching to the same `DeviceKey` share the same `Controller` instance - so its cached
 last values, its polling subscriptions and its write/read timeouts are shared state across all of
 them, not duplicated per caller.
 
@@ -64,25 +64,25 @@ settled, and passes every call, with its owner, to the `Controller`.
 
 ## 2. Lifecycle
 
-1. `HardwareRegistry.attach(key, plugin_class, params_state)`. First attach for `key`:
+1. `DeviceRegistry.attach(key, plugin_class, params_state)`. First attach for `key`:
    `controller_class(plugin_class)` builds a `Controller` subclass with one property per declared
    quantity (raises here if a quantity name clashes with an existing `Controller` attribute -
    before anything else exists, so this can never fail later once the thread is running).
-   `HardwareThread` is created and moved to a new, started `QThread` - the **plugin itself is not
+   `DeviceThread` is created and moved to a new, started `QThread` - the **plugin itself is not
    created yet**. `Controller.__init__` wires every signal in the table below. A later `attach` for
    the same key just bumps a ref-count and returns the same `Controller`.
 2. Something calls `QMetaObject.invokeMethod(thread, 'ini_hardware', Qt.QueuedConnection)` (how
-   `HardwareModule` does this). On the hardware thread: the plugin is constructed, `plugin.open(settings)`
+   `DeviceWindow` does this). On the device thread: the plugin is constructed, `plugin.open(settings)`
    runs, and on success `hardware_status(True, ...)` is emitted, plus `capabilities(instance_caps)`
    if the plugin set its own `self.capabilities` once open (e.g. a shape only known once real
    hardware answers).
 3. `detach(key)` drops the ref-count; at zero, `_teardown` closes the controller, calls
    `close_hardware` on the device's own thread (a blocking queued call unless already on that
    thread), then asks the `QThread` to quit and waits for it **unconditionally** - never abandoning
-   a thread that might still be running. `HardwareRegistry.get()` also wires `close_all` to the
+   a thread that might still be running. `DeviceRegistry.get()` also wires `close_all` to the
    application's `aboutToQuit`.
 
-## 3. Signal wiring: `Controller` ↔ `HardwareThread`
+## 3. Signal wiring: `Controller` ↔ `DeviceThread`
 
 Wired once, in `Controller.__init__`:
 
@@ -97,7 +97,7 @@ Wired once, in `Controller.__init__`:
 
 Every one of these crosses the thread boundary as a queued Qt signal/slot call - never a direct
 Python call into the plugin from the `Controller` side, and never a direct call into `Controller`
-from the hardware thread's own code.
+from the device thread's own code.
 
 ## 4. Reading and writing one channel, worked example
 
@@ -114,7 +114,7 @@ back?
 sequenceDiagram
     participant Caller as Controller user
     participant C as Controller
-    participant T as HardwareThread
+    participant T as DeviceThread
     participant P as Plugin
 
     Caller->>C: controller.trigger = external
@@ -144,7 +144,7 @@ sequenceDiagram
 ```
 
 So: **`<channel>` in the write-storage box above is literally the quantity's own name** - here
-`plugin.trigger`, set by `HardwareThread.request_write` every time a write to `trigger` succeeds,
+`plugin.trigger`, set by `DeviceThread.request_write` every time a write to `trigger` succeeds,
 regardless of whether `set=`/a plain `write()` also ran. And **`get=STORED` is sugar
 resolved in `Capabilities.__post_init__` to `lambda plugin: getattr(plugin, 'trigger')`** -
 so a `poll`/`read`/periodic batch asks the plugin for `plugin.trigger` directly, which is exactly
@@ -183,7 +183,7 @@ with `set=`, not stackable with it:
 | `post_set=callable` or a method name string | after storage | a side effect that can rely on `plugin.<name>` already holding the new value |
 
 All of this lives in `capabilities.apply_write(plugin, caps, name, value)`, which needs no thread and
-no Qt; `request_write` just calls it on the hardware thread. To drive a plugin from a plain script or
+no Qt; `request_write` just calls it on the device thread. To drive a plugin from a plain script or
 test, call `apply_write` yourself. A bare `plugin.exposure = 50` only stores the value: it runs no
 hooks and no `write()`. The plugin's `push_reading` is provided by whoever runs it: the hardware
 thread, or `capabilities.store_pushed_readings(plugin)` in a script or test, which stores each pushed
@@ -196,10 +196,10 @@ name with the natural arguments (`post_set='_clamp_averaging'` instead of writin
 `Capabilities.from_device` resolves copies of the declarations: the `Quantity` objects on the class
 (shared by every subclass) keep the strings and `readback=True` exactly as written.
 
-`check_device_class(plugin_class)` (run by `HardwareRegistry.attach`, before the hardware thread starts)
+`check_device_class(plugin_class)` (run by `DeviceRegistry.attach`, before the device thread starts)
 raises a `ValueError` if one of these names is not a method of the class, or if a polled
 measurement (no `get=`, not `push=True`) needs a `read()` the plugin doesn't define. Without it, both
-would only fail at the first read or write, on the hardware thread.
+would only fail at the first read or write, on the device thread.
 
 ### `setting=`: a quantity backed by an entry of the plugin's own settings
 
@@ -211,7 +211,7 @@ Settings dock show one value:
 |---|---|
 | Domain | derived from the entry, never declared: `'list'` → `values` (a dict's keys), `'bool'` → `[False, True]`, `'float'`/`'int'`/`'slide'` → `lo`/`hi` from `limits` or `min`/`max`; any other type raises |
 | Excludes | `get=`/`set=`/`pre_set=`/`post_set=`/`values=`/`lo=`/`hi=`: the entry answers both directions |
-| Read | the entry's `Parameter` value, in the hardware thread's settings tree |
+| Read | the entry's `Parameter` value, in the device thread's settings tree |
 | Write | `apply_write(plugin, caps, name, value, settings)`: checked against the domain (pyqtgraph's `setValue` only coerces the type), set with the tree's signals blocked, then `commit_settings(param)`; the confirmed value is the `Parameter`'s own afterwards |
 | Dock edit | of a control: rerouted through `write_requested`, the same pending/timeout/`written` path as a toolbar edit. Of a measurement: fanned out like a pushed reading |
 | Plugin changes it | forwarded to the dock as any settings change; a measurement's entry also fans out as a pushed reading (`setting=` implies `push=True`) |
@@ -300,7 +300,7 @@ be the driver class's own method, referenced directly as above (`MyInstr.get_tri
 `self.controller.get_trigger`: `control()`/`measurement()` run in the class body, before any
 instance (and so `self`) exists at all, so there is nothing for `self` to refer to at that point.
 `instr_get`/`instr_set` only resolve `attr` against the real instance later, inside the lambda they
-return, when the hardware thread actually calls it - which is always well after `open()` has
+return, when the device thread actually calls it - which is always well after `open()` has
 already run, so assigning `self.controller` there rather than in `__init__` (same timing as
 `ini_stage`/`ini_detector`) is not just safe, it is the expected shape.
 
@@ -329,7 +329,7 @@ left to keep in sync.
 | `get=callable` | used as-is | opts out, same as above |
 
 A single-channel request (Read/Snap, a one-shot subscription, `read_blocking`) always uses a
-channel's own `get` if it has one. A *periodic* read (`HardwareThread._read_period`) batches every
+channel's own `get` if it has one. A *periodic* read (`DeviceThread._read_period`) batches every
 channel sharing a poll period into one `plugin.read(names=[...], fresh=True)` call, but only for
 the channels *without* their own `get` - declaring `get=` on one channel is therefore also a
 decision to stop sharing hardware transactions with the others at that period, not only a question
@@ -357,7 +357,7 @@ control with no settling lag needs no readback at all.
   requested one: a `setting=` entry may change it, and a plugin changing its own `setting=`-backed
   setpoint emits `written` with no request at all); `value` is then the readback's reading.
   `Controller` re-reads the readback every `SETTLE_POLL_MS` and gives up after `SETTLE_TIMEOUT_S`
-  (both in the `[hardware_module]` config section) with `write_failed(name, 'did not settle within
+  (both in the `[device_window]` config section) with `write_failed(name, 'did not settle within
   ... s')`. Any other control settles right after `written`, with the confirmed value. A newer
   write request, an interrupting action or a disconnect ends the watch without emitting anything.
 - **Ownership: one trigger owner per quantity.** `claim(names, owner)` makes *owner* (any name: an
@@ -386,10 +386,10 @@ control with no settling lag needs no readback at all.
   `'latest'` delivers from the event loop, only the last of a burst. `read_blocking` answers on the
   caller's own thread and is not relayed; step reads are. **Stream mode** is an owner's `poll(..., policy='all')`
   plus an `'all'` listener: every reading, each with the wall-clock time the plugin's read returned
-  (taken on the hardware thread), nothing waiting on any other quantity.
+  (taken on the device thread), nothing waiting on any other quantity.
 - **Step mode: `read_step(names, on_done, owner)`.** Reads several quantities of the device once,
-  in one request to the hardware thread, where the channels without their own `get=`/`setting=`
-  share one plugin `read` call (`HardwareThread._read_channels`, the periodic read's own helper).
+  in one request to the device thread, where the channels without their own `get=`/`setting=`
+  share one plugin `read` call (`DeviceThread._read_channels`, the periodic read's own helper).
   Returns a token; the step completes exactly once, with `step_done(token, readings, missing)` and
   `on_done(readings, missing)`, on the answer, on `READ_TIMEOUT_S` (everything missing), or when the
   device closes or disconnects. Each missing name is also reported by `read_failed`. An answer
@@ -397,7 +397,7 @@ control with no settling lag needs no readback at all.
   complete a later one. Ownership applies as to `read`. Synchronizing steps across several devices
   is the caller's job (one token per device).
 - **Timeouts, both directions:** every write and every single read has its own timer, owned by
-  `Controller` (`WRITE_TIMEOUT_S`/`READ_TIMEOUT_S`, `pymodaq_utils.config`'s `[hardware_module]`
+  `Controller` (`WRITE_TIMEOUT_S`/`READ_TIMEOUT_S`, `pymodaq_utils.config`'s `[device_window]`
   section - not hardcoded). A write that never gets `write_done`/`write_failed` within the window
   emits `write_failed` itself; a read that never resolves emits the per-channel
   `read_failed(channel, message)`.
@@ -410,7 +410,7 @@ control with no settling lag needs no readback at all.
   Forwards `'value'`, `'limits'`, `'options'` and `'childAdded'`, mirroring the legacy
   `send_param_status`/`ThreadStatus.UPDATE_SETTINGS` pair (`control_modules/plugin_base.py`/
   `utils.py`): the first three cross as plain data, `'childAdded'`'s own data
-  (`(child, pos)`, *child* a live `Parameter` of the hardware thread's own tree) is serialized
+  (`(child, pos)`, *child* a live `Parameter` of the device thread's own tree) is serialized
   first (`child.saveState()`) and rebuilt fresh on the GUI side (`param.insertChild(pos, state)`),
   never reusing the original object across the thread boundary.
 
@@ -418,10 +418,10 @@ control with no settling lag needs no readback at all.
 
 A rare, reproducible native segfault (Linux/PySide6; not reproduced on Windows) when one device's
 `QThread.start()` happened to coincide with Python's cyclic GC collecting a `QTimer`/
-`HardwareThread` left over from an earlier, already-closed, unrelated device - exactly the race
+`DeviceThread` left over from an earlier, already-closed, unrelated device - exactly the race
 `QObject`'s own cross-thread-deletion warnings describe. Found by instrumenting `gc.callbacks`
 alongside a thread-count sampler, not by guessing. Fixed with one `gc.collect()` call in
-`HardwareRegistry._make_thread`, right before each new `QThread` starts, so a new thread's startup
+`DeviceRegistry._make_thread`, right before each new `QThread` starts, so a new thread's startup
 can never race a GC pass collecting a leftover from an old one. Verified with a dedicated stress
 test (10 runs per previously-crashing configuration, 0/10 after the fix, where the same
 configurations had been crashing 60-100% of the time before it).
@@ -462,8 +462,8 @@ fake_stage = "pymodaq_plugins_mock.devices.stage:FakeStage"
   disagree. A device opens with its settings as they are in the GUI (`Controller.open_device`), so one
   changed while it is closed is used. In the Dashboard they are edited in the device's Details, in the
   Instruments panel (read-only while it is open), and its settings tree hides them
-  (`InstrumentBar.hide_connection_settings`); a standalone `HardwareModule` shows them all.
-- **Checks.** `check_plugin` imports every device class and runs what `HardwareRegistry.attach`
+  (`InstrumentBar.hide_connection_settings`); a standalone `DeviceWindow` shows them all.
+- **Checks.** `check_plugin` imports every device class and runs what `DeviceRegistry.attach`
   would refuse: `check_device_class`, `controller_class` (a quantity named like a `Controller`
   attribute), plus at least one `control()` or `measurement()`. `PluginPackageChecks.test_device`
   does the same, one test per installed device. A device module failing on a missing third-party
@@ -506,7 +506,7 @@ only, so that another host - the Dashboard - can place the same pieces its own w
   uncheck its grabs); `settings_toggled` leaves showing the tree to the host; `show_message` is
   how rows write to the status line.
 
-`HardwareModule` puts an `InstrumentBar` on top and its settings tree in a dock, one `QuantityRow`
+`DeviceWindow` puts an `InstrumentBar` on top and its settings tree in a dock, one `QuantityRow`
 per row into its channel dock, and one `QuantityViewer` per view dock. Its `get_action`,
 `has_action`, `get_toolbar`/`has_toolbar` also look in its pieces.
 
@@ -533,7 +533,7 @@ per row into its channel dock, and one `QuantityViewer` per view dock. Its `get_
   Graph** if it has one. Built once, from the **class-level** declared `Capabilities`
   (`_build_channels`, in `__init__`; `Capabilities.rows()` decides which quantities get a row) - before the
   device is even opened, and disabled (each row's own toolbar, and `channels_dock` here) until it
-  actually connects, so a click can never silently reach a hardware thread that's not running yet.
+  actually connects, so a click can never silently reach a device thread that's not running yet.
 - **Views** (right): one dock per quantity with **Show Graph** open, each holding a
   `QuantityViewer` - picked by shape, `Viewer0D`/`Viewer1D`/`Viewer2D` for a scalar/1D/2D reading
   (`_viewer_type`, from `Quantity.dim`; anything past 2D is rejected at construction, in
@@ -550,7 +550,7 @@ per row into its channel dock, and one `QuantityViewer` per view dock. Its `get_
 
 `__init__` builds every row from `controller.capabilities` - the class-level declared
 `Capabilities` - synchronously, before the device has ever been opened. Pressing **Ini.** queues
-`ini_hardware` onto the hardware thread (see section 2, Lifecycle); once
+`ini_hardware` onto the device thread (see section 2, Lifecycle); once
 `device_status(True, ...)` comes back, the window's `_on_status` enables the channel dock, the
 `InstrumentBar` checks **Ini.** and shows `open: <info>`, and each row's own
 `QuantityRow._on_status`:
@@ -565,7 +565,7 @@ per row into its channel dock, and one `QuantityViewer` per view dock. Its `get_
 - Calls `_sync_initial_value` for each of its controls: one with its own `get=` gets a cheap
   one-shot read whose result goes straight into the widget - unlike a plain Read, which never
   touches widget sync (only a confirmed write does, via `_on_written`). A control declaring no `get=` has
-  no way to be known from here at all (nothing above the hardware thread can read the plugin
+  no way to be known from here at all (nothing above the device thread can read the plugin
   directly), so it just keeps its construction default (a spinbox at 0, a combo box's first item)
   until its first write confirms a real value.
 
@@ -584,9 +584,9 @@ script or a scan gets the same answer (see section 7, Actions and timeouts):
 ```mermaid
 sequenceDiagram
     participant W as Value widget
-    participant M as HardwareModule
+    participant M as DeviceWindow
     participant C as Controller
-    participant T as HardwareThread
+    participant T as DeviceThread
     participant P as Plugin
 
     W->>M: editingFinished - user commits a value
@@ -677,7 +677,7 @@ back to idle rather than staying stuck.
 
 ## 16. Actions: plain, checkable, stop
 
-1. A button click calls `controller.run_action` -> `action_requested` -> `HardwareThread
+1. A button click calls `controller.run_action` -> `action_requested` -> `DeviceThread
    .request_action`, which looks up the named `Action` and calls `callback(plugin, checked)` if
    `checkable` else `callback(plugin)`.
 2. `action_done`/`action_failed` mirror the write done/failed shape, but an action is never
@@ -704,7 +704,7 @@ confirmed value like any other widget.
 
 A measurement declared `push=True` is delivered through `plugin.push_reading(channel, data)`,
 callable from *any* thread (e.g. an SDK's own callback thread) - never given a poll timer, and
-never batched with anything else. The hardware thread queues it to itself via a signal, then fans
+never batched with anything else. The device thread queues it to itself via a signal, then fans
 it out exactly like a periodic reading would. Outside the thread (a script, a unit test),
 `capabilities.store_pushed_readings(plugin)` provides a `push_reading` that stores each reading as
 `plugin.<channel>`.
@@ -714,9 +714,9 @@ it out exactly like a periodic reading would. Outside the thread (a script, a un
 Two paths land in the same tree, deliberately asymmetric so neither loops back into the other:
 
 - **A GUI edit** fires `controller.settings`' own `sigTreeStateChanged` -> `Controller._relay_settings_change`
-  -> `update_settings` on the hardware thread (via `settings_update_requested`), applied under a
+  -> `update_settings` on the device thread (via `settings_update_requested`), applied under a
   `QSignalBlocker` before `commit_settings` runs. Wired once on `Controller` itself, not per
-  `HardwareModule` window: every window sharing a device edits the same tree, so a per-window
+  `DeviceWindow` window: every window sharing a device edits the same tree, so a per-window
   connection would double-apply a single edit (and vanish entirely the moment whichever window
   happened to register it was closed).
 - **The plugin changing its own settings** (inside `commit_settings` itself, or anywhere else)
@@ -738,7 +738,7 @@ so its toolbar display, any open graph and any poll subscriber all stay live too
 ## 20. Known gaps
 
 - Not a `ControlModule` yet: the Dashboard, Dashboard presets, and `ModulesManager` can't load a
-  `HardwareModule`.
+  `DeviceWindow`.
 - Missing widgets: `show_controls`, `save`. A control's `ui_add` can name them; they're skipped.
 - Settings persistence is restore-only: `make_plugin_settings(plugin_class, params_state)` can
   load a previously-saved state in, but nothing anywhere calls `settings.saveState()` back out -
@@ -754,7 +754,7 @@ so its toolbar display, any open graph and any poll subscriber all stay live too
 
 ## See also
 
-- `examples/hardware_module_minimal_example.py`, `hardware_module_example.py` (spectrometer),
-  `hardware_module_stage_example.py`, `hardware_module_catalog_example.py`, and the companion
+- `examples/device_window_minimal_example.py`, `device_window_example.py` (spectrometer),
+  `device_window_stage_example.py`, `device_window_catalog_example.py`, and the companion
   `examples/capabilities_read_write_catalog.md` indexing every `get=`/`set=`/`pre_set=`/
   `post_set=`/`readback=` combination to the example row that demonstrates it.
