@@ -471,21 +471,16 @@ fake_stage = "pymodaq_plugins_mock.devices.stage:FakeStage"
 
 ## 10. Known gaps
 
-- `WRITE_TIMEOUT_S`/`READ_TIMEOUT_S` are process-wide config defaults, not per-channel - a device
-  mixing one fast channel with one genuinely slow one (a multi-second camera exposure, an averaging
-  lock-in) shares one timeout window for both.
+- `WRITE_TIMEOUT_S`/`READ_TIMEOUT_S` are process-wide config defaults (`[device_window]`), not
+  per-channel - a device mixing one fast channel with one genuinely slow one (a multi-second camera
+  exposure, an averaging lock-in) shares one timeout window for both.
 - Instance capabilities (`self.capabilities`, set after `open()`) reach `Controller` but are only
   stored, never acted on - no live-refresh path for a new quantity appearing, or an existing one's
   `units`/`shape`/values changing after `open()`.
-- A control backed directly by a named entry in the plugin's own `params` - and keeping its
-  declaration and GUI rendering in sync with that entry, both ways - is a separate, bigger piece,
-  deliberately not in this feature at all (no such dispatch is declarable here). Kept on
-  `exploration/setting-domain-from-params` as the starting point for a dedicated follow-up PR that
-  does the whole thing, including the bidirectional sync, properly.
 - Nothing here has run against real hardware yet; `pymodaq_plugins_mock`-backed plugins only.
 - This file lives here, next to the code it describes, deliberately - the design is still moving
   through review. Once it settles and merges, the plugin-authoring parts of it (declaring
-  quantities, wrapping an existing SDK object) belong in the Sphinx docs too
+  quantities, `setting=`, wrapping an existing SDK object) belong in the Sphinx docs too
   (`docs/src/developer_folder/`, alongside `plugins.rst`), where third-party plugin authors would
   actually find them; nothing there covers this yet.
 
@@ -737,13 +732,14 @@ so its toolbar display, any open graph and any poll subscriber all stay live too
 
 ## 20. Known gaps
 
-- Not a `ControlModule` yet: the Dashboard, Dashboard presets, and `ModulesManager` can't load a
-  `DeviceWindow`.
-- Missing widgets: `show_controls`, `save`. A control's `ui_add` can name them; they're skipped.
-- Settings persistence is restore-only: `make_plugin_settings(plugin_class, params_state)` can
-  load a previously-saved state in, but nothing anywhere calls `settings.saveState()` back out -
-  no save-on-close, no file, no hook. Editing a plugin setting doesn't survive closing and
-  reopening the module.
+- `DeviceWindow` is the standalone window only. The Dashboard does not load it: it loads devices
+  from the experiment and places the same pieces (`InstrumentBar`, `QuantityRow`, `QuantityViewer`)
+  itself, through `utils/managers/instruments/host.py`.
+- Missing widgets: `show_controls`, `save`, `history`. A quantity's `ui_add` can name them; they're
+  skipped.
+- Settings persistence: in the Dashboard, the loaded experiment keeps a device's connection
+  settings (states keep the rest). A standalone `DeviceWindow` saves nothing: `make_plugin_settings`
+  can load a saved state in, but nothing writes one back out on close.
 - A settings-tree action button (`'type': 'action'`, firing `sigActivated`) does nothing: unlike a
   value edit, a click never crosses the thread boundary at all - the GUI-side and thread-side
   settings trees are separate `Parameter` objects, and nothing relays `sigActivated` between them.
