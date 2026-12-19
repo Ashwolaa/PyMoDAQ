@@ -1173,7 +1173,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         """
         from pymodaq.control_modules.devices.connection import connection_state
         from pymodaq.control_modules.devices.discovery import load_device_class
-        from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
+        from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 
         added = []
         for info in devices:
@@ -1184,12 +1184,12 @@ class DashBoard(CustomApp, LECOComponentMixin):
                 continue
             try:
                 klass = load_device_class(info.device)
-                key = HardwareKey(hardware_class=getattr(klass, 'hardware_class', None) or klass,
+                key = DeviceKey(hardware_class=getattr(klass, 'hardware_class', None) or klass,
                                   controller_id=info.controller_id)
                 # the experiment gives the connection settings only: an older entry holds the others too
                 state = connection_state(getattr(klass, 'params', []), info.settings_state)
-                shared = HardwareRegistry.get().is_known(key)
-                controller = HardwareRegistry.get().attach(key, klass, state)
+                shared = DeviceRegistry.get().is_known(key)
+                controller = DeviceRegistry.get().attach(key, klass, state)
             except Exception as e:
                 logger.exception(f'The device {info.title} ({info.device}) could not be loaded: {e}')
                 self.update_status(f'The device {info.title} ({info.device}) could not be loaded: {e}',
@@ -1256,8 +1256,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     def remove_devices(self, devices: list[DeviceInstrument] = None):
         """Remove these devices (all of them by default): their rows and viewers go, and each lets go of its
-        hardware thread (the last one closes the device)"""
-        from pymodaq.control_modules.devices.hardware_registry import HardwareRegistry
+        device thread (the last one closes the device)"""
+        from pymodaq.control_modules.devices.device_registry import DeviceRegistry
 
         for instrument in list(self.devices if devices is None else devices):
             self.instruments_model.remove(instrument)
@@ -1271,7 +1271,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self.modules_manager.hub.forget(instrument.controller)  # its pending requests fail, its readings go
             key = self._device_keys.pop(instrument.title, None)
             if key is not None:
-                HardwareRegistry.get().detach(key)
+                DeviceRegistry.get().detach(key)
 
     def do_stuff_from_out_bounds(self, out_of_bounds: bool):
         if out_of_bounds:

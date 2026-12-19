@@ -42,7 +42,7 @@ def quantity_setting_defaults() -> dict[str, object]:
       its readback's refresh).
     """
     from pymodaq_utils.config import GlobalConfig
-    return {'wait_time': int(GlobalConfig()('pymodaq', 'hardware_module', 'grab_period_ms'))}
+    return {'wait_time': int(GlobalConfig()('pymodaq', 'device_window', 'grab_period_ms'))}
 
 
 class Role(StrEnum):
@@ -171,7 +171,7 @@ class DeviceInstrument(Instrument):
     Parameters
     ----------
     controller : Controller
-        The device's controller, from :meth:`HardwareRegistry.attach`.
+        The device's controller, from :meth:`DeviceRegistry.attach`.
     title : str
         The device's title in the Dashboard, the first half of its quantities' keys.
     controller_id : int
@@ -570,7 +570,7 @@ class InstrumentsModel(QObject):
         instrument.dispose()
 
     def request_remove(self, device: 'DeviceInstrument') -> None:
-        """Ask the host to remove *device* (:attr:`remove_requested`): its quantity modules and its hardware thread are
+        """Ask the host to remove *device* (:attr:`remove_requested`): its quantity modules and its device thread are
         the host's, which then calls :meth:`remove`"""
         self.remove_requested.emit(device)
 

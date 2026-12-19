@@ -4,9 +4,9 @@
 one page answering "I have a plugin method/attribute/setting, which keyword gets me there," with
 every option next to the others instead of scattered across `measurement()`'s and `control()`'s own
 docstrings. Nothing here is new behavior; it's the existing mechanism, collected. Four example files
-demonstrate all of it through a running GUI: `hardware_module_minimal_example.py`,
-`hardware_module_example.py` (the spectrometer) and `hardware_module_stage_example.py` tell a
-story, each adding a few rows at a time by design; `hardware_module_catalog_example.py` has no
+demonstrate all of it through a running GUI: `device_window_minimal_example.py`,
+`device_window_example.py` (the spectrometer) and `device_window_stage_example.py` tell a
+story, each adding a few rows at a time by design; `device_window_catalog_example.py` has no
 story - every row in it is isolated on purpose, to show exactly one combination the other three
 don't use anywhere. This doc is the index into which row, in which file, shows which keyword
 (including `shape=`'s role in picking a plotting widget, and `get=`/`read()`'s own return value's
@@ -108,7 +108,7 @@ and worked examples: `hardware/README.md`, "Wrapping an existing instrument obje
 `'controller'` - the same attribute name the old-style `ini_stage`/`ini_detector` already use, so a
 bare `controller: MyDriver` class-level annotation still gives IDE autocompletion on
 `self.controller.<method>`, with no runtime effect of its own. *attr* is only resolved against the
-real instance when the hardware thread actually calls the callable `instr_get`/`instr_set` return -
+real instance when the device thread actually calls the callable `instr_get`/`instr_set` return -
 always after `open()` has already run - so `self.controller = MyDriver(...)` belongs in `open()`,
 not `__init__`, the same timing the old style already uses.
 
@@ -125,14 +125,14 @@ Nothing extra to declare for a camera-style 2D reading: `shape=(H, W)` alone is 
 `Viewer2D`, the same single rule (`_viewer_type`, by `len(shape)`) that already picks
 `Viewer0D`/`Viewer1D` for the others - `get=`/`set=`/`readback=`/etc. all work on a 2D measurement
 exactly as they do on any other. The more-than-2-dimensions case isn't a silent gap: nothing past
-`Viewer2D` is wired up in `HardwareModule` yet (no `ViewerND`), so `Quantity` rejects it outright,
+`Viewer2D` is wired up in `DeviceWindow` yet (no `ViewerND`), so `Quantity` rejects it outright,
 with a message pointing at exactly that, rather than letting it fail later with a confusing
 `ViewerError` deep inside a paint call. `shape=` only ever matters for *this* - picking the dock
 before the first reading has arrived; what that reading actually plots is the next section.
 
 ## Several channels, one plot: let `get=`/`read()` answer with a real `DataWithAxes`
 
-`get`/`read` normally answer with a plain array or scalar, and `HardwareModule` wraps that into a
+`get`/`read` normally answer with a plain array or scalar, and `DeviceWindow` wraps that into a
 single-array, single-label `DataWithAxes` on the way to the viewer - everything above this point
 assumes that. Either may instead return an **already-built** `DataWithAxes`/`DataRaw` directly -
 e.g. two channels a spectrometer reports together in one reading:
@@ -143,7 +143,7 @@ def _read_channels(self):
                    axes=[Axis('wavelength', units='nm', data=self._wavelength, index=0)])
 ```
 
-`HardwareModule` passes it straight through, unexamined, to the viewer (`channels` in the catalog
+`DeviceWindow` passes it straight through, unexamined, to the viewer (`channels` in the catalog
 example) - curves, labels, *and* the real wavelength axis instead of a bare point index, none of it
 possible from a plain `get=` value at all. There is **no separate keyword for this** - an earlier
 version of this had one (`curves=`, naming the labels up front on the declaration); it was removed

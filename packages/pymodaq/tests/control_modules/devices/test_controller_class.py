@@ -38,15 +38,15 @@ def test_status_is_a_valid_quantity_name():
     assert isinstance(getattr(controller_class(Device), 'status'), property)
 
 
-def test_a_name_clash_leaves_no_hardware_thread_behind():
+def test_a_name_clash_leaves_no_device_thread_behind():
     from pymodaq.control_modules.devices.capabilities import measurement
-    from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
+    from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 
     class Device:
         read = measurement()  # 'read' is a Controller method
 
-    registry = HardwareRegistry()
-    key = HardwareKey(hardware_class=Device, controller_id=0)
+    registry = DeviceRegistry()
+    key = DeviceKey(hardware_class=Device, controller_id=0)
     with pytest.raises(ValueError, match='clash'):
         registry.attach(key, Device)
     assert not registry.is_known(key)

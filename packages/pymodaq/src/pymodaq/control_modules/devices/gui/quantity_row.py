@@ -99,7 +99,7 @@ class QuantityRow(QObject, ActionManager):
         self.grabbing: set[str] = set()  # channels whose Grab is checked
         self.used_slots: set[str] = set()  # the fixed slots ('display', 'value', 'slider') this row fills
         self._fill_toolbar(quantity)
-        # Closed from construction: a click while closed would reach the hardware thread's silent
+        # Closed from construction: a click while closed would reach the device thread's silent
         # no-op for a closed device, with no feedback at all - _on_status enables the row on connect.
         self._enable(controller.connected)
 
@@ -719,7 +719,7 @@ class QuantityRow(QObject, ActionManager):
         Read click would; unlike a plain ``Read``, the result also goes straight into this
         control's own widget sync (a read alone never does that - only a confirmed write does, see
         ``_on_written``), which is the whole point here. A control declaring neither has no way to
-        be known from here at all - nothing above the hardware thread can read the plugin directly
+        be known from here at all - nothing above the device thread can read the plugin directly
         (see ``devices/README.md``, Part 2) - so its widget just keeps its construction default.
         """
         name = quantity.name

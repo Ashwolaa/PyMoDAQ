@@ -1,9 +1,9 @@
-"""Try HardwareModule with a fake spectrometer. Run from any directory:
+"""Try DeviceWindow with a fake spectrometer. Run from any directory:
 
-    python hardware_module_example.py
+    python device_window_example.py
 
-Step 2 of 3: builds on hardware_module_minimal_example.py (a bare control and measurement) by adding
-get= shortcuts, a post_set hook and a plugin setting. hardware_module_stage_example.py is step 3,
+Step 2 of 3: builds on device_window_minimal_example.py (a bare control and measurement) by adding
+get= shortcuts, a post_set hook and a plugin setting. device_window_stage_example.py is step 3,
 adding a readback, settling, Stop, Enable and Home.
 
 What to try:
@@ -40,8 +40,8 @@ from pymodaq_gui.qt_utils import mkQApp
 from pymodaq_gui.utils.shared_ui import SharedUI
 
 from pymodaq.devices import STORED, control, measurement
-from pymodaq.control_modules.devices.gui.hardware_module import HardwareModule
-from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices.gui.device_window import DeviceWindow
+from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 
 
 class _Reading:
@@ -151,9 +151,9 @@ class FakeSpectrometer:
 
 
 def main() -> int:
-    app = mkQApp('HardwareModule example')  # applies the PyMoDAQ theme and style, as the other modules do
-    key = HardwareKey(hardware_class=FakeSpectrometer, controller_id=0)
-    module = HardwareModule(key, FakeSpectrometer)
+    app = mkQApp('DeviceWindow example')  # applies the PyMoDAQ theme and style, as the other modules do
+    key = DeviceKey(hardware_class=FakeSpectrometer, controller_id=0)
+    module = DeviceWindow(key, FakeSpectrometer)
     module.resize(1100, 600)
     shared_ui = SharedUI(module)  # adds Help, Preferences and a Toolbars visibility menu, as the
     shared_ui.affect_application(module)  # other standalone modules (daq_move.py, daq_viewer.py) do

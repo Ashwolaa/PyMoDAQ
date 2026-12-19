@@ -103,7 +103,7 @@ def quantity_for_setting(quantities: Iterable[Quantity], setting: str) -> Quanti
 
     Takes the collection as an argument rather than reading off a fixed object: a plugin's
     *instance* capabilities can replace ``Controller.capabilities`` wholesale after ``open()``,
-    while ``HardwareModule``'s own rows stay built from whatever it was at construction - callers
+    while ``DeviceWindow``'s own rows stay built from whatever it was at construction - callers
     pass whichever collection actually matches what they're resolving against.
     """
     for quantity in quantities:

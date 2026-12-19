@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from pymodaq.control_modules.devices.capabilities import control, measurement
-from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 from pymodaq.utils.managers.instruments.model import DeviceInstrument
 
 
@@ -52,7 +52,7 @@ class ChannelStage:
 
 @pytest.fixture
 def device_registry():
-    registry = HardwareRegistry()
+    registry = DeviceRegistry()
     yield registry
     registry.close_all()
 
@@ -60,7 +60,7 @@ def device_registry():
 @pytest.fixture
 def device(device_registry, qtbot):
     """The opened Controller of a ChannelStage titled 'stage'"""
-    controller = device_registry.attach(HardwareKey(hardware_class=ChannelStage, controller_id=0), ChannelStage)
+    controller = device_registry.attach(DeviceKey(hardware_class=ChannelStage, controller_id=0), ChannelStage)
     DeviceInstrument(controller, 'stage').initialize(True)
     qtbot.waitUntil(lambda: controller.connected, timeout=3000)
     ChannelStage.reads = []

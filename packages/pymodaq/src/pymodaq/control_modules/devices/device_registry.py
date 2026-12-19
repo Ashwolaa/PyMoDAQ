@@ -1,6 +1,6 @@
-"""Share one hardware thread between the subscribers of a physical device.
+"""Share one device thread between the subscribers of a physical device.
 
-A :class:`HardwareRegistry` maps a :class:`HardwareKey` to the hardware thread that owns
+A :class:`DeviceRegistry` maps a :class:`DeviceKey` to the device thread that owns
 the plugin, and to the settings tree the GUI shows for it.  The first :meth:`attach` for a
 key creates the thread; later attaches share it.  :meth:`detach` removes one subscriber, and
 the last one stops the thread.
@@ -14,17 +14,17 @@ from typing import Any, ClassVar
 
 from pymodaq.control_modules.devices.capabilities import Capabilities, check_device_class
 from pymodaq.control_modules.devices.controller import controller_class
-from pymodaq.control_modules.devices.hardware_thread import HardwareThread, make_plugin_settings
+from pymodaq.control_modules.devices.device_thread import DeviceThread, make_plugin_settings
 from pymodaq_utils.logger import set_logger, get_module_name
 from qtpy import QtCore
 
 logger = set_logger(get_module_name(__file__))
 
-__all__ = ['HardwareKey', 'HardwareRegistry']
+__all__ = ['DeviceKey', 'DeviceRegistry']
 
 
 @dataclass(frozen=True)
-class HardwareKey:
+class DeviceKey:
     """Identity of one physical device.
 
     Parameters
@@ -42,28 +42,28 @@ class HardwareKey:
 
 @dataclass
 class _Entry:
-    thread: Any                 # HardwareThread (Any allows test doubles)
+    thread: Any                 # DeviceThread (Any allows test doubles)
     controller: Any             # the GUI-side Controller that subscribers use
     plugin_class: type
     ref_count: int = 1
 
 
-class HardwareRegistry:
-    """Map a :class:`HardwareKey` to its hardware thread and settings.
+class DeviceRegistry:
+    """Map a :class:`DeviceKey` to its device thread and settings.
 
     Thread-safe for concurrent attach and detach.  Use the process-wide instance from
-    :meth:`get`; tests create their own with ``HardwareRegistry()``.
+    :meth:`get`; tests create their own with ``DeviceRegistry()``.
     """
 
-    _global: ClassVar[HardwareRegistry | None] = None
+    _global: ClassVar[DeviceRegistry | None] = None
     _global_lock: ClassVar[threading.Lock] = threading.Lock()
 
     def __init__(self) -> None:
-        self._entries: dict[HardwareKey, _Entry] = {}
+        self._entries: dict[DeviceKey, _Entry] = {}
         self._lock = threading.Lock()
 
     @classmethod
-    def get(cls) -> HardwareRegistry:
+    def get(cls) -> DeviceRegistry:
         """Return the process-wide registry, and close its devices when the application quits."""
         with cls._global_lock:
             if cls._global is None:
@@ -79,8 +79,8 @@ class HardwareRegistry:
         with cls._global_lock:
             cls._global = None
 
-    def attach(self, key: HardwareKey, plugin_class: type, params_state: dict | None = None) -> Any:
-        """Return the :class:`Controller` of *key*, creating the hardware thread on first use.
+    def attach(self, key: DeviceKey, plugin_class: type, params_state: dict | None = None) -> Any:
+        """Return the :class:`Controller` of *key*, creating the device thread on first use.
 
         ``params_state`` is only used by the first attach.  A later attach must use the same
         plugin class, since one device has one plugin.
@@ -94,7 +94,7 @@ class HardwareRegistry:
                 entry.ref_count += 1
                 return entry.controller
             # Build the class and check the plugin before the thread starts: a quantity name clash,
-            # a misnamed callback or a missing read() raises here, not on the hardware thread.
+            # a misnamed callback or a missing read() raises here, not on the device thread.
             cls = controller_class(plugin_class)
             check_device_class(plugin_class)
             settings = make_plugin_settings(plugin_class, params_state)
@@ -103,8 +103,8 @@ class HardwareRegistry:
             self._entries[key] = _Entry(thread=thread, controller=controller, plugin_class=plugin_class)
             return controller
 
-    def detach(self, key: HardwareKey) -> None:
-        """Release one reference to *key*. The last one stops its hardware thread."""
+    def detach(self, key: DeviceKey) -> None:
+        """Release one reference to *key*. The last one stops its device thread."""
         with self._lock:
             entry = self._entries.get(key)
             if entry is None:
@@ -115,17 +115,17 @@ class HardwareRegistry:
             del self._entries[key]
         self._teardown(entry)
 
-    def ref_count(self, key: HardwareKey) -> int:
+    def ref_count(self, key: DeviceKey) -> int:
         with self._lock:
             entry = self._entries.get(key)
             return entry.ref_count if entry is not None else 0
 
-    def is_known(self, key: HardwareKey) -> bool:
+    def is_known(self, key: DeviceKey) -> bool:
         with self._lock:
             return key in self._entries
 
     def close_all(self) -> None:
-        """Stop every hardware thread, whatever its reference count. Used at application quit."""
+        """Stop every device thread, whatever its reference count. Used at application quit."""
         with self._lock:
             entries = list(self._entries.values())
             self._entries.clear()
@@ -133,7 +133,7 @@ class HardwareRegistry:
             self._teardown(entry)
 
     def _make_thread(self, plugin_class: type, params_state: dict | None) -> Any:
-        """Create a ``HardwareThread`` for *plugin_class*, move it to a new QThread and start the thread.
+        """Create a ``DeviceThread`` for *plugin_class*, move it to a new QThread and start the thread.
 
         The plugin is created later, by ``ini_hardware``, so the caller can connect signals first.
         Tests override this method to inject a double.
@@ -145,7 +145,7 @@ class HardwareRegistry:
         thread, before a new one starts, keeps that collection from ever racing a thread's startup.
         """
         gc.collect()
-        thread_obj = HardwareThread(plugin_class, params_state)
+        thread_obj = DeviceThread(plugin_class, params_state)
         qt_thread = QtCore.QThread()
         thread_obj.moveToThread(qt_thread)
         thread_obj.parent_qt_thread = qt_thread  # keeps the QThread referenced while it runs
@@ -153,9 +153,9 @@ class HardwareRegistry:
         return thread_obj
 
     def _teardown(self, entry: _Entry) -> None:
-        """Stop the hardware thread of *entry*. Called without the registry lock held.
+        """Stop the device thread of *entry*. Called without the registry lock held.
 
-        Hardware is closed on the hardware thread, through a blocking queued call, then the
+        Hardware is closed on the device thread, through a blocking queued call, then the
         QThread is asked to quit and *unconditionally* waited for - never just for up to some
         bound and then given up on. Returning while it might still be running would leave its
         QObject/QTimer children affinitized to a thread nothing then confirms is dead: garbage
@@ -174,7 +174,7 @@ class HardwareRegistry:
         test double that skips that step - but the check itself is Qt's own thread-identity
         rule, not a test-only carve-out.
 
-        Don't move the HardwareThread back to the main thread here (or inside close_hardware):
+        Don't move the DeviceThread back to the main thread here (or inside close_hardware):
         moveToThread() must be called from the object's own current thread, so it would have to
         happen inside close_hardware - but changing self's own thread affinity from within a slot
         that is itself running via BlockingQueuedConnection corrupts Qt's return-to-caller
@@ -193,5 +193,5 @@ class HardwareRegistry:
             thread_obj, 'close_hardware', QtCore.Qt.ConnectionType.BlockingQueuedConnection)
         qt_thread.quit()
         if not qt_thread.wait(2000):
-            logger.warning('Hardware thread taking longer than 2 s to stop; waiting for it to finish')
+            logger.warning('Device thread taking longer than 2 s to stop; waiting for it to finish')
             qt_thread.wait()

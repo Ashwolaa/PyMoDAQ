@@ -1,10 +1,10 @@
-"""Try HardwareModule with a fake three-axis stage. Run from packages/pymodaq:
+"""Try DeviceWindow with a fake three-axis stage. Run from packages/pymodaq:
 
-    python examples/hardware_module_stage_example.py
+    python examples/device_window_stage_example.py
 
-Step 3 of 3: builds on hardware_module_example.py (get/set, a plugin setting) by adding a readback,
+Step 3 of 3: builds on device_window_example.py (get/set, a plugin setting) by adding a readback,
 settling, Stop and Enable. If this one feels like a lot at once, start with
-hardware_module_minimal_example.py (step 1) and hardware_module_example.py (step 2) first.
+device_window_minimal_example.py (step 1) and device_window_example.py (step 2) first.
 
 Each axis is one row: a target (a control, with a spinbox and a slider) and its position (a
 measurement, linked as the control's readback), like DAQ_Move. The position moves towards the target
@@ -42,8 +42,8 @@ from pymodaq_gui.qt_utils import mkQApp
 from pymodaq_gui.utils.shared_ui import SharedUI
 
 from pymodaq.devices import Capabilities, control, measurement
-from pymodaq.control_modules.devices.gui.hardware_module import HardwareModule
-from pymodaq.control_modules.devices.hardware_registry import HardwareKey
+from pymodaq.control_modules.devices.gui.device_window import DeviceWindow
+from pymodaq.control_modules.devices.device_registry import DeviceKey
 
 
 class _Reading:
@@ -155,9 +155,9 @@ class FakeStage:
 
 
 def main() -> int:
-    app = mkQApp('HardwareModule stage example')
-    key = HardwareKey(hardware_class=FakeStage, controller_id=0)
-    module = HardwareModule(key, FakeStage)
+    app = mkQApp('DeviceWindow stage example')
+    key = DeviceKey(hardware_class=FakeStage, controller_id=0)
+    module = DeviceWindow(key, FakeStage)
     module.resize(1100, 600)
     shared_ui = SharedUI(module)  # adds Help, Preferences and a Toolbars visibility menu, as the
     shared_ui.affect_application(module)  # other standalone modules (daq_move.py, daq_viewer.py) do

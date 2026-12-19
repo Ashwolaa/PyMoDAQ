@@ -889,10 +889,10 @@ class ModulesManager(QObject, ParameterManager):
                           period_ms: Optional[Mapping[str, Optional[float]]] = None) -> dict[str, str]:
         """Acquire each channel of *keys* continuously, until :meth:`stop_acquisition`: a device's quantity is polled
         by *owner* every *period_ms[key]* ms (from the end of a reading to the next; by default the config's
-        ``hardware_module/grab_period_ms``), and stops with *owner*'s claim; a legacy detector grabs with its own
+        ``device_window/grab_period_ms``), and stops with *owner*'s claim; a legacy detector grabs with its own
         settings. Readings reach :meth:`listen`'s callbacks. Returns {key: why} for the channels not started (unknown,
         refused: driven or acquired by another owner)"""
-        default = float(config('pymodaq', 'hardware_module', 'grab_period_ms'))
+        default = float(config('pymodaq', 'device_window', 'grab_period_ms'))
         periods = period_ms or {}
 
         def period_of(key: str) -> float:

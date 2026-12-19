@@ -1,8 +1,8 @@
 """GUI-side handle to one device.
 
 A :class:`Controller` is created by the registry for each device. It talks to the device's
-:class:`~pymodaq.control_modules.devices.hardware_thread.HardwareThread` through signals only, so the
-plugin is only ever called on the hardware thread. Each declared measurement or control becomes a
+:class:`~pymodaq.control_modules.devices.device_thread.DeviceThread` through signals only, so the
+plugin is only ever called on the device thread. Each declared measurement or control becomes a
 property: a control's setter queues a write, and a getter returns the latest value received.
 """
 from __future__ import annotations
@@ -29,12 +29,12 @@ __all__ = ['Controller', 'controller_class', 'Listener', 'Owner', 'Ownership', '
 logger = set_logger(get_module_name(__file__))
 config = Config()
 
-# Defaults come from config_template.toml's [hardware_module] section; both stay plain module
+# Defaults come from config_template.toml's [device_window] section; both stay plain module
 # globals (not inlined where used) so a test can still monkeypatch them directly, as before.
-WRITE_TIMEOUT_S = config('pymodaq', 'hardware_module', 'write_timeout_s')
-READ_TIMEOUT_S = config('pymodaq', 'hardware_module', 'read_timeout_s')
-SETTLE_POLL_MS = config('pymodaq', 'hardware_module', 'settle_poll_ms')
-SETTLE_TIMEOUT_S = config('pymodaq', 'hardware_module', 'settle_timeout_s')
+WRITE_TIMEOUT_S = config('pymodaq', 'device_window', 'write_timeout_s')
+READ_TIMEOUT_S = config('pymodaq', 'device_window', 'read_timeout_s')
+SETTLE_POLL_MS = config('pymodaq', 'device_window', 'settle_poll_ms')
+SETTLE_TIMEOUT_S = config('pymodaq', 'device_window', 'settle_timeout_s')
 
 
 def settles(quantity: Quantity) -> bool:
@@ -235,7 +235,7 @@ class Controller(QObject):
         return self._connected
 
     def open_device(self) -> None:
-        """Open the device on its hardware thread, with the settings as they are now in :attr:`settings`
+        """Open the device on its device thread, with the settings as they are now in :attr:`settings`
 
         Edits made while the device is closed only change this tree: the thread takes them at opening, as well as
         those made while it was open, which a closing would otherwise lose. The result comes as
@@ -244,7 +244,7 @@ class Controller(QObject):
         self.open_requested.emit({'children': self.settings.saveState(filter='user').get('children', {})})
 
     def close_device(self) -> None:
-        """Close the device on its hardware thread. The result comes as :attr:`device_status`; :meth:`close` is the
+        """Close the device on its device thread. The result comes as :attr:`device_status`; :meth:`close` is the
         GUI side's own cleanup, when the device goes."""
         self.close_requested.emit()
 
@@ -259,7 +259,7 @@ class Controller(QObject):
         choices only once open update the Settings dock via ``setLimits()`` from inside its own
         ``open()``/``commit_settings``. ``'childAdded'``'s *data* is ``(state, pos)`` - a fresh
         ``Parameter`` built from *state* here, never the original object the thread serialized it
-        from (see ``hardware_thread.py``'s ``_on_plugin_settings_changed``). Runs as a queued,
+        from (see ``device_thread.py``'s ``_on_plugin_settings_changed``). Runs as a queued,
         cross-thread slot, so any failure is caught here rather than left to crash it.
 
         A ``'value'`` change on a ``setting=``-backed control also emits ``written`` - the plugin
@@ -280,7 +280,7 @@ class Controller(QObject):
             self._syncing_from_device = False
 
     def _relay_settings_change(self, _, changes) -> None:
-        """A dock edit on the shared settings tree, forwarded to the hardware thread - unless
+        """A dock edit on the shared settings tree, forwarded to the device thread - unless
         it's a ``setting=``-backed control's own ``'value'``, which instead goes through
         ``write_requested`` exactly as a toolbar edit would (same pending/timeout/``written``
         pipeline, not a second path reimplementing it). Everything else -
@@ -288,9 +288,9 @@ class Controller(QObject):
         through ``settings_update_requested`` unchanged. ``'childAdded'``'s own data is
         ``(child, pos)`` with *child* a live ``Parameter`` of this GUI-thread tree - unsafe to
         hand across the thread boundary as-is, so it's serialized first, the same way the
-        opposite direction (``HardwareThread._on_plugin_settings_changed``) already does.
+        opposite direction (``DeviceThread._on_plugin_settings_changed``) already does.
 
-        Connected once here, on the one :class:`Controller` every :class:`HardwareModule` window
+        Connected once here, on the one :class:`Controller` every :class:`DeviceWindow` window
         sharing this device attaches to - never per window: they all edit the same settings tree,
         so a per-window connection would fire once per open window for a single edit (duplicating
         any real side effect ``commit_settings`` has), and would vanish entirely the moment
@@ -688,7 +688,7 @@ class Controller(QObject):
         self.run_action(name, 'stop')
 
     def _track_until_released(self, sub: Subscription) -> None:
-        """Keep a strong reference to a one-shot *sub* until the hardware thread releases it.
+        """Keep a strong reference to a one-shot *sub* until the device thread releases it.
 
         Nothing else holds one once the ``read``/``read_blocking`` call that creates it returns,
         and a bound-method connection (``sub.data_ready`` -> ``sub._deliver``, see
@@ -725,14 +725,14 @@ class Controller(QObject):
         return sub
 
     def read_blocking(self, name: str, timeout: float = 5.0, owner: str | None = None):
-        """Read *name* once and wait for the value. For scripts only: never call it from the hardware thread.
+        """Read *name* once and wait for the value. For scripts only: never call it from the device thread.
 
         Raises OwnershipError if another owner drives *name*.
         """
         self._require_open(name)
         self._require_trigger(name, owner)
         if self.thread.is_device_thread():
-            raise RuntimeError('read_blocking would wait on the hardware thread that must answer it')
+            raise RuntimeError('read_blocking would wait on the device thread that must answer it')
         done = threading.Event()
         result: dict[str, object] = {}
 
@@ -741,7 +741,7 @@ class Controller(QObject):
             done.set()
 
         # auto_delete=False: a script thread has no event loop to run a queued deletion.
-        # Direct: the hardware thread calls on_value itself, so the script thread needs no event loop.
+        # Direct: the device thread calls on_value itself, so the script thread needs no event loop.
         sub = Subscription(name, None, auto_delete=False, connection_type=Qt.ConnectionType.DirectConnection)
         sub.on_data = on_value
         self._track_until_released(sub)
@@ -753,13 +753,13 @@ class Controller(QObject):
     # ── Step reads: several quantities at once, matched to their request by a token ──
 
     def read_step(self, names, on_done=None, owner: str | None = None) -> int:
-        """Read *names* once, together, in one request to the hardware thread: the channels without
+        """Read *names* once, together, in one request to the device thread: the channels without
         their own ``get=``/``setting=`` share one plugin ``read`` call. Returns the step's token.
 
         The step completes exactly once, with ``step_done(token, readings, missing)`` and
         ``on_done(readings, missing)``: *readings* maps each name that answered to its reading,
         *missing* lists the others (each also reported by ``read_failed``). It completes on the
-        hardware thread's answer, on ``READ_TIMEOUT_S`` with every name missing, or when the device
+        device thread's answer, on ``READ_TIMEOUT_S`` with every name missing, or when the device
         closes. An answer whose token is no longer pending - a step that already timed out - is
         dropped, so it can never complete a later step. Readings update the properties and reach
         :meth:`listen`'s listeners.
@@ -810,7 +810,7 @@ class Controller(QObject):
         """Stop every poll, fail any read or step still in flight, stop any outstanding
         write/read-timeout wait and end every settle watch.
 
-        A read()/read_blocking() already queued on the hardware thread when this runs may still be
+        A read()/read_blocking() already queued on the device thread when this runs may still be
         answered - closing does not reach back to cancel it - but nothing here waits for that: a
         pending one-shot read is dropped and reported failed immediately, same as a real timeout.
         """

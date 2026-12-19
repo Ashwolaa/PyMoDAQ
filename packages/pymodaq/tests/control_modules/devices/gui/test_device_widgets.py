@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from pymodaq.control_modules.devices.capabilities import control, measurement
-from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 from pymodaq.control_modules.devices.gui import InstrumentBar, QuantityRow, QuantityViewer
 
 
@@ -37,14 +37,14 @@ class Sensor:
 
 @pytest.fixture
 def registry():
-    registry = HardwareRegistry()
+    registry = DeviceRegistry()
     yield registry
     registry.close_all()
 
 
 @pytest.fixture
 def ctrl(registry):
-    ctrl = registry.attach(HardwareKey(hardware_class=Sensor, controller_id=0), Sensor)
+    ctrl = registry.attach(DeviceKey(hardware_class=Sensor, controller_id=0), Sensor)
     ctrl.thread.ini_hardware()
     return ctrl
 
@@ -54,7 +54,7 @@ class TestInstrumentBar:
 
     @pytest.fixture
     def bar(self, registry, qtbot):  # qtbot: the QApplication, needed when this test is a worker's first
-        ctrl = registry.attach(HardwareKey(hardware_class=Sensor, controller_id=10), Sensor)
+        ctrl = registry.attach(DeviceKey(hardware_class=Sensor, controller_id=10), Sensor)
         bar = InstrumentBar(ctrl, 'Sensor')
         yield bar, ctrl
         bar.dispose()
@@ -102,7 +102,7 @@ class TestInstrumentBar:
         class Configurable(Sensor):
             params = [{'name': 'averaging', 'type': 'int', 'value': 1}]
 
-        ctrl = registry.attach(HardwareKey(hardware_class=Configurable, controller_id=11), Configurable)
+        ctrl = registry.attach(DeviceKey(hardware_class=Configurable, controller_id=11), Configurable)
         bar = InstrumentBar(ctrl, 'Configurable')
         root = bar.settings_tree.topLevelItem(0)  # showTop=False hides the root item, it is still there
         assert root.param is ctrl.settings
@@ -122,7 +122,7 @@ class TestInstrumentBar:
                       {'name': 'network', 'type': 'group', 'children': [
                           {'name': 'host', 'type': 'str', 'value': 'here', 'connection': True}]}]
 
-        ctrl = registry.attach(HardwareKey(hardware_class=Connected, controller_id=12), Connected)
+        ctrl = registry.attach(DeviceKey(hardware_class=Connected, controller_id=12), Connected)
         bar, other = InstrumentBar(ctrl, 'Connected'), InstrumentBar(ctrl, 'Connected')
         bar.hide_connection_settings()  # in the Dashboard, the experiment's Details show them
 
@@ -133,14 +133,14 @@ class TestInstrumentBar:
         assert hidden(bar.settings_tree, settings.child('port'))
         assert not hidden(bar.settings_tree, settings.child('gain'))
         assert hidden(bar.settings_tree, settings.child('network'))  # nothing else in it
-        assert not hidden(other.settings_tree, settings.child('port'))  # another tree, as a HardwareModule's
+        assert not hidden(other.settings_tree, settings.child('port'))  # another tree, as a DeviceWindow's
 
     def test_the_connection_settings_hide_from_a_tree_already_made(self, registry, qtbot):
         class Connected(Sensor):
             params = [{'name': 'port', 'type': 'str', 'value': 'COM1', 'connection': True},
                       {'name': 'gain', 'type': 'int', 'value': 1}]
 
-        ctrl = registry.attach(HardwareKey(hardware_class=Connected, controller_id=13), Connected)
+        ctrl = registry.attach(DeviceKey(hardware_class=Connected, controller_id=13), Connected)
         bar = InstrumentBar(ctrl, 'Connected')
         tree = bar.settings_tree  # made before, as when the settings were shown first
         bar.hide_connection_settings()
@@ -160,8 +160,8 @@ class TestQuantityRow:
     """One row, driven by its Controller only and minding its own channels only."""
 
     def test_rows_of_two_devices_with_the_same_quantity_name_do_not_collide(self, registry, qtbot):
-        first = registry.attach(HardwareKey(hardware_class=Sensor, controller_id=1), Sensor)
-        second = registry.attach(HardwareKey(hardware_class=Sensor, controller_id=2), Sensor)
+        first = registry.attach(DeviceKey(hardware_class=Sensor, controller_id=1), Sensor)
+        second = registry.attach(DeviceKey(hardware_class=Sensor, controller_id=2), Sensor)
         for ctrl in (first, second):
             ctrl.thread.ini_hardware()
         row_1, row_2 = make_row(first, 'temperature'), make_row(second, 'temperature')
@@ -197,7 +197,7 @@ class TestQuantityRow:
         assert not temperature.get_action('temperature_show_graph').isChecked()
 
     def test_a_row_is_disabled_until_its_device_opens(self, registry):
-        ctrl = registry.attach(HardwareKey(hardware_class=Sensor, controller_id=3), Sensor)
+        ctrl = registry.attach(DeviceKey(hardware_class=Sensor, controller_id=3), Sensor)
         row = make_row(ctrl, 'gain')
         value = row.value_widgets['gain']
         assert not value.isEnabled()
@@ -224,7 +224,7 @@ class TestQuantityRow:
 
     def test_its_source_button_works_while_the_device_is_closed(self, registry, qtbot):
         """Shown among legacy modules only; it leads to where the row comes from, so it is never disabled"""
-        ctrl = registry.attach(HardwareKey(hardware_class=Sensor, controller_id=3), Sensor)
+        ctrl = registry.attach(DeviceKey(hardware_class=Sensor, controller_id=3), Sensor)
         quantities = {q.name: q for q in ctrl.capabilities.measurements + ctrl.capabilities.controls}
         row = QuantityRow(ctrl, quantities['gain'], quantities, source='sensor / gain')
         assert not row.get_action('gain_source').action.isVisible()  # its compact look: among its device's rows

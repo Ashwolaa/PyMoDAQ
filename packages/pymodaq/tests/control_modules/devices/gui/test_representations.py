@@ -1,5 +1,5 @@
 """Tests for the RepresentationFactory registry: what gets built for a control's own
-representation ('value'/'selector'/'toggle'), independent of HardwareModule itself."""
+representation ('value'/'selector'/'toggle'), independent of DeviceWindow itself."""
 import pytest
 from qtpy import QtWidgets
 
@@ -69,9 +69,9 @@ class TestRepresentationFactory:
         rule.extra_setter(button, 'on')
         assert button.text() == 'on'
 
-    def test_registering_a_new_kind_does_not_touch_hardware_module(self):
+    def test_registering_a_new_kind_does_not_touch_device_window(self):
         """The whole point of the factory: a fourth kind is a new @register'd function somewhere,
-        not an edit to a shared dict in hardware_module.py."""
+        not an edit to a shared dict in device_window.py."""
         @RepresentationFactory.register('dial')
         def _dial_representation(**_ignored):
             return RepresentationRule(default_class=QtWidgets.QDial, property_name='value',

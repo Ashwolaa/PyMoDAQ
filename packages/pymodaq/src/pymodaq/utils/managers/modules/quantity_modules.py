@@ -58,7 +58,7 @@ class QuantityModule(QObject):
     init_signal = Signal(bool)  # the device opened (True) or closed (False)
 
     ui = None  # no module window: ModulesManager.enable_modules has nothing to lock
-    master = False  # not a master to add slaves to: the HardwareRegistry shares a device's controller
+    master = False  # not a master to add slaves to: the DeviceRegistry shares a device's controller
     id = None  # never equal to a legacy module's controller id
 
     def __init__(self, controller: Controller, device: str, quantity: Quantity) -> None:
