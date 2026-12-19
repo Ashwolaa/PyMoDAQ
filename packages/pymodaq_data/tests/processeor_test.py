@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from pymodaq_data.post_treatment.process_to_scalar import DataProcessorFactory
-from pymodaq_data.data import DataRaw, Axis
+from pymodaq_data.data import DataRaw, Axis, DataDistribution
 
 from pymodaq_utils import math_utils as mutils
 
@@ -103,3 +103,15 @@ def test_argmean_argstd_with_navigation_axis(processors, name):
         else:
             expected = np.sqrt(np.average((x - mean) ** 2, weights=dat[ind]))
         np.testing.assert_allclose(new_data.data[0][ind], expected, rtol=1e-9, atol=1e-9)
+
+
+def test_argstd_keeps_distribution(processors):
+    x = np.linspace(-30, 30, 601)
+    centers = np.linspace(-5, 5, Nnav)
+    dat = np.array([np.exp(-(x - c) ** 2 / (2 * 2.0 ** 2)) for c in centers])
+    data = DataRaw('d1', data=[dat], nav_indexes=(0,), distribution=DataDistribution['spread'],
+                   axes=[Axis('nav', data=np.arange(Nnav, dtype=float), index=0, spread_order=0),
+                         Axis('x', data=x, index=1)])
+    assert data.distribution.name == 'spread'
+    new_data = processors.get('argstd').operate(data)
+    assert new_data.distribution == data.distribution

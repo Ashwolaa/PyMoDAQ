@@ -141,7 +141,7 @@ class ArgMaxProcessor(DataProcessorBase):
         -----
         For more complex processors, such as the argmin, argmax ... , one cannot use directly the numpy function
         (compared to min, max, mean...). Indeed one has to first flatten the data arrays on the signal axes, then apply
-        the function on the flatten dimension, here get the indexes of the minimum along the flattened dimension (as
+        the function on the flatten dimension, here get the indexes of the maximum along the flattened dimension (as
         a function of the eventual navigations dimensions). From this index, on then obtain as many indexes as signal
         dimensions (1 for 1D Signals, 2 for 2D signals). And we do this for as many data there is in sub_data.
         """
@@ -197,15 +197,12 @@ class ArgMeanProcessor(DataProcessorBase):
     def operate(self, sub_data: DataWithAxes):
         """Extract info from sub-DataWithAxes
 
-        Retrieve the signal mean axis values
+        Retrieve the signal mean axis values, weighted by the data
 
         Notes
         -----
-        For more complex processors, such as the argmin, argmax ... , one cannot use directly the numpy function
-        (compared to min, max, mean...). Indeed one has to first flatten the data arrays on the signal axes, then apply
-        the function on the flatten dimension, here get the indexes of the minimum along the flattened dimension (as
-        a function of the eventual navigations dimensions). From this index, on then obtain as many indexes as signal
-        dimensions (1 for 1D Signals, 2 for 2D signals). And we do this for as many data there is in sub_data.
+        The signal axis values are weighted by the data: the result is the weighted mean
+        (as a function of the eventual navigations dimensions), computed for as many data there is in sub_data.
         """
         new_data_arrays = []
         new_shape, flattened_arrays = self.flatten_signal_dim(sub_data)
@@ -226,15 +223,12 @@ class ArgStdProcessor(DataProcessorBase):
     def operate(self, sub_data: DataWithAxes):
         """Extract info from sub-DataWithAxes
 
-        Retrieve the signal mean axis values
+        Retrieve the standard deviation of the signal axis values, weighted by the data
 
         Notes
         -----
-        For more complex processors, such as the argmin, argmax ... , one cannot use directly the numpy function
-        (compared to min, max, mean...). Indeed one has to first flatten the data arrays on the signal axes, then apply
-        the function on the flatten dimension, here get the indexes of the minimum along the flattened dimension (as
-        a function of the eventual navigations dimensions). From this index, on then obtain as many indexes as signal
-        dimensions (1 for 1D Signals, 2 for 2D signals). And we do this for as many data there is in sub_data.
+        The signal axis values are weighted by the data: the result is the weighted standard deviation
+        (as a function of the eventual navigations dimensions), computed for as many data there is in sub_data.
         """
         new_data_arrays = []
         new_shape, flattened_arrays = self.flatten_signal_dim(sub_data)
@@ -247,5 +241,6 @@ class ArgStdProcessor(DataProcessorBase):
                 np.sum(weights * (values_b - w_avg[..., np.newaxis]) ** 2, axis=-1) /
                 np.sum(weights, axis=-1))))
         return DataCalculated('processed_data', data=new_data_arrays, nav_indexes=sub_data.nav_indexes,
-                              axes=[axis for axis in sub_data.axes if axis.index in sub_data.nav_indexes])
+                              axes=[axis for axis in sub_data.axes if axis.index in sub_data.nav_indexes],
+                              distribution=sub_data.distribution)
 
