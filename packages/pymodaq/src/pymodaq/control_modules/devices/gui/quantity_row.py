@@ -219,7 +219,7 @@ class QuantityRow(QObject, ActionManager):
         self.add_widget(f'{row}_led', self.led, toolbar=row)  # after the name, as on a legacy module's row
         if self._source is not None:
             button = QtWidgets.QToolButton()
-            button.setIcon(create_icon('construction'))
+            button.setIcon(create_icon('handyman'))
             button.setText(self._source)
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             button.setToolTip('Show it in the Experiment dock')

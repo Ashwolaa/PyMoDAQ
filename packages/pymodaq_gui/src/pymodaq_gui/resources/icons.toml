@@ -42,7 +42,6 @@ names = [
     'code_blocks',
     'compare_arrows',
     'calculate',
-    'construction',
     'contrast',    
     'contrast_square',
     'deblur',
