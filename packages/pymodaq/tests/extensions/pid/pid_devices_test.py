@@ -93,7 +93,6 @@ def pid_with_a_device(monkeypatch, qtbot):
                                                      do_init=True)])
         qtbot.waitUntil(lambda: stage.initialized, timeout=5000)
         yield dashboard, pid
-        qtbot.wait(300)  # the last moves settle: one in flight when the device is removed keeps the Dashboard alive (off-scope)
         if pid.is_action_checked('ini_pid'):
             pid.set_action_checked('ini_pid', False)
             pid.ini_PID()
