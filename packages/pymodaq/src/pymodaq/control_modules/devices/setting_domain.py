@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING, Iterable
 if TYPE_CHECKING:
     from pymodaq.control_modules.devices.capabilities import Quantity
 
-__all__ = ['find_param_entry', 'derive_setting_domain', 'in_domain', 'param_resolves_a_domain',
-           'quantity_for_setting']
+__all__ = ['find_param_entry', 'count_param_entries', 'params_of', 'derive_setting_domain', 'in_domain',
+           'param_resolves_a_domain', 'quantity_for_setting']
 
 
 def find_param_entry(params: list, name: str) -> dict | None:
@@ -29,6 +29,35 @@ def find_param_entry(params: list, name: str) -> dict | None:
             if found is not None:
                 return found
     return None
+
+
+def count_param_entries(params: list, name: str) -> int:
+    """How many ``params``-style dicts are named *name*, ``'group'`` children included: settings are found
+    by leaf name, so one found twice is ambiguous."""
+    count = 0
+    for entry in params:
+        if not isinstance(entry, dict):
+            continue
+        count += entry.get('name') == name
+        count += count_param_entries(entry.get('children') or [], name)
+    return count
+
+
+_ENTRY_OPTS = ('title', 'suffix', 'limits', 'min', 'max', 'readonly')
+
+
+def params_of(parameter) -> list:
+    """The children of a live settings tree as ``params``-style dicts: what a plugin's class ``params``
+    would be, entries added at run time (in ``open()``) included, so setting= resolution can use them."""
+    params = []
+    for child in parameter.children():
+        entry = {key: child.opts[key] for key in _ENTRY_OPTS if child.opts.get(key) is not None}
+        entry['name'] = child.name()
+        entry['type'] = child.type()
+        if child.children():
+            entry['children'] = params_of(child)
+        params.append(entry)
+    return params
 
 
 def _list_domain(entry: dict) -> list:

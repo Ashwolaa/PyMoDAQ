@@ -29,7 +29,8 @@ from typing import Any, Callable
 
 from pymodaq_data.data import DataDim
 from pymodaq.control_modules.devices.setting_domain import (
-    derive_setting_domain, in_domain, param_resolves_a_domain, quantity_for_setting)
+    count_param_entries, derive_setting_domain, find_param_entry, in_domain, param_resolves_a_domain,
+    quantity_for_setting)
 
 
 __all__ = [
@@ -729,6 +730,30 @@ def _readback_of(control: Quantity, params: list) -> Quantity:
                         setting=setting, push=bool(setting))
     readback.name = control.readback
     return readback
+
+def quantity_from_setting(params: list, setting: str, access: Access | str) -> Quantity:
+    """A quantity backed by the settings entry named *setting*, chosen at run time instead of declared: a
+    ``control(setting=...)`` or a ``measurement(setting=...)`` (*access*), named after the entry, its label
+    the entry's title and its units the entry's suffix. Its domain is derived from the entry when it joins
+    a :class:`Capabilities`, as a declared one's.
+
+    Raises ValueError if no entry or more than one is named *setting* (entries are found by name), or if
+    the entry's type has no domain (only numbers, lists and booleans have one).
+    """
+    access = Access(access)
+    found = count_param_entries(params, setting)
+    if found != 1:
+        raise ValueError(f'{setting!r} is not a settings entry' if found == 0 else
+                         f'{setting!r} names {found} settings entries: which one is ambiguous')
+    if not param_resolves_a_domain(params, setting):
+        raise ValueError(f'the settings entry {setting!r} has no range or values: it cannot be a quantity')
+    entry = find_param_entry(params, setting)
+    label = str(entry.get('title') or '').strip().rstrip(':').strip()
+    declare = control if access is Access.CONTROL else measurement
+    quantity = declare(setting=setting, label=label, units=str(entry.get('suffix') or ''))
+    quantity.name = setting
+    return quantity
+
 
 @dataclass
 class Capabilities:
