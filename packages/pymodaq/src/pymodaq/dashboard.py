@@ -464,7 +464,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         # the Experiment dock shown or hidden by a click, named after the loaded experiment; the arrow adds an
         # instrument
         self.instruments_button = self.add_action_group(
-            'show_instruments', 'Experiment', 'construction',
+            'show_instruments', 'Experiment', 'handyman',
             'Show or hide the Experiment dock. The arrow adds a device, an actuator or a detector',
             checkable=True, checked=True, icon_checked_color=ThemeColor.GREEN, toolbar='experiment')
         self.get_menu(MenuToolbarNames.VIEW).addAction(self.get_action('show_instruments'))
