@@ -1,7 +1,7 @@
-"""Try HardwareModule with a plugin built only to be a reference, not a device to imitate as a
+"""Try DeviceWindow with a plugin built only to be a reference, not a device to imitate as a
 whole. Run from packages/pymodaq:
 
-    python examples/hardware_module_catalog_example.py
+    python examples/device_window_catalog_example.py
 
 Not a fourth step after minimal/spectrometer/stage - those three tell a story, each adding a few
 rows at a time; this one has no story, on purpose. Every row here is isolated to show exactly one
@@ -81,7 +81,7 @@ What to try, and what each one is for:
   ``readback=`` is enough, since a settings entry of that name already exists - the same
   declaration-time derivation ``operating_mode`` gets, applied automatically to an auto-created
   readback instead of written out by hand. A background loop (``_advance_pid``, a real ``QTimer`` -
-  the hardware thread has an event loop of its own to run it on) nudges ``pid_temperature`` toward
+  the device thread has an event loop of its own to run it on) nudges ``pid_temperature`` toward
   whatever ``pid_setpoint`` currently is, entirely inside the plugin, with nothing here ever polling
   it: ``pid_temperature``'s row updates live because ``setting=`` on a measurement implies
   ``push=True`` - the settings-tree listener *is* the push source. Move ``pid_setpoint`` and watch
@@ -102,8 +102,8 @@ from pymodaq_gui.utils.shared_ui import SharedUI
 from qtpy.QtCore import QTimer
 
 from pymodaq.devices import STORED, control, instr_get, instr_set, measurement
-from pymodaq.control_modules.devices.gui.hardware_module import HardwareModule
-from pymodaq.control_modules.devices.hardware_registry import HardwareKey
+from pymodaq.control_modules.devices.gui.device_window import DeviceWindow
+from pymodaq.control_modules.devices.device_registry import DeviceKey
 
 
 class _Reading:
@@ -242,7 +242,7 @@ class CatalogDevice(_RelayDriver):
         # open() has already returned, so there is no ordering problem.
         self.controller = _ShutterDriver()
         # Kept for _discover_calibrate_mode/_advance_pid below - the plugin's own route to its
-        # settings tree, the same reference setting=/get=/set= never need since HardwareThread
+        # settings tree, the same reference setting=/get=/set= never need since DeviceThread
         # dispatches those directly against it instead (see hardware/README.md, "setting=").
         self._settings = settings
         # A real QTimer, not read()-driven like _advance_stage above: pid_temperature is
@@ -260,7 +260,7 @@ class CatalogDevice(_RelayDriver):
     def _discover_calibrate_mode(self) -> None:
         """A plugin-internal settings change, the same shape a real instrument's own capability
         discovery would make from inside open()/commit_settings - exercises the toolbar's own
-        live-refresh (hardware_module.py's _watch_setting_backed_domain), not just the
+        live-refresh (device_window.py's _watch_setting_backed_domain), not just the
         declaration-time derivation operating_mode's first two choices already came from.
         """
         current = self._settings.child('operating_mode').value()
@@ -363,9 +363,9 @@ class CatalogDevice(_RelayDriver):
 
 
 def main() -> int:
-    app = mkQApp('HardwareModule catalog example')  # applies the PyMoDAQ theme and style
-    key = HardwareKey(hardware_class=CatalogDevice, controller_id=0)
-    module = HardwareModule(key, CatalogDevice)
+    app = mkQApp('DeviceWindow catalog example')  # applies the PyMoDAQ theme and style
+    key = DeviceKey(hardware_class=CatalogDevice, controller_id=0)
+    module = DeviceWindow(key, CatalogDevice)
     module.resize(1100, 550)
     shared_ui = SharedUI(module)  # adds Help, Preferences and a Toolbars visibility menu, as the
     shared_ui.affect_application(module)  # other standalone modules (daq_move.py, daq_viewer.py) do

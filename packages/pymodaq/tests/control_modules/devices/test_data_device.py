@@ -7,7 +7,7 @@ import pytest
 from pymodaq.control_modules.devices import controller as controller_module
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.data_device import DISCRETE_VALUES, DataDevice
-from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 from pymodaq.utils.data import DataActuator
 
 
@@ -54,8 +54,8 @@ def fast_settle(monkeypatch):
 
 @pytest.fixture
 def device(qtbot):
-    registry = HardwareRegistry()
-    ctrl = registry.attach(HardwareKey(hardware_class=Filtered, controller_id=70), Filtered)
+    registry = DeviceRegistry()
+    ctrl = registry.attach(DeviceKey(hardware_class=Filtered, controller_id=70), Filtered)
     ctrl.thread.ini_hardware()
     qtbot.waitUntil(lambda: ctrl.connected, timeout=3000)
     Filtered.writes = []

@@ -1,4 +1,4 @@
-"""Tests for HardwareModule: the widget built from capabilities, over a real hardware thread."""
+"""Tests for DeviceWindow: the widget built from capabilities, over a real device thread."""
 from __future__ import annotations
 
 import numpy as np
@@ -11,12 +11,12 @@ from qtpy.QtCore import Property, Qt, Signal
 from pymodaq.control_modules.devices import controller
 from pymodaq.control_modules.devices.capabilities import STORED, Action, control, measurement
 from pymodaq.control_modules.devices.controller import SETTLE_POLL_MS
-from pymodaq.control_modules.devices.gui.hardware_module import (
-    HardwareModule, SLIDER_WIDTH, DEFAULT_GRAB_PERIOD_MS, _viewer_type)
+from pymodaq.control_modules.devices.gui.device_window import (
+    DeviceWindow, SLIDER_WIDTH, DEFAULT_GRAB_PERIOD_MS, _viewer_type)
 from pymodaq.control_modules.devices.gui.utils import _led_states
 from pymodaq_data.data import DataDim
 from pymodaq_gui.plotting.data_viewers.base import ViewersEnum
-from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 
 
 def led_color(state: str) -> str:
@@ -69,17 +69,17 @@ class Camera:
 
 @pytest.fixture
 def registry():
-    registry = HardwareRegistry()
+    registry = DeviceRegistry()
     yield registry
     registry.close_all()
 
 
 def make_module(registry, qtbot, hardware_class=Camera, controller_id=0, initialize=False):
-    """Build a HardwareModule for *hardware_class* and register it with qtbot - the setup every
+    """Build a DeviceWindow for *hardware_class* and register it with qtbot - the setup every
     fixture/test below needs. With initialize=True (most fixtures), also opens the device and
     waits for it to connect."""
-    key = HardwareKey(hardware_class=hardware_class, controller_id=controller_id)
-    widget = HardwareModule(key, hardware_class, registry=registry)
+    key = DeviceKey(hardware_class=hardware_class, controller_id=controller_id)
+    widget = DeviceWindow(key, hardware_class, registry=registry)
     qtbot.addWidget(widget)
     if initialize:
         widget.initialize()
@@ -142,7 +142,7 @@ class TestLayout:
 
     def test_channels_dock_starts_disabled(self, module):
         """_write/_read/_run_action only check _attached, not whether the device has ever actually
-        opened - a click that reaches the hardware thread too early just silently no-ops there
+        opened - a click that reaches the device thread too early just silently no-ops there
         (_when_open), with no feedback that it did nothing. Disabled from construction means it
         can never reach that in the first place."""
         assert not module.channels_dock.isEnabled()
@@ -202,14 +202,14 @@ class TestDevice:
 class TestRelease:
 
     def test_release_detaches_from_the_registry(self, registry, qtbot):
-        key = HardwareKey(hardware_class=Camera, controller_id=3)
+        key = DeviceKey(hardware_class=Camera, controller_id=3)
         widget = make_module(registry, qtbot, Camera, 3)
         assert registry.is_known(key)
         widget.release()
         assert not registry.is_known(key)
 
     def test_closing_the_widget_releases_it(self, registry, qtbot):
-        key = HardwareKey(hardware_class=Camera, controller_id=4)
+        key = DeviceKey(hardware_class=Camera, controller_id=4)
         widget = make_module(registry, qtbot, Camera, 4)
         widget.close()
         assert not registry.is_known(key)
@@ -423,20 +423,20 @@ class TestGrab:
 
     def test_grab_polls_at_the_configured_default_period(self, scope, qtbot):
         # scope was built without an explicit grab_period_ms - it should fall back to
-        # config_template.toml's [hardware_module] grab_period_ms, not a hardcoded literal.
+        # config_template.toml's [device_window] grab_period_ms, not a hardcoded literal.
         scope.get_action('spectrum_grab').trigger()
         assert scope.controller._polled['spectrum'].period_ms == DEFAULT_GRAB_PERIOD_MS
 
 
 class TestConfigDefaults:
-    """DEFAULT_GRAB_PERIOD_MS comes from config_template.toml's [hardware_module] section, not a
+    """DEFAULT_GRAB_PERIOD_MS comes from config_template.toml's [device_window] section, not a
     hardcoded literal - but stays a plain module global so this file's other tests can keep
     monkeypatching it directly. The settle settings are Controller's (test_controller.py)."""
 
     def test_grab_period_comes_from_config(self):
         from pymodaq_utils.config import GlobalConfig as Config
         config = Config()
-        assert DEFAULT_GRAB_PERIOD_MS == config('pymodaq', 'hardware_module', 'grab_period_ms')
+        assert DEFAULT_GRAB_PERIOD_MS == config('pymodaq', 'device_window', 'grab_period_ms')
 
     def test_a_module_built_without_grab_period_ms_uses_the_config_default(self, registry, qtbot):
         widget = make_module(registry, qtbot, Camera, 701)
@@ -987,7 +987,7 @@ class TestOwnedByAnotherOwner:
 class TestWriteTimeout:
     """The write-timeout mechanism itself lives in Controller (test_controller.py), so a script
     gets the same guarantee a widget does; this only checks the GUI reacts to it like any other
-    write_failed - no HardwareModule-specific handling needed."""
+    write_failed - no DeviceWindow-specific handling needed."""
 
     def test_a_write_with_no_response_turns_the_row_rejected(self, registry, qtbot, monkeypatch):
         monkeypatch.setattr(controller, 'WRITE_TIMEOUT_S', 0.05)

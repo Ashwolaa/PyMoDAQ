@@ -1,11 +1,11 @@
-"""Tests for HardwareThread.
+"""Tests for DeviceThread.
 
-Design: one physical hardware device → one HardwareThread → one new-style plugin instance.
+Design: one physical hardware device → one DeviceThread → one new-style plugin instance.
 GUI modules are subscribers; they never touch the SDK.
 
 Mock plugins use the new-style API (open / close / read / write).
 
-Qt is required (HardwareThread is a QObject) but no GUI is shown.
+Qt is required (DeviceThread is a QObject) but no GUI is shown.
 Slots are called directly in the test thread for the core logic tests.
 Timer firing is verified with qtbot.
 """
@@ -16,7 +16,7 @@ import time
 import pytest
 
 from pymodaq.control_modules.devices.capabilities import Action, control, measurement
-from pymodaq.control_modules.devices.hardware_thread import HardwareThread
+from pymodaq.control_modules.devices.device_thread import DeviceThread
 from pymodaq.control_modules.devices.subscription import Subscription
 
 
@@ -94,16 +94,16 @@ def make_plugin_class(plugin_instance: MockPlugin) -> type:
     return _PluginClass
 
 
-def make_thread(plugin_instance: MockPlugin | None = None) -> tuple[HardwareThread, MockPlugin]:
-    """Return a (HardwareThread, MockPlugin) pair, not yet initialised."""
+def make_thread(plugin_instance: MockPlugin | None = None) -> tuple[DeviceThread, MockPlugin]:
+    """Return a (DeviceThread, MockPlugin) pair, not yet initialised."""
     if plugin_instance is None:
         plugin_instance = MockPlugin()
     plugin_cls = make_plugin_class(plugin_instance)
-    thread_obj = HardwareThread(plugin_class=plugin_cls, params_state=None)
+    thread_obj = DeviceThread(plugin_class=plugin_cls, params_state=None)
     return thread_obj, plugin_instance
 
 
-def make_initialised_thread(plugin_instance: MockPlugin) -> tuple[HardwareThread, MockPlugin]:
+def make_initialised_thread(plugin_instance: MockPlugin) -> tuple[DeviceThread, MockPlugin]:
     """Like make_thread(), but also runs ini_hardware() - for tests that need a MockPlugin
     subclass declaring its own channels/settings (make_thread()'s own default covers the plain
     'axis_x' case; this one takes an already-built instance so a test can still close over a
@@ -1179,7 +1179,7 @@ class TestGetSet:
 class TestAutomaticStorage:
     """request_write stores plugin.<name> = value after every successful write, regardless of
     set=/write()/neither - not just for a control with pre_set=/post_set=. Resolved
-    entirely in HardwareThread.request_write itself, so these tests exercise it directly."""
+    entirely in DeviceThread.request_write itself, so these tests exercise it directly."""
 
     def _thread_with_plain_control(self):
         class _Plugin(MockPlugin):

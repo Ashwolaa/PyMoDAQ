@@ -1,16 +1,16 @@
 """Integration test: one new-style plugin declaring mixed ``Capabilities``
 (one ``Observable`` detector channel + one ``ContinuousVariable`` axis),
-driven end-to-end through ``HardwareThread``.
+driven end-to-end through ``DeviceThread``.
 
 This validates that the ``capabilities.py`` dataclasses are sufficient to
-describe a real multi-channel instrument, and that HardwareThread's
+describe a real multi-channel instrument, and that DeviceThread's
 existing new-style dispatch (``read`` / ``write``) works against such a plugin.
 """
 from __future__ import annotations
 
 import numpy as np
 
-from pymodaq.control_modules.devices.hardware_thread import HardwareThread
+from pymodaq.control_modules.devices.device_thread import DeviceThread
 from pymodaq.control_modules.devices.subscription import Subscription
 from pymodaq.control_modules.devices.capabilities import Capabilities, control, measurement
 from pymodaq.utils.data import DataActuator, DataFromPlugins, DataToExport
@@ -89,8 +89,8 @@ class Collector:
         return self.calls[-1] if self.calls else None
 
 
-def make_thread() -> HardwareThread:
-    return HardwareThread(plugin_class=MockSpectrometerWithAxis, params_state=None)
+def make_thread() -> DeviceThread:
+    return DeviceThread(plugin_class=MockSpectrometerWithAxis, params_state=None)
 
 
 class TestMixedCapabilitiesNewStylePlugin:

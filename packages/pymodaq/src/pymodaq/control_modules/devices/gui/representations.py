@@ -1,5 +1,5 @@
 """The Qt widget built for a control's own representation ('value'/'selector'/'toggle'), and the
-registry of what each one needs - kept separate from :mod:`~pymodaq.control_modules.devices.gui.hardware_module`
+registry of what each one needs - kept separate from :mod:`~pymodaq.control_modules.devices.gui.device_window`
 itself, the same way :mod:`pymodaq_gui.plotting.data_viewers.viewer`'s ``ViewerFactory`` keeps its own
 builders apart from whatever widget ends up consuming a viewer.
 
@@ -42,7 +42,7 @@ class RepresentationRule:
 
     ``widget_class=`` (see :func:`~pymodaq.control_modules.devices.capabilities.control`) substitutes
     ``default_class`` with any class exposing the same property and signal - checked in
-    :mod:`~pymodaq.control_modules.devices.gui.hardware_module`, not in ``capabilities.py``, since that module
+    :mod:`~pymodaq.control_modules.devices.gui.device_window`, not in ``capabilities.py``, since that module
     stays Qt-free and a Qt property's name doesn't always match its Python getter
     (``QPushButton.checked`` reads through ``isChecked()``, not ``checked()``), so there is nothing
     reliable to check without an actual instance.

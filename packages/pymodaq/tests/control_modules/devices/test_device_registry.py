@@ -1,4 +1,4 @@
-"""Tests for HardwareRegistry: one hardware thread per device, shared by its subscribers."""
+"""Tests for DeviceRegistry: one device thread per device, shared by its subscribers."""
 from __future__ import annotations
 
 import subprocess
@@ -9,13 +9,13 @@ import threading
 import pytest
 from qtpy import QtCore
 
-from pymodaq.control_modules.devices import hardware_registry
-from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
-from pymodaq.control_modules.devices.hardware_thread import HardwareThread
+from pymodaq.control_modules.devices import device_registry
+from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
+from pymodaq.control_modules.devices.device_thread import DeviceThread
 
 
-class FakeThread(HardwareThread):
-    """A HardwareThread that runs no QThread and records close_hardware."""
+class FakeThread(DeviceThread):
+    """A DeviceThread that runs no QThread and records close_hardware."""
 
     def __init__(self, plugin_class, params_state=None):
         super().__init__(plugin_class, params_state)
@@ -25,7 +25,7 @@ class FakeThread(HardwareThread):
         self.close_hardware_called = True
 
 
-class FakeRegistry(HardwareRegistry):
+class FakeRegistry(DeviceRegistry):
     def _make_thread(self, plugin_class, params_state):
         return FakeThread(plugin_class, params_state)
 
@@ -39,7 +39,7 @@ class PluginB:
 
 
 def key_for(hardware_class=PluginA, controller_id=0):
-    return HardwareKey(hardware_class=hardware_class, controller_id=controller_id)
+    return DeviceKey(hardware_class=hardware_class, controller_id=controller_id)
 
 
 def stub_plugin_class(on_close=None):
@@ -73,7 +73,7 @@ def attach_and_init(registry, key, plugin_class):
     return ctrl
 
 
-class TestHardwareKey:
+class TestDeviceKey:
 
     def test_equal_for_same_class_and_id(self):
         assert key_for() == key_for()
@@ -157,7 +157,7 @@ class TestAttachDetach:
             seen.append(params_state)
             return Parameter.create(name='Settings', type='group', children=[])
 
-        monkeypatch.setattr(hardware_registry, 'make_plugin_settings', fake_make_plugin_settings)
+        monkeypatch.setattr(device_registry, 'make_plugin_settings', fake_make_plugin_settings)
         registry.attach(key_for(), PluginA, params_state={'first': True})
         registry.attach(key_for(), PluginA, params_state={'second': True})
         assert seen == [{'first': True}]
@@ -183,30 +183,30 @@ class TestCloseAll:
 class TestSingleton:
 
     def setup_method(self):
-        HardwareRegistry._reset_global()
+        DeviceRegistry._reset_global()
 
     def teardown_method(self):
-        if HardwareRegistry._global is not None:
-            HardwareRegistry._global.close_all()
-        HardwareRegistry._reset_global()
+        if DeviceRegistry._global is not None:
+            DeviceRegistry._global.close_all()
+        DeviceRegistry._reset_global()
 
     def test_get_returns_the_same_instance(self):
-        assert HardwareRegistry.get() is HardwareRegistry.get()
+        assert DeviceRegistry.get() is DeviceRegistry.get()
 
     def test_reset_creates_a_fresh_instance(self):
-        first = HardwareRegistry.get()
-        HardwareRegistry._reset_global()
-        assert HardwareRegistry.get() is not first
+        first = DeviceRegistry.get()
+        DeviceRegistry._reset_global()
+        assert DeviceRegistry.get() is not first
 
 
-class TestTeardownOnHardwareThread:
+class TestTeardownOnDeviceThread:
 
     def test_close_runs_on_device_thread_and_thread_stops(self, qapp):
         from qtpy.QtWidgets import QApplication
 
         closed_on = []
         plugin_class = stub_plugin_class(on_close=lambda: closed_on.append(QtCore.QThread.currentThread()))
-        registry = HardwareRegistry()
+        registry = DeviceRegistry()
         key = key_for(hardware_class=plugin_class)
         ctrl = attach_and_init(registry, key, plugin_class)
         qt_thread = ctrl.thread.parent_qt_thread
@@ -225,7 +225,7 @@ class TestStoppingThreads:
         running. Stashing a reference "to keep it alive" is not enough: that reference dies with
         the registry the moment its caller drops it. detach() falls back to an unconditional
         wait instead."""
-        registry = HardwareRegistry()
+        registry = DeviceRegistry()
         plugin_class = stub_plugin_class()
         key = key_for(hardware_class=plugin_class, controller_id=2)
         ctrl = attach_and_init(registry, key, plugin_class)
@@ -255,8 +255,8 @@ class TestShutdownHook:
         closed = []
         plugin_class = stub_plugin_class(on_close=lambda: closed.append(True))
 
-        HardwareRegistry._reset_global()
-        registry = HardwareRegistry.get()
+        DeviceRegistry._reset_global()
+        registry = DeviceRegistry.get()
         key = key_for(hardware_class=plugin_class, controller_id=3)
         attach_and_init(registry, key, plugin_class)
 
@@ -264,7 +264,7 @@ class TestShutdownHook:
 
         assert closed == [True]
         assert not registry.is_known(key)
-        HardwareRegistry._reset_global()
+        DeviceRegistry._reset_global()
 
 
 class TestDetachDoesNotHoldRegistryLock:
@@ -273,7 +273,7 @@ class TestDetachDoesNotHoldRegistryLock:
         """Runs in a subprocess so that a regression fails by timeout instead of hanging the test run."""
         code = textwrap.dedent("""
             from qtpy.QtCore import QCoreApplication, QMetaObject, Qt
-            from pymodaq.control_modules.devices.hardware_registry import HardwareRegistry, HardwareKey
+            from pymodaq.control_modules.devices.device_registry import DeviceRegistry, DeviceKey
 
             app = QCoreApplication([])
 
@@ -293,8 +293,8 @@ class TestDetachDoesNotHoldRegistryLock:
                 def write(self, name, value):
                     pass
 
-            registry = HardwareRegistry()
-            key = HardwareKey(hardware_class=Plugin, controller_id=4)
+            registry = DeviceRegistry()
+            key = DeviceKey(hardware_class=Plugin, controller_id=4)
             ctrl = registry.attach(key, Plugin)
             thread_obj, _ = ctrl.thread, ctrl.settings
             QMetaObject.invokeMethod(thread_obj, 'ini_hardware', Qt.ConnectionType.BlockingQueuedConnection)

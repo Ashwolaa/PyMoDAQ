@@ -13,7 +13,7 @@ from pymodaq_gui.utils import DockArea
 
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control, measurement
-from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 from pymodaq.utils.managers.experiment.devices import DeviceInfo
 from pymodaq.utils.managers.instruments.host import DeviceHost
 from pymodaq.utils.managers.instruments.model import (
@@ -78,7 +78,7 @@ class FakeCommonDocks:
 
 @pytest.fixture
 def registry():
-    registry = HardwareRegistry()
+    registry = DeviceRegistry()
     yield registry
     registry.close_all()
 
@@ -90,7 +90,7 @@ def host(registry, qtbot):
     model = InstrumentsModel()
     common = FakeCommonDocks()
     host = DeviceHost(model, common, area)
-    controller = registry.attach(HardwareKey(hardware_class=Stage, controller_id=0), Stage)
+    controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=0), Stage)
     controller.thread.ini_hardware()
     model.add(DeviceInstrument(controller, 'stage'), in_use={'x', 'power'})
     yield host, model, common, area
@@ -131,7 +131,7 @@ def test_a_common_row_is_a_row_of_its_own_named_after_its_device(host, qtbot):
 
 def test_a_common_row_is_named_as_a_module_and_lines_up_its_columns_across_devices(host, registry):
     host, model, common, area = host
-    controller = registry.attach(HardwareKey(hardware_class=Stage, controller_id=1), Stage)
+    controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=1), Stage)
     model.add(DeviceInstrument(controller, 'other'), in_use={'gain'})
     x, gain = host.device('stage').rows['x'], host.device('other').rows['gain']
     assert x.caption_label.font().italic()  # the legacy modules' name font: the dock lines the names up
@@ -174,7 +174,7 @@ def test_the_source_arrow_switches_the_row_in_place(host):
 
 def test_a_switched_row_keeps_its_place_among_others(host, registry):
     host, model, common, area = host
-    controller = registry.attach(HardwareKey(hardware_class=Stage, controller_id=2), Stage)
+    controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=2), Stage)
     model.add(DeviceInstrument(controller, 'other'), in_use={'x'})
     before = list(common.rows[Role.CONTROL])
     model.switch_row('stage/x', 'stage/gain')
@@ -426,10 +426,10 @@ def test_the_dashboard_loads_places_and_removes_devices(dashboard, qtbot, tmp_pa
     assert set(dashboard.instruments_model.placements().values()) == {'device'}
     assert auto_saved == []  # applying a layout does not overwrite the experiment's own while it is half done
 
-    key = HardwareKey(hardware_class=Stage, controller_id=41)
-    assert HardwareRegistry.get().ref_count(key) == 1
+    key = DeviceKey(hardware_class=Stage, controller_id=41)
+    assert DeviceRegistry.get().ref_count(key) == 1
     dashboard.remove_devices()
-    assert dashboard.devices == [] and HardwareRegistry.get().ref_count(key) == 0
+    assert dashboard.devices == [] and DeviceRegistry.get().ref_count(key) == 0
 
 
 def test_a_devices_quantities_are_in_the_modules_manager(dashboard):
@@ -607,7 +607,7 @@ def test_a_title_already_taken_is_not_loaded(dashboard):
     [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=42)])
     assert dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=43)]) == []
     assert dashboard.devices == [stage]
-    assert HardwareRegistry.get().ref_count(HardwareKey(hardware_class=Stage, controller_id=43)) == 0
+    assert DeviceRegistry.get().ref_count(DeviceKey(hardware_class=Stage, controller_id=43)) == 0
     dashboard.remove_devices()
 
 

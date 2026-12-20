@@ -1,8 +1,8 @@
 """GUI side of one device: a window with an instrument toolbar and one toolbar per quantity.
 
-A :class:`HardwareModule` attaches to the registry for its device and drives the returned
+A :class:`DeviceWindow` attaches to the registry for its device and drives the returned
 :class:`~pymodaq.control_modules.devices.controller.Controller`. It never touches the plugin or the
-hardware thread directly.
+device thread directly.
 
 Layout: the instrument toolbar sits on top (Ini., status, Settings). A channel dock on the left holds
 one ``QToolBar`` per declared quantity, built from
@@ -13,7 +13,7 @@ The device is only polled while a channel is grabbed: ``Grab`` polls continuousl
 :class:`~pymodaq.control_modules.devices.gui.quantity_viewer.QuantityViewer`, listening to whatever readings
 reach the controller, until hidden.
 
-Only the widgets handled in :meth:`HardwareModule._fill_channel_toolbar` are built; other default
+Only the widgets handled in :meth:`DeviceWindow._fill_channel_toolbar` are built; other default
 names are skipped until they are implemented.
 """
 from __future__ import annotations
@@ -29,7 +29,7 @@ from pymodaq_gui.plotting.data_viewers.base import ViewerBase
 
 from pymodaq.control_modules.devices.capabilities import Quantity
 from pymodaq.control_modules.devices.controller import Controller
-from pymodaq.control_modules.devices.hardware_registry import HardwareKey, HardwareRegistry
+from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 from pymodaq.control_modules.devices.gui.instrument_bar import InstrumentBar
 from pymodaq.control_modules.devices.gui.quantity_row import QuantityRow
 from pymodaq.control_modules.devices.gui.quantity_viewer import QuantityViewer
@@ -37,14 +37,14 @@ from pymodaq.control_modules.devices.gui.utils import (  # noqa: F401 - SLIDER_W
     ACTION_WIDTH, DISPLAY_WIDTH, INSTRUMENT_TOOLBAR, SLIDER_WIDTH, VALUE_WIDTH, _caption, caption_width,
     _viewer_type, row_action_count)  # are imported from here by tests and examples
 
-__all__ = ['HardwareModule']
+__all__ = ['DeviceWindow']
 
 config = Config()
 
-# Default from config_template.toml's [hardware_module] section; stays a plain module global (not
+# Default from config_template.toml's [device_window] section; stays a plain module global (not
 # inlined where used) so a test can still monkeypatch it directly. Settling's own SETTLE_POLL_MS and
 # SETTLE_TIMEOUT_S live in controller.py, next to the watch they configure.
-DEFAULT_GRAB_PERIOD_MS = config('pymodaq', 'hardware_module', 'grab_period_ms')
+DEFAULT_GRAB_PERIOD_MS = config('pymodaq', 'device_window', 'grab_period_ms')
 
 
 class _ViewDock(QtWidgets.QDockWidget):
@@ -57,7 +57,7 @@ class _ViewDock(QtWidgets.QDockWidget):
         self.closed.emit()
 
 
-class HardwareModule(QtWidgets.QMainWindow, ActionManager):
+class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
     """One device: instrument toolbar on top, channel toolbars in a dock on the left.
 
     Parameters
@@ -72,15 +72,15 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
         Registry to attach to. Defaults to the process-wide one.
     grab_period_ms :
         Polling period of a grabbed channel. Defaults to config_template.toml's
-        ``[hardware_module] grab_period_ms``.
+        ``[device_window] grab_period_ms``.
     """
 
-    def __init__(self, key: HardwareKey, plugin_class: type, params_state: dict | None = None,
-                 registry: HardwareRegistry | None = None, parent: QtWidgets.QWidget | None = None,
+    def __init__(self, key: DeviceKey, plugin_class: type, params_state: dict | None = None,
+                 registry: DeviceRegistry | None = None, parent: QtWidgets.QWidget | None = None,
                  grab_period_ms: float = DEFAULT_GRAB_PERIOD_MS):
         QtWidgets.QMainWindow.__init__(self, parent)
         ActionManager.__init__(self)
-        self._registry = registry if registry is not None else HardwareRegistry.get()
+        self._registry = registry if registry is not None else DeviceRegistry.get()
         self._key = key
         self._attached = True
         self._grab_period_ms = grab_period_ms
@@ -121,7 +121,7 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
     def _build_settings(self) -> None:
         """The instrument's settings tree in a dock, shown and hidden by its Settings button.
 
-        Edits go to the hardware thread through the :class:`Controller`'s own relay, wired once on
+        Edits go to the device thread through the :class:`Controller`'s own relay, wired once on
         the shared :class:`Controller` - not here: every window sharing a device edits the same
         settings tree, so a per-window connection would double up (or N-tuple up) a single edit.
         """
@@ -280,7 +280,7 @@ class HardwareModule(QtWidgets.QMainWindow, ActionManager):
     # ── Device ───────────────────────────────────────────────────────────────
 
     def initialize(self) -> None:
-        """Open the device on its hardware thread. The status line reports the result."""
+        """Open the device on its device thread. The status line reports the result."""
         self.instrument.initialize()
 
     def _uncheck_grabs(self) -> None:

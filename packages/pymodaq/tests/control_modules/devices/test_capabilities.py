@@ -89,9 +89,9 @@ class TestValidation:
 
     def test_a_shape_of_any_dimension_is_allowed_here(self):
         # Quantity itself has no opinion on dimensionality - it's pure declaration, with no
-        # consumer in view. HardwareModule (a separate, Qt-aware consumer) only has
+        # consumer in view. DeviceWindow (a separate, Qt-aware consumer) only has
         # Viewer0D/Viewer1D/Viewer2D wired up today and rejects anything past 2D on its own side,
-        # at its own construction time - see test_hardware_module.py - rather than this layer
+        # at its own construction time - see test_device_window.py - rather than this layer
         # baking in one particular consumer's current limitation.
         assert measurement(shape=(4, 4, 3)).shape == (4, 4, 3)
 
@@ -207,7 +207,7 @@ class TestToolbarWidgets:
         # read/snap are the same one-shot representation (scalar vs array), not independent
         # companion widgets - nothing else stopped ui_add=('snap',) from doubling up on a scalar
         # measurement's own default 'read', which produced two toolbar buttons wired to the same
-        # action id (see hardware_module.py's _add_read_action).
+        # action id (see device_window.py's _add_read_action).
         with pytest.raises(ValueError, match='never both at once'):
             toolbar_widgets(measurement(ui_add=('snap',)))
 
@@ -252,10 +252,10 @@ class TestToolbarWidgets:
 
 
 class TestWidgetClass:
-    """widget_class= substitutes the Qt class HardwareModule builds for a control's representation.
+    """widget_class= substitutes the Qt class DeviceWindow builds for a control's representation.
     Only a type/compatibility check happens here - capabilities.py stays Qt-free on purpose, so the
-    real "does it expose the right property and signal" check happens in HardwareModule, where Qt is
-    actually in scope (see RepresentationRule in hardware_module.py)."""
+    real "does it expose the right property and signal" check happens in DeviceWindow, where Qt is
+    actually in scope (see RepresentationRule in device_window.py)."""
 
     def test_a_class_is_accepted_on_a_control(self):
         q = control(lo=0, hi=1, widget_class=object)
@@ -595,8 +595,8 @@ class TestQuantityDescriptor:
 
 class TestPreSetPostSet:
     """pre_set=/post_set= are optional hooks around a control's write; the unconditional storage
-    they wrap (plugin.<name> = value after a successful write) is HardwareThread.request_write's
-    job, not Quantity's/Capabilities' - see test_hardware_thread.py for that sequencing. This class
+    they wrap (plugin.<name> = value after a successful write) is DeviceThread.request_write's
+    job, not Quantity's/Capabilities' - see test_device_thread.py for that sequencing. This class
     only covers declaration and validation."""
 
     def test_neither_is_set_by_default(self):
@@ -1090,7 +1090,7 @@ class TestApplyWriteToASetting:
             self.committed.append((param.name(), param.value()))
 
     def _open(self):
-        from pymodaq.control_modules.devices.hardware_thread import make_plugin_settings
+        from pymodaq.control_modules.devices.device_thread import make_plugin_settings
         settings = make_plugin_settings(self.Device)
         return self.Device(), Capabilities.from_device(self.Device), settings
 
@@ -1124,7 +1124,7 @@ class TestApplyWriteToASetting:
 
 
 class TestStorePushedReadings:
-    """Outside the hardware thread, a pushed reading lands on the plugin's own attribute."""
+    """Outside the device thread, a pushed reading lands on the plugin's own attribute."""
 
     class Sensor:
         level = measurement(units='V', push=True)

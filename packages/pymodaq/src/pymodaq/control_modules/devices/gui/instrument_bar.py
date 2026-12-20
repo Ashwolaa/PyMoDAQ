@@ -99,11 +99,11 @@ class InstrumentBar(QObject, ActionManager):
         self.deleteLater()
 
     def initialize(self) -> None:
-        """Open the device on its hardware thread. The status line reports the result."""
+        """Open the device on its device thread. The status line reports the result."""
         self.controller.open_device()
 
     def close_device(self) -> None:
-        """Close the device on its hardware thread, after :attr:`about_to_close`."""
+        """Close the device on its device thread, after :attr:`about_to_close`."""
         self.about_to_close.emit()
         self.controller.close_device()
 

@@ -55,7 +55,7 @@ class DeviceInfo:
     device: str  # its discovery name, see pymodaq.control_modules.devices.discovery
     controller_id: int = 0
     do_init: bool = True
-    settings_state: dict | None = None  # for HardwareRegistry.attach's params_state
+    settings_state: dict | None = None  # for DeviceRegistry.attach's params_state
     in_use: set[str] = field(default_factory=set)  # the rows shown, by the name of the quantity heading each
     names: dict[str, str] = field(default_factory=dict)  # the names given to rows, by the quantity heading each
     quantity_settings: dict[str, dict[str, object]] = field(default_factory=dict)  # by heading quantity, then name

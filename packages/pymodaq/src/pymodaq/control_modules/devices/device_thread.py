@@ -1,7 +1,7 @@
-"""HardwareThread owns one plugin and serialises all access to it.
+"""DeviceThread owns one plugin and serialises all access to it.
 
-One ``HardwareThread`` lives in a dedicated ``QThread`` (see
-:class:`~pymodaq.control_modules.devices.hardware_registry.HardwareRegistry`).
+One ``DeviceThread`` lives in a dedicated ``QThread`` (see
+:class:`~pymodaq.control_modules.devices.device_registry.DeviceRegistry`).
 Requests from GUI subscribers arrive as queued slot calls, so the plugin is never
 called from two threads at once.
 
@@ -29,7 +29,7 @@ from qtpy.QtCore import QObject, QSignalBlocker, QTimer, Signal, Slot
 
 logger = set_logger(get_module_name(__file__))
 
-__all__ = ['HardwareThread', 'make_plugin_settings']
+__all__ = ['DeviceThread', 'make_plugin_settings']
 
 
 def make_plugin_settings(plugin_class: type, params_state: dict | None = None) -> Any:
@@ -69,11 +69,11 @@ def _schedule_once(timer: QTimer, period_ms: float) -> None:
     timer.start()
 
 
-class HardwareThread(QObject):
-    """Owns the plugin instance and its settings tree; runs in the hardware thread.
+class DeviceThread(QObject):
+    """Owns the plugin instance and its settings tree; runs in the device thread.
 
     Signals fire in the GUI thread through Qt's queued delivery.  Slots run in the
-    hardware thread's event loop.
+    device thread's event loop.
 
     Attributes
     ----------
@@ -90,7 +90,7 @@ class HardwareThread(QObject):
     _subscribers : dict[str, list[Subscription]]
         Channel name -> the open subscriptions currently reading it.
     _device_ident : int or None
-        The hardware thread's ``threading.get_ident()``, recorded by :meth:`ini_hardware` and
+        The device thread's ``threading.get_ident()``, recorded by :meth:`ini_hardware` and
         checked by :meth:`is_device_thread`.
     _pushed : set[str]
         Names of measurements declared ``push=True``: delivered through :meth:`_push_reading`
@@ -154,7 +154,7 @@ class HardwareThread(QObject):
     # ── Plugin lifecycle ─────────────────────────────────────────────────────
 
     def is_device_thread(self) -> bool:
-        """True when called on the hardware thread. Safe from any Python thread."""
+        """True when called on the device thread. Safe from any Python thread."""
         return threading.get_ident() == self._device_ident
 
     @Slot(object)
@@ -317,7 +317,7 @@ class HardwareThread(QObject):
     # ── Pushed readings ──────────────────────────────────────────────────────
 
     def _push_reading(self, channel: str, data: object) -> None:
-        """Called by the plugin from any thread, e.g. an SDK callback. The reading is queued to the hardware thread."""
+        """Called by the plugin from any thread, e.g. an SDK callback. The reading is queued to the device thread."""
         self._push_requested.emit(channel, data, time.time())
 
     @Slot(str, object, float)
