@@ -228,7 +228,21 @@ class DeviceThread(QObject):
         :meth:`_on_plugin_settings_changed` as if the plugin had changed it itself; nothing else
         would tell that measurement's own subscribers/toolbar about a dock-originated edit
         otherwise.
+
+        ``'activated'`` is a click on a settings-tree button (``'action'``/``'action_led'``): this
+        tree's own button is activated, outside the blocker, so the plugin's ``sigActivated``
+        handlers run here and what they set (an LED, a value) goes back to the GUI like any
+        plugin-driven change. A toggle's *data* is ``{'checked': bool}``, set before activating.
         """
+        if change == 'activated':
+            param = self._plugin_settings.child(*path)
+            if data is not None and 'checked' in data:
+                param.opts['checked'] = data['checked']
+            param.activate()
+            commit = getattr(self._plugin, 'commit_settings', None)
+            if commit is not None:
+                commit(param)
+            return
         with QSignalBlocker(self._plugin_settings):
             param = self._plugin_settings.child(*path) if path else self._plugin_settings
             apply_param_change(param, data, change)
