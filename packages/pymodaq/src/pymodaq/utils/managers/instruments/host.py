@@ -255,6 +255,7 @@ class DeviceHost(QObject):
         model.instrument_added.connect(self._on_instrument_added)
         model.instrument_removed.connect(self._on_instrument_removed)
         model.in_use_changed.connect(self._on_in_use_changed)
+        model.quantities_changed.connect(self._on_quantities_changed)
         model.placement_changed.connect(self._on_placement_changed)
         model.row_name_changed.connect(self._on_row_name_changed)
         model.row_switched.connect(self._on_row_switched)
@@ -289,6 +290,11 @@ class DeviceHost(QObject):
             self._remove_row(device, head)
         for head in instrument.row_heads:  # the controller is shared: another experiment gets its own timeouts
             instrument.controller.set_timeout(head, None)
+        for quantity in instrument.controller.setting_quantities:  # and its own settings made quantities
+            try:
+                instrument.controller.remove_setting_quantity(quantity.name)
+            except RuntimeError as error:  # driven by a run still: it stays
+                logger.warning(f'{instrument.title}: {quantity.name!r} stays a quantity: {error}')
         instrument.settings_requested = None
         self._close_device_dock(device)
         # Undo what was built for it: its slots capture the device (and the host), and PySide6 hides the slots a
@@ -577,6 +583,23 @@ class DeviceHost(QObject):
             if instrument.title == title and name in device.quantities:
                 return device, name
         return None, None
+
+    def _on_quantities_changed(self, instrument: DeviceInstrument, added_keys: list, removed_keys: list) -> None:
+        """A settings entry made a quantity of a device, or no longer: the rows of the removed ones go (before the
+        quantities are forgotten), the added ones get their timeout; their rows follow in_use_changed"""
+        device = self._devices.get(instrument)
+        if device is None:
+            return
+        for key in removed_keys:
+            head = split_key(key)[1]
+            if head in device.rows:
+                self._remove_row(device, head)
+            self._close_quantity_settings(device, head)
+            device.placed.pop(head, None)
+        caps = instrument.controller.capabilities
+        device.quantities = {q.name: q for q in caps.measurements + caps.controls}
+        for key in added_keys:
+            self._apply_timeout(device, split_key(key)[1])
 
     def _on_in_use_changed(self, key: str, _used: bool) -> None:
         device, head = self._device_of_key(key)

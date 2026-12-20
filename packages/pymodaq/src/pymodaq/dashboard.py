@@ -1197,8 +1197,9 @@ class DashBoard(CustomApp, LECOComponentMixin):
                 continue
             if shared:
                 self._warn_other_connection(info.title, controller, state)
+            pending = self._add_setting_quantities(info.title, controller, info.setting_quantities)
             instrument = DeviceInstrument(controller, info.title, controller_id=info.controller_id,
-                                          open_at_load=info.do_init)
+                                          open_at_load=info.do_init, pending_setting_quantities=pending)
             names = {item.name for item in instrument.items}
             vanished = sorted(info.in_use - names)
             if vanished:
@@ -1214,6 +1215,23 @@ class DashBoard(CustomApp, LECOComponentMixin):
                 instrument.initialize(True)
             added.append(instrument)
         return added
+
+    def _add_setting_quantities(self, title: str, controller, setting_quantities: dict[str, str]) -> dict[str, str]:
+        """Make the settings entries of the experiment quantities of the device *title*; returns those its settings
+        don't hold yet (added by the plugin when it opens: tried again then)"""
+        from pymodaq.control_modules.devices.setting_domain import count_param_entries, params_of
+        pending = {}
+        for name, access in setting_quantities.items():
+            if name in [q.name for q in controller.setting_quantities]:
+                continue  # the controller is shared, another device made it one already
+            if count_param_entries(params_of(controller.settings), name) == 0:
+                pending[name] = access
+                continue
+            try:
+                controller.add_setting_quantity(name, access)
+            except ValueError as error:
+                logger.warning(f'{title}: the setting {name!r} is no longer used as a quantity: {error}')
+        return pending
 
     def _write_back_connection(self, title: str, controller) -> None:
         """Write the connection settings of the device *title* in the loaded experiment when they change
@@ -1350,6 +1368,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.instruments_model.row_name_changed.connect(self._device_row_name_changed)
         self.instruments_model.legacy_detail_changed.connect(self._legacy_detail_changed)
         self.instruments_model.quantity_setting_changed.connect(self._quantity_setting_changed)
+        self.instruments_model.quantities_changed.connect(self._device_quantities_changed)
         self.instruments_model.open_at_load_changed.connect(self._device_open_at_load_changed)
 
     def _show_device_source(self, key: str) -> None:
@@ -1362,6 +1381,16 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     def _log_device_message(self, text: str) -> None:
         self.update_status(text, log_type='log')
+
+    def _device_quantities_changed(self, instrument, _added: list, _removed: list) -> None:
+        """A settings entry made a quantity of a device, or no longer: written in the loaded experiment (not for a
+        device being removed: its choice stays in the experiment)"""
+        from pymodaq.utils.managers.instruments.model import quantity_label
+        if self.experiment_manager is None or instrument not in self.instruments_model.instruments:
+            return
+        self.experiment_manager.set_device_setting_quantities(
+            instrument.title, {q.name: (q.access.value, quantity_label(q))
+                               for q in instrument.controller.setting_quantities})
 
     def _quantity_setting_changed(self, key: str, name: str, value) -> None:
         if self.experiment_manager is not None:

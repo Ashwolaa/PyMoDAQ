@@ -639,6 +639,24 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         if entry is not None:
             set_quantity_setting_in_entry(entry, head, name, value)
 
+    def set_device_setting_quantities(self, title: str, quantities: dict[str, tuple[str, str]]):
+        """Write the settings entries made quantities of the device *title* in the loaded experiment, as unsaved
+        changes
+
+        Parameters
+        ----------
+        title : str
+            The device's title
+        quantities : dict
+            By name: (``'control'`` or ``'measurement'``, label)
+        """
+        from pymodaq.utils.managers.experiment.devices import set_setting_quantities_in_entry
+        if self._loaded is None:
+            return
+        entry = device_entry_of(self._loaded, title)
+        if entry is not None:
+            set_setting_quantities_in_entry(entry, quantities)
+
     def get_entry_folder(self, **kwargs_to_entry_folder) -> Path:
         """Get the folder path where the managed entries are stored."""
         return get_set_experiment_path()

@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 from pyqtgraph.parametertree import ParameterTree
-from qtpy import QtWidgets
+from qtpy import QtCore, QtWidgets
 from qtpy.QtCore import QObject, Signal
 
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.utils.styling import ThemeColor
 
 from pymodaq.control_modules.enums import ActionIconNames
+from pymodaq.control_modules.devices.capabilities import Access, quantity_for_setting, quantity_from_setting
 from pymodaq.control_modules.devices.controller import Controller
+from pymodaq.control_modules.devices.setting_domain import params_of
 from pymodaq.control_modules.devices.gui.utils import INSTRUMENT_TOOLBAR
 
 __all__ = ['InstrumentBar']
@@ -79,6 +81,8 @@ class InstrumentBar(QObject, ActionManager):
         if self._settings_tree is None:
             self._settings_tree = ParameterTree(showHeader=False)
             self._settings_tree.setParameters(self.controller.settings, showTop=False)
+            self._settings_tree.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
+            self._settings_tree.customContextMenuRequested.connect(self._show_setting_menu)
             if self._connection_hidden:
                 self._hide_connection_items()
         return self._settings_tree
@@ -112,6 +116,43 @@ class InstrumentBar(QObject, ActionManager):
             self.initialize()
         else:
             self.close_device()
+
+    def setting_menu_entries(self, setting: str) -> list[tuple[str, object]]:
+        """The (text, callable) entries of the settings tree's menu on the entry *setting*: make it a quantity of the
+        device, as a control or a measurement, or stop; none for an entry that cannot be one"""
+        controller = self.controller
+        if setting in [q.name for q in controller.setting_quantities]:
+            return [('Stop using as a quantity', lambda: self._change_quantities(
+                controller.remove_setting_quantity, setting))]
+        caps = controller.capabilities
+        quantities = caps.measurements + caps.controls
+        if setting in [q.name for q in quantities] or quantity_for_setting(quantities, setting) is not None:
+            return []  # a quantity already, or backing one
+        try:
+            quantity_from_setting(params_of(controller.settings), setting, Access.CONTROL)
+        except ValueError:
+            return []
+        return [(f'Use as a {access.value}', lambda access=access: self._change_quantities(
+                    controller.add_setting_quantity, setting, access))
+                for access in (Access.CONTROL, Access.MEASUREMENT)]
+
+    def _change_quantities(self, change, *args) -> None:
+        try:
+            change(*args)
+        except (ValueError, RuntimeError) as error:  # OwnershipError is a RuntimeError
+            self.show_message(str(error))
+
+    def _show_setting_menu(self, pos) -> None:
+        item = self._settings_tree.itemAt(pos)
+        param = getattr(item, 'param', None)
+        entries = self.setting_menu_entries(param.name()) if param is not None else []
+        if not entries:
+            return
+        menu = QtWidgets.QMenu(self._settings_tree)
+        for text, callback in entries:
+            menu.addAction(text).triggered.connect(lambda _checked=False, callback=callback: callback())
+        menu.exec(self._settings_tree.viewport().mapToGlobal(pos))
+        menu.deleteLater()
 
     def show_message(self, text: str) -> None:
         self.status_label.setText(text)

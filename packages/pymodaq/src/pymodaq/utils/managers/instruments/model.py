@@ -185,9 +185,10 @@ class DeviceInstrument(Instrument):
     """
 
     about_to_close = Signal()
+    quantities_changed = Signal(list, list)  # (heads of the rows added, names of the quantities removed)
 
     def __init__(self, controller: Controller, title: str, controller_id: int = 0, open_at_load: bool = True,
-                 parent: QObject | None = None) -> None:
+                 pending_setting_quantities: dict[str, str] | None = None, parent: QObject | None = None) -> None:
         super().__init__(title, parent)
         self.controller = controller
         self.controller_id = controller_id
@@ -198,18 +199,10 @@ class DeviceInstrument(Instrument):
         self._opening = False  # an opening asked, its result not come yet
         self._open_failed = False  # the last opening failed
         self._failed: set[str] = set()
-        caps = controller.capabilities
-        heads, merged_into = caps.rows()
-        self.row_heads: list[str] = [q.name for q in heads]  # the quantities heading a row, in order
-        self._channels: dict[str, list[str]] = {}  # by head: the quantities its row shows
-        for head in heads:
-            self._channels[head.name] = [head.name] + ([head.readback] if head.readback else []) + \
-                [merged.name for merged in merged_into.get(head.name, [])]
-        self._row_of = {name: head for head, names in self._channels.items() for name in names}
-        for quantity in caps.measurements + caps.controls:
-            self.items.append(Item(key=quantity_key(title, quantity.name), name=quantity.name,
-                                   label=quantity_label(quantity), role=quantity_role(quantity), instrument=self,
-                                   tickable=quantity.name in self._channels))
+        # settings entries to make quantities once the device is open (the plugin adds them in open()): by name
+        self.pending_setting_quantities: dict[str, str] = dict(pending_setting_quantities or {})
+        self._build_items()
+        self._connect(controller.quantities_changed, self._on_quantities_changed)
 
         self._connect(controller.device_status, self._on_status)
         self._connect(controller.device_error, self._on_device_error)
@@ -221,6 +214,32 @@ class DeviceInstrument(Instrument):
         self._connect(controller.subscribe_requested, self._on_subscribe_requested)
         self._connect(controller.poll_stopped, self._refresh)
         self._refresh_all()
+
+    def _build_items(self) -> None:
+        """Its rows and items, from its controller's quantities as they are now"""
+        caps = self.controller.capabilities
+        heads, merged_into = caps.rows()
+        self.row_heads: list[str] = [q.name for q in heads]  # the quantities heading a row, in order
+        self._channels: dict[str, list[str]] = {}  # by head: the quantities its row shows
+        for head in heads:
+            self._channels[head.name] = [head.name] + ([head.readback] if head.readback else []) + \
+                [merged.name for merged in merged_into.get(head.name, [])]
+        self._row_of = {name: head for head, names in self._channels.items() for name in names}
+        self.items = [Item(key=quantity_key(self.title, quantity.name), name=quantity.name,
+                           label=quantity_label(quantity), role=quantity_role(quantity), instrument=self,
+                           tickable=quantity.name in self._channels)
+                      for quantity in caps.measurements + caps.controls]
+
+    def _on_quantities_changed(self, _added: list, _removed: list) -> None:
+        """A settings entry made a quantity, or no longer (see Controller.add_setting_quantity): its rows and items
+        follow, then :attr:`quantities_changed` says which"""
+        old_heads, old_names = set(self.row_heads), {item.name for item in self.items}
+        self._build_items()
+        names = {item.name for item in self.items}
+        self._failed &= names
+        self._refresh_all()
+        self.quantities_changed.emit([head for head in self.row_heads if head not in old_heads],
+                                     sorted(old_names - names))
 
     @property
     def initialized(self) -> bool:
@@ -295,6 +314,20 @@ class DeviceInstrument(Instrument):
         self._device_error = False
         self._failed.clear()
         self._refresh_all()
+        if connected and self.pending_setting_quantities:
+            self._add_pending_setting_quantities()
+
+    def _add_pending_setting_quantities(self) -> None:
+        """The settings entries of the experiment the plugin added in open(): made quantities now (the device thread
+        sends the entries it added before its status, in order, so the settings tree holds them already). One it
+        still lacks stays pending, for the next opening."""
+        for name, access in list(self.pending_setting_quantities.items()):
+            try:
+                self.controller.add_setting_quantity(name, access)
+            except ValueError as error:
+                logger.warning(f'{self.title}: the setting {name!r} cannot be used as a quantity yet: {error}')
+                continue
+            del self.pending_setting_quantities[name]
 
     def _on_device_error(self, _message: str) -> None:
         self._device_error = True
@@ -477,6 +510,7 @@ class InstrumentsModel(QObject):
     row_switched = Signal(str, str)  # (old row key, new row key): a row now shows another quantity, see switch_row
     details_changed = Signal(object)  # a LegacyInstrument whose details changed
     open_at_load_changed = Signal(str, bool)  # (device title, open at load)
+    quantities_changed = Signal(object, list, list)  # (DeviceInstrument, row keys added, quantity keys removed)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -486,6 +520,7 @@ class InstrumentsModel(QObject):
         self._names: dict[str, str] = {}  # the names given to device rows, by row key (see set_row_name)
         self._quantity_settings: dict[str, dict[str, object]] = {}  # the settings set, by row key, then by name
         self._status_slots: dict[Instrument, Callable[[], None]] = {}  # undone on remove
+        self._quantities_slots: dict[Instrument, Callable] = {}  # the same, for a device's quantities_changed
 
     # ── Instruments ──────────────────────────────────────────────────────────
 
@@ -554,6 +589,10 @@ class InstrumentsModel(QObject):
                         logger.warning(f'{key}: the setting {name!r} is not known, dropped')
         self._status_slots[instrument] = lambda instrument=instrument: self.instrument_changed.emit(instrument)
         instrument.status_changed.connect(self._status_slots[instrument])
+        if isinstance(instrument, DeviceInstrument):
+            self._quantities_slots[instrument] = lambda added, removed, device=instrument: \
+                self._on_quantities_changed(device, added, removed)
+            instrument.quantities_changed.connect(self._quantities_slots[instrument])
         instrument.item_changed.connect(self.item_changed)
         self.instrument_added.emit(instrument)
         return instrument
@@ -569,6 +608,8 @@ class InstrumentsModel(QObject):
             self._quantity_settings.pop(item.key, None)
         self.instrument_removed.emit(instrument)
         instrument.status_changed.disconnect(self._status_slots.pop(instrument))
+        if instrument in self._quantities_slots:
+            instrument.quantities_changed.disconnect(self._quantities_slots.pop(instrument))
         instrument.item_changed.disconnect(self.item_changed)
         instrument.dispose()
 
@@ -615,6 +656,21 @@ class InstrumentsModel(QObject):
         """The keys in use, of *instrument* only if given"""
         items = self.items() if instrument is None else instrument.items
         return [item.key for item in items if self._in_use.get(item.key, False)]
+
+    def _on_quantities_changed(self, device: DeviceInstrument, added_heads: list, removed: list) -> None:
+        """A device's quantities changed: the state of the removed ones goes, the rows added get a placement and
+        are shown (the user asked for them), and :attr:`quantities_changed` tells the panel and the host"""
+        removed_keys = [quantity_key(device.title, name) for name in removed]
+        added_keys = [quantity_key(device.title, head) for head in added_heads]
+        for key in added_keys:
+            self._placement[key] = Placement.COMMON
+            self._in_use[key] = False
+        self.quantities_changed.emit(device, added_keys, removed_keys)  # the host takes the rows down first
+        for key in removed_keys:
+            for state in (self._in_use, self._placement, self._names, self._quantity_settings):
+                state.pop(key, None)
+        for key in added_keys:
+            self.set_in_use(key, True)
 
     def set_in_use(self, key: str, used: bool) -> None:
         item = self.item(key)

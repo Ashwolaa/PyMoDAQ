@@ -114,6 +114,29 @@ def test_a_timeout_is_kept_through_an_xml_round_trip(stage_installed, tmp_path):
     assert devices_from_experiment(loaded)[0].quantity_settings == {'x': {'timeout': 2.5}}
 
 
+def test_settings_made_quantities_are_written_with_their_rows_and_kept_through_xml(stage_installed, tmp_path):
+    from pymodaq.utils.managers.experiment.devices import (
+        set_quantity_setting_in_entry, set_row_name_in_entry, set_setting_quantities_in_entry)
+    settings = experiment()
+    group = settings.child(DEVICE_GROUP)
+    group.addNew('stage')
+    entry = group.children()[0]
+    set_setting_quantities_in_entry(entry, {'speed': ('control', 'Speed')})
+    assert entry.child('quantities', 'speed').value()  # its row, shown
+    set_row_name_in_entry(entry, 'speed', 'Velocity')
+    set_quantity_setting_in_entry(entry, 'speed', 'timeout', 3.0)
+    path = tmp_path / 'with_a_setting_quantity.xml'
+    ioxml.parameter_to_xml_file(settings, path)
+    [info] = devices_from_experiment(Parameter.create(**ioxml.xml_file_to_parameter_dict(path)))
+    assert info.setting_quantities == {'speed': 'control'}
+    assert 'speed' in info.in_use and info.names == {'speed': 'Velocity'}
+    assert info.quantity_settings == {'speed': {'timeout': 3.0}}
+    set_setting_quantities_in_entry(entry, {})  # no longer: its lines go
+    [info] = devices_from_experiment(settings)
+    assert (info.setting_quantities, info.names, info.quantity_settings) == ({}, {}, {})
+    assert 'speed' not in [child.name() for child in entry.child('quantities').children()]
+
+
 def test_an_entry_saved_before_row_names_gets_them_when_one_is_given(stage_installed):
     from pymodaq.utils.managers.experiment.devices import set_row_name_in_entry
     settings = experiment()
