@@ -21,7 +21,9 @@ from pymodaq_utils.logger import set_logger, get_module_name
 
 from pymodaq_gui.parameter.utils import apply_param_change, get_param_from_name, serialize_child_added
 
-from pymodaq.control_modules.devices.capabilities import Access, Capabilities, Quantity, quantity_for_setting
+from pymodaq.control_modules.devices.capabilities import (
+    Access, Capabilities, Quantity, quantity_for_setting, quantity_from_setting)
+from pymodaq.control_modules.devices.setting_domain import params_of
 from pymodaq.control_modules.devices.subscription import Subscription
 
 __all__ = ['Controller', 'controller_class', 'Listener', 'Owner', 'Ownership', 'OwnershipError']
@@ -172,11 +174,15 @@ class Controller(QObject):
     ownership_lost = Signal(list, str, str)    # (names, previous owner, new owner): a forced takeover
     poll_stopped = Signal(str)                 # a poll ended: stop_poll, a release, a takeover (not a disconnect)
     step_requested = Signal(int, list)         # → thread.read_step: (token, names)
+    extras_requested = Signal(list)            # → thread.set_extra_quantities: the settings made quantities, as dicts
+    quantities_changed = Signal(list, list)    # (quantities added, names removed): a setting made a quantity, or no longer
     step_done = Signal(int, dict, list)        # a read_step completed: (token, readings by name, missing names)
 
     def __init__(self, thread, settings, capabilities: Capabilities, parent: QObject | None = None):
         super().__init__(parent)
         self.capabilities = capabilities
+        self._declared = capabilities  # what the device class declares (or its instance reported after open)
+        self._extras: list[Quantity] = []  # the settings entries made quantities, see add_setting_quantity
         self.settings = settings
         self.thread = thread
         self._connected = False
@@ -211,6 +217,7 @@ class Controller(QObject):
         self.subscribe_requested.connect(thread.subscribe)
         self.unsubscribe_requested.connect(thread.unsubscribe)
         self.settings_update_requested.connect(thread.update_settings)
+        self.extras_requested.connect(thread.set_extra_quantities)
         self.open_requested.connect(thread.open_with)
         self.close_requested.connect(thread.close_hardware)
         self.settings.sigTreeStateChanged.connect(self._relay_settings_change)
@@ -252,7 +259,8 @@ class Controller(QObject):
 
     def _on_instance_capabilities(self, capabilities: Capabilities) -> None:
         """Keep the capabilities the plugin reported after open, for introspection. Attributes stay class-level."""
-        self.capabilities = capabilities
+        self._declared = capabilities
+        self.capabilities = self._with_extras(self._extras)
 
     def _on_device_settings_changed(self, path: list, data: object, change: str) -> None:
         """Apply a setting the plugin changed itself. The flag stops it looping back as a GUI edit.
@@ -269,7 +277,7 @@ class Controller(QObject):
         """
         self._syncing_from_device = True
         try:
-            param = self.settings.child(*path)
+            param = self.settings.child(*path) if path else self.settings  # [] : an entry added at the top
             apply_param_change(param, data, change)
             if change == 'value':
                 quantity = quantity_for_setting(self.capabilities.controls, path[-1]) if path else None
@@ -398,6 +406,68 @@ class Controller(QObject):
             if quantity.name == name:
                 return quantity
         return None
+
+    # ── Settings made quantities: chosen at run time, on top of the declared ones ──
+
+    @property
+    def setting_quantities(self) -> list[Quantity]:
+        """The quantities made of settings entries with :meth:`add_setting_quantity`, in the order added."""
+        return list(self._extras)
+
+    def add_setting_quantity(self, setting: str, access: Access | str = Access.CONTROL) -> Quantity:
+        """Make the settings entry named *setting* a quantity of the device: a control (*access*) written
+        and read in the settings tree, or a measurement sent on each change of the entry (see
+        :func:`~pymodaq.control_modules.devices.capabilities.quantity_from_setting`). It is driven by name
+        (``write``, ``read``, ``poll``...): it has no property. Emits ``quantities_changed([quantity], [])``.
+
+        Raises ValueError if the entry cannot be one (missing, ambiguous, no range or values), or if its
+        name or the entry is already a quantity's.
+        """
+        quantity = quantity_from_setting(params_of(self.settings), setting, access)
+        if self._quantity_named(quantity.name) is not None:
+            raise ValueError(f'{quantity.name!r} is already a quantity of this device')
+        used_by = quantity_for_setting(self.capabilities.measurements + self.capabilities.controls, setting)
+        if used_by is not None:
+            raise ValueError(f'the settings entry {setting!r} is already the quantity {used_by.name!r}')
+        extras = self._extras + [quantity]
+        self.capabilities = self._with_extras(extras)
+        self._extras = extras
+        self.extras_requested.emit([q.to_dict() for q in extras])
+        quantity = self._quantity_named(quantity.name)
+        self.quantities_changed.emit([quantity], [])
+        return quantity
+
+    def remove_setting_quantity(self, name: str) -> None:
+        """Stop using the settings entry made the quantity *name* as one: its poll stops, its listeners get
+        nothing more. Emits ``quantities_changed([], [name])``.
+
+        Raises ValueError if *name* is not a settings entry made a quantity (a declared quantity stays),
+        OwnershipError while someone drives it.
+        """
+        if name not in [q.name for q in self._extras]:
+            raise ValueError(f'{name!r} is not a settings entry made a quantity')
+        if name in self._owners:
+            raise OwnershipError(self._driven_by(name, self._owners[name]))
+        self._stop_poll(name)
+        self._end_settle_watch(name)
+        for kind in ('write', 'read'):
+            self._stop_timeout(kind, name)
+        self._listeners.pop(name, None)
+        self._last_values.pop(name, None)
+        self._timeout_overrides.pop(name, None)
+        self._extras = [q for q in self._extras if q.name != name]
+        self.capabilities = self._with_extras(self._extras)
+        self.extras_requested.emit([q.to_dict() for q in self._extras])
+        self.quantities_changed.emit([], [name])
+
+    def _with_extras(self, extras: list[Quantity]) -> Capabilities:
+        """The declared capabilities with *extras* on top, resolved against the live settings tree (entries
+        the plugin added in open() included). Raises ValueError as building any Capabilities does."""
+        declared = self._declared
+        return Capabilities(
+            measurements=declared.measurements + [q for q in extras if q.access is Access.MEASUREMENT],
+            controls=declared.controls + [q for q in extras if q.access is Access.CONTROL],
+            params=params_of(self.settings))
 
     # ── Timeouts: one QTimer per (kind, name), started on request, stopped by whichever answer ──
     #

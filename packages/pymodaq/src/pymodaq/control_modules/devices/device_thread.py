@@ -21,7 +21,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from pymodaq.control_modules.devices.capabilities import Capabilities, apply_write
+from pymodaq.control_modules.devices.capabilities import Access, Capabilities, Quantity, apply_write
 from pymodaq.control_modules.devices.subscription import Subscription
 from pymodaq_gui.parameter.utils import apply_param_change, get_param_from_name, serialize_child_added
 from pymodaq_utils.logger import set_logger, get_module_name
@@ -132,7 +132,13 @@ class DeviceThread(QObject):
         self._timers: dict[float, QTimer] = {}
         self._subscribers: dict[str, list[Subscription]] = {}
         self._device_ident: int | None = None
-        caps = Capabilities.from_device(plugin_class)
+        self._declared = Capabilities.from_device(plugin_class)
+        self._index(self._declared)
+        self._push_requested.connect(self._on_push_requested)
+
+    def _index(self, caps: Capabilities) -> None:
+        """What the thread looks up by channel name, from *caps*: the declared quantities, plus the settings
+        the user made quantities (:meth:`set_extra_quantities`)."""
         self._caps = caps
         self._pushed: set[str] = {q.name for q in caps.measurements if q.push}
         self._get_of: dict[str, Callable] = {q.name: q.get for q in caps.measurements + caps.controls if q.get}
@@ -149,7 +155,15 @@ class DeviceThread(QObject):
         self._actions_of: dict[str, dict[str, Any]] = {
             q.name: dict(q.actions) for q in caps.measurements + caps.controls if q.actions
         }
-        self._push_requested.connect(self._on_push_requested)
+
+    @Slot(list)
+    def set_extra_quantities(self, extras: list) -> None:
+        """The quantities the user made of settings entries, as :meth:`Quantity.to_dict` gives them (plain data,
+        crossing from the GUI thread), on top of the declared ones; replaces the previous ones."""
+        quantities = [Quantity.from_dict(d) for d in extras]
+        self._index(Capabilities(
+            measurements=self._declared.measurements + [q for q in quantities if q.access is Access.MEASUREMENT],
+            controls=self._declared.controls + [q for q in quantities if q.access is Access.CONTROL]))
 
     # ── Plugin lifecycle ─────────────────────────────────────────────────────
 

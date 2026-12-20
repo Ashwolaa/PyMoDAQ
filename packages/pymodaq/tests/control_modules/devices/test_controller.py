@@ -1283,6 +1283,13 @@ class TestDeviceSettingsChanged:
         thread_child = ctrl.thread._plugin_settings.child('group', 'new_child')
         assert gui_child is not thread_child  # rebuilt, not the same object crossing threads
 
+    def test_a_plugin_driven_child_added_at_the_top_reaches_the_gui_tree(self, registry, qtbot):
+        key, ctrl = attach(registry, hardware_class=Gained, controller_id=27)
+        ctrl.thread.ini_hardware()
+        ctrl.thread._plugin_settings.addChild({'name': 'top', 'type': 'float', 'value': 1.5})
+        qtbot.waitUntil(lambda: 'top' in ctrl.settings.names, timeout=2000)
+        assert ctrl.settings.child('top').value() == 1.5
+
     def test_a_malformed_child_added_emits_device_error_instead_of_crashing(self, registry, qtbot):
         """_on_device_settings_changed runs as a queued, cross-thread slot - an exception escaping
         it would crash the process (the exact shape of bug this PR's own crash fix addresses

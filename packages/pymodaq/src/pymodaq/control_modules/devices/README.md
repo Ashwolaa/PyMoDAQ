@@ -218,6 +218,20 @@ Settings dock show one value:
 | Plugin changes it | forwarded to the dock as any settings change; a measurement's entry also fans out as a pushed reading (`setting=` implies `push=True`) |
 | Readback | `readback=True` or `readback='name'`, when no measurement of that name is declared but a usable settings entry is, creates a `setting=`-backed readback (the PID setpoint/temperature pair in the catalog example) |
 
+### A settings entry made a quantity at run time, by the user
+
+The same, without the plugin declaring it: `Controller.add_setting_quantity('x', 'control')` (or
+`'measurement'`) makes the entry `x` a quantity of the device, built by `quantity_from_setting`
+(named after the entry, its label the entry's title, its units its suffix, its domain derived as
+above). Only entries with a domain can be one; a name found twice in the tree, or already a
+quantity's or backing one, is refused. Entries the plugin adds in `open()` can be used once open
+(the live tree is searched, not only the class `params`). The quantity has no property: it is
+driven by name (`write`, `read`, `poll`, `read_step`, `listen`). `remove_setting_quantity('x')`
+undoes it (refused while someone drives it); a declared quantity can't be removed.
+`quantities_changed(added, removed)` announces each change, so a host or an extension updates
+only those quantities; the device thread gets the new set through `extras_requested` →
+`set_extra_quantities`, as plain dicts.
+
 ### Wrapping an existing instrument object (pymeasure or otherwise): compose, don't inherit
 
 A question worth answering explicitly, since the "written in the pymeasure style" wording at the
