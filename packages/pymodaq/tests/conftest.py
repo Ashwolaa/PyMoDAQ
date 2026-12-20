@@ -4,6 +4,7 @@ import gc
 import pytest
 
 
+@pytest.hookimpl(trylast=True)  # after pytest's tmp_path plugin made its factory
 def pytest_configure(config):
     """Run the garbage collection from the main thread only
 
@@ -13,6 +14,26 @@ def pytest_configure(config):
     PySide6 CI crash at random. It is run explicitly at the end of each test instead.
     """
     gc.disable()
+    _save_data_in_a_temporary_folder(config)
+
+
+def _save_data_in_a_temporary_folder(config):
+    """The tests' scans and viewers save their data in a temporary folder, not in the user's save path
+
+    The default save path is ``C:\\Data``: on Linux a relative path, so every test scan added a file to a
+    ``C:\\Data`` folder where pytest ran. Set in memory only (a config ``save()`` must not write it to the user's
+    file), and in the saver's parameters too if they were already built (they read the path at import).
+    """
+    import sys
+    import pymodaq_data  # noqa: F401 registers the 'data' config
+    from pymodaq_utils.config import GlobalConfig
+    folder = str(config._tmp_path_factory.mktemp('saved_data'))  # pytest keeps the last 3 runs only
+    GlobalConfig()._configs['data']._config['data_saving']['h5file']['save_path'] = folder
+    saving = sys.modules.get('pymodaq_gui.h5modules.saving')
+    for klass in vars(saving).values() if saving is not None else ():
+        for param in getattr(klass, 'params', None) if isinstance(getattr(klass, 'params', None), list) else ():
+            if isinstance(param, dict) and param.get('name') == 'base_path':
+                param['value'] = folder
 
 
 @pytest.hookimpl(trylast=True)
