@@ -36,7 +36,7 @@ class Sensor:
 
 
 @pytest.fixture
-def registry():
+def registry(qapp):  # the widgets need a QApplication, whichever test comes first
     registry = DeviceRegistry()
     yield registry
     registry.close_all()
