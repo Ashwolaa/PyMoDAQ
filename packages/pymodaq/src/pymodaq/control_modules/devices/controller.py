@@ -322,6 +322,8 @@ class Controller(QObject):
                     continue
             elif change == 'childAdded':
                 data = serialize_child_added(data)
+            elif change == 'activated':  # a settings-tree button: a toggle sends whether it is pressed
+                data = {'checked': param.opts['checked']} if 'checked' in param.opts else None
             path = self.settings.childPath(param)
             if path is not None:
                 self.settings_update_requested.emit(path, data, change)

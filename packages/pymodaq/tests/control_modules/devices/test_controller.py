@@ -1216,6 +1216,68 @@ class TestGuiSettingsRelay:
         assert gui_child is not device_child  # rebuilt on the device side, not the same object
 
 
+class Buttoned(Spectrometer):
+    """A plugin with settings-tree buttons: a plain one, and a toggle with a LED its handler sets."""
+    params = [{'name': 'home', 'type': 'action'},
+              {'name': 'live', 'type': 'action_led', 'checkable': True}]
+
+    def __init__(self):
+        super().__init__()
+        self.clicks = []
+        self.commit_calls = []
+
+    def open(self, settings):
+        self.settings = settings
+        settings.child('home').sigActivated.connect(lambda param: self.clicks.append(('home', None)))
+        settings.child('live').sigActivated.connect(self._on_live)
+
+    def _on_live(self, param):
+        checked = param.opts['checked']
+        self.clicks.append(('live', checked))
+        param.setValue('true' if checked else 'false')
+
+    def commit_settings(self, param):
+        self.commit_calls.append(param.name())
+
+
+class TestGuiSettingsButtons:
+    """A click on a settings-tree button (``'action'``/``'action_led'``) runs the plugin's own
+    ``sigActivated`` handlers on the device thread, as the legacy modules' ``update_settings`` does."""
+
+    def test_a_click_runs_the_plugin_handler_once(self, registry, qtbot):
+        key, ctrl = attach(registry, hardware_class=Buttoned, controller_id=60)
+        ctrl.thread.ini_hardware()
+        plugin = ctrl.thread._plugin
+        ctrl.settings.child('home').activate()
+        qtbot.waitUntil(lambda: plugin.clicks == [('home', None)], timeout=2000)
+        qtbot.wait(100)  # a duplicate relay would land by now
+        assert plugin.clicks == [('home', None)]
+        assert plugin.commit_calls == ['home']
+
+    def test_a_toggle_carries_its_checked_state(self, registry, qtbot):
+        key, ctrl = attach(registry, hardware_class=Buttoned, controller_id=61)
+        ctrl.thread.ini_hardware()
+        plugin = ctrl.thread._plugin
+        ctrl.settings.child('live').toggle(True)
+        qtbot.waitUntil(lambda: plugin.clicks == [('live', True)], timeout=2000)
+        ctrl.settings.child('live').toggle(False)
+        qtbot.waitUntil(lambda: plugin.clicks == [('live', True), ('live', False)], timeout=2000)
+
+    def test_what_the_handler_sets_comes_back_to_the_dock(self, registry, qtbot):
+        key, ctrl = attach(registry, hardware_class=Buttoned, controller_id=62)
+        ctrl.thread.ini_hardware()
+        ctrl.settings.child('live').toggle(True)
+        qtbot.waitUntil(lambda: ctrl.settings.child('live').value() == 'true', timeout=2000)
+
+    def test_a_click_while_closed_reaches_nothing(self, registry, qtbot):
+        key, ctrl = attach(registry, hardware_class=Buttoned, controller_id=63)
+        errors = []
+        ctrl.device_error.connect(errors.append)
+        ctrl.settings.child('home').activate()
+        qtbot.wait(200)
+        assert errors == []
+
+
 class SettingBacked(Spectrometer):
     params = [{'name': 'setpoint', 'type': 'float', 'limits': [0, 100]}]
     setpoint = control(setting='setpoint')

@@ -92,6 +92,7 @@ Wired once, in `Controller.__init__`:
 | `action_requested(name, action_name, checked)` → `request_action` | `action_done(name, action_name, result)` → `action_done`; `action_failed(name, action_name, msg)` → `action_failed` |
 | `subscribe_requested(sub)` → `subscribe` | a poll's reading arrives on `sub.data_ready` directly, not relayed through `Controller`'s own signals |
 | `unsubscribe_requested(sub)` → `unsubscribe` | - |
+| `settings_update_requested(path, data, change)` → `update_settings`: a dock edit (`'value'`, `'limits'`, `'options'`, `'childAdded'`), or a settings-tree button click (`'activated'`, a toggle's `{'checked': bool}` as *data*), which activates the thread-side button so the plugin's own `sigActivated` handlers run | what those handlers set comes back as `settings_changed` |
 | `step_requested(token, names)` → `read_step` | `step_read_done(token, readings, errors, read_time)` → completes that step only (`step_done`) |
 | - | `hardware_status(connected, info)` → `device_status`; `error(msg)` → `device_error`; `capabilities(caps)` → stored for introspection, not re-emitted; `settings_changed(path, data, change)` → applied in place to `self.settings` |
 
@@ -740,9 +741,6 @@ so its toolbar display, any open graph and any poll subscriber all stay live too
 - Settings persistence: in the Dashboard, the loaded experiment keeps a device's connection
   settings (states keep the rest). A standalone `DeviceWindow` saves nothing: `make_plugin_settings`
   can load a saved state in, but nothing writes one back out on close.
-- A settings-tree action button (`'type': 'action'`, firing `sigActivated`) does nothing: unlike a
-  value edit, a click never crosses the thread boundary at all - the GUI-side and thread-side
-  settings trees are separate `Parameter` objects, and nothing relays `sigActivated` between them.
 - Instance capabilities a plugin reports only after `open()` reach `Controller` but are only
   stored, never acted on here - no live-refresh path for a new quantity appearing, or an existing
   one's `units`/`shape`/values changing after `open()`.
