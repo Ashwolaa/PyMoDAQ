@@ -17,6 +17,9 @@ declared through the ``pymodaq.devices`` entry points (see
 - ``quantity_settings``: the settings set for each row's quantity (a group by the quantity heading the row, then a
   value by setting, see :func:`~pymodaq.utils.managers.instruments.model.quantity_setting_defaults`); one at its
   default is left out. An older entry without it loads with defaults.
+- ``setting_quantities``: the settings entries the user made quantities of the device (right-click in its settings
+  tree), by name: ``control`` or ``measurement``; each has its line in ``quantities``. An older entry without it loads
+  with none.
 - ``row_names``: the name given to each row, by the quantity heading it; empty for its default name (its
   device's title, then its quantity's label). Unique among all rows, legacy modules included. An older entry
   without it loads with default names.
@@ -42,6 +45,7 @@ DEVICE_GROUP = ModuleType.Device.value
 DEVICE_GROUP_PARAM = {'title': 'Devices:', 'name': DEVICE_GROUP, 'type': 'groupdevice'}
 ROW_NAMES = 'row_names'  # the group of the names given to a device's rows, in its entry
 QUANTITY_SETTINGS = 'quantity_settings'  # the group of the settings set for a device's quantities, in its entry
+SETTING_QUANTITIES = 'setting_quantities'  # the group of the settings entries the user made quantities, in its entry
 QUANTITY_SETTING_PARAMS = {  # how each setting is written in an entry
     'wait_time': {'title': 'Wait time (ms):', 'type': 'int', 'min': 0},
     'timeout': {'title': 'Timeout (s):', 'type': 'float', 'min': 0},
@@ -60,6 +64,7 @@ class DeviceInfo:
     in_use: set[str] = field(default_factory=set)  # the rows shown, by the name of the quantity heading each
     names: dict[str, str] = field(default_factory=dict)  # the names given to rows, by the quantity heading each
     quantity_settings: dict[str, dict[str, object]] = field(default_factory=dict)  # by heading quantity, then name
+    setting_quantities: dict[str, str] = field(default_factory=dict)  # settings entries made quantities: 'control'...
 
 
 def row_heads(capabilities) -> list:
@@ -234,6 +239,40 @@ def set_quantity_setting_in_entry(entry: Parameter, head: str, name: str, value)
         group.addChild(dict(QUANTITY_SETTING_PARAMS[name], name=name, value=value))
 
 
+def _setting_quantities_of(entry: Parameter) -> dict[str, str]:
+    """The settings entries made quantities in a device *entry*, by name: 'control' or 'measurement'"""
+    if SETTING_QUANTITIES not in [child.name() for child in entry.children()]:
+        return {}
+    return {child.name(): child.value() for child in entry.child(SETTING_QUANTITIES).children()}
+
+
+def set_setting_quantities_in_entry(entry: Parameter, quantities: dict[str, tuple[str, str]]) -> None:
+    """Write the settings entries made quantities in a device *entry*: by name, (``'control'`` or
+    ``'measurement'``, label). A new one also gets its line in the rows shown, ticked; one no longer there takes its
+    lines out of the rows shown, the row names and the quantity settings."""
+    names = [child.name() for child in entry.children()]
+    before = _setting_quantities_of(entry)
+    if SETTING_QUANTITIES not in names:
+        if not quantities:
+            return
+        entry.addChild({'title': 'Settings used as quantities:', 'name': SETTING_QUANTITIES, 'type': 'group',
+                        'expanded': False})
+    group = entry.child(SETTING_QUANTITIES)
+    group.clearChildren()
+    group.addChildren([{'title': label, 'name': name, 'type': 'list', 'limits': ['control', 'measurement'],
+                        'value': access} for name, (access, label) in quantities.items()])
+    shown = entry.child('quantities')
+    for name, (access, label) in quantities.items():
+        if name not in [child.name() for child in shown.children()]:
+            shown.addChild({'title': label, 'name': name, 'type': 'bool', 'value': True})
+    for name in set(before) - set(quantities):
+        for group_name in ('quantities', ROW_NAMES, QUANTITY_SETTINGS):
+            if group_name in [child.name() for child in entry.children()]:
+                group = entry.child(group_name)
+                if name in [child.name() for child in group.children()]:
+                    group.removeChild(group.child(name))
+
+
 def devices_from_experiment(settings: Parameter) -> list[DeviceInfo]:
     """The devices of an experiment, in their order in the Devices group
 
@@ -261,5 +300,6 @@ def devices_from_experiment(settings: Parameter) -> list[DeviceInfo]:
             in_use={quantity.name() for quantity in child.child('quantities').children() if quantity.value()},
             names={row.name(): row.value() for row in _row_names_of(child) if row.value()},
             quantity_settings=_quantity_settings_of(child),
+            setting_quantities=_setting_quantities_of(child),
         ))
     return devices

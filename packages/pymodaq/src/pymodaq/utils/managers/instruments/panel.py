@@ -127,7 +127,8 @@ class InstrumentsPanel(ParameterManager):
                            (model.in_use_changed, self._update_tick),
                            (model.placement_changed, self._update_placements),
                            (model.row_name_changed, self._update_row_name),
-                           (model.details_changed, self._rebuild)]
+                           (model.details_changed, self._rebuild),
+                           (model.quantities_changed, self._rebuild)]
         for signal, slot in self._following:
             signal.connect(slot)
         for instrument in model.instruments:

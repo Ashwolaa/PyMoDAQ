@@ -688,3 +688,84 @@ def test_the_dashboard_tools_skip_device_quantities(dashboard, qtbot):
     assert not any(name.startswith('stage/') for name in dashboard.roi_manager.settings['viewers']['all_items'])
     dashboard.state_manager.show()  # raised AttributeError: no 'settings'
     dashboard.remove_devices()
+
+
+# ── Settings entries the user makes quantities ───────────────────────────────
+
+def test_the_settings_tree_menu_makes_an_entry_a_quantity_shown_in_a_row(host):
+    host, model, common, area = host
+    device = host.device('stage')
+    bar = device.bar
+    assert [text for text, _ in bar.setting_menu_entries('port')] == []  # a string: no range or values
+    entries = dict(bar.setting_menu_entries('speed'))
+    assert list(entries) == ['Use as a control', 'Use as a measurement']
+    entries['Use as a control']()
+    assert model.item('stage/speed').label == 'Speed'
+    assert model.is_in_use('stage/speed') and 'speed' in device.rows  # the user asked for it: shown
+    assert model.placement('stage/speed') == Placement.COMMON
+    assert [text for text, _ in bar.setting_menu_entries('speed')] == ['Stop using as a quantity']
+
+
+def test_stopping_takes_its_row_and_its_state_away(host):
+    host, model, common, area = host
+    device = host.device('stage')
+    dict(device.bar.setting_menu_entries('speed'))['Use as a measurement']()
+    model.set_row_name('stage/speed', 'Velocity')
+    dict(device.bar.setting_menu_entries('speed'))['Stop using as a quantity']()
+    assert 'speed' not in device.rows and 'speed' not in device.quantities
+    assert 'stage/speed' not in [item.key for item in model.items()]
+    assert not model.is_name_taken('Velocity')
+
+
+def test_a_quantity_driven_by_a_run_is_not_stopped(host):
+    host, model, common, area = host
+    bar = host.device('stage').bar
+    controller = bar.controller
+    controller.add_setting_quantity('speed')
+    controller.claim(['speed'], 'scan')
+    dict(bar.setting_menu_entries('speed'))['Stop using as a quantity']()
+    assert 'speed' in [q.name for q in controller.setting_quantities]
+    assert 'scan' in bar.status_label.text()
+    controller.release(['speed'], 'scan')
+
+
+def test_settings_made_quantities_are_written_to_and_load_from_the_experiment(dashboard):
+    [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=52,
+                                                 setting_quantities={'speed': 'control'}, in_use={'speed'})])
+    model = dashboard.instruments_model
+    assert 'speed' in [q.name for q in stage.controller.setting_quantities]
+    assert model.is_in_use('stage/speed')
+    written = []
+    dashboard.experiment_manager.set_device_setting_quantities = lambda *change: written.append(change)
+    stage.controller.remove_setting_quantity('speed')
+    assert written == [('stage', {})]
+    stage.controller.add_setting_quantity('speed', 'measurement')
+    assert written[-1] == ('stage', {'speed': ('measurement', 'Speed')})
+
+
+class StageWithCooler(Stage):
+    def open(self, settings):
+        settings.addChild({'title': 'Cooler:', 'name': 'cooler', 'type': 'float', 'value': -20.0})
+
+
+def test_an_entry_the_plugin_adds_when_it_opens_is_made_a_quantity_then(dashboard, qtbot, monkeypatch):
+    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'cooled': StageWithCooler}[name])
+    [device] = dashboard.load_devices([DeviceInfo(title='cooled', device='cooled', controller_id=53, do_init=False,
+                                                  setting_quantities={'cooler': 'control'})])
+    assert device.pending_setting_quantities == {'cooler': 'control'}
+    device.initialize(True)
+    qtbot.waitUntil(lambda: 'cooler' in [q.name for q in device.controller.setting_quantities], timeout=5000)
+    assert device.pending_setting_quantities == {}
+    assert dashboard.instruments_model.is_in_use('cooled/cooler')
+
+
+def test_removing_the_device_gives_the_shared_controller_its_declared_quantities_back(registry, qtbot):
+    area = DockArea()
+    qtbot.addWidget(area)
+    model = InstrumentsModel()
+    host = DeviceHost(model, FakeCommonDocks(), area)
+    controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=2), Stage)
+    controller.add_setting_quantity('speed')
+    instrument = model.add(DeviceInstrument(controller, 'stage'))
+    model.remove(instrument)
+    assert controller.setting_quantities == []
