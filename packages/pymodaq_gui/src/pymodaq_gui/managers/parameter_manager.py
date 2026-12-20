@@ -392,6 +392,7 @@ class ParameterManager:
         self._settings = settings
 
         with self.tree_batch_update():
+            utils.clear_parameter_tree(self.tree)  # the old items no longer follow the old parameters
             self.tree.setParameters(
                 self._settings, showTop=False,
             )  # load the tree with this parameter object

@@ -6,6 +6,7 @@ from qtpy import QtCore, QtWidgets
 from qtpy.QtCore import QObject, Signal
 
 from pymodaq_gui.managers.action_manager import ActionManager
+from pymodaq_gui.parameter.utils import clear_parameter_tree
 from pymodaq_gui.utils.styling import ThemeColor
 
 from pymodaq.control_modules.enums import ActionIconNames
@@ -97,7 +98,7 @@ class InstrumentBar(QObject, ActionManager):
             return
         self._disposed = True
         if self._settings_tree is not None:
-            self._settings_tree.clear()  # its items follow the controller's settings
+            clear_parameter_tree(self._settings_tree)  # its items no longer follow the controller's settings
             self._settings_tree.deleteLater()
         self.toolbar.deleteLater()  # its actions, and the slots connected to them, go with it
         self.deleteLater()
