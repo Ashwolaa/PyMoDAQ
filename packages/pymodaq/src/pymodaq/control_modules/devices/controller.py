@@ -194,6 +194,7 @@ class Controller(QObject):
         # its deadline, and the timer re-reading its readback every SETTLE_POLL_MS.
         self._settle_targets: dict[str, float] = {}
         self._settle_deadlines: dict[str, float] = {}
+        self._settle_seconds: dict[str, float] = {}  # each watch's own limit, for its failure message
         self._settle_timers: dict[str, QTimer] = {}
         self._owners: dict[str, str] = {}  # a claimed quantity's trigger owner, see claim()
         self._poll_owners: dict[str, str | None] = {}  # who started each poll in _polled (None: no owner)
@@ -413,6 +414,7 @@ class Controller(QObject):
         timer.setInterval(int(seconds * 1000))
         timer.setProperty('kind', kind)
         timer.setProperty('name', name)
+        timer.setProperty('seconds', float(seconds))
         timer.timeout.connect(self._on_timeout)
         self._timers[kind, name] = timer
         timer.start()
@@ -428,16 +430,22 @@ class Controller(QObject):
         kind, name = timer.property('kind'), timer.property('name')
         if (kind, name) not in self._timers:
             return  # the answer, an interrupting action, or a disconnect already ended the wait
+        message = f"no response within {timer.property('seconds'):g} s"
         self._stop_timeout(kind, name)
         if kind == 'write':
-            self.write_failed.emit(name, f'no response within {WRITE_TIMEOUT_S:.0f} s')
+            self.write_failed.emit(name, message)
         elif kind == 'step':
-            self._complete_step(int(name), {}, f'no response within {READ_TIMEOUT_S:.0f} s')
+            self._complete_step(int(name), {}, message)
         else:
-            self.read_failed.emit(name, f'no response within {READ_TIMEOUT_S:.0f} s')
+            self.read_failed.emit(name, message)
+
+    def _timeout_of(self, name: str, default: float) -> float:
+        """*name*'s own ``timeout=``, or *default* (a ``[device_window]`` config value) without one."""
+        quantity = self._quantity_named(name)
+        return default if quantity is None or quantity.timeout is None else quantity.timeout
 
     def _start_write_timeout(self, name: str, _value: object = None) -> None:
-        self._start_timeout('write', name, WRITE_TIMEOUT_S)
+        self._start_timeout('write', name, self._timeout_of(name, WRITE_TIMEOUT_S))
 
     def _stop_write_timeout(self, name: str, _value: object = None) -> None:
         self._stop_timeout('write', name)
@@ -459,7 +467,9 @@ class Controller(QObject):
             self.settled.emit(name, value)  # nothing to compare a readback against: confirmed is arrived
             return
         self._settle_targets[name] = float(values[0])
-        self._settle_deadlines[name] = time.monotonic() + SETTLE_TIMEOUT_S
+        seconds = SETTLE_TIMEOUT_S if quantity.settle_timeout is None else quantity.settle_timeout
+        self._settle_deadlines[name] = time.monotonic() + seconds
+        self._settle_seconds[name] = seconds
         timer = QTimer(self)
         timer.setInterval(int(SETTLE_POLL_MS))
         timer.setProperty('name', name)
@@ -472,8 +482,9 @@ class Controller(QObject):
         if name not in self._settle_timers:
             return
         if time.monotonic() > self._settle_deadlines[name]:
+            seconds = self._settle_seconds[name]
             self._end_settle_watch(name)
-            self.write_failed.emit(name, f'did not settle within {SETTLE_TIMEOUT_S:.0f} s')
+            self.write_failed.emit(name, f'did not settle within {seconds:g} s')
             return
         if self._connected:  # on behalf of whoever wrote: never refused as someone else's read
             self._read(self._quantity_named(name).readback, functools.partial(self._on_settle_reading, name))
@@ -492,6 +503,7 @@ class Controller(QObject):
         """End *name*'s watch, if any, without emitting anything."""
         self._settle_targets.pop(name, None)
         self._settle_deadlines.pop(name, None)
+        self._settle_seconds.pop(name, None)
         timer = self._settle_timers.pop(name, None)
         if timer is not None:
             timer.stop()
@@ -502,7 +514,7 @@ class Controller(QObject):
             self._end_settle_watch(name)
 
     def _start_read_timeout(self, name: str) -> None:
-        self._start_timeout('read', name, READ_TIMEOUT_S)
+        self._start_timeout('read', name, self._timeout_of(name, READ_TIMEOUT_S))
 
     def _stop_read_timeout(self, name: str, _value: object = None) -> None:
         self._stop_timeout('read', name)
@@ -761,7 +773,8 @@ class Controller(QObject):
         The step completes exactly once, with ``step_done(token, readings, missing)`` and
         ``on_done(readings, missing)``: *readings* maps each name that answered to its reading,
         *missing* lists the others (each also reported by ``read_failed``). It completes on the
-        device thread's answer, on ``READ_TIMEOUT_S`` with every name missing, or when the device
+        device thread's answer, after the longest read timeout of *names* (their own ``timeout=``,
+        else ``READ_TIMEOUT_S``) with every name missing, or when the device
         closes. An answer whose token is no longer pending - a step that already timed out - is
         dropped, so it can never complete a later step. Readings update the properties and reach
         :meth:`listen`'s listeners.
@@ -777,7 +790,8 @@ class Controller(QObject):
             self._require_acquirer(name, owner)
         token = next(self._step_tokens)
         self._steps[token] = (names, on_done)
-        self._start_timeout('step', str(token), READ_TIMEOUT_S)
+        seconds = max((self._timeout_of(name, READ_TIMEOUT_S) for name in names), default=READ_TIMEOUT_S)
+        self._start_timeout('step', str(token), seconds)
         self.step_requested.emit(token, names)
         return token
 

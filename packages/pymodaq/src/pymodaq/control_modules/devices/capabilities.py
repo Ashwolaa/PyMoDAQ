@@ -220,6 +220,8 @@ class Quantity:
         actions: dict[str, Callable | Action] | None = None,
         merge_into: str | None = None,
         setting: str | None = None,
+        timeout: float | None = None,
+        settle_timeout: float | None = None,
     ) -> None:
         self.access = Access(access)
         self.units = units
@@ -274,6 +276,10 @@ class Quantity:
         # constructor also runs for Quantity.from_dict()'s reconstruction, which passes the
         # already-derived domain alongside setting= at once.
         self.setting = setting
+        # Seconds this quantity's reads and writes may take (settle_timeout: a control's settle
+        # wait), instead of the [device_window] config defaults; None keeps the default.
+        self.timeout = None if timeout is None else float(timeout)
+        self.settle_timeout = None if settle_timeout is None else float(settle_timeout)
         self.name: str | None = None
         self._validate()
 
@@ -309,6 +315,12 @@ class Quantity:
                 'only a control can have an interrupts=True action - a measurement has no write to interrupt')
         if self.epsilon < 0:
             raise ValueError(f'epsilon must be non-negative, got {self.epsilon}')
+        for keyword in ('timeout', 'settle_timeout'):
+            value = getattr(self, keyword)
+            if value is not None and not value > 0:
+                raise ValueError(f'{keyword}= must be a positive number of seconds, got {value}')
+        if self.settle_timeout is not None and self.access is not Access.CONTROL:
+            raise ValueError('only a control settles: settle_timeout= is for control()')
         unknown = (set(self.ui_add) | set(self.ui_remove)) - UI_WIDGETS
         if unknown:
             raise ValueError(f'unknown widgets: {sorted(unknown)}; allowed: {sorted(UI_WIDGETS)}')
@@ -393,6 +405,8 @@ class Quantity:
             'widget': self.widget,
             'push': self.push,
             'setting': self.setting,
+            'timeout': self.timeout,
+            'settle_timeout': self.settle_timeout,
         }
 
     @classmethod
@@ -416,6 +430,8 @@ class Quantity:
             widget=d.get('widget'),
             push=d.get('push', False),
             setting=d.get('setting'),
+            timeout=d.get('timeout'),
+            settle_timeout=d.get('settle_timeout'),
         )
         quantity.name = d['name']
         return quantity
@@ -435,6 +451,7 @@ def measurement(
     get: Callable[[Any], Any] | str | None = None,
     actions: dict[str, Callable | Action] | None = None,
     setting: str | None = None,
+    timeout: float | None = None,
 ) -> Quantity:
     """Declare a read-only quantity: a sensor reading, a detector channel, a status.
 
@@ -481,6 +498,9 @@ def measurement(
     just as a control can - e.g. a spectrum measurement's one-shot background capture, or a genuine
     hardware toggle such as a firmware dark-reference mode - there is nothing write-specific about an
     action, it needs no value of its own to write.
+
+    ``timeout`` is how many seconds a read of this quantity may take before it fails, instead of
+    the ``read_timeout_s`` config default: e.g. ``timeout=10`` for a camera with long exposures.
     """
     if setting is not None:
         if get is not None:
@@ -492,7 +512,8 @@ def measurement(
                              'from the matching settings entry, never declared twice')
     return Quantity(Access.MEASUREMENT, units=units, label=label, dtype=dtype, shape=shape,
                     values=values, docs=docs, ui_add=ui_add, ui_remove=ui_remove,
-                    push=push or setting is not None, get=get, actions=actions, setting=setting)
+                    push=push or setting is not None, get=get, actions=actions, setting=setting,
+                    timeout=timeout)
 
 
 def control(
@@ -517,6 +538,8 @@ def control(
     actions: dict[str, Callable | Action] | None = None,
     merge_into: str | None = None,
     setting: str | None = None,
+    timeout: float | None = None,
+    settle_timeout: float | None = None,
 ) -> Quantity:
     """Declare a readable and writable quantity: a target, with the device's actual value as a readback.
 
@@ -609,6 +632,11 @@ def control(
     its move controls. Needs exactly two ``values``, the same requirement as ``widget='toggle'`` above;
     still dispatches through the normal write path, only where it is drawn changes. See
     ``control_modules/devices/README.md`` (section 17, ``merge_into``) for the rendering details.
+
+    ``timeout`` is how many seconds a write (and a read) of this control may take before it fails,
+    instead of the ``write_timeout_s``/``read_timeout_s`` config defaults. ``settle_timeout`` is how
+    long a write may take to settle (see ``hardware/README.md``, "Settling"), instead of
+    ``settle_timeout_s``: e.g. ``settle_timeout=60`` for a slow translation stage.
     """
     if setting is not None:
         if get is not None or set is not None or pre_set is not None or post_set is not None:
@@ -623,7 +651,8 @@ def control(
                     values=values, docs=docs, ui_add=ui_add, ui_remove=ui_remove, widget=widget,
                     widget_class=widget_class, readback=readback, get=get, set=set,
                     pre_set=pre_set, post_set=post_set, stop=stop, actions=actions,
-                    merge_into=merge_into, setting=setting)
+                    merge_into=merge_into, setting=setting, timeout=timeout,
+                    settle_timeout=settle_timeout)
 
 
 def instr_get(method: Callable[[Any], Any], attr: str = 'controller') -> Callable[[Any], Any]:

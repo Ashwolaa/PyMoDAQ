@@ -429,6 +429,77 @@ class TestSettle:
         assert failed == []
 
 
+class SlowAndFast(Spectrometer):
+    """One channel with its own timeouts next to channels on the config defaults."""
+    image = measurement(units='counts', shape=(4,), timeout=0.5)
+    slow = control(units='mm', lo=0, hi=50, timeout=0.5)
+
+    def read(self, names=None, fresh=True):
+        return _Values({name: np.arange(4.0) + 1 for name in names})
+
+
+class TestChannelTimeouts:
+    """A quantity's own timeout=/settle_timeout= replaces the [device_window] default for it only."""
+
+    @pytest.fixture
+    def ctrl(self, registry, monkeypatch):
+        monkeypatch.setattr(controller_module, 'WRITE_TIMEOUT_S', 0.05)
+        monkeypatch.setattr(controller_module, 'READ_TIMEOUT_S', 0.05)
+        key, ctrl = attach(registry, SlowAndFast, 80)
+        ctrl.thread.ini_hardware()
+        return ctrl
+
+    @staticmethod
+    def record(signal):
+        received = []
+        signal.connect(lambda name, message: received.append((name, message)))
+        return received
+
+    def test_a_write_waits_for_its_own_timeout(self, ctrl, qtbot):
+        ctrl.write_requested.disconnect(ctrl.thread.request_write)  # no answer ever arrives
+        failures = self.record(ctrl.write_failed)
+        ctrl.exposure = 20.0
+        ctrl.slow = 5.0
+        qtbot.waitUntil(lambda: [name for name, _ in failures] == ['exposure'], timeout=2000)
+        qtbot.wait(150)  # past the default, well before slow's own 0.5 s
+        assert [name for name, _ in failures] == ['exposure']
+        qtbot.waitUntil(lambda: len(failures) == 2, timeout=2000)
+        assert failures[1] == ('slow', 'no response within 0.5 s')
+
+    def test_a_read_waits_for_its_own_timeout(self, ctrl, qtbot):
+        ctrl.subscribe_requested.disconnect(ctrl.thread.subscribe)
+        failures = self.record(ctrl.read_failed)
+        ctrl.read('spectrum', lambda data: None)
+        ctrl.read('image', lambda data: None)
+        qtbot.waitUntil(lambda: [name for name, _ in failures] == ['spectrum'], timeout=2000)
+        qtbot.wait(150)
+        assert [name for name, _ in failures] == ['spectrum']
+        qtbot.waitUntil(lambda: len(failures) == 2, timeout=2000)
+        assert failures[1] == ('image', 'no response within 0.5 s')
+
+    def test_a_step_waits_for_its_longest_timeout(self, ctrl, qtbot):
+        ctrl.step_requested.disconnect(ctrl.thread.read_step)
+        done = []
+        ctrl.step_done.connect(lambda token, readings, missing: done.append(missing))
+        ctrl.read_step(['spectrum', 'image'])
+        qtbot.wait(200)  # past the default: the step still waits for image
+        assert done == []
+        qtbot.waitUntil(lambda: done == [['spectrum', 'image']], timeout=2000)
+
+    def test_a_settle_waits_for_its_own_settle_timeout(self, registry, qtbot, monkeypatch):
+        monkeypatch.setattr(controller_module, 'SETTLE_POLL_MS', 10)
+        monkeypatch.setattr(controller_module, 'SETTLE_TIMEOUT_S', 30.0)
+
+        class QuickToGiveUp(SettlingStage):
+            z = control(units='mm', lo=0, hi=50, epsilon=0.5, readback=True, settle_timeout=0.2)
+
+        key, ctrl = attach(registry, QuickToGiveUp, 81)
+        ctrl.thread.ini_hardware()
+        with qtbot.waitSignal(ctrl.write_failed, timeout=2000) as blocker:
+            ctrl.z = 20.0  # the readback never moves
+        assert blocker.args == ['z', 'did not settle within 0.2 s']
+
+
 class TestSettleConfig:
 
     def test_settle_settings_come_from_config(self):

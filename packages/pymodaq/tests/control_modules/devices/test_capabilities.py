@@ -1282,3 +1282,21 @@ class TestDim:
     def test_a_datadim_spectrum_gets_the_array_widgets(self):
         assert 'snap' in toolbar_widgets(measurement(shape=DataDim.Data1D))
         assert 'read' in toolbar_widgets(measurement(shape=DataDim.Data0D))
+
+
+class TestTimeouts:
+
+    def test_they_round_trip(self):
+        q = Quantity.from_dict(control(lo=0, hi=1, timeout=2, settle_timeout=60).to_dict())
+        assert (q.timeout, q.settle_timeout) == (2.0, 60.0)
+        assert Quantity.from_dict(measurement().to_dict()).timeout is None
+
+    @pytest.mark.parametrize('keyword', ['timeout', 'settle_timeout'])
+    @pytest.mark.parametrize('value', [0, -1])
+    def test_they_must_be_positive(self, keyword, value):
+        with pytest.raises(ValueError, match=keyword):
+            control(**{keyword: value})
+
+    def test_a_measurement_does_not_settle(self):
+        with pytest.raises(ValueError, match='settle_timeout'):
+            Quantity(Access.MEASUREMENT, settle_timeout=1)

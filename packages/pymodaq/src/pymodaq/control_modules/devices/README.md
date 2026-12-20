@@ -358,9 +358,15 @@ control with no settling lag needs no readback at all.
   requested one: a `setting=` entry may change it, and a plugin changing its own `setting=`-backed
   setpoint emits `written` with no request at all); `value` is then the readback's reading.
   `Controller` re-reads the readback every `SETTLE_POLL_MS` and gives up after `SETTLE_TIMEOUT_S`
-  (both in the `[device_window]` config section) with `write_failed(name, 'did not settle within
-  ... s')`. Any other control settles right after `written`, with the confirmed value. A newer
+  (both in the `[device_window]` config section), or the control's own `settle_timeout=`, with
+  `write_failed(name, 'did not settle within ... s')`. Any other control settles right after `written`, with the confirmed value. A newer
   write request, an interrupting action or a disconnect ends the watch without emitting anything.
+- **Timeouts: per quantity, config by default.** A write with no answer fails after
+  `WRITE_TIMEOUT_S`, a read after `READ_TIMEOUT_S` (`write_failed`/`read_failed(name, 'no response
+  within ... s')`), both from the `[device_window]` config section. A quantity declared with its
+  own `timeout=` (seconds) uses it instead, for its reads and writes: a multi-second camera
+  exposure next to a fast stage on the same device no longer shares one window. A `read_step`
+  waits for the longest timeout among its quantities.
 - **Ownership: one trigger owner per quantity.** `claim(names, owner)` makes *owner* (any name: an
   extension's, `'user'` for a takeover from a panel) the only one allowed to trigger those
   quantities until `release(names, owner)`; it returns an `Ownership` handle whose `release()` (or
@@ -472,9 +478,6 @@ fake_stage = "pymodaq_plugins_mock.devices.stage:FakeStage"
 
 ## 10. Known gaps
 
-- `WRITE_TIMEOUT_S`/`READ_TIMEOUT_S` are process-wide config defaults (`[device_window]`), not
-  per-channel - a device mixing one fast channel with one genuinely slow one (a multi-second camera
-  exposure, an averaging lock-in) shares one timeout window for both.
 - Instance capabilities (`self.capabilities`, set after `open()`) reach `Controller` but are only
   stored, never acted on - no live-refresh path for a new quantity appearing, or an existing one's
   `units`/`shape`/values changing after `open()`.
