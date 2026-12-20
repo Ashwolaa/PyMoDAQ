@@ -80,9 +80,9 @@ def test_a_1d_scan_over_a_device_control_while_a_legacy_detector_records(scan_wi
     for name, value in (('start', 0.), ('stop', 2.), ('step', 1.)):
         scan.scanner.scanner.settings.child(name).setValue(value)
 
-    scan.start_scan()
-    qtbot.waitUntil(lambda: scan.scan_acquisition.is_running, timeout=5000)
-    qtbot.waitUntil(lambda: not scan.scan_acquisition.is_running, timeout=30000)
+    # done once its data are saved: is_running turns False at the stop, before the last point is written
+    with qtbot.waitSignal(scan.scan_acquisition.workers_terminated, timeout=30000):
+        scan.start_scan()
 
     assert dashboard.devices[0].controller.owner_of('x') is None  # released at the end of the run
     saver = scan.module_and_data_saver
@@ -104,9 +104,9 @@ def test_a_scan_over_a_discrete_control_steps_its_values_by_index(scan_with_a_de
     for name, value in (('start', 0.), ('stop', 2.), ('step', 1.)):
         scan.scanner.scanner.settings.child(name).setValue(value)
 
-    scan.start_scan()
-    qtbot.waitUntil(lambda: scan.scan_acquisition.is_running, timeout=5000)
-    qtbot.waitUntil(lambda: not scan.scan_acquisition.is_running, timeout=30000)
+    # done once its data are saved: is_running turns False at the stop, before the last point is written
+    with qtbot.waitSignal(scan.scan_acquisition.workers_terminated, timeout=30000):
+        scan.start_scan()
 
     h5saver = scan.h5saver
     transmission = next(node for node in h5saver.walk_nodes('/')

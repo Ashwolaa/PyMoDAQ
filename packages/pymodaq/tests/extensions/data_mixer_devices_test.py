@@ -174,9 +174,9 @@ def test_a_scan_records_the_mixer_and_the_device_measurement_it_mixes(monkeypatc
             for name, value in (('start', 0.), ('stop', 2.), ('step', 1.)):
                 scan.scanner.scanner.settings.child(name).setValue(value)
 
-            scan.start_scan()
-            qtbot.waitUntil(lambda: scan.scan_acquisition.is_running, timeout=5000)
-            qtbot.waitUntil(lambda: not scan.scan_acquisition.is_running, timeout=30000)
+            # done once its data are saved: is_running turns False at the stop, before the last point is written
+            with qtbot.waitSignal(scan.scan_acquisition.workers_terminated, timeout=30000):
+                scan.start_scan()
 
             totals = [float(dwa.value()) for dte in mixer.model_class.mixed for dwa in dte]
             assert totals == [0., 10., 20.]
