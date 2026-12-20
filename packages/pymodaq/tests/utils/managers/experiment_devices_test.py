@@ -102,6 +102,18 @@ def test_quantity_settings_are_written_in_the_entry_only_when_set(stage_installe
     assert devices_from_experiment(settings)[0].quantity_settings == {}
 
 
+def test_a_timeout_is_kept_through_an_xml_round_trip(stage_installed, tmp_path):
+    from pymodaq.utils.managers.experiment.devices import set_quantity_setting_in_entry
+    settings = experiment()
+    group = settings.child(DEVICE_GROUP)
+    group.addNew('stage')
+    set_quantity_setting_in_entry(group.children()[0], 'x', 'timeout', 2.5)
+    path = tmp_path / 'with_a_timeout.xml'
+    ioxml.parameter_to_xml_file(settings, path)
+    loaded = Parameter.create(**ioxml.xml_file_to_parameter_dict(path))
+    assert devices_from_experiment(loaded)[0].quantity_settings == {'x': {'timeout': 2.5}}
+
+
 def test_an_entry_saved_before_row_names_gets_them_when_one_is_given(stage_installed):
     from pymodaq.utils.managers.experiment.devices import set_row_name_in_entry
     settings = experiment()

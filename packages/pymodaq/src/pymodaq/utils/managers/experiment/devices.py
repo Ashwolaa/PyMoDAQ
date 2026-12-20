@@ -44,6 +44,7 @@ ROW_NAMES = 'row_names'  # the group of the names given to a device's rows, in i
 QUANTITY_SETTINGS = 'quantity_settings'  # the group of the settings set for a device's quantities, in its entry
 QUANTITY_SETTING_PARAMS = {  # how each setting is written in an entry
     'wait_time': {'title': 'Wait time (ms):', 'type': 'int', 'min': 0},
+    'timeout': {'title': 'Timeout (s):', 'type': 'float', 'min': 0},
 }
 
 

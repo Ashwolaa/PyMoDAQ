@@ -40,9 +40,12 @@ def quantity_setting_defaults() -> dict[str, object]:
 
     - ``wait_time`` (ms): the pause from the end of a reading to the start of the next, while grabbed (a control:
       its readback's refresh).
+    - ``timeout`` (s): how long a read, a write or a move of the quantity may take before it fails (see
+      :meth:`~pymodaq.control_modules.devices.controller.Controller.set_timeout`); None, the default, keeps the
+      quantity's own (:meth:`~pymodaq.control_modules.devices.controller.Controller.default_timeout`).
     """
     from pymodaq_utils.config import GlobalConfig
-    return {'wait_time': int(GlobalConfig()('pymodaq', 'device_window', 'grab_period_ms'))}
+    return {'wait_time': int(GlobalConfig()('pymodaq', 'device_window', 'grab_period_ms')), 'timeout': None}
 
 
 class Role(StrEnum):

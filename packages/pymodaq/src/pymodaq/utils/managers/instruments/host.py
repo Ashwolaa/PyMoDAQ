@@ -34,7 +34,7 @@ from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTit
 from pymodaq_utils.config import GlobalConfig
 from pymodaq_utils.logger import get_module_name, set_logger
 
-from pymodaq.control_modules.devices.capabilities import Quantity
+from pymodaq.control_modules.devices.capabilities import Access, Quantity
 from pymodaq.control_modules.devices.gui import InstrumentBar, QuantityRow, QuantityViewer
 from pymodaq.control_modules.devices.gui.utils import caption_width
 from pymodaq.utils.managers.instruments.model import (
@@ -163,12 +163,14 @@ class _Block(_AlignedRows):
 class _QuantitySettings:
     """The settings of one row's quantity, as a tree in the shared Settings dock"""
 
-    def __init__(self, title: str, values: dict, settings_dock: Dock | None):
+    def __init__(self, title: str, values: dict, settings_dock: Dock | None, timeout_tip: str = ''):
         self.tree = Parameter.create(name='settings', type='group', children=[
             {'title': 'Acquisition', 'name': 'acquisition', 'type': 'group', 'children': [
                 {'title': 'Wait time (ms):', 'name': 'wait_time', 'type': 'int', 'min': 0,
                  'value': values['wait_time'],
-                 'tip': 'The pause from the end of a reading to the start of the next, while grabbed'}]}])
+                 'tip': 'The pause from the end of a reading to the start of the next, while grabbed'},
+                {'title': 'Timeout (s):', 'name': 'timeout', 'type': 'float', 'min': 0.001, 'decimals': 6,
+                 'value': values['timeout'], 'tip': timeout_tip}]}])
         self.view = ParameterTree(showHeader=False)
         self.view.setParameters(self.tree, showTop=False)
         self.widget = WidgetWithLabelTitle(title, closable=True, attachable=True, expand_subwidget=True)
@@ -276,6 +278,7 @@ class DeviceHost(QObject):
         instrument.settings_requested = lambda show, device=device: self._show_settings(device, show)
         device.connect(instrument.settings_shown_changed, device.bar.set_settings_checked)
         for head in instrument.row_heads:
+            self._apply_timeout(device, head)  # a row not shown is still driven by the extensions
             self._sync_row(device, head)
 
     def _on_instrument_removed(self, instrument: Instrument) -> None:
@@ -284,6 +287,8 @@ class DeviceHost(QObject):
             return
         for head in list(device.rows):
             self._remove_row(device, head)
+        for head in instrument.row_heads:  # the controller is shared: another experiment gets its own timeouts
+            instrument.controller.set_timeout(head, None)
         instrument.settings_requested = None
         self._close_device_dock(device)
         # Undo what was built for it: its slots capture the device (and the host), and PySide6 hides the slots a
@@ -415,10 +420,16 @@ class DeviceHost(QObject):
         if settings is None:
             if not show:
                 return
-            values = {'wait_time': self.model.quantity_setting(key, 'wait_time')}
-            settings = _QuantitySettings(f'{self.model.row_name(key)} settings', values, self.settings_dock)
+            controller = device.instrument.controller
+            values = {'wait_time': self.model.quantity_setting(key, 'wait_time'), 'timeout': controller.timeout(head)}
+            tip = ('How long a move may take to reach its target before it fails' if
+                   device.quantities[head].access is Access.CONTROL else 'How long a reading may take before it fails')
+            settings = _QuantitySettings(f'{self.model.row_name(key)} settings', values, self.settings_dock,
+                                         timeout_tip=f'{tip}; {controller.default_timeout(head):g} s by default')
             settings.tree.child('acquisition', 'wait_time').sigValueChanged.connect(
                 lambda param, value, key=key: self.model.set_quantity_setting(key, 'wait_time', value))
+            settings.tree.child('acquisition', 'timeout').sigValueChanged.connect(
+                lambda param, value, device=device, head=head: self._on_timeout_edited(device, head, value))
             settings.widget.sig_close.connect(lambda device=device, head=head:
                                               self._show_quantity_settings(device, head, False))
             device.quantity_settings[head] = settings
@@ -440,9 +451,24 @@ class DeviceHost(QObject):
         value = self.model.quantity_setting(row_key, name)
         if name == 'wait_time' and head in device.rows:
             device.rows[head].set_grab_period(value)
+        if name == 'timeout':
+            self._apply_timeout(device, head)
+            value = device.instrument.controller.timeout(head)  # shown: the one in force, its default included
         settings = device.quantity_settings.get(head)
         if settings is not None and settings.tree.child('acquisition', name).value() != value:
             settings.tree.child('acquisition', name).setValue(value)
+
+    def _apply_timeout(self, device: _Device, head: str) -> None:
+        """The row's Timeout setting, to its quantity's controller: None gives it its own timeout back"""
+        try:
+            device.instrument.controller.set_timeout(head, self.model.quantity_setting(device.key(head), 'timeout'))
+        except ValueError as error:
+            logger.warning(f'{device.key(head)} keeps its default timeout: {error}')
+
+    def _on_timeout_edited(self, device: _Device, head: str, value: float) -> None:
+        """Its default typed back in the tree sets it back to its default: it then follows the declared or config one"""
+        default = device.instrument.controller.default_timeout(head)
+        self.model.set_quantity_setting(device.key(head), 'timeout', None if abs(value - default) < 1e-9 else value)
 
     def _remove_row(self, device: _Device, head: str) -> None:
         for channel in [channel for channel, slot in device.open_viewers.items() if slot.head == head]:
