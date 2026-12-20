@@ -89,5 +89,6 @@ def test_a_removed_device_lets_the_dashboard_go(qtbot, tmp_path, monkeypatch, sl
     dashboard.remove_devices()
     gone = weakref.ref(dashboard)
     quit_dashboard(shared_ui)
-    del stage, dashboard, shared_ui
+    stage = None  # not del: the waitUntil lambda above refers to it
+    del dashboard, shared_ui
     assert collected(qtbot, gone)
