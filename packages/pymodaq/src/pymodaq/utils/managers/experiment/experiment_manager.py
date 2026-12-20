@@ -10,7 +10,7 @@ import sys
 
 from qtpy import QtCore, QtGui, QtWidgets
 
-from pymodaq_gui.parameter.utils import iter_children_params
+from pymodaq_gui.parameter.utils import clear_parameter_tree, iter_children_params
 from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils.warnings import deprecation_msg
 from pymodaq_gui.messenger import dialog
@@ -296,6 +296,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
                 pass
         self._settings = settings
         with self.tree_batch_update():
+            clear_parameter_tree(self.tree)  # the old items no longer follow the old parameters
             self.tree.setParameters(self._settings, showTop=False)
         self.connect_tree()
         self._hide_loaded_devices()

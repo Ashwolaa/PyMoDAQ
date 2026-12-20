@@ -105,6 +105,37 @@ def get_widget_from_tree(parameter_tree: Any, widget_instance: type) -> List[Any
     return widgets
 
 
+_ITEM_SLOTS = (('sigValueChanged', 'valueChanged'), ('sigChildAdded', 'childAdded'),
+               ('sigChildRemoved', 'childRemoved'), ('sigNameChanged', 'nameChanged'),
+               ('sigLimitsChanged', 'limitsChanged'), ('sigDefaultChanged', 'defaultChanged'),
+               ('sigOptionsChanged', 'optsChanged'), ('sigParentChanged', 'parentChanged'))
+
+
+def clear_parameter_tree(tree: Any) -> None:
+    """Empty a ParameterTree, its items no longer following their parameters
+
+    pyqtgraph's ``ParameterTree.clear`` only takes the items out: they stay connected to their parameters. With
+    PySide6 their C++ part is deleted, so a parameter outliving the tree (a child added later...) reached a deleted
+    item: "Internal C++ object (GroupParameterItem) already deleted", then a crash.
+    """
+    def release(item) -> None:
+        for index in range(item.childCount()):
+            release(item.child(index))
+        param = getattr(item, 'param', None)
+        if param is None:
+            return
+        for signal, slot in _ITEM_SLOTS:
+            try:
+                getattr(param, signal).disconnect(getattr(item, slot))
+            except (TypeError, RuntimeError, AttributeError):
+                pass
+
+    root = tree.invisibleRootItem()
+    for index in range(root.childCount()):
+        release(root.child(index))
+    tree.clear()
+
+
 def get_param_path(param: Parameter) -> List[str]:
     """ Get the parameter path from its highest parent down to the given parameter including its
     identifier (name)
