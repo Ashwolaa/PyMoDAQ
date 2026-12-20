@@ -366,7 +366,11 @@ control with no settling lag needs no readback at all.
   within ... s')`), both from the `[device_window]` config section. A quantity declared with its
   own `timeout=` (seconds) uses it instead, for its reads and writes: a multi-second camera
   exposure next to a fast stage on the same device no longer shares one window. A `read_step`
-  waits for the longest timeout among its quantities.
+  waits for the longest timeout among its quantities. `set_timeout(name, seconds)` overrides all of
+  them for one quantity (reads, writes and settling), `None` goes back; `timeout(name)` is the one
+  in force, `default_timeout(name)` the one without override (a control's settle timeout, a
+  measurement's read timeout). The Dashboard's row gear has it as **Timeout (s)**, saved in the
+  experiment like Wait time, as the legacy actuators' Timeout (s).
 - **Ownership: one trigger owner per quantity.** `claim(names, owner)` makes *owner* (any name: an
   extension's, `'user'` for a takeover from a panel) the only one allowed to trigger those
   quantities until `release(names, owner)`; it returns an `Ownership` handle whose `release()` (or

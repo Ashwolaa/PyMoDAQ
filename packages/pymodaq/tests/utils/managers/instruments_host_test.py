@@ -219,6 +219,48 @@ def test_a_row_s_gear_shows_its_quantity_s_settings_and_its_wait_time_drives_its
     row.get_action('power_grab').trigger()
 
 
+def test_a_row_s_gear_sets_its_quantity_s_timeout(host):
+    host, model, common, area = host
+    device = host.device('stage')
+    controller = device.instrument.controller
+    device.rows['x'].get_action('x_settings').trigger()
+    timeout = device.quantity_settings['x'].tree.child('acquisition', 'timeout')
+    assert timeout.value() == controller.default_timeout('x')  # a control: the time to reach its target
+    assert model.quantity_setting('stage/x', 'timeout') is None
+    timeout.setValue(12.5)  # edited in the tree: the model's and the controller's
+    assert model.quantity_setting('stage/x', 'timeout') == 12.5
+    assert controller.timeout('x') == 12.5
+    model.set_quantity_setting('stage/x', 'timeout', 3.0)  # from the model: the controller and the tree follow
+    assert controller.timeout('x') == 3.0 and timeout.value() == 3.0
+    timeout.setValue(controller.default_timeout('x'))  # its default typed back: no setting, the default again
+    assert model.quantity_setting('stage/x', 'timeout') is None
+    model.set_quantity_setting('stage/x', 'timeout', 4.0)
+    model.set_quantity_setting('stage/x', 'timeout', None)  # back to its default from the model
+    assert controller.timeout('x') == controller.default_timeout('x') == timeout.value()
+
+
+def test_a_measurement_s_timeout_is_its_read_timeout(host):
+    host, model, common, area = host
+    device = host.device('stage')
+    device.rows['power'].get_action('power_settings').trigger()
+    timeout = device.quantity_settings['power'].tree.child('acquisition', 'timeout')
+    assert timeout.value() == device.instrument.controller.default_timeout('power')
+    assert 'reading' in timeout.opts['tip']
+
+
+def test_a_timeout_reaches_the_controller_of_a_row_not_shown(registry, qtbot):
+    area = DockArea()
+    qtbot.addWidget(area)
+    model = InstrumentsModel()
+    host = DeviceHost(model, FakeCommonDocks(), area)
+    controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=1), Stage)
+    model.add(DeviceInstrument(controller, 'stage'), in_use=set(), quantity_settings={'x': {'timeout': 7.0}})
+    assert controller.timeout('x') == 7.0
+    for instrument in list(model.instruments):
+        model.remove(instrument)
+    assert controller.timeout('x') == controller.default_timeout('x')  # removed: the shared controller is reset
+
+
 def test_removing_a_row_closes_its_quantity_s_settings(host):
     host, model, common, area = host
     device = host.device('stage')
@@ -601,6 +643,17 @@ def test_quantity_settings_load_from_and_are_written_to_the_experiment(dashboard
     dashboard.experiment_manager.set_device_quantity_setting = lambda *change: written.append(change)
     model.set_quantity_setting('stage/x', 'wait_time', 15)
     assert written == [('stage/x', 'wait_time', 15)]
+
+
+def test_a_timeout_loads_from_and_is_written_to_the_experiment(dashboard):
+    dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=51,
+                                       quantity_settings={'x': {'timeout': 9.0}})])
+    controller = dashboard.instruments_model.instrument('stage').controller
+    assert controller.timeout('x') == 9.0
+    written = []
+    dashboard.experiment_manager.set_device_quantity_setting = lambda *change: written.append(change)
+    dashboard.instruments_model.set_quantity_setting('stage/x', 'timeout', 2.0)
+    assert written == [('stage/x', 'timeout', 2.0)] and controller.timeout('x') == 2.0
 
 
 def test_a_title_already_taken_is_not_loaded(dashboard):
