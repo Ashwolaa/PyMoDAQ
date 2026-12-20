@@ -86,6 +86,7 @@ class DashboardMixin(_MixinBase):
             self.experiment_manager.applied_entry.connect(self.do_things_after_experiment_set)
             if self.own_modules_manager:
                 self.dashboard.modules_manager.modules_added_signal.connect(self.update_modules_after_added)
+                self.dashboard.modules_manager.modules_removed_signal.connect(self.update_modules_after_added)
             if apply_now:
                 self.apply_current_experiment()
 
@@ -97,11 +98,11 @@ class DashboardMixin(_MixinBase):
             self.do_things_after_experiment_set(self.dashboard.loaded_name, show_dashboard)
 
     def update_modules_after_added(self) -> None:
-        """ Take the control modules added to the dashboard since the experiment was applied
+        """ Take the control modules added to or removed from the dashboard since the experiment was applied
 
         The modules manager of the extension is filled with the lists of the dashboard when an experiment is applied
-        (:meth:`do_things_after_experiment_set`), but adding modules to the dashboard makes a new list that it does not
-        see (removing one changes the list they share). The selection of modules is kept for the ones still there.
+        (:meth:`do_things_after_experiment_set`), but adding or removing modules in the dashboard makes a new list
+        that it does not see. The selection of modules is kept for the ones still there.
         Then :meth:`do_things_after_modules_added` is called.
         """
         if self.dashboard is None or not self.own_modules_manager:
@@ -113,6 +114,18 @@ class DashboardMixin(_MixinBase):
         manager.set_detectors(dashboard_manager.detectors_all,
                               [mod for mod in selected_detectors if mod in dashboard_manager.detectors_all])
         self.do_things_after_modules_added()
+
+    def stop_following_modules(self) -> None:
+        """Stop taking the modules added to or removed from the dashboard: call it when quitting, a closed extension
+        must not refresh its widgets"""
+        if self.dashboard is None or not self.own_modules_manager:
+            return
+        manager = self.dashboard.modules_manager
+        for signal in (manager.modules_added_signal, manager.modules_removed_signal):
+            try:
+                signal.disconnect(self.update_modules_after_added)
+            except (TypeError, RuntimeError):  # never connected (no experiment manager)
+                pass
 
     def do_things_after_modules_added(self) -> None:
         """ To be reimplemented: control modules were added to the dashboard and are now in ``self.modules_manager``"""

@@ -769,3 +769,18 @@ def test_removing_the_device_gives_the_shared_controller_its_declared_quantities
     instrument = model.add(DeviceInstrument(controller, 'stage'))
     model.remove(instrument)
     assert controller.setting_quantities == []
+
+
+def test_the_extensions_modules_follow_a_settings_entry_made_a_quantity(dashboard):
+    [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=54)])
+    manager = dashboard.modules_manager
+    removed = []
+    manager.modules_removed_signal.connect(lambda: removed.append(True))
+    stage.controller.add_setting_quantity('speed')
+    assert 'stage/speed' in manager.actuators_name
+    modules = {module.name: module for module in dashboard._quantity_modules['stage']}
+    assert set(modules) >= {'speed', 'x'}
+    x = modules['x']
+    stage.controller.remove_setting_quantity('speed')
+    assert 'stage/speed' not in manager.actuators_name and removed
+    assert dashboard._quantity_modules['stage'].count(x) == 1  # the others are kept, not made again
