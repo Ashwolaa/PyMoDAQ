@@ -7,13 +7,13 @@ get= shortcuts, a post_set hook and a plugin setting. device_window_stage_exampl
 adding a readback, settling, Stop, Enable and Home.
 
 What to try:
-- Ini. (instrument toolbar) opens the fake device; the status line shows "open".
+- Ini. (instrument bar) opens the fake device; the status line shows "open".
 - exposure: type a value and press Enter. The device gets it, and Read shows it back too.
 - trigger: pick a value. The device gets it, and Read shows it back too.
 - spectrum: Snap reads the spectrum once; Show Graph opens a live view that polls it.
 - temperature: Read, or Show Graph for a live trace of the last 200 values.
 - status: read-only, shows the device state, which changes while the device is open.
-- Settings (instrument toolbar): a plugin parameter, "averaging", not declared as a channel. Changing
+- Settings (instrument bar): a plugin parameter, "averaging", not declared as a channel. Changing
   it reaches the plugin's commit_settings and reduces the spectrum's noise.
 - Set exposure above 500 ms: the plugin turns averaging off by itself, and the settings dock follows,
   without the GUI having written anything.

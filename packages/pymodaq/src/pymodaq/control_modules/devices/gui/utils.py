@@ -68,9 +68,10 @@ def _format(data) -> str:
     if values.size == 1:
         item = values.ravel()[0]
         return f'{item:.4g}' if np.issubdtype(values.dtype, np.number) else str(item)
+    size = ' × '.join(str(n) for n in values.shape) + (' pts' if values.ndim == 1 else '')
     if np.issubdtype(values.dtype, np.number):
-        return f'{values.shape} max {np.nanmax(values):.3g}'
-    return str(values.shape)
+        return f'{size}, max {np.nanmax(values):.3g}'
+    return size
 
 
 def _viewer_type(quantity: Quantity) -> ViewersEnum:

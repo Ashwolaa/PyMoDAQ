@@ -26,7 +26,6 @@ from typing import Protocol
 from qtpy import QtWidgets
 from qtpy.QtCore import QObject, Signal
 
-from pymodaq_gui.parameter import Parameter, ParameterTree
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 from pymodaq_gui.utils import Dock, DockArea
 from pymodaq_gui.utils.styling import create_icon
@@ -34,9 +33,9 @@ from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTit
 from pymodaq_utils.config import GlobalConfig
 from pymodaq_utils.logger import get_module_name, set_logger
 
-from pymodaq.control_modules.devices.capabilities import Access, Quantity
+from pymodaq.control_modules.devices.capabilities import Quantity
 from pymodaq.control_modules.devices.gui import InstrumentBar, QuantityRow, QuantityViewer
-from pymodaq.control_modules.devices.gui.utils import caption_width
+from pymodaq.control_modules.devices.gui.device_rows import AlignedRows, DeviceRows, QuantitySettings, settings_panel
 from pymodaq.utils.managers.instruments.model import (
     DeviceInstrument, Instrument, InstrumentsModel, Placement, Role, quantity_key, quantity_label, quantity_role,
     split_key)
@@ -98,94 +97,6 @@ class _ViewerArea:
         widget.setParent(None)
 
 
-class _AlignedRows:
-    """Rows shown together, lined up: a column none of them fills (a value box among measurements) dropped, and
-    with *names*, their names as wide as the longest, so their actions line up without blank space"""
-
-    def __init__(self, names: bool = True):
-        self.rows: list[QuantityRow] = []
-        self.names = names
-
-    def add(self, row: QuantityRow) -> None:
-        self.rows.append(row)
-        self._align()
-
-    def remove(self, row: QuantityRow) -> None:
-        self.rows.remove(row)
-        self._align()
-
-    def replace(self, old: QuantityRow, new: QuantityRow) -> None:
-        self.rows[self.rows.index(old)] = new
-        self._align()
-
-    def realign(self) -> None:
-        self._align()
-
-    def _align(self) -> None:
-        width = caption_width(row.caption_label.text() for row in self.rows)
-        used = set().union(*(row.used_slots for row in self.rows))
-        for row in self.rows:
-            if self.names:
-                row.set_name_width(width)
-            row.show_slots(used)
-
-
-class _Block(_AlignedRows):
-    """A device's rows in its own dock, under its header (an :class:`InstrumentBar`)"""
-
-    def __init__(self, bar: InstrumentBar):
-        super().__init__()
-        self.bar = bar
-        self.widget = QtWidgets.QWidget()
-        self.layout = QtWidgets.QVBoxLayout(self.widget)
-        self.layout.setContentsMargins(0, 0, 0, 0)
-        self.layout.setSpacing(0)
-        self.layout.addWidget(bar.toolbar)
-
-    def add(self, row: QuantityRow) -> None:
-        self.layout.addWidget(row.toolbar)
-        row.toolbar.show()
-        super().add(row)
-
-    def remove(self, row: QuantityRow) -> None:
-        self.layout.removeWidget(row.toolbar)
-        row.toolbar.setParent(None)
-        super().remove(row)
-
-    def replace(self, old: QuantityRow, new: QuantityRow) -> None:
-        self.layout.insertWidget(self.layout.indexOf(old.toolbar), new.toolbar)
-        new.toolbar.show()
-        self.layout.removeWidget(old.toolbar)
-        old.toolbar.setParent(None)
-        super().replace(old, new)
-
-
-class _QuantitySettings:
-    """The settings of one row's quantity, as a tree in the shared Settings dock"""
-
-    def __init__(self, title: str, values: dict, settings_dock: Dock | None, timeout_tip: str = ''):
-        self.tree = Parameter.create(name='settings', type='group', children=[
-            {'title': 'Acquisition', 'name': 'acquisition', 'type': 'group', 'children': [
-                {'title': 'Wait time (ms):', 'name': 'wait_time', 'type': 'int', 'min': 0,
-                 'value': values['wait_time'],
-                 'tip': 'The pause from the end of a reading to the start of the next, while grabbed'},
-                {'title': 'Timeout (s):', 'name': 'timeout', 'type': 'float', 'min': 0.001, 'decimals': 6,
-                 'value': values['timeout'], 'tip': timeout_tip}]}])
-        self.view = ParameterTree(showHeader=False)
-        self.view.setParameters(self.tree, showTop=False)
-        self.widget = WidgetWithLabelTitle(title, closable=True, attachable=True, expand_subwidget=True)
-        self.widget.insert_widget(self.view)
-        self.panel = DetachablePanel(
-            self.widget, settings_dock, title, detached=config('pymodaq', 'control_modules', 'settings_as_popup'),
-            layout_config_path=('pymodaq', 'control_modules', 'settings_dock_layout'),
-            is_shown=lambda: self.shown)
-        self.shown = False
-
-    def show(self, show: bool) -> None:
-        self.shown = show
-        self.panel.show(show)
-
-
 class _Device:
     """What the host built for one device"""
 
@@ -199,10 +110,10 @@ class _Device:
         self.open_viewers: dict[str, _Viewer] = {}  # by channel
         self.placed: dict[str, Placement] = {}  # where each shown row went, by head
         self.dock: Dock | None = None
-        self.rows_block: _Block | None = None  # its rows in its own dock
+        self.rows_block: DeviceRows | None = None  # its rows in its own dock
         self.viewers: _ViewerArea | None = None  # the viewers in its own dock
         self.settings_panel: DetachablePanel | None = None
-        self.quantity_settings: dict[str, _QuantitySettings] = {}  # shown once, by head
+        self.quantity_settings: dict[str, QuantitySettings] = {}  # shown once, by head
         self.instrument_slots: list[tuple[object, object]] = []  # the host's slots on the instrument: see remove
 
     def connect(self, signal, slot) -> None:
@@ -251,7 +162,7 @@ class DeviceHost(QObject):
         self.grab_period_ms = grab_period_ms
         self._devices: dict[DeviceInstrument, _Device] = {}
         # the rows in each common dock, their columns lined up; the dock lines their names up with the modules'
-        self._common_rows: dict[Role, _AlignedRows] = {role: _AlignedRows(names=False) for role in Role}
+        self._common_rows: dict[Role, AlignedRows] = {role: AlignedRows(names=False) for role in Role}
         model.instrument_added.connect(self._on_instrument_added)
         model.instrument_removed.connect(self._on_instrument_removed)
         model.in_use_changed.connect(self._on_in_use_changed)
@@ -355,11 +266,8 @@ class DeviceHost(QObject):
             widget = WidgetWithLabelTitle(title, closable=True, attachable=True, expand_subwidget=True)
             widget.insert_widget(device.bar.settings_tree)
             device.connect(widget.sig_close, lambda device=device: device.instrument.show_settings(False))
-            device.settings_panel = DetachablePanel(
-                widget, self.settings_dock, f'{title} settings',
-                detached=config('pymodaq', 'control_modules', 'settings_as_popup'),
-                layout_config_path=('pymodaq', 'control_modules', 'settings_dock_layout'),
-                is_shown=lambda device=device: device.instrument.settings_shown)
+            device.settings_panel = settings_panel(widget, self.settings_dock, f'{title} settings',
+                                                   is_shown=lambda device=device: device.instrument.settings_shown)
         device.settings_panel.show(show)
         device.bar.set_settings_checked(show)
 
@@ -428,10 +336,8 @@ class DeviceHost(QObject):
                 return
             controller = device.instrument.controller
             values = {'wait_time': self.model.quantity_setting(key, 'wait_time'), 'timeout': controller.timeout(head)}
-            tip = ('How long a move may take to reach its target before it fails' if
-                   device.quantities[head].access is Access.CONTROL else 'How long a reading may take before it fails')
-            settings = _QuantitySettings(f'{self.model.row_name(key)} settings', values, self.settings_dock,
-                                         timeout_tip=f'{tip}; {controller.default_timeout(head):g} s by default')
+            settings = QuantitySettings(f'{self.model.row_name(key)} settings', values, self.settings_dock,
+                                        timeout_tip=QuantitySettings.timeout_tip(controller, device.quantities[head]))
             settings.tree.child('acquisition', 'wait_time').sigValueChanged.connect(
                 lambda param, value, key=key: self.model.set_quantity_setting(key, 'wait_time', value))
             settings.tree.child('acquisition', 'timeout').sigValueChanged.connect(
@@ -447,8 +353,7 @@ class DeviceHost(QObject):
     def _close_quantity_settings(self, device: _Device, head: str) -> None:
         settings = device.quantity_settings.pop(head, None)
         if settings is not None:
-            settings.shown = False
-            settings.panel.close()
+            settings.close()
 
     def _on_quantity_setting_changed(self, row_key: str, name: str, _value) -> None:
         device, head = self._device_of_key(row_key)
@@ -554,7 +459,7 @@ class DeviceHost(QObject):
             content = QtWidgets.QWidget()
             layout = QtWidgets.QVBoxLayout(content)
             layout.setContentsMargins(0, 0, 0, 0)
-            device.rows_block = _Block(device.bar)
+            device.rows_block = DeviceRows(device.bar)
             layout.addWidget(device.rows_block.widget)
             device.viewers = _ViewerArea()
             layout.addWidget(device.viewers.widget, stretch=1)

@@ -96,14 +96,15 @@ def module(registry, qtbot):
 
 class TestLayout:
 
-    def test_instrument_toolbar_is_on_top(self, module):
-        toolbar = module.get_toolbar('instrument')
-        assert module.toolBarArea(toolbar) == Qt.ToolBarArea.TopToolBarArea
-
-    def test_channel_dock_is_on_the_left_with_one_toolbar_per_quantity(self, module):
-        assert module.dockWidgetArea(module.channels_dock) == Qt.DockWidgetArea.LeftDockWidgetArea
+    def test_the_instrument_bar_heads_the_rows_in_the_device_dock(self, module):
+        """As the Dashboard shows a device in its own dock: its bar, then one toolbar per quantity, in a dock of
+        the window's DockArea"""
+        assert module.channels_dock in module.dockarea.docks.values()
+        bar = module.get_toolbar('instrument')
+        assert module.rows_block.layout.indexOf(bar) == 0
         for name in ('temperature', 'status', 'exposure', 'trigger'):
             assert module.has_toolbar(name)
+            assert module.rows_block.layout.indexOf(module.get_toolbar(name)) > 0
 
     def test_value_widgets_follow_the_declaration(self, module):
         spin = module._value_widgets['exposure']
@@ -140,12 +141,15 @@ class TestLayout:
     def test_status_starts_closed(self, module):
         assert module.status_label.text() == 'not open'
 
-    def test_channels_dock_starts_disabled(self, module):
+    def test_rows_start_disabled_but_their_settings(self, module):
         """_write/_read/_run_action only check _attached, not whether the device has ever actually
         opened - a click that reaches the device thread too early just silently no-ops there
         (_when_open), with no feedback that it did nothing. Disabled from construction means it
-        can never reach that in the first place."""
-        assert not module.channels_dock.isEnabled()
+        can never reach that in the first place. A row's settings can be set while closed."""
+        assert not module.get_action('temperature_read').isEnabled()
+        assert not module.get_action('snap_all').isEnabled()
+        assert not module.get_action('grab_all').isEnabled()
+        assert module.get_action('temperature_settings').isEnabled()
 
 
 class TestDevice:
@@ -154,11 +158,13 @@ class TestDevice:
         module.initialize()
         qtbot.waitUntil(lambda: module.status_label.text().startswith('open'), timeout=2000)
 
-    def test_channels_dock_enables_on_connect_and_disables_on_close(self, module, qtbot):
+    def test_rows_enable_on_connect_and_disable_on_close(self, module, qtbot):
         module.initialize()
-        qtbot.waitUntil(lambda: module.channels_dock.isEnabled(), timeout=2000)
+        qtbot.waitUntil(lambda: module.get_action('temperature_read').isEnabled(), timeout=2000)
+        assert module.get_action('grab_all').isEnabled()
         module.get_action('ini').trigger()  # unchecks it: closes the device again
-        qtbot.waitUntil(lambda: not module.channels_dock.isEnabled(), timeout=2000)
+        qtbot.waitUntil(lambda: not module.get_action('temperature_read').isEnabled(), timeout=2000)
+        assert not module.get_action('grab_all').isEnabled()
 
     def test_a_spin_edit_writes_the_device(self, module, qtbot):
         module.initialize()
@@ -312,6 +318,32 @@ class TestViews:
         assert np.array_equal(raw_data.data[0], np.arange(4.0))
         assert np.array_equal(raw_data.data[1], np.arange(4.0) * 2)
 
+    def test_several_curves_show_their_count_and_size_and_each_one_in_the_tooltip(self, multi_curve_scope, qtbot):
+        multi_curve_scope.get_action('channels_read').trigger()
+        display = multi_curve_scope._displays['channels']
+        qtbot.waitUntil(lambda: display.text() != '-', timeout=2000)
+        assert display.text() == '2 × 4 pts, max 3'
+        assert display.toolTip() == 'ch_a: 4 pts, max 3\nch_b: 4 pts, max 6'
+
+    def test_several_scalars_show_their_values_and_each_one_named_in_the_tooltip(self, registry, qtbot):
+        """A multi-channel reading of scalars (a temperature controller's inputs): their values, not a count"""
+        class Inputs(Camera):
+            inputs = measurement(units='K', get=lambda plugin: DataRaw(
+                'inputs', data=[np.array([296.6]), np.array([4.21])], labels=['input_A', 'input_B']))
+
+        widget = make_module(registry, qtbot, Inputs, 27, initialize=True)
+        widget.get_action('inputs_read').trigger()
+        display = widget._displays['inputs']
+        qtbot.waitUntil(lambda: display.text() != '-', timeout=2000)
+        assert display.text() == '296.6 · 4.21 K'
+        assert display.toolTip() == 'input_A: 296.6 K\ninput_B: 4.21 K'
+        widget.release()
+
+    def test_an_array_shows_its_size_and_max(self, scope, qtbot):
+        scope.get_action('spectrum_read').trigger()
+        qtbot.waitUntil(lambda: scope._displays['spectrum'].text() != '-', timeout=2000)
+        assert scope._displays['spectrum'].text() == '4 pts, max 3'
+
     @pytest.fixture
     def camera_scope(self, registry, qtbot):
         class CameraScope(Camera):
@@ -454,11 +486,108 @@ class TestInstrumentToolbar:
         qtbot.waitUntil(lambda: not module.controller.connected, timeout=2000)
         assert not module.get_action('ini').isChecked()
 
-    def test_settings_button_toggles_the_settings_dock(self, module):
+    def test_settings_button_toggles_the_settings_dock(self, module, qtbot):
+        """In the Settings dock by default (config settings_as_popup = false), as a control module's settings"""
+        module.show()
         module.get_action('show_settings').trigger()
+        assert module.settings_panel.widget in module.settings_dock.widgets
+        assert module.settings_panel.widget.isVisible()
         assert not module.settings_dock.isHidden()
         module.get_action('show_settings').trigger()
+        assert not module.settings_panel.widget.isVisible()
         assert module.settings_dock.isHidden()
+
+    def test_closing_the_settings_panel_unchecks_settings(self, module):
+        module.show()
+        module.get_action('show_settings').trigger()
+        module.settings_panel.widget.sig_close.emit()
+        assert not module.get_action('show_settings').isChecked()
+        assert not module.settings_panel.widget.isVisible()
+
+
+class TestCollectiveActions:
+
+    def test_grab_all_grabs_every_row_and_stops_them(self, module, qtbot):
+        module.initialize()
+        qtbot.waitUntil(lambda: module.controller.connected, timeout=2000)
+        module.get_action('grab_all').trigger()
+        assert {'temperature', 'status'} <= module._grabbing
+        assert {'temperature', 'status'} <= set(module.controller._polled)
+        module.get_action('grab_all').trigger()
+        assert not module._grabbing
+
+    def test_grab_all_leaves_a_grabbed_row_grabbed(self, module, qtbot):
+        module.initialize()
+        qtbot.waitUntil(lambda: module.controller.connected, timeout=2000)
+        module.get_action('temperature_grab').trigger()
+        module.get_action('grab_all').trigger()
+        assert module.get_action('temperature_grab').isChecked()
+        assert 'temperature' in module._grabbing
+
+    def test_snap_all_reads_every_row_once(self, module, qtbot):
+        module.initialize()
+        qtbot.waitUntil(lambda: module.controller.connected, timeout=2000)
+        module.get_action('snap_all').trigger()
+        qtbot.waitUntil(lambda: module._displays['temperature'].text() == '2.5 K'
+                        and module._displays['status'].text() == '2.5', timeout=2000)
+        assert not module._grabbing
+
+    def test_closing_the_device_unchecks_grab_all(self, module, qtbot):
+        module.initialize()
+        qtbot.waitUntil(lambda: module.controller.connected, timeout=2000)
+        module.get_action('grab_all').trigger()
+        module.get_action('ini').trigger()
+        qtbot.waitUntil(lambda: not module.controller.connected, timeout=2000)
+        assert not module.get_action('grab_all').isChecked()
+
+
+class TestQuantitySettings:
+
+    def test_the_row_gear_shows_its_wait_time_and_timeout(self, module):
+        module.show()
+        module.get_action('temperature_settings').trigger()
+        settings = module._quantity_settings['temperature']
+        assert settings.widget.isVisible()
+        assert settings.widget in module.settings_dock.widgets
+        assert settings.tree.child('acquisition', 'wait_time').value() == DEFAULT_GRAB_PERIOD_MS
+        assert settings.tree.child('acquisition', 'timeout').value() == module.controller.timeout('temperature')
+        module.get_action('temperature_settings').trigger()
+        assert not settings.widget.isVisible()
+
+    def test_the_row_gear_differs_from_the_device_settings(self, module):
+        assert module.get_action('temperature_settings').icon().cacheKey() != \
+            module.get_action('show_settings').icon().cacheKey()
+
+    def test_closing_its_panel_unchecks_the_gear(self, module):
+        module.show()
+        module.get_action('temperature_settings').trigger()
+        module._quantity_settings['temperature'].widget.sig_close.emit()
+        assert not module.get_action('temperature_settings').isChecked()
+
+    def test_the_wait_time_is_the_grab_period(self, module, qtbot):
+        module.get_action('temperature_settings').trigger()
+        module._quantity_settings['temperature'].tree.child('acquisition', 'wait_time').setValue(50)
+        assert module._rows['temperature'].grab_period_ms == 50
+        module.initialize()
+        qtbot.waitUntil(lambda: module.controller.connected, timeout=2000)
+        module.get_action('temperature_grab').trigger()
+        assert module.controller._polled['temperature'].period_ms == 50
+
+    def test_the_timeout_reaches_the_controller_and_is_reset_on_release(self, registry, qtbot):
+        module = make_module(registry, qtbot)
+        controller = module.controller
+        default = controller.default_timeout('temperature')
+        module.get_action('temperature_settings').trigger()
+        timeout = module._quantity_settings['temperature'].tree.child('acquisition', 'timeout')
+        timeout.setValue(default + 3)
+        assert controller.timeout('temperature') == default + 3
+        timeout.setValue(default)
+        assert 'temperature' not in controller._timeout_overrides  # its default typed back: follows it again
+        timeout.setValue(default + 3)
+        other = make_module(registry, qtbot)  # shares the controller: keeps it open past the first's release
+        module.release()
+        assert controller.timeout('temperature') == default
+        other.release()
 
 
 class TestReadActions:
