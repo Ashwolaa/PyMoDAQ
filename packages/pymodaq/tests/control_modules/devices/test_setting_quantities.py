@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from pymodaq.control_modules.devices.capabilities import Access, measurement, quantity_from_setting
-from pymodaq.control_modules.devices.controller import OwnershipError
+from pymodaq.control_modules.devices.controller import OutOfBounds, OwnershipError
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 
 
@@ -106,7 +106,7 @@ class TestAddSettingQuantity:
         ctrl = attach(registry, controller_id=3)
         ctrl.add_setting_quantity('exposure')
         ctrl.thread.ini_hardware()
-        with qtbot.waitSignal(ctrl.write_failed, timeout=2000):
+        with pytest.raises(OutOfBounds):  # before it reaches the device
             ctrl.write('exposure', 5000.0)
 
     def test_a_dock_edit_of_it_goes_through_the_write(self, registry, qtbot):

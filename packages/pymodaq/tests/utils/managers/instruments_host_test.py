@@ -261,6 +261,104 @@ def test_a_timeout_reaches_the_controller_of_a_row_not_shown(registry, qtbot):
     assert controller.timeout('x') == controller.default_timeout('x')  # removed: the shared controller is reset
 
 
+
+def test_a_row_s_gear_sets_its_control_s_bounds(host):
+    host, model, common, area = host
+    device = host.device('stage')
+    controller = device.instrument.controller
+    device.rows['x'].get_action('x_settings').trigger()
+    bounds = device.quantity_settings['x'].tree.child('bounds')
+    assert not bounds.child('on').value() and (bounds.child('lo').value(), bounds.child('hi').value()) == (0, 10)
+    bounds.child('lo').setValue(2.0)
+    bounds.child('hi').setValue(8.0)
+    assert controller.bounds('x') is None  # not set until ticked
+    bounds.child('on').setValue(True)
+    assert controller.bounds('x') == (2.0, 8.0)
+    assert json.loads(model.quantity_setting('stage/x', 'bounds')) == [2.0, 8.0]
+    assert device.rows['x'].value_widgets['x'].maximum() == 8.0  # the row's spinbox follows
+    model.set_quantity_setting('stage/x', 'bounds', '[1, 3]')  # from the model: the controller and the tree follow
+    assert controller.bounds('x') == (1, 3) and bounds.child('hi').value() == 3
+    bounds.child('on').setValue(False)
+    assert controller.bounds('x') is None and model.quantity_setting('stage/x', 'bounds') is None
+
+
+def test_min_above_max_leaves_the_bounds_unchanged(host):
+    host, model, common, area = host
+    device = host.device('stage')
+    device.rows['x'].get_action('x_settings').trigger()
+    bounds = device.quantity_settings['x'].tree.child('bounds')
+    bounds.child('on').setValue(True)
+    bounds.child('lo').setValue(9.0)
+    bounds.child('hi').setValue(1.0)
+    assert device.instrument.controller.bounds('x') == (9.0, 10.0)
+
+
+def test_a_measurement_s_settings_have_no_bounds(host):
+    host, model, common, area = host
+    device = host.device('stage')
+    device.rows['power'].get_action('power_settings').trigger()
+    assert 'bounds' not in [child.name() for child in device.quantity_settings['power'].tree.children()]
+
+
+class Switch:
+    mode = control(values=['internal', 'external', 'burst'])
+
+    def open(self, settings):
+        pass
+
+    def close(self):
+        pass
+
+    def read(self, names=None, fresh=True):
+        return _Reading(names)
+
+
+def test_a_discrete_control_s_gear_ticks_its_allowed_values(registry, qtbot):
+    area = DockArea()
+    qtbot.addWidget(area)
+    model = InstrumentsModel()
+    host = DeviceHost(model, FakeCommonDocks(), area)
+    controller = registry.attach(DeviceKey(hardware_class=Switch, controller_id=2), Switch)
+    model.add(DeviceInstrument(controller, 'switch'), in_use={'mode'})
+    device = host.device('switch')
+    device.rows['mode'].get_action('mode_settings').trigger()
+    allowed = device.quantity_settings['mode'].tree.child('bounds')
+    assert [child.title() for child in allowed.children()] == ['internal', 'external', 'burst']
+    allowed.child('value2').setValue(False)
+    assert controller.bounds('mode') == ['internal', 'external']
+    assert json.loads(model.quantity_setting('switch/mode', 'bounds')) == ['internal', 'external']
+    selector = device.rows['mode'].value_widgets['mode']
+    assert [selector.model().item(i).isEnabled() for i in range(3)] == [True, True, False]
+    allowed.child('value2').setValue(True)  # all allowed again: no bounds
+    assert controller.bounds('mode') is None and model.quantity_setting('switch/mode', 'bounds') is None
+    for instrument in list(model.instruments):
+        model.remove(instrument)
+
+
+def test_bounds_reach_the_controller_of_a_row_not_shown_and_go_with_it(registry, qtbot):
+    area = DockArea()
+    qtbot.addWidget(area)
+    model = InstrumentsModel()
+    host = DeviceHost(model, FakeCommonDocks(), area)
+    controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=3), Stage)
+    model.add(DeviceInstrument(controller, 'stage'), in_use=set(), quantity_settings={'x': {'bounds': '[1, 4]'}})
+    assert controller.limits('x') == (1, 4)
+    for instrument in list(model.instruments):
+        model.remove(instrument)
+    assert controller.bounds('x') is None  # removed: the shared controller is reset
+
+
+def test_bounds_that_cannot_be_read_are_dropped_with_a_warning(registry, qtbot, caplog):
+    area = DockArea()
+    qtbot.addWidget(area)
+    model = InstrumentsModel()
+    host = DeviceHost(model, FakeCommonDocks(), area)
+    controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=4), Stage)
+    model.add(DeviceInstrument(controller, 'stage'), in_use=set(), quantity_settings={'x': {'bounds': 'nope'}})
+    assert controller.bounds('x') is None and 'keeps its bounds' in caplog.text
+    for instrument in list(model.instruments):
+        model.remove(instrument)
+
 def test_removing_a_row_closes_its_quantity_s_settings(host):
     host, model, common, area = host
     device = host.device('stage')
@@ -655,6 +753,17 @@ def test_a_timeout_loads_from_and_is_written_to_the_experiment(dashboard):
     dashboard.instruments_model.set_quantity_setting('stage/x', 'timeout', 2.0)
     assert written == [('stage/x', 'timeout', 2.0)] and controller.timeout('x') == 2.0
 
+
+
+def test_bounds_load_from_and_are_written_to_the_experiment(dashboard):
+    dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=54,
+                                       quantity_settings={'x': {'bounds': '[2.0, 6.0]'}})])
+    controller = dashboard.instruments_model.instrument('stage').controller
+    assert controller.limits('x') == (2.0, 6.0)
+    written = []
+    dashboard.experiment_manager.set_device_quantity_setting = lambda *change: written.append(change)
+    dashboard.instruments_model.set_quantity_setting('stage/x', 'bounds', '[3.0, 4.0]')
+    assert written == [('stage/x', 'bounds', '[3.0, 4.0]')] and controller.limits('x') == (3.0, 4.0)
 
 def test_a_title_already_taken_is_not_loaded(dashboard):
     [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=42)])

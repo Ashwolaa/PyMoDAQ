@@ -114,6 +114,18 @@ def test_a_timeout_is_kept_through_an_xml_round_trip(stage_installed, tmp_path):
     assert devices_from_experiment(loaded)[0].quantity_settings == {'x': {'timeout': 2.5}}
 
 
+
+def test_bounds_are_kept_through_an_xml_round_trip(stage_installed, tmp_path):
+    from pymodaq.utils.managers.experiment.devices import set_quantity_setting_in_entry
+    settings = experiment()
+    group = settings.child(DEVICE_GROUP)
+    group.addNew('stage')
+    set_quantity_setting_in_entry(group.children()[0], 'x', 'bounds', '[1.5, null]')
+    path = tmp_path / 'with_bounds.xml'
+    ioxml.parameter_to_xml_file(settings, path)
+    loaded = Parameter.create(**ioxml.xml_file_to_parameter_dict(path))
+    assert devices_from_experiment(loaded)[0].quantity_settings == {'x': {'bounds': '[1.5, null]'}}
+
 def test_settings_made_quantities_are_written_with_their_rows_and_kept_through_xml(stage_installed, tmp_path):
     from pymodaq.utils.managers.experiment.devices import (
         set_quantity_setting_in_entry, set_row_name_in_entry, set_setting_quantities_in_entry)
