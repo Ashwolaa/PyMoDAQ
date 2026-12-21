@@ -553,8 +553,8 @@ All docks of a `pymodaq_gui` `DockArea`: moved, stacked and resized as in the Da
   row read once), **Grab all** (each row grabbed; unchecked: all stopped), and the status text, right-aligned.
 - **Rows** (under it): one `QuantityRow` toolbar per row - name, status LED, its own settings (the `tune` icon,
   not the device's gear: wait time while grabbed, timeout), a display (for a measurement or a control's own
-  readback; several scalars of one reading show one after the other, an array its size and maximum, the tooltip
-  names each channel), a value widget (spinbox/selector/toggle, picked by `representations.py` from the quantity's
+  readback: a single value; an array or a reading of several channels shows nothing, as a DAQ_Viewer's toolbar,
+  its shape in the tooltip), a value widget (spinbox/selector/toggle, picked by `representations.py` from the quantity's
   access/domain), any declared actions, and **Show Graph** if it has one. Built once, from the **class-level**
   declared `Capabilities` (`_build_channels`, in `__init__`; `Capabilities.rows()` decides which quantities get a
   row) - before the device is even opened, and disabled (each row's own actions, but its name, LED and settings)

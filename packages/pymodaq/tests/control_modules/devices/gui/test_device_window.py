@@ -318,15 +318,16 @@ class TestViews:
         assert np.array_equal(raw_data.data[0], np.arange(4.0))
         assert np.array_equal(raw_data.data[1], np.arange(4.0) * 2)
 
-    def test_several_curves_show_their_count_and_size_and_each_one_in_the_tooltip(self, multi_curve_scope, qtbot):
+    def test_several_curves_show_nothing_and_their_shape_in_the_tooltip(self, multi_curve_scope, qtbot):
+        """As a DAQ_Viewer's toolbar shows nothing of its data: the view does; the shape only on demand"""
         multi_curve_scope.get_action('channels_read').trigger()
         display = multi_curve_scope._displays['channels']
         qtbot.waitUntil(lambda: display.text() != '-', timeout=2000)
-        assert display.text() == '2 × 4 pts, max 3'
-        assert display.toolTip() == 'ch_a: 4 pts, max 3\nch_b: 4 pts, max 6'
+        assert display.text() == ''
+        assert display.toolTip() == '2 channels (ch_a, ch_b), each 4 pts'
 
-    def test_several_scalars_show_their_values_and_each_one_named_in_the_tooltip(self, registry, qtbot):
-        """A multi-channel reading of scalars (a temperature controller's inputs): their values, not a count"""
+    def test_several_scalars_show_nothing_and_their_shape_in_the_tooltip(self, registry, qtbot):
+        """A multi-channel reading of scalars (a temperature controller's inputs): no values in the row"""
         class Inputs(Camera):
             inputs = measurement(units='K', get=lambda plugin: DataRaw(
                 'inputs', data=[np.array([296.6]), np.array([4.21])], labels=['input_A', 'input_B']))
@@ -335,14 +336,15 @@ class TestViews:
         widget.get_action('inputs_read').trigger()
         display = widget._displays['inputs']
         qtbot.waitUntil(lambda: display.text() != '-', timeout=2000)
-        assert display.text() == '296.6 · 4.21 K'
-        assert display.toolTip() == 'input_A: 296.6 K\ninput_B: 4.21 K'
+        assert display.text() == ''
+        assert display.toolTip() == '2 channels (input_A, input_B), each a scalar'
         widget.release()
 
-    def test_an_array_shows_its_size_and_max(self, scope, qtbot):
+    def test_an_array_shows_nothing_and_its_shape_in_the_tooltip(self, scope, qtbot):
         scope.get_action('spectrum_read').trigger()
         qtbot.waitUntil(lambda: scope._displays['spectrum'].text() != '-', timeout=2000)
-        assert scope._displays['spectrum'].text() == '4 pts, max 3'
+        assert scope._displays['spectrum'].text() == ''
+        assert scope._displays['spectrum'].toolTip() == '4 pts'
 
     @pytest.fixture
     def camera_scope(self, registry, qtbot):

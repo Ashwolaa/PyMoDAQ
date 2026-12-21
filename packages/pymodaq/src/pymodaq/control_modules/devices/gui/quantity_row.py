@@ -24,7 +24,7 @@ from pymodaq.control_modules.devices.gui.representations import (
     RepresentationFactory, RepresentationRule, representation_of)
 from pymodaq.control_modules.devices.gui.utils import (
     CAPTION_LETTER_SPACING, DISPLAY_WIDTH, SLIDER_STEPS, SLIDER_WIDTH, SLOTS, VALUE_WIDTH, _access_color, _caption,
-    _format, _led_states, _range_of, _row_widgets, _viewer_type)
+    _format, _shape_text, _led_states, _range_of, _row_widgets, _viewer_type)
 
 __all__ = ['QuantityRow']
 
@@ -640,27 +640,21 @@ class QuantityRow(QObject, ActionManager):
             display.setToolTip(tip)
 
     def _display_text(self, name: str, data: object) -> tuple[str, str]:
-        """What the display shows of a reading, and its tooltip: the value of a scalar; several scalars (a
-        multi-channel reading) one after the other; an array, its size and maximum. The tooltip names each
-        channel when the reading has several."""
+        """What the display shows of a reading, and its tooltip: a single value, with its units; nothing for an array
+        or a reading of several channels (as a DAQ_Viewer's toolbar shows nothing: the view shows them), their shape
+        in the tooltip only."""
         units = self._quantities[name].units
-        suffix = f' {units}' if units else ''
         if isinstance(data, DataWithAxes) and len(data.data) > 1:
             arrays = [np.asarray(array) for array in data.data]
-            labels = list(data.labels) if len(data.labels) == len(arrays) else \
-                [f'{index}' for index in range(len(arrays))]
-            if all(array.size == 1 for array in arrays):
-                values = [_format(array) for array in arrays]
-                text = ' · '.join(values) + suffix
-                tip = '\n'.join(f'{label}: {value}{suffix}' for label, value in zip(labels, values))
-            else:
-                text = f'{len(arrays)} × {_format(arrays[0])}'
-                tip = '\n'.join(f'{label}: {_format(array)}' for label, array in zip(labels, arrays))
-            return text, tip
+            labels = f" ({', '.join(data.labels)})" if len(data.labels) == len(arrays) else ''
+            return '', f'{len(arrays)} channels{labels}, each {_shape_text(arrays[0])}'
         if isinstance(data, DataWithAxes):
             data = data.data[0]
-        text = _format(data)
-        text = f'{text}{suffix}' if np.asarray(data).size == 1 else text
+        values = np.asarray(data)
+        if values.size != 1:
+            return '', _shape_text(values)
+        text = _format(values)
+        text = f'{text} {units}' if units else text
         return text, text
 
     def _on_read_failed(self, name: str, message: str) -> None:
