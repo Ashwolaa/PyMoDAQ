@@ -191,6 +191,7 @@ class DeviceHost(QObject):
         device.connect(instrument.settings_shown_changed, device.bar.set_settings_checked)
         for head in instrument.row_heads:
             self._apply_timeout(device, head)  # a row not shown is still driven by the extensions
+            self._apply_epsilon(device, head)
             self._sync_row(device, head)
 
     def _on_instrument_removed(self, instrument: Instrument) -> None:
@@ -201,6 +202,8 @@ class DeviceHost(QObject):
             self._remove_row(device, head)
         for head in instrument.row_heads:  # the controller is shared: another experiment gets its own timeouts
             instrument.controller.set_timeout(head, None)
+            if QuantitySettings.has_epsilon(device.quantities[head]):
+                instrument.controller.set_epsilon(head, None)
         for quantity in instrument.controller.setting_quantities:  # and its own settings made quantities
             try:
                 instrument.controller.remove_setting_quantity(quantity.name)
@@ -335,9 +338,16 @@ class DeviceHost(QObject):
             if not show:
                 return
             controller = device.instrument.controller
+            quantity = device.quantities[head]
             values = {'wait_time': self.model.quantity_setting(key, 'wait_time'), 'timeout': controller.timeout(head)}
+            if QuantitySettings.has_epsilon(quantity):
+                values['epsilon'] = controller.epsilon(head)
             settings = QuantitySettings(f'{self.model.row_name(key)} settings', values, self.settings_dock,
-                                        timeout_tip=QuantitySettings.timeout_tip(controller, device.quantities[head]))
+                                        timeout_tip=QuantitySettings.timeout_tip(controller, quantity),
+                                        units=quantity.units)
+            if 'epsilon' in values:
+                settings.tree.child('move', 'epsilon').sigValueChanged.connect(
+                    lambda param, value, device=device, head=head: self._on_epsilon_edited(device, head, value))
             settings.tree.child('acquisition', 'wait_time').sigValueChanged.connect(
                 lambda param, value, key=key: self.model.set_quantity_setting(key, 'wait_time', value))
             settings.tree.child('acquisition', 'timeout').sigValueChanged.connect(
@@ -365,9 +375,15 @@ class DeviceHost(QObject):
         if name == 'timeout':
             self._apply_timeout(device, head)
             value = device.instrument.controller.timeout(head)  # shown: the one in force, its default included
+        if name == 'epsilon':
+            self._apply_epsilon(device, head)
+            if not QuantitySettings.has_epsilon(device.quantities[head]):
+                return
+            value = device.instrument.controller.epsilon(head)
         settings = device.quantity_settings.get(head)
-        if settings is not None and settings.tree.child('acquisition', name).value() != value:
-            settings.tree.child('acquisition', name).setValue(value)
+        group = 'move' if name == 'epsilon' else 'acquisition'
+        if settings is not None and settings.tree.child(group, name).value() != value:
+            settings.tree.child(group, name).setValue(value)
 
     def _apply_timeout(self, device: _Device, head: str) -> None:
         """The row's Timeout setting, to its quantity's controller: None gives it its own timeout back"""
@@ -375,6 +391,20 @@ class DeviceHost(QObject):
             device.instrument.controller.set_timeout(head, self.model.quantity_setting(device.key(head), 'timeout'))
         except ValueError as error:
             logger.warning(f'{device.key(head)} keeps its default timeout: {error}')
+
+    def _apply_epsilon(self, device: _Device, head: str) -> None:
+        """The row's Epsilon setting, to its control's controller: None gives it its declared one back"""
+        if not QuantitySettings.has_epsilon(device.quantities[head]):
+            return
+        try:
+            device.instrument.controller.set_epsilon(head, self.model.quantity_setting(device.key(head), 'epsilon'))
+        except ValueError as error:
+            logger.warning(f'{device.key(head)} keeps its declared epsilon: {error}')
+
+    def _on_epsilon_edited(self, device: _Device, head: str, value: float) -> None:
+        """Its declared epsilon typed back sets it back to it"""
+        default = device.instrument.controller.default_epsilon(head)
+        self.model.set_quantity_setting(device.key(head), 'epsilon', None if abs(value - default) < 1e-12 else value)
 
     def _on_timeout_edited(self, device: _Device, head: str, value: float) -> None:
         """Its default typed back in the tree sets it back to its default: it then follows the declared or config one"""
@@ -505,6 +535,7 @@ class DeviceHost(QObject):
         device.quantities = {q.name: q for q in caps.measurements + caps.controls}
         for key in added_keys:
             self._apply_timeout(device, split_key(key)[1])
+            self._apply_epsilon(device, split_key(key)[1])
 
     def _on_in_use_changed(self, key: str, _used: bool) -> None:
         device, head = self._device_of_key(key)

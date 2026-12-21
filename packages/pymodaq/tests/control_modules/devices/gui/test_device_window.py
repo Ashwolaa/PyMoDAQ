@@ -556,6 +556,25 @@ class TestQuantitySettings:
         module.get_action('temperature_settings').trigger()
         assert not settings.widget.isVisible()
 
+    def test_a_control_with_a_readback_has_its_epsilon_in_its_units(self, registry, qtbot):
+        class Stage(Camera):
+            z = control(units='mm', lo=0, hi=50, epsilon=0.5, readback=True)
+
+        module = make_module(registry, qtbot, Stage, 28)
+        module.get_action('z_settings').trigger()
+        epsilon = module._quantity_settings['z'].tree.child('move', 'epsilon')
+        assert epsilon.value() == 0.5 and epsilon.opts['suffix'] == 'mm'
+        epsilon.setValue(0.01)
+        assert module.controller.epsilon('z') == 0.01
+        other = make_module(registry, qtbot, Stage, 28)  # shares the controller
+        module.release()
+        assert module.controller.epsilon('z') == 0.5  # reset: the controller is shared
+        other.release()
+
+    def test_a_control_without_a_readback_has_no_epsilon(self, module):
+        module.get_action('exposure_settings').trigger()
+        assert not module._quantity_settings['exposure'].tree.child('move').opts['visible']
+
     def test_the_row_gear_differs_from_the_device_settings(self, module):
         assert module.get_action('temperature_settings').icon().cacheKey() != \
             module.get_action('show_settings').icon().cacheKey()

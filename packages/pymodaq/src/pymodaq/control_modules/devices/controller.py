@@ -39,13 +39,14 @@ SETTLE_POLL_MS = config('pymodaq', 'device_window', 'settle_poll_ms')
 SETTLE_TIMEOUT_S = config('pymodaq', 'device_window', 'settle_timeout_s')
 
 
-def settles(quantity: Quantity) -> bool:
-    """Whether a write of *quantity* is only done once its readback is within ``epsilon`` of the target.
+def settles(quantity: Quantity, epsilon: float | None = None) -> bool:
+    """Whether a write of *quantity* is only done once its readback is within *epsilon* (default: its declared
+    ``epsilon``) of the target.
 
     Without both a readback and a non-zero epsilon there is nothing to compare against: the write is
     done as soon as the plugin confirmed it.
     """
-    return bool(quantity.readback) and quantity.epsilon > 0
+    return bool(quantity.readback) and (quantity.epsilon if epsilon is None else epsilon) > 0
 
 
 class Owner(StrEnum):
@@ -203,6 +204,7 @@ class Controller(QObject):
         self._settle_deadlines: dict[str, float] = {}
         self._settle_seconds: dict[str, float] = {}  # each watch's own limit, for its failure message
         self._timeout_overrides: dict[str, float] = {}  # set_timeout's, by name: over the declared and config ones
+        self._epsilon_overrides: dict[str, float] = {}  # set_epsilon's, by name: over the declared ones
         self._settle_timers: dict[str, QTimer] = {}
         self._owners: dict[str, str] = {}  # a claimed quantity's trigger owner, see claim()
         self._poll_owners: dict[str, str | None] = {}  # who started each poll in _polled (None: no owner)
@@ -462,6 +464,7 @@ class Controller(QObject):
         self._listeners.pop(name, None)
         self._last_values.pop(name, None)
         self._timeout_overrides.pop(name, None)
+        self._epsilon_overrides.pop(name, None)
         self._extras = [q for q in self._extras if q.name != name]
         self.capabilities = self._with_extras(self._extras)
         self.extras_requested.emit([q.to_dict() for q in self._extras])
@@ -562,6 +565,43 @@ class Controller(QObject):
             raise ValueError(f'a timeout must be a positive number of seconds, got {seconds}')
         self._timeout_overrides[name] = float(seconds)
 
+    def _require_readback_control(self, name: str) -> Quantity:
+        self._require_declared([name])
+        quantity = self._quantity_named(name)
+        if quantity.access is not Access.CONTROL or not quantity.readback:
+            raise ValueError(f'{name!r} is not a control with a readback: it has no epsilon')
+        return quantity
+
+    def default_epsilon(self, name: str) -> float:
+        """The move tolerance of the control *name* without :meth:`set_epsilon`: its declared ``epsilon=``.
+
+        Raises ValueError for a name that is not a control with a readback.
+        """
+        return self._require_readback_control(name).epsilon
+
+    def epsilon(self, name: str) -> float:
+        """The move tolerance of the control *name*: a write is done once its readback is within it of the target
+        (0: as soon as the plugin confirms it). The one :meth:`set_epsilon` gave, else :meth:`default_epsilon`."""
+        return self._epsilon_overrides.get(name, self.default_epsilon(name))
+
+    def set_epsilon(self, name: str, epsilon: float | None) -> None:
+        """Let the control *name* settle within *epsilon* of its target, over its declared one, from its next write
+        on (a user's choice, as a DAQ_Move's Epsilon); 0 does not wait for the readback; None goes back to the
+        declared one.
+
+        Raises ValueError for a name that is not a control with a readback, or *epsilon* negative.
+        """
+        self._require_readback_control(name)
+        if epsilon is None:
+            self._epsilon_overrides.pop(name, None)
+            return
+        if epsilon < 0:
+            raise ValueError(f'an epsilon must not be negative, got {epsilon}')
+        self._epsilon_overrides[name] = float(epsilon)
+
+    def _epsilon_of(self, quantity: Quantity) -> float:
+        return self._epsilon_overrides.get(quantity.name, quantity.epsilon)
+
     def _start_write_timeout(self, name: str, _value: object = None) -> None:
         self._start_timeout('write', name, self._timeout_of(name, WRITE_TIMEOUT_S))
 
@@ -581,7 +621,7 @@ class Controller(QObject):
             return
         self._end_settle_watch(name)
         values = np.asarray(value).ravel()
-        if not settles(quantity) or values.size != 1:
+        if not settles(quantity, self._epsilon_of(quantity)) or values.size != 1:
             self.settled.emit(name, value)  # nothing to compare a readback against: confirmed is arrived
             return
         self._settle_targets[name] = float(values[0])
@@ -613,7 +653,7 @@ class Controller(QObject):
         values = np.asarray(data).ravel()
         if values.size != 1:
             return
-        if abs(float(values[0]) - self._settle_targets[name]) <= self._quantity_named(name).epsilon:
+        if abs(float(values[0]) - self._settle_targets[name]) <= self._epsilon_of(self._quantity_named(name)):
             self._end_settle_watch(name)
             self.settled.emit(name, data)
 

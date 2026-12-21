@@ -336,6 +336,39 @@ class TestSettle:
         assert name == 'z'
         assert float(np.asarray(value).ravel()[0]) == pytest.approx(19.8)  # the readback, where it really is
 
+    def test_a_tuned_epsilon_decides_when_a_move_is_done(self, registry, qtbot):
+        """As a DAQ_Move's Epsilon: the user's, over the declared one, from the next write on"""
+        key, ctrl = attach(registry, SettlingStage, 45)
+        ctrl.thread.ini_hardware()
+        assert ctrl.default_epsilon('z') == ctrl.epsilon('z') == 0.5
+        ctrl.set_epsilon('z', 0.05)
+        settled = self.record(ctrl.settled)
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.z = 20.0
+        ctrl.thread._plugin.advance(19.8)  # within the declared 0.5, not within 0.05
+        qtbot.wait(100)
+        assert settled == []
+        ctrl.thread._plugin.advance(19.98)
+        qtbot.waitUntil(lambda: bool(settled), timeout=2000)
+        ctrl.set_epsilon('z', None)
+        assert ctrl.epsilon('z') == 0.5
+
+    def test_an_epsilon_of_zero_does_not_wait_for_the_readback(self, registry, qtbot):
+        key, ctrl = attach(registry, SettlingStage, 46)
+        ctrl.thread.ini_hardware()
+        ctrl.set_epsilon('z', 0)
+        with qtbot.waitSignal(ctrl.settled, timeout=2000) as blocker:
+            ctrl.z = 20.0  # the readback stays at 0
+        assert blocker.args == ['z', 20.0]
+
+    def test_only_a_control_with_a_readback_has_an_epsilon(self, registry):
+        key, ctrl = attach(registry, SettlingStage, 47)
+        for name in ('exposure', 'z_readback'):  # no readback; a measurement
+            with pytest.raises(ValueError, match='not a control with a readback'):
+                ctrl.set_epsilon(name, 0.1)
+        with pytest.raises(ValueError, match='negative'):
+            ctrl.set_epsilon('z', -1.0)
+
     def test_a_readback_that_never_arrives_fails_the_write(self, registry, qtbot, monkeypatch):
         monkeypatch.setattr(controller_module, 'SETTLE_TIMEOUT_S', 0.1)
         key, ctrl = attach(registry, SettlingStage, 41)

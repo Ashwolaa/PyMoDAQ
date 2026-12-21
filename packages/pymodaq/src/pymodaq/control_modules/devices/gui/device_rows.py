@@ -104,15 +104,24 @@ class QuantitySettings:
     title : str
         The panel's title.
     values : dict
-        ``wait_time`` (ms) and ``timeout`` (s): the values shown first.
+        ``wait_time`` (ms) and ``timeout`` (s): the values shown first; ``epsilon`` too, for a control with a
+        readback (see :meth:`has_epsilon`), in *units*.
     settings_dock : Dock, optional
         Where the panel is shown when attached; None: always floating.
     timeout_tip : str
         The Timeout entry's tooltip.
+    units : str
+        The control's units: Epsilon's.
     """
 
-    def __init__(self, title: str, values: dict, settings_dock: Dock | None, timeout_tip: str = ''):
+    def __init__(self, title: str, values: dict, settings_dock: Dock | None, timeout_tip: str = '',
+                 units: str = ''):
+        move = [{'title': 'Epsilon:', 'name': 'epsilon', 'type': 'float', 'min': 0., 'value': values['epsilon'],
+                 'suffix': units, 'tip': 'A move is done once its readback is within epsilon of the target, in the '
+                                         "control's units; 0: as soon as the device confirms it"}] \
+            if 'epsilon' in values else []
         self.tree = Parameter.create(name='settings', type='group', children=[
+            {'title': 'Move', 'name': 'move', 'type': 'group', 'visible': bool(move), 'children': move},
             {'title': 'Acquisition', 'name': 'acquisition', 'type': 'group', 'children': [
                 {'title': 'Wait time (ms):', 'name': 'wait_time', 'type': 'int', 'min': 0,
                  'value': values['wait_time'],
@@ -125,6 +134,11 @@ class QuantitySettings:
         self.widget.insert_widget(self.view)
         self.panel = settings_panel(self.widget, settings_dock, title, is_shown=lambda: self.shown)
         self.shown = False
+
+    @staticmethod
+    def has_epsilon(quantity: Quantity) -> bool:
+        """Whether the quantity's settings have an Epsilon: a control with a readback to compare with its target"""
+        return quantity.access is Access.CONTROL and bool(quantity.readback)
 
     @staticmethod
     def timeout_tip(controller: Controller, quantity: Quantity) -> str:

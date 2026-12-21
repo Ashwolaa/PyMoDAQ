@@ -174,10 +174,17 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
             if not show:
                 return
             row = self._rows[name]
+            quantity = self._quantities[name]
             values = {'wait_time': int(row.grab_period_ms), 'timeout': self.controller.timeout(name)}
+            if QuantitySettings.has_epsilon(quantity):
+                values['epsilon'] = self.controller.epsilon(name)
             settings = QuantitySettings(f'{row.caption_label.text().capitalize()} settings', values,
                                         self.settings_dock,
-                                        timeout_tip=QuantitySettings.timeout_tip(self.controller, self._quantities[name]))
+                                        timeout_tip=QuantitySettings.timeout_tip(self.controller, quantity),
+                                        units=quantity.units)
+            if 'epsilon' in values:
+                settings.tree.child('move', 'epsilon').sigValueChanged.connect(
+                    lambda _param, value, name=name: self._set_epsilon(name, value))
             settings.tree.child('acquisition', 'wait_time').sigValueChanged.connect(
                 lambda _param, value, row=row: row.set_grab_period(value))
             settings.tree.child('acquisition', 'timeout').sigValueChanged.connect(
@@ -191,6 +198,11 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
         """Its default typed back sets it back to its default: it then follows the declared or config one"""
         default = self.controller.default_timeout(name)
         self.controller.set_timeout(name, None if abs(seconds - default) < 1e-9 else seconds)
+
+    def _set_epsilon(self, name: str, epsilon: float) -> None:
+        """Its declared epsilon typed back sets it back to it"""
+        default = self.controller.default_epsilon(name)
+        self.controller.set_epsilon(name, None if abs(epsilon - default) < 1e-12 else epsilon)
 
     # ── The rows, seen as one window (what this window's own callers and tests look at) ──
 
@@ -323,14 +335,16 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
             row.uncheck_grabs()
 
     def release(self) -> None:
-        """Detach from the registry. The device closes when the last module lets go of it; the timeouts set from
-        here go back to their defaults (the controller is shared)."""
+        """Detach from the registry. The device closes when the last module lets go of it; the timeouts and
+        epsilons set from here go back to their defaults (the controller is shared)."""
         if self._attached:
             self._attached = False
             for row in self._rows.values():
                 row.detach()
             for name in self._quantity_settings:
                 self.controller.set_timeout(name, None)
+                if QuantitySettings.has_epsilon(self._quantities[name]):
+                    self.controller.set_epsilon(name, None)
             for settings in self._quantity_settings.values():
                 settings.close()
             self.settings_panel.close()

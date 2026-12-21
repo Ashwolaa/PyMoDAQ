@@ -552,7 +552,8 @@ All docks of a `pymodaq_gui` `DockArea`: moved, stacked and resized as in the Da
   closed, green when open; uncheck to close), **Settings** (shows/hides the plugin settings), **Snap all** (each
   row read once), **Grab all** (each row grabbed; unchecked: all stopped), and the status text, right-aligned.
 - **Rows** (under it): one `QuantityRow` toolbar per row - name, status LED, its own settings (the `tune` icon,
-  not the device's gear: wait time while grabbed, timeout), a display (for a measurement or a control's own
+  not the device's gear: wait time while grabbed, timeout, and for a control with a readback its epsilon,
+  in the control's units), a display (for a measurement or a control's own
   readback: a single value; an array or a reading of several channels shows nothing, as a DAQ_Viewer's toolbar,
   its shape in the tooltip), a value widget (spinbox/selector/toggle, picked by `representations.py` from the quantity's
   access/domain), any declared actions, and **Show Graph** if it has one. Built once, from the **class-level**
@@ -603,6 +604,9 @@ A row stays **pending** (orange) from the moment a value is committed until `Con
 `settled` for it. When a write is done is decided by `Controller`, not by this window, so a
 script or a scan gets the same answer (see section 7, Actions and timeouts):
 
+- `epsilon` is a plain number in the control's units, compared with the readback's value as is (no unit
+  conversion: a readback declared apart should report in the control's units). The user can change it
+  (`Controller.set_epsilon`, the row's settings: 0 does not wait for the readback), as a DAQ_Move's Epsilon.
 - a control with both `readback=` and a non-zero `epsilon` (e.g. a motor axis) settles once its
   readback is within `epsilon` of the *confirmed* value (not the requested one: a `setting=` entry
   may change it, and a plugin changing its own `setting=`-backed setpoint confirms a value nobody
