@@ -22,6 +22,7 @@ import time
 from typing import Any, Callable
 
 from pymodaq.control_modules.devices.capabilities import Access, Capabilities, Quantity, apply_write
+from pymodaq.control_modules.devices.setting_domain import changes_the_domain, follow_setting, quantity_for_setting
 from pymodaq.control_modules.devices.subscription import Subscription
 from pymodaq_gui.parameter.utils import apply_param_change, get_param_from_name, serialize_child_added
 from pymodaq_utils.logger import set_logger, get_module_name
@@ -260,6 +261,7 @@ class DeviceThread(QObject):
         with QSignalBlocker(self._plugin_settings):
             param = self._plugin_settings.child(*path) if path else self._plugin_settings
             apply_param_change(param, data, change)
+        self._follow_setting(param, change, data)
         commit = getattr(self._plugin, 'commit_settings', None)
         if commit is not None:
             commit(param)
@@ -285,6 +287,7 @@ class DeviceThread(QObject):
         for param, change, data in changes:
             if change not in ('value', 'limits', 'options', 'childAdded'):
                 continue
+            self._follow_setting(param, change, data)
             if change == 'value':
                 measurement_name = self._measurement_setting_of.get(param.name())
                 if measurement_name is not None:
@@ -294,6 +297,15 @@ class DeviceThread(QObject):
             path = self._plugin_settings.childPath(param)
             if path is not None:
                 self.settings_changed.emit(path, data, change)
+
+    def _follow_setting(self, param, change: str, data: object) -> None:
+        """A new range or unit for the setting backing a quantity: the quantity follows it, so its writes are
+        checked against the range the setting has now (see :func:`~.setting_domain.follow_setting`)"""
+        if not changes_the_domain(change, data):
+            return
+        quantity = quantity_for_setting(self._caps.measurements + self._caps.controls, param.name())
+        if quantity is not None:
+            follow_setting(quantity, param, suffix_changed=change == 'options' and 'suffix' in data)
 
     # ── One-shot requests ────────────────────────────────────────────────────
 

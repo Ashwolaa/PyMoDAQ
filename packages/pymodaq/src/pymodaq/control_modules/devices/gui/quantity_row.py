@@ -98,6 +98,7 @@ class QuantityRow(QObject, ActionManager):
         self.reading: set[str] = set()  # one-shot reads in flight
         self.grabbing: set[str] = set()  # channels whose Grab is checked
         self.used_slots: set[str] = set()  # the fixed slots ('display', 'value', 'slider') this row fills
+        self._domain_widgets: dict[str, tuple[QtWidgets.QWidget, str]] = {}  # setting-backed: (widget, kind)
         self._fill_toolbar(quantity)
         # Closed from construction: a click while closed would reach the device thread's silent
         # no-op for a closed device, with no feedback at all - _on_status enables the row on connect.
@@ -112,6 +113,7 @@ class QuantityRow(QObject, ActionManager):
         controller.read_failed.connect(self._on_read_failed)
         controller.new_reading.connect(self._on_new_reading)
         controller.poll_stopped.connect(self._on_poll_stopped)
+        controller.quantity_updated.connect(self._on_quantity_updated)
         self._refresh_led()
 
     def show_slots(self, slots) -> None:
@@ -400,34 +402,37 @@ class QuantityRow(QObject, ActionManager):
         self.sync_for(quantity.name).bind(widget, setter=set_value, mode=SyncMode.FROM_SYNC, init_from=None)
 
     def _watch_setting_backed_domain(self, quantity: Quantity, widget: QtWidgets.QWidget, kind: str) -> None:
-        """Keep a ``setting=``-backed representation's domain live from its backing ``Parameter``'s
-        own ``limits`` - the runtime counterpart of ``capabilities.py``'s declaration-time
-        derivation, for a plugin that discovers its real choices only once open. Watches
-        ``Controller.settings``'s own copy (the GUI-thread mirror), since this runs in the GUI
-        thread. Never ``'toggle'``: its two values pick the representation itself, not a domain
-        that can resize later.
+        """Keep a ``setting=``-backed representation's domain and unit live: the controller follows the backing
+        ``Parameter`` (a plugin discovering its real range or choices once open, or changing the suffix with
+        ``param_from_q(..., update_units=True)``) and says so with ``quantity_updated``. Never ``'toggle'``: its
+        two values pick the representation itself, not a domain that can resize later.
         """
-        param = get_param_from_name(self.controller.settings, quantity.setting)
-        if param is None:
-            return
+        self._domain_widgets[quantity.name] = (widget, kind)
 
-        def _refresh(_param, limits, widget=widget, quantity=quantity, kind=kind):
+    def _on_quantity_updated(self, name: str) -> None:
+        """The controller's quantity *name* got a new range or unit: the row's copy and its widget follow it"""
+        quantity = self._quantities.get(name)
+        fresh = next((q for q in self.controller.capabilities.measurements + self.controller.capabilities.controls
+                      if q.name == name), None)
+        if quantity is None or fresh is None:
+            return
+        if fresh is not quantity:
+            quantity.units, quantity.lo, quantity.hi, quantity.values = fresh.units, fresh.lo, fresh.hi, fresh.values
+        if name not in self._domain_widgets:
+            return
+        widget, kind = self._domain_widgets[name]
+        with QSignalBlocker(widget):
             if kind == 'selector':
-                quantity.values = list(limits.keys()) if isinstance(limits, dict) else list(limits)
                 current = widget.currentText()
                 items = [str(v) for v in quantity.values]
-                with QSignalBlocker(widget):
-                    widget.clear()
-                    widget.addItems(items)
-                    if current in items:
-                        widget.setCurrentText(current)
+                widget.clear()
+                widget.addItems(items)
+                if current in items:
+                    widget.setCurrentText(current)
             else:
-                quantity.lo, quantity.hi = limits[0], limits[1]
-                with QSignalBlocker(widget):
-                    widget.setRange(-1e12 if quantity.lo is None else quantity.lo,
-                                    1e12 if quantity.hi is None else quantity.hi)
-
-        param.sigLimitsChanged.connect(_refresh)
+                widget.setRange(-1e12 if quantity.lo is None else quantity.lo,
+                                1e12 if quantity.hi is None else quantity.hi)
+                widget.setSuffix(f' {quantity.units}' if quantity.units else '')
 
     def _add_slider(self, quantity: Quantity) -> None:
         """A slider over the declared range. It writes when released, or at once for keyboard and wheel steps."""

@@ -23,7 +23,7 @@ from pymodaq_gui.parameter.utils import apply_param_change, get_param_from_name,
 
 from pymodaq.control_modules.devices.capabilities import (
     Access, Capabilities, Quantity, quantity_for_setting, quantity_from_setting)
-from pymodaq.control_modules.devices.setting_domain import params_of
+from pymodaq.control_modules.devices.setting_domain import changes_the_domain, follow_setting, params_of
 from pymodaq.control_modules.devices.subscription import Subscription
 
 __all__ = ['Controller', 'controller_class', 'Listener', 'Owner', 'Ownership', 'OwnershipError']
@@ -176,6 +176,7 @@ class Controller(QObject):
     step_requested = Signal(int, list)         # → thread.read_step: (token, names)
     extras_requested = Signal(list)            # → thread.set_extra_quantities: the settings made quantities, as dicts
     quantities_changed = Signal(list, list)    # (quantities added, names removed): a setting made a quantity, or no longer
+    quantity_updated = Signal(str)             # name: the setting backing it got a new range or unit (in place)
     step_done = Signal(int, dict, list)        # a read_step completed: (token, readings by name, missing names)
 
     def __init__(self, thread, settings, capabilities: Capabilities, parent: QObject | None = None):
@@ -283,6 +284,12 @@ class Controller(QObject):
                 quantity = quantity_for_setting(self.capabilities.controls, path[-1]) if path else None
                 if quantity is not None:
                     self.written.emit(quantity.name, data)
+            elif path and changes_the_domain(change, data):
+                quantity = quantity_for_setting(self.capabilities.measurements + self.capabilities.controls,
+                                                path[-1])
+                if quantity is not None and follow_setting(quantity, param, suffix_changed=change == 'options'
+                                                           and 'suffix' in data):
+                    self.quantity_updated.emit(quantity.name)
         except Exception as exc:
             logger.exception(f'applying a device-driven settings change failed: {change!r}')
             self.device_error.emit(str(exc))

@@ -216,6 +216,7 @@ Settings dock show one value:
 | Write | `apply_write(plugin, caps, name, value, settings)`: checked against the domain (pyqtgraph's `setValue` only coerces the type), set with the tree's signals blocked, then `commit_settings(param)`; the confirmed value is the `Parameter`'s own afterwards |
 | Dock edit | of a control: rerouted through `write_requested`, the same pending/timeout/`written` path as a toolbar edit. Of a measurement: fanned out like a pushed reading |
 | Plugin changes it | forwarded to the dock as any settings change; a measurement's entry also fans out as a pushed reading (`setting=` implies `push=True`) |
+| Plugin changes its range or unit | a new `limits`, `min`/`max` or `suffix` on the entry (`setLimits` in `open()`, `param_from_q(..., update_units=True)`): the quantity follows it, in place, in the device thread (writes are checked against the new range) and in the `Controller`, which emits `quantity_updated(name)`; the rows, the quantity modules and the data device read that same quantity. The units follow only a change of the suffix: units declared with the quantity are kept otherwise |
 | Readback | `readback=True` or `readback='name'`, when no measurement of that name is declared but a usable settings entry is, creates a `setting=`-backed readback (the PID setpoint/temperature pair in the catalog example) |
 
 ### A settings entry made a quantity at run time, by the user
