@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable
 
+from pymodaq_data import Unit
 from pymodaq_data.data import DataDim
 from pymodaq.control_modules.devices.setting_domain import (
     count_param_entries, derive_setting_domain, find_param_entry, in_domain, param_resolves_a_domain,
@@ -710,6 +711,19 @@ def _shape_of(shape: tuple[int | None, ...] | DataDim) -> tuple[int | None, ...]
     return tuple(shape)
 
 
+def same_units(a: str, b: str) -> bool:
+    """Whether the units *a* and *b* are the same: as written, or as pint reads them ('mm' and 'millimeter');
+    no units on both sides is the same, a prefix makes them differ ('mm' and 'um')"""
+    if (a or '') == (b or ''):
+        return True
+    if not a or not b:
+        return False
+    try:
+        return Unit(a) == Unit(b)
+    except Exception:  # pint cannot read one of them: only the same text is the same
+        return False
+
+
 def _readback_of(control: Quantity, params: list) -> Quantity:
     """The measurement that reports *control*'s actual value - same units/shape/dtype either way.
 
@@ -840,6 +854,16 @@ class Capabilities:
                 )
             setting_owner[quantity.setting] = quantity.name
             derive_setting_domain(quantity, self.params)
+        # a control settles once its readback is within epsilon of its target, plain numbers compared as they are:
+        # a readback declared apart (a measurement, a settings entry) must report in the control's units
+        by_name = {q.name: q for q in self.measurements + self.controls}
+        for control in self.controls:
+            if control.readback and not same_units(control.units, by_name[control.readback].units):
+                raise ValueError(
+                    f'{control.name!r} is in {control.units or "no units"!r} but its readback '
+                    f'{control.readback!r} in {by_name[control.readback].units or "no units"!r}: a readback reports '
+                    f'in its control\'s units (its epsilon compares the two as they are)'
+                )
         # the target's own row is just where this control's button is drawn; a measurement's row
         # is as good a home for it as another control's, since the write still goes through this
         # control's own set path either way (e.g. a channel's enable, merged into that

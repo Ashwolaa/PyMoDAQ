@@ -605,7 +605,9 @@ A row stays **pending** (orange) from the moment a value is committed until `Con
 script or a scan gets the same answer (see section 7, Actions and timeouts):
 
 - `epsilon` is a plain number in the control's units, compared with the readback's value as is (no unit
-  conversion: a readback declared apart should report in the control's units). The user can change it
+  conversion): a readback declared apart (a measurement) must be in the control's units, the same as pint reads
+  them ('mm' and 'millimeter'), or the declaration is refused. The units of a settings entry (its suffix) are not
+  known at declaration: a readback backed by one is not checked. The user can change it
   (`Controller.set_epsilon`, the row's settings: 0 does not wait for the readback), as a DAQ_Move's Epsilon.
 - a control with both `readback=` and a non-zero `epsilon` (e.g. a motor axis) settles once its
   readback is within `epsilon` of the *confirmed* value (not the requested one: a `setting=` entry

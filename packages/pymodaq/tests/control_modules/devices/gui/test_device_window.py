@@ -911,6 +911,7 @@ class TestReadbackRows:
     def axis(self, registry, qtbot):
         class Axis(Camera):
             x = control(units='mm', lo=0, hi=50, readback='temperature')
+            temperature = measurement(units='mm')  # a readback reports in its control's units
 
         widget = make_module(registry, qtbot, Axis, 12, initialize=True)
         yield widget
@@ -923,7 +924,7 @@ class TestReadbackRows:
 
     def test_the_readback_display_follows_its_reading(self, axis, qtbot):
         axis.get_action('temperature_read').trigger()
-        qtbot.waitUntil(lambda: axis._displays['temperature'].text() == '2.5 K', timeout=2000)
+        qtbot.waitUntil(lambda: axis._displays['temperature'].text() == '2.5 mm', timeout=2000)
 
     def test_the_led_of_the_row_turns_blue_when_the_readback_is_grabbed(self, axis):
         axis.get_action('temperature_grab').trigger()
