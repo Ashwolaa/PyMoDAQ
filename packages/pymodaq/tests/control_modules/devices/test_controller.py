@@ -1445,6 +1445,71 @@ class TestGuiSettingsRelaySettingBacked:
         assert requests == []  # never queued at all - no timeout wait involved
 
 
+
+class Bounded(Spectrometer):
+    params = [{'name': 'setpoint', 'type': 'float', 'value': 5., 'limits': [0, 100]}]
+    setpoint = control(setting='setpoint')
+
+
+class Exposed(Spectrometer):
+    params = [{'title': 'Exposure:', 'name': 'integration', 'type': 'float', 'value': 10., 'suffix': 'ms',
+               'limits': [1, 100]}]
+
+
+class TestSettingChangesFollowed:
+    """A quantity backed by a setting follows the setting's range and unit when the plugin changes them at run
+    time (setLimits, or param_from_q(..., update_units=True) changing the suffix): its writes are checked against
+    the new range, and the GUI side is told with quantity_updated"""
+
+    def test_a_write_inside_limits_the_plugin_widened_is_accepted(self, registry, qtbot):
+        key, ctrl = attach(registry, hardware_class=Bounded, controller_id=70)
+        ctrl.thread.ini_hardware()
+        ctrl.thread._plugin_settings.child('setpoint').setLimits((0, 500))
+        qtbot.waitUntil(lambda: ctrl._quantity_named('setpoint').hi == 500, timeout=2000)
+        with qtbot.waitSignal(ctrl.written, timeout=2000) as blocker:
+            ctrl.write('setpoint', 300.0)
+        assert blocker.args == ['setpoint', 300.0]
+
+    def test_a_write_outside_limits_the_plugin_narrowed_is_refused(self, registry, qtbot):
+        key, ctrl = attach(registry, hardware_class=Bounded, controller_id=71)
+        ctrl.thread.ini_hardware()
+        ctrl.thread._plugin_settings.child('setpoint').setLimits((0, 10))
+        qtbot.waitUntil(lambda: ctrl._quantity_named('setpoint').hi == 10, timeout=2000)
+        with qtbot.waitSignal(ctrl.write_failed, timeout=2000):
+            ctrl.write('setpoint', 50.0)
+
+    def test_the_gui_side_is_told_of_a_new_range(self, registry, qtbot):
+        key, ctrl = attach(registry, hardware_class=Bounded, controller_id=72)
+        ctrl.thread.ini_hardware()
+        with qtbot.waitSignal(ctrl.quantity_updated, timeout=2000) as blocker:
+            ctrl.thread._plugin_settings.child('setpoint').setLimits((0, 500))
+        assert blocker.args == ['setpoint']
+
+    def test_a_setting_made_a_quantity_follows_its_suffix(self, registry, qtbot):
+        from pymodaq_data import Q_
+        from pymodaq_gui.parameter.utils import param_from_q
+        key, ctrl = attach(registry, hardware_class=Exposed, controller_id=73)
+        ctrl.thread.ini_hardware()
+        ctrl.add_setting_quantity('integration')
+        assert ctrl._quantity_named('integration').units == 'ms'
+        with qtbot.waitSignal(ctrl.quantity_updated, timeout=2000) as blocker:
+            param_from_q(Q_(0.02, 's'), ctrl.thread._plugin_settings.child('integration'), update_units=True)
+        assert blocker.args == ['integration']
+        assert ctrl._quantity_named('integration').units == 's'
+        # what the extensions use reads the same quantity: it follows too
+        from pymodaq.utils.managers.modules.quantity_modules import quantity_modules
+        [module] = [m for m in quantity_modules(ctrl, 'camera') if m.quantity.name == 'integration']
+        assert module.units == 's'
+
+    def test_an_unrelated_options_change_tells_nothing(self, registry, qtbot):
+        key, ctrl = attach(registry, hardware_class=Bounded, controller_id=74)
+        ctrl.thread.ini_hardware()
+        updates = []
+        ctrl.quantity_updated.connect(updates.append)
+        ctrl.thread._plugin_settings.child('setpoint').setOpts(readonly=True)
+        qtbot.waitUntil(lambda: ctrl.settings.child('setpoint').opts['readonly'] is True, timeout=2000)
+        assert updates == []
+
 class TestConfigDefaults:
     """WRITE_TIMEOUT_S/READ_TIMEOUT_S come from config_template.toml's [device_window] section,
     not a hardcoded literal - but stay plain module globals (not read fresh on every call) so

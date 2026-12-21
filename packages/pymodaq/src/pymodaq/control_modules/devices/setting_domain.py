@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from pymodaq.control_modules.devices.capabilities import Quantity
 
 __all__ = ['find_param_entry', 'count_param_entries', 'params_of', 'derive_setting_domain', 'in_domain',
-           'param_resolves_a_domain', 'quantity_for_setting']
+           'param_resolves_a_domain', 'quantity_for_setting', 'follow_setting', 'changes_the_domain']
 
 
 def find_param_entry(params: list, name: str) -> dict | None:
@@ -46,14 +46,20 @@ def count_param_entries(params: list, name: str) -> int:
 _ENTRY_OPTS = ('title', 'suffix', 'limits', 'min', 'max', 'readonly')
 
 
+def _entry_of(param) -> dict:
+    """One live ``Parameter`` as a ``params``-style dict (without its children)"""
+    entry = {key: param.opts[key] for key in _ENTRY_OPTS if param.opts.get(key) is not None}
+    entry['name'] = param.name()
+    entry['type'] = param.type()
+    return entry
+
+
 def params_of(parameter) -> list:
     """The children of a live settings tree as ``params``-style dicts: what a plugin's class ``params``
     would be, entries added at run time (in ``open()``) included, so setting= resolution can use them."""
     params = []
     for child in parameter.children():
-        entry = {key: child.opts[key] for key in _ENTRY_OPTS if child.opts.get(key) is not None}
-        entry['name'] = child.name()
-        entry['type'] = child.type()
+        entry = _entry_of(child)
         if child.children():
             entry['children'] = params_of(child)
         params.append(entry)
@@ -114,6 +120,33 @@ def derive_setting_domain(quantity: Quantity, params: list) -> None:
     raise ValueError(
         f'{quantity.name!r} declares setting={quantity.setting!r}, a {ptype!r} param - that type '
         f'has no corresponding Quantity domain')
+
+
+_DOMAIN_OPTS = ('suffix', 'limits', 'min', 'max')
+
+
+def changes_the_domain(change: str, data: object) -> bool:
+    """Whether a settings tree change (*change*, *data* as in ``sigTreeStateChanged``) can change the range or
+    the unit of a quantity backed by that setting: new limits, or new options among suffix, limits, min, max"""
+    if change == 'limits':
+        return True
+    return change == 'options' and isinstance(data, dict) and any(key in data for key in _DOMAIN_OPTS)
+
+
+def follow_setting(quantity: Quantity, param, suffix_changed: bool = False) -> bool:
+    """Bring *quantity*'s domain (``values``, or ``lo``/``hi``) back in line with its backing *param* (a live
+    ``Parameter``), and its units with the param's suffix if *suffix_changed*: the value of the setting is in
+    the unit of its suffix (``param_from_q(..., update_units=True)`` changes it). In place; True if anything
+    changed.
+
+    The units follow only a change of the suffix: a quantity declared with units of its own keeps them
+    otherwise.
+    """
+    before = (quantity.units, quantity.lo, quantity.hi, list(quantity.values or []))
+    derive_setting_domain(quantity, [_entry_of(param)])
+    if suffix_changed:
+        quantity.units = str(param.opts.get('suffix') or '')
+    return (quantity.units, quantity.lo, quantity.hi, list(quantity.values or [])) != before
 
 
 def param_resolves_a_domain(params: list, name: str) -> bool:

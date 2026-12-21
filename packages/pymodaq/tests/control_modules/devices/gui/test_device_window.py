@@ -1385,6 +1385,31 @@ class TestSettingBackedControl:
             timeout=2000)
         widget.release()
 
+    def test_a_value_spinbox_follows_the_plugins_own_range(self, registry, qtbot):
+        class Stage(Camera):
+            params = [{'name': 'setpoint', 'type': 'float', 'limits': [0, 100], 'value': 0}]
+            setpoint = control(setting='setpoint')
+
+        widget = make_module(registry, qtbot, Stage, 36, initialize=True)
+        widget.controller.thread._plugin_settings.child('setpoint').setLimits((0, 500))
+        qtbot.waitUntil(lambda: widget._value_widgets['setpoint'].maximum() == 500, timeout=2000)
+        widget.release()
+
+    def test_a_value_spinbox_follows_a_new_suffix(self, registry, qtbot):
+        """param_from_q(..., update_units=True) changes the suffix: the value is now in that unit"""
+        from pymodaq_data import Q_
+        from pymodaq_gui.parameter.utils import param_from_q
+
+        class Stage(Camera):
+            params = [{'name': 'exposure', 'type': 'float', 'limits': [0, 1000], 'value': 10., 'suffix': 'ms'}]
+            exposure = control(setting='exposure', units='ms')
+
+        widget = make_module(registry, qtbot, Stage, 37, initialize=True)
+        assert widget._value_widgets['exposure'].suffix() == ' ms'
+        param_from_q(Q_(0.02, 's'), widget.controller.thread._plugin_settings.child('exposure'), update_units=True)
+        qtbot.waitUntil(lambda: widget._value_widgets['exposure'].suffix() == ' s', timeout=2000)
+        widget.release()
+
     def test_a_pid_shaped_setpoint_and_readback_settle_correctly(self, registry, qtbot):
         """The PID scenario: a setpoint control and a temperature
         measurement, both setting=-backed, living as siblings in one settings group. The
