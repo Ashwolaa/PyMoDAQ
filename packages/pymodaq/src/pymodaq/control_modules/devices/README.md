@@ -202,6 +202,25 @@ raises a `ValueError` if one of these names is not a method of the class, or if 
 measurement (no `get=`, not `push=True`) needs a `read()` the plugin doesn't define. Without it, both
 would only fail at the first read or write, on the device thread.
 
+### What a control may be set to: its range and the user's bounds
+
+`Controller.write` refuses a value before it reaches the device thread, raising `OutOfBounds` (a
+`ValueError`), when the value is outside `Controller.limits(name)`:
+
+- a continuous control: its declared `lo`/`hi` (or its backing setting's limits), narrowed by the
+  user's bounds `set_bounds(name, (lo, hi))`, either end None for open; an array is checked element by
+  element;
+- a discrete control: its `values`, narrowed by `set_bounds(name, [allowed values])`.
+
+Bounds only narrow: `limits` intersects them with the declared range, `bounds(name)` gives them back
+as set, `set_bounds(name, None)` takes them away, and every change emits `quantity_updated(name)`.
+Every writer goes through this check: the Dashboard row, a dock edit of a `setting=`-backed control,
+the extensions (`DataDevice.write` turns the refusal into `on_failed`), a script. In the Dashboard,
+the row's settings (its gear) hold a **Bounds** group (Set bounds, Min, Max) for a continuous
+control, **Allowed values** (a tick each) for a discrete one; they are saved in the experiment with
+the row's other settings, as the `bounds` quantity setting. The row's spinbox, slider and selector
+show the limits: a forbidden value of a selector is greyed out.
+
 ### `setting=`: a quantity backed by an entry of the plugin's own settings
 
 `measurement(setting='x')` / `control(setting='x')` keep the value in the `params` entry named `x`

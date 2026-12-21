@@ -43,9 +43,13 @@ def quantity_setting_defaults() -> dict[str, object]:
     - ``timeout`` (s): how long a read, a write or a move of the quantity may take before it fails (see
       :meth:`~pymodaq.control_modules.devices.controller.Controller.set_timeout`); None, the default, keeps the
       quantity's own (:meth:`~pymodaq.control_modules.devices.controller.Controller.default_timeout`).
+    - ``bounds``: what a control may be set to, narrowing its declared range (see
+      :meth:`~pymodaq.control_modules.devices.controller.Controller.set_bounds`), as a JSON text: ``[lo, hi]`` (null:
+      open) for a continuous control, the allowed values' labels for a discrete one; None, the default: no bounds.
     """
     from pymodaq_utils.config import GlobalConfig
-    return {'wait_time': int(GlobalConfig()('pymodaq', 'device_window', 'grab_period_ms')), 'timeout': None}
+    return {'wait_time': int(GlobalConfig()('pymodaq', 'device_window', 'grab_period_ms')), 'timeout': None,
+            'bounds': None}
 
 
 class Role(StrEnum):

@@ -19,7 +19,7 @@ from pymodaq_gui.utils.widgets.multistate_led import MultistateLED
 
 from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.control_modules.devices.capabilities import Access, Quantity
-from pymodaq.control_modules.devices.controller import Controller, OwnershipError
+from pymodaq.control_modules.devices.controller import Controller, OutOfBounds, OwnershipError
 from pymodaq.control_modules.devices.gui.representations import (
     RepresentationFactory, RepresentationRule, representation_of)
 from pymodaq.control_modules.devices.gui.utils import (
@@ -98,7 +98,7 @@ class QuantityRow(QObject, ActionManager):
         self.reading: set[str] = set()  # one-shot reads in flight
         self.grabbing: set[str] = set()  # channels whose Grab is checked
         self.used_slots: set[str] = set()  # the fixed slots ('display', 'value', 'slider') this row fills
-        self._domain_widgets: dict[str, tuple[QtWidgets.QWidget, str]] = {}  # setting-backed: (widget, kind)
+        self._domain_widgets: dict[str, tuple[QtWidgets.QWidget, str]] = {}  # each control's: (widget, kind)
         self._fill_toolbar(quantity)
         # Closed from construction: a click while closed would reach the device thread's silent
         # no-op for a closed device, with no feedback at all - _on_status enables the row on connect.
@@ -368,18 +368,11 @@ class QuantityRow(QObject, ActionManager):
         if quantity.widget_class is not None:
             _check_representation_compatible(widget, rule, quantity, kind)
         widget.setFixedWidth(VALUE_WIDTH)
-        if kind == 'value':
-            widget.setRange(-1e12 if quantity.lo is None else quantity.lo,
-                            1e12 if quantity.hi is None else quantity.hi)
-            if quantity.units:
-                widget.setSuffix(f' {quantity.units}')
-        elif kind == 'selector':
-            widget.addItems([str(v) for v in quantity.values])
-        elif kind == 'toggle':
+        if kind == 'toggle':
             widget.setCheckable(True)
             widget.setText(str(quantity.values[0]))
-        if quantity.setting and kind in ('value', 'selector'):
-            self._watch_setting_backed_domain(quantity, widget, kind)
+        self._domain_widgets[quantity.name] = (widget, kind)  # refreshed on quantity_updated
+        self._apply_limits(quantity.name)
 
         widget_ref = ref(widget)
         getter = make_property_getter(widget_ref, rule.property_name)
@@ -401,16 +394,9 @@ class QuantityRow(QObject, ActionManager):
                 rule.extra_setter(widget, value)
         self.sync_for(quantity.name).bind(widget, setter=set_value, mode=SyncMode.FROM_SYNC, init_from=None)
 
-    def _watch_setting_backed_domain(self, quantity: Quantity, widget: QtWidgets.QWidget, kind: str) -> None:
-        """Keep a ``setting=``-backed representation's domain and unit live: the controller follows the backing
-        ``Parameter`` (a plugin discovering its real range or choices once open, or changing the suffix with
-        ``param_from_q(..., update_units=True)``) and says so with ``quantity_updated``. Never ``'toggle'``: its
-        two values pick the representation itself, not a domain that can resize later.
-        """
-        self._domain_widgets[quantity.name] = (widget, kind)
-
     def _on_quantity_updated(self, name: str) -> None:
-        """The controller's quantity *name* got a new range or unit: the row's copy and its widget follow it"""
+        """The controller's quantity *name* got a new range or unit (its backing setting changed, see
+        ``Controller.quantity_updated``) or new bounds: the row's copy and its widgets follow it"""
         quantity = self._quantities.get(name)
         fresh = next((q for q in self.controller.capabilities.measurements + self.controller.capabilities.controls
                       if q.name == name), None)
@@ -418,21 +404,41 @@ class QuantityRow(QObject, ActionManager):
             return
         if fresh is not quantity:
             quantity.units, quantity.lo, quantity.hi, quantity.values = fresh.units, fresh.lo, fresh.hi, fresh.values
+        self._apply_limits(name)
+
+    def _limits(self, name: str):
+        """What the control *name* may be set to, from its controller (declared range narrowed by the user's bounds)"""
+        return self.controller.limits(name)
+
+    def _apply_limits(self, name: str) -> None:
+        """Show on *name*'s widget what it may be set to: the spinbox's range and unit, the selector's values with the
+        forbidden ones greyed out, on a toggle's tooltip the value its bounds allow"""
         if name not in self._domain_widgets:
             return
+        quantity = self._quantities[name]
         widget, kind = self._domain_widgets[name]
+        limits = self._limits(name)
         with QSignalBlocker(widget):
             if kind == 'selector':
                 current = widget.currentText()
                 items = [str(v) for v in quantity.values]
-                widget.clear()
-                widget.addItems(items)
-                if current in items:
-                    widget.setCurrentText(current)
+                if [widget.itemText(i) for i in range(widget.count())] != items:
+                    widget.clear()
+                    widget.addItems(items)
+                    if current in items:
+                        widget.setCurrentText(current)
+                allowed = {str(v) for v in limits}
+                model = widget.model()
+                for index, item in enumerate(items):
+                    model.item(index).setEnabled(item in allowed)
+            elif kind == 'toggle':  # a click on a forbidden value is refused like any write: the row says why
+                widget.setToolTip('' if len(limits) == len(quantity.values) else
+                                  f'Bounds allow only: {", ".join(str(v) for v in limits) or "none"}')
             else:
-                widget.setRange(-1e12 if quantity.lo is None else quantity.lo,
-                                1e12 if quantity.hi is None else quantity.hi)
-                widget.setSuffix(f' {quantity.units}' if quantity.units else '')
+                lo, hi = limits
+                widget.setRange(-1e12 if lo is None else lo, 1e12 if hi is None else hi)
+                if quantity.units or widget.suffix():  # a custom widget_class without a unit is left alone
+                    widget.setSuffix(f' {quantity.units}' if quantity.units else '')
 
     def _add_slider(self, quantity: Quantity) -> None:
         """A slider over the declared range. It writes when released, or at once for keyboard and wheel steps."""
@@ -446,14 +452,20 @@ class QuantityRow(QObject, ActionManager):
         self.add_widget(f'{quantity.name}_slider', slider, toolbar=self.name)
 
         def set_slider(value, slider=slider, quantity=quantity):
-            lo, hi = _range_of(quantity)
+            lo, hi = self._slider_range(quantity.name)
             # hi == lo is a degenerate (but not rejected) range - nothing to position the slider
             # along, so it just stays put instead of dividing by zero.
             slider.setValue(0 if hi == lo else round((value - lo) / (hi - lo) * SLIDER_STEPS))
         self.sync_for(quantity.name).bind(slider, setter=set_slider, mode=SyncMode.FROM_SYNC, init_from=None)
 
+    def _slider_range(self, name: str) -> tuple[float, float]:
+        """The slider's span: what the control may be set to, 0 to 1 standing in for an open end"""
+        lo, hi = self._limits(name)
+        declared_lo, declared_hi = _range_of(self._quantities[name])
+        return declared_lo if lo is None else lo, declared_hi if hi is None else hi
+
     def _slider_value(self, name: str) -> float:
-        lo, hi = _range_of(self._quantities[name])
+        lo, hi = self._slider_range(name)
         return lo + (hi - lo) * self.sliders[name].value() / SLIDER_STEPS
 
     def sync_for(self, name: str) -> ValueSync:
@@ -465,8 +477,9 @@ class QuantityRow(QObject, ActionManager):
 
     # ── Requests to the device ───────────────────────────────────────────────
 
-    def _refused(self, name: str, exc: OwnershipError) -> None:
-        """Another owner (an extension's run) drives *name*: show it the way a rejected write is shown."""
+    def _refused(self, name: str, exc: Exception) -> None:
+        """Another owner (an extension's run) drives *name*, or the value is out of its bounds: show it the way a
+        rejected write is shown."""
         self.failed.add(name)
         self._refresh_led()
         self.message.emit(f'error: {exc}')
@@ -533,7 +546,7 @@ class QuantityRow(QObject, ActionManager):
         if self._attached and self.controller.connected:
             try:
                 self.controller.write(name, value)
-            except OwnershipError as exc:
+            except (OwnershipError, OutOfBounds) as exc:
                 self.pending.discard(name)
                 confirmed = getattr(self.controller, name)
                 if confirmed is not None:  # the widget shows the real value again
