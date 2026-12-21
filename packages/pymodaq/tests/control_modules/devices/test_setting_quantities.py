@@ -192,3 +192,23 @@ class TestRemoveSettingQuantity:
         ctrl.thread.ini_hardware()
         ctrl.remove_setting_quantity('exposure')
         qtbot.waitUntil(lambda: ctrl.thread._caps.control('exposure') is None, timeout=2000)
+
+
+class TestExtensionsFollow:
+    """What the extensions see of a device (its DeviceSource in the hub) follows its quantities"""
+
+    def test_an_added_quantity_reaches_the_hub_and_a_removed_one_leaves_it(self, registry, qtbot):
+        from pymodaq.utils.managers.modules.channel_hub import ChannelHub
+        from pymodaq.utils.managers.modules.sources import DeviceSource
+        ctrl = attach(registry, controller_id=6)
+        hub = ChannelHub()
+        source = DeviceSource(ctrl, 'camera', hub=hub)
+        ctrl.thread.ini_hardware()
+        ctrl.add_setting_quantity('gain', Access.MEASUREMENT)
+        ctrl.poll('gain', 100)
+        ctrl.thread._plugin.settings.child('amplifier', 'gain').setValue(4)
+        qtbot.waitUntil(lambda: hub.latest('camera/gain') is not None, timeout=2000)
+        ctrl.stop_poll('gain')
+        ctrl.remove_setting_quantity('gain')
+        assert hub.latest('camera/gain') is None and 'gain' not in source._listeners
+        source.dispose()

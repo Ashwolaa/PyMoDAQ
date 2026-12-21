@@ -252,6 +252,13 @@ undoes it (refused while someone drives it); a declared quantity can't be remove
 only those quantities; the device thread gets the new set through `extras_requested` →
 `set_extra_quantities`, as plain dicts.
 
+In the Dashboard, the user does it by right-clicking an entry of the device's settings tree (**Use
+as a control** / **Use as a measurement** / **Stop using as a quantity**); the choice is saved in the
+experiment's device entry (`setting_quantities`). The extensions follow: the device's
+`DeviceSource` listens to an added quantity and forgets a removed one's channel, the Dashboard adds
+or removes its quantity module, and an open extension takes the new lists from the modules
+manager's `modules_added_signal` / `modules_removed_signal` (its selection kept for the others).
+
 ### Wrapping an existing instrument object (pymeasure or otherwise): compose, don't inherit
 
 A question worth answering explicitly, since the "written in the pymeasure style" wording at the

@@ -169,3 +169,31 @@ def test_modules_added_to_the_dashboard_reach_the_modules_manager_of_an_extensio
     assert 'act' in ext.modules_manager.actuators_name
     assert added and 'act' in added[-1]
     ext.quit_fun(external_call=True)
+
+
+def test_modules_removed_from_the_dashboard_leave_the_modules_manager_of_an_extension(dashboard):
+    """A device's quantity the user stopped using leaves the extension's lists, the other selected ones stay"""
+    class MyExt(CustomExt):
+        def setup_docks_and_widgets(self): pass
+        def setup_actions(self): pass
+        def connect_things(self): pass
+        def setup_menus_and_toolbars(self, menubar=None): pass
+        def value_changed(self, param): pass
+        def _quit_fun(self): return True
+
+    ext = MyExt(None, dashboard)
+    modules = []
+    for title in ('kept', 'gone'):
+        module = MagicMock()
+        module.title = title
+        module.__class__ = type('DAQ_Move', (), {})
+        modules.append(module)
+    dashboard.modules_manager.add_modules(modules)
+    ext.modules_manager.selected_actuators_name = ['kept', 'gone']
+    dashboard.modules_manager.remove_modules([modules[1]])
+
+    assert 'gone' not in ext.modules_manager.actuators_name
+    assert ext.modules_manager.selected_actuators_name == ['kept']
+    ext.quit_fun(external_call=True)
+    dashboard.modules_manager.remove_modules([modules[0]])  # closed: it no longer follows
+    assert 'kept' in ext.modules_manager.actuators_name

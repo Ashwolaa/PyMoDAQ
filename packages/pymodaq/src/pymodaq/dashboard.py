@@ -1386,11 +1386,35 @@ class DashBoard(CustomApp, LECOComponentMixin):
         """A settings entry made a quantity of a device, or no longer: written in the loaded experiment (not for a
         device being removed: its choice stays in the experiment)"""
         from pymodaq.utils.managers.instruments.model import quantity_label
-        if self.experiment_manager is None or instrument not in self.instruments_model.instruments:
+        if instrument not in self.instruments_model.instruments:
+            return
+        self._sync_quantity_modules(instrument)
+        if self.experiment_manager is None:
             return
         self.experiment_manager.set_device_setting_quantities(
             instrument.title, {q.name: (q.access.value, quantity_label(q))
                                for q in instrument.controller.setting_quantities})
+
+    def _sync_quantity_modules(self, instrument) -> None:
+        """The quantity modules of a device follow its quantities: the extensions see one added or removed (the
+        modules manager's signals)"""
+        from pymodaq.utils.managers.modules.quantity_modules import QuantityActuator, QuantityDetector
+        controller, title = instrument.controller, instrument.title
+        modules = self._quantity_modules.get(title, [])
+        caps = controller.capabilities
+        names = {q.name for q in caps.controls + caps.measurements}
+        gone = [module for module in modules if module.name not in names]
+        if gone:
+            self.modules_manager.remove_modules(gone)
+            for module in gone:
+                module.dispose()
+        kept = [module for module in modules if module.name in names]
+        had = {module.name for module in kept}
+        new = ([QuantityActuator(controller, title, q) for q in caps.controls if q.name not in had]
+               + [QuantityDetector(controller, title, q) for q in caps.measurements if q.name not in had])
+        self._quantity_modules[title] = kept + new
+        if new:
+            self.modules_manager.add_modules(new)
 
     def _quantity_setting_changed(self, key: str, name: str, value) -> None:
         if self.experiment_manager is not None:
