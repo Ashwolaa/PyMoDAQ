@@ -500,6 +500,11 @@ fake_stage = "pymodaq_plugins_mock.devices.stage:FakeStage"
 - Instance capabilities (`self.capabilities`, set after `open()`) reach `Controller` but are only
   stored, never acted on - no live-refresh path for a new quantity appearing, or an existing one's
   `units`/`shape`/values changing after `open()`.
+- `instr_get`/`instr_set` reach only one attribute deep (`getattr(plugin, attr)`), so they can't bind a
+  quantity to a property of a sub-object, such as a pymeasure channel
+  (`self.controller.output_1.setpoint`). Such a plugin needs a `_read_x`/`_write_x` method pair per
+  control that only forwards, or a helper of its own. Possible fix: accept a dotted path to the
+  property, returning both `get=` and `set=`. Found while porting the LakeShore 340 plugin.
 - Nothing here has run against real hardware yet; `pymodaq_plugins_mock`-backed plugins only.
 - This file lives here, next to the code it describes, deliberately - the design is still moving
   through review. Once it settles and merges, the plugin-authoring parts of it (declaring
