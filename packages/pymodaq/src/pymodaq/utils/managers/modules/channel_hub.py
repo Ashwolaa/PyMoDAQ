@@ -106,6 +106,10 @@ class ChannelHub(QObject):
         channels' readings are forgotten"""
         self._forget(id(owner))
 
+    def drop(self, key: str) -> None:
+        """Forget the channel *key*: its source no longer has it (a quantity the user stopped using)"""
+        self._channels.pop(key, None)
+
     def _forget(self, owner_id: int) -> None:
         source = self._sources.pop(owner_id, None)
         if source is None:

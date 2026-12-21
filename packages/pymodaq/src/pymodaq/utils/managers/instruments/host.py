@@ -20,12 +20,14 @@ implements it.
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Protocol
 
 from qtpy import QtWidgets
 from qtpy.QtCore import QObject, Signal
 
+from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 from pymodaq_gui.utils import Dock, DockArea
 from pymodaq_gui.utils.styling import create_icon
@@ -33,7 +35,7 @@ from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTit
 from pymodaq_utils.config import GlobalConfig
 from pymodaq_utils.logger import get_module_name, set_logger
 
-from pymodaq.control_modules.devices.capabilities import Quantity
+from pymodaq.control_modules.devices.capabilities import Access, Quantity
 from pymodaq.control_modules.devices.gui import InstrumentBar, QuantityRow, QuantityViewer
 from pymodaq.control_modules.devices.gui.device_rows import AlignedRows, DeviceRows, QuantitySettings, settings_panel
 from pymodaq.utils.managers.instruments.model import (
@@ -95,6 +97,78 @@ class _ViewerArea:
         widget = self._widgets.pop(name)
         self.layout.removeWidget(widget)
         widget.setParent(None)
+
+
+def bounds_from_text(quantity: Quantity, text: str | None) -> tuple | list | None:
+    """The bounds a row's ``bounds`` setting stands for (see quantity_setting_defaults), for
+    :meth:`~pymodaq.control_modules.devices.controller.Controller.set_bounds`: a discrete control's labels back to its
+    values. Raises ValueError for a text that is not one."""
+    if text is None:
+        return None
+    try:
+        given = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise ValueError(f'bounds {text!r} are not JSON: {error}') from None
+    if not isinstance(given, list):
+        raise ValueError(f'bounds {text!r} are not a list')
+    if not quantity.values:
+        return tuple(given)
+    by_label = {str(value): value for value in quantity.values}
+    unknown = [label for label in given if str(label) not in by_label]
+    if unknown:
+        raise ValueError(f'{quantity.name!r} has no value {unknown[0]!r}')
+    return [by_label[str(label)] for label in given]
+
+
+def bounds_to_text(quantity: Quantity, bounds) -> str | None:
+    """The ``bounds`` setting standing for *bounds* (see :func:`bounds_from_text`); None for none"""
+    if bounds is None:
+        return None
+    return json.dumps([str(value) for value in bounds] if quantity.values else list(bounds))
+
+
+def _bounds_group(quantity: Quantity, bounds) -> dict | None:
+    """The Bounds group of a control's settings, showing *bounds*: Set bounds, Min and Max for a continuous control,
+    a tick per value for a discrete one (ticked: allowed); None for a measurement"""
+    if quantity.access is not Access.CONTROL:
+        return None
+    tip = 'What the control may be set to, by any writer (this row, a scan, a script): it narrows the declared range'
+    if quantity.values:
+        allowed = list(quantity.values) if bounds is None else bounds
+        return {'title': 'Allowed values', 'name': 'bounds', 'type': 'group', 'tip': tip, 'children': [
+            {'title': str(value), 'name': f'value{index}', 'type': 'bool', 'value': value in allowed}
+            for index, value in enumerate(quantity.values)]}
+    lo, hi = (quantity.lo, quantity.hi) if bounds is None else bounds
+    declared = {key: value for key, value in (('min', quantity.lo), ('max', quantity.hi)) if value is not None}
+    suffix = {'suffix': quantity.units, 'siPrefix': False} if quantity.units else {}
+    return {'title': 'Bounds', 'name': 'bounds', 'type': 'group', 'tip': tip, 'children': [
+        {'title': 'Set bounds:', 'name': 'on', 'type': 'bool', 'value': bounds is not None},
+        {'title': 'Min:', 'name': 'lo', 'type': 'float', 'value': 0.0 if lo is None else lo, **declared, **suffix},
+        {'title': 'Max:', 'name': 'hi', 'type': 'float', 'value': 1.0 if hi is None else hi, **declared, **suffix}]}
+
+
+def _bounds_of_group(quantity: Quantity, group: Parameter) -> tuple | list | None:
+    """The bounds the Bounds group shows (see :func:`_bounds_group`); None when they leave the declared range as is"""
+    if quantity.values:
+        allowed = [value for index, value in enumerate(quantity.values) if group.child(f'value{index}').value()]
+        return None if len(allowed) == len(quantity.values) else allowed
+    if not group.child('on').value():
+        return None
+    return group.child('lo').value(), group.child('hi').value()
+
+
+def _show_bounds_in_group(quantity: Quantity, group: Parameter, bounds) -> None:
+    """Put *bounds* (the ones in force) back in the Bounds group, e.g. after they were refused or loaded"""
+    if quantity.values:
+        allowed = list(quantity.values) if bounds is None else bounds
+        for index, value in enumerate(quantity.values):
+            group.child(f'value{index}').setValue(value in allowed)
+        return
+    group.child('on').setValue(bounds is not None)
+    if bounds is not None:
+        for name, value in zip(('lo', 'hi'), bounds):
+            if value is not None:
+                group.child(name).setValue(value)
 
 
 class _Device:
@@ -192,6 +266,7 @@ class DeviceHost(QObject):
         for head in instrument.row_heads:
             self._apply_timeout(device, head)  # a row not shown is still driven by the extensions
             self._apply_epsilon(device, head)
+            self._apply_bounds(device, head)
             self._sync_row(device, head)
 
     def _on_instrument_removed(self, instrument: Instrument) -> None:
@@ -204,6 +279,8 @@ class DeviceHost(QObject):
             instrument.controller.set_timeout(head, None)
             if QuantitySettings.has_epsilon(device.quantities[head]):
                 instrument.controller.set_epsilon(head, None)
+            if instrument.controller.bounds(head) is not None:
+                instrument.controller.set_bounds(head, None)
         for quantity in instrument.controller.setting_quantities:  # and its own settings made quantities
             try:
                 instrument.controller.remove_setting_quantity(quantity.name)
@@ -344,10 +421,13 @@ class DeviceHost(QObject):
                 values['epsilon'] = controller.epsilon(head)
             settings = QuantitySettings(f'{self.model.row_name(key)} settings', values, self.settings_dock,
                                         timeout_tip=QuantitySettings.timeout_tip(controller, quantity),
-                                        units=quantity.units)
+                                        units=quantity.units, bounds=_bounds_group(quantity, controller.bounds(head)))
             if 'epsilon' in values:
                 settings.tree.child('move', 'epsilon').sigValueChanged.connect(
                     lambda param, value, device=device, head=head: self._on_epsilon_edited(device, head, value))
+            if quantity.access is Access.CONTROL:
+                settings.tree.child('bounds').sigTreeStateChanged.connect(
+                    lambda *_args, device=device, head=head: self._on_bounds_edited(device, head))
             settings.tree.child('acquisition', 'wait_time').sigValueChanged.connect(
                 lambda param, value, key=key: self.model.set_quantity_setting(key, 'wait_time', value))
             settings.tree.child('acquisition', 'timeout').sigValueChanged.connect(
@@ -372,6 +452,9 @@ class DeviceHost(QObject):
         value = self.model.quantity_setting(row_key, name)
         if name == 'wait_time' and head in device.rows:
             device.rows[head].set_grab_period(value)
+        if name == 'bounds':
+            self._apply_bounds(device, head)
+            return
         if name == 'timeout':
             self._apply_timeout(device, head)
             value = device.instrument.controller.timeout(head)  # shown: the one in force, its default included
@@ -405,6 +488,34 @@ class DeviceHost(QObject):
         """Its declared epsilon typed back sets it back to it"""
         default = device.instrument.controller.default_epsilon(head)
         self.model.set_quantity_setting(device.key(head), 'epsilon', None if abs(value - default) < 1e-12 else value)
+
+    def _apply_bounds(self, device: _Device, head: str) -> None:
+        """The row's Bounds setting, to its quantity's controller, then shown in its settings tree: the ones in force
+        (a refused one leaves the controller's as they were)"""
+        quantity = device.quantities.get(head)
+        if quantity is None or quantity.access is not Access.CONTROL:
+            return
+        controller = device.instrument.controller
+        try:
+            bounds = bounds_from_text(quantity, self.model.quantity_setting(device.key(head), 'bounds'))
+            if bounds != controller.bounds(head):
+                controller.set_bounds(head, bounds)
+        except ValueError as error:
+            logger.warning(f'{device.key(head)} keeps its bounds: {error}')
+        settings = device.quantity_settings.get(head)
+        if settings is not None:
+            group = settings.tree.child('bounds')
+            with group.treeChangeBlocker():
+                _show_bounds_in_group(quantity, group, controller.bounds(head))
+
+    def _on_bounds_edited(self, device: _Device, head: str) -> None:
+        settings = device.quantity_settings.get(head)
+        quantity = device.quantities[head]
+        bounds = _bounds_of_group(quantity, settings.tree.child('bounds'))
+        if bounds is not None and not quantity.values and bounds[0] > bounds[1]:
+            logger.warning(f'{device.key(head)}: Min is above Max, the bounds are not changed')
+            return
+        self.model.set_quantity_setting(device.key(head), 'bounds', bounds_to_text(quantity, bounds))
 
     def _on_timeout_edited(self, device: _Device, head: str, value: float) -> None:
         """Its default typed back in the tree sets it back to its default: it then follows the declared or config one"""

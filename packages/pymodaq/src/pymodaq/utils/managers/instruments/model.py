@@ -46,10 +46,13 @@ def quantity_setting_defaults() -> dict[str, object]:
     - ``epsilon`` (the control's units): a control with a readback, how close its readback must come to its target
       for a move to be done (see :meth:`~pymodaq.control_modules.devices.controller.Controller.set_epsilon`); None,
       the default, keeps the declared one.
+    - ``bounds``: what a control may be set to, narrowing its declared range (see
+      :meth:`~pymodaq.control_modules.devices.controller.Controller.set_bounds`), as a JSON text: ``[lo, hi]`` (null:
+      open) for a continuous control, the allowed values' labels for a discrete one; None, the default: no bounds.
     """
     from pymodaq_utils.config import GlobalConfig
     return {'wait_time': int(GlobalConfig()('pymodaq', 'device_window', 'grab_period_ms')), 'timeout': None,
-            'epsilon': None}
+            'epsilon': None, 'bounds': None}
 
 
 class Role(StrEnum):

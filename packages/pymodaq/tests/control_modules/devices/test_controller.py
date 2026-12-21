@@ -8,7 +8,7 @@ import pytest
 
 from pymodaq.control_modules.devices import controller as controller_module
 from pymodaq.control_modules.devices.capabilities import Action, control, measurement
-from pymodaq.control_modules.devices.controller import Controller, controller_class
+from pymodaq.control_modules.devices.controller import Controller, OutOfBounds, controller_class
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 
 
@@ -1508,7 +1508,7 @@ class TestSettingChangesFollowed:
         ctrl.thread.ini_hardware()
         ctrl.thread._plugin_settings.child('setpoint').setLimits((0, 10))
         qtbot.waitUntil(lambda: ctrl._quantity_named('setpoint').hi == 10, timeout=2000)
-        with qtbot.waitSignal(ctrl.write_failed, timeout=2000):
+        with pytest.raises(OutOfBounds):
             ctrl.write('setpoint', 50.0)
 
     def test_the_gui_side_is_told_of_a_new_range(self, registry, qtbot):
@@ -1542,6 +1542,104 @@ class TestSettingChangesFollowed:
         ctrl.thread._plugin_settings.child('setpoint').setOpts(readonly=True)
         qtbot.waitUntil(lambda: ctrl.settings.child('setpoint').opts['readonly'] is True, timeout=2000)
         assert updates == []
+
+
+class Switched(Spectrometer):
+    mode = control(values=['internal', 'external', 'burst'])
+
+
+class TestBounds:
+    """The user narrows what a control may be set to: Min/Max for a continuous one, the allowed values for a discrete
+    one. Every write is checked against them and the declared range, whoever writes"""
+
+    def test_a_write_inside_the_bounds_reaches_the_device(self, registry, qtbot):
+        key, ctrl = attach(registry, controller_id=80)
+        ctrl.thread.ini_hardware()
+        ctrl.set_bounds('exposure', (10, 20))
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.write('exposure', 15)
+
+    @pytest.mark.parametrize('value', [5, 25])
+    def test_a_write_outside_the_bounds_is_refused_before_the_device(self, registry, qtbot, value):
+        key, ctrl = attach(registry, controller_id=81)
+        ctrl.thread.ini_hardware()
+        ctrl.set_bounds('exposure', (10, 20))
+        requests = []
+        ctrl.write_requested.connect(lambda *args: requests.append(args))
+        with pytest.raises(OutOfBounds, match='10'):
+            ctrl.write('exposure', value)
+        assert requests == []
+
+    def test_the_declared_range_is_checked_for_every_control(self, registry, qtbot):
+        """Not only a setting-backed one: exposure is declared lo=1, hi=1000"""
+        key, ctrl = attach(registry, controller_id=82)
+        ctrl.thread.ini_hardware()
+        with pytest.raises(OutOfBounds):
+            ctrl.write('exposure', 5000)
+
+    def test_bounds_only_narrow_the_declared_range(self, registry):
+        key, ctrl = attach(registry, controller_id=83)
+        ctrl.set_bounds('exposure', (0, 5000))
+        assert ctrl.limits('exposure') == (1, 1000)
+        assert ctrl.bounds('exposure') == (0, 5000)  # what the user set, kept as set
+
+    def test_a_bound_can_be_left_open(self, registry):
+        key, ctrl = attach(registry, controller_id=84)
+        ctrl.set_bounds('exposure', (None, 50))
+        assert ctrl.limits('exposure') == (1, 50)
+        assert ctrl.allows('exposure', 2) and not ctrl.allows('exposure', 60)
+
+    def test_none_takes_the_bounds_away(self, registry):
+        key, ctrl = attach(registry, controller_id=85)
+        ctrl.set_bounds('exposure', (10, 20))
+        ctrl.set_bounds('exposure', None)
+        assert ctrl.bounds('exposure') is None and ctrl.limits('exposure') == (1, 1000)
+
+    def test_a_discrete_control_allows_some_of_its_values(self, registry, qtbot):
+        key, ctrl = attach(registry, hardware_class=Switched, controller_id=86)
+        ctrl.thread.ini_hardware()
+        ctrl.set_bounds('mode', ['internal', 'external'])
+        assert ctrl.limits('mode') == ['internal', 'external']
+        with pytest.raises(OutOfBounds, match='burst'):
+            ctrl.write('mode', 'burst')
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.write('mode', 'external')
+
+    def test_a_discrete_control_refuses_a_value_it_does_not_have(self, registry):
+        key, ctrl = attach(registry, hardware_class=Switched, controller_id=87)
+        with pytest.raises(ValueError, match='single'):
+            ctrl.set_bounds('mode', ['internal', 'single'])
+
+    def test_a_measurement_has_no_bounds(self, registry):
+        key, ctrl = attach(registry, controller_id=88)
+        with pytest.raises(ValueError):
+            ctrl.set_bounds('spectrum', (0, 1))
+
+    def test_continuous_bounds_need_a_pair(self, registry):
+        key, ctrl = attach(registry, controller_id=89)
+        with pytest.raises(ValueError):
+            ctrl.set_bounds('exposure', ['a', 'b'])
+        with pytest.raises(ValueError):
+            ctrl.set_bounds('exposure', (20, 10))
+
+    def test_a_change_of_bounds_is_told(self, registry, qtbot):
+        key, ctrl = attach(registry, controller_id=90)
+        with qtbot.waitSignal(ctrl.quantity_updated, timeout=1000) as blocker:
+            ctrl.set_bounds('exposure', (10, 20))
+        assert blocker.args == ['exposure']
+
+    def test_an_array_value_is_checked_element_by_element(self, registry, qtbot):
+        key, ctrl = attach(registry, controller_id=91)
+        ctrl.set_bounds('exposure', (10, 20))
+        assert ctrl.allows('exposure', np.array([10, 15, 20]))
+        assert not ctrl.allows('exposure', np.array([10, 25]))
+
+    def test_a_setting_backed_range_change_still_meets_the_bounds(self, registry, qtbot):
+        key, ctrl = attach(registry, hardware_class=Bounded, controller_id=92)
+        ctrl.thread.ini_hardware()
+        ctrl.set_bounds('setpoint', (10, 80))
+        ctrl.thread._plugin_settings.child('setpoint').setLimits((0, 50))
+        qtbot.waitUntil(lambda: ctrl.limits('setpoint') == (10, 50), timeout=2000)
 
 class TestConfigDefaults:
     """WRITE_TIMEOUT_S/READ_TIMEOUT_S come from config_template.toml's [device_window] section,

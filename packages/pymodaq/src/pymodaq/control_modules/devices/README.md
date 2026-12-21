@@ -202,6 +202,25 @@ raises a `ValueError` if one of these names is not a method of the class, or if 
 measurement (no `get=`, not `push=True`) needs a `read()` the plugin doesn't define. Without it, both
 would only fail at the first read or write, on the device thread.
 
+### What a control may be set to: its range and the user's bounds
+
+`Controller.write` refuses a value before it reaches the device thread, raising `OutOfBounds` (a
+`ValueError`), when the value is outside `Controller.limits(name)`:
+
+- a continuous control: its declared `lo`/`hi` (or its backing setting's limits), narrowed by the
+  user's bounds `set_bounds(name, (lo, hi))`, either end None for open; an array is checked element by
+  element;
+- a discrete control: its `values`, narrowed by `set_bounds(name, [allowed values])`.
+
+Bounds only narrow: `limits` intersects them with the declared range, `bounds(name)` gives them back
+as set, `set_bounds(name, None)` takes them away, and every change emits `quantity_updated(name)`.
+Every writer goes through this check: the Dashboard row, a dock edit of a `setting=`-backed control,
+the extensions (`DataDevice.write` turns the refusal into `on_failed`), a script. In the Dashboard,
+the row's settings (its gear) hold a **Bounds** group (Set bounds, Min, Max) for a continuous
+control, **Allowed values** (a tick each) for a discrete one; they are saved in the experiment with
+the row's other settings, as the `bounds` quantity setting. The row's spinbox, slider and selector
+show the limits: a forbidden value of a selector is greyed out.
+
 ### `setting=`: a quantity backed by an entry of the plugin's own settings
 
 `measurement(setting='x')` / `control(setting='x')` keep the value in the `params` entry named `x`
@@ -232,6 +251,13 @@ undoes it (refused while someone drives it); a declared quantity can't be remove
 `quantities_changed(added, removed)` announces each change, so a host or an extension updates
 only those quantities; the device thread gets the new set through `extras_requested` →
 `set_extra_quantities`, as plain dicts.
+
+In the Dashboard, the user does it by right-clicking an entry of the device's settings tree (**Use
+as a control** / **Use as a measurement** / **Stop using as a quantity**); the choice is saved in the
+experiment's device entry (`setting_quantities`). The extensions follow: the device's
+`DeviceSource` listens to an added quantity and forgets a removed one's channel, the Dashboard adds
+or removes its quantity module, and an open extension takes the new lists from the modules
+manager's `modules_added_signal` / `modules_removed_signal` (its selection kept for the others).
 
 ### Wrapping an existing instrument object (pymeasure or otherwise): compose, don't inherit
 
@@ -500,6 +526,11 @@ fake_stage = "pymodaq_plugins_mock.devices.stage:FakeStage"
 - Instance capabilities (`self.capabilities`, set after `open()`) reach `Controller` but are only
   stored, never acted on - no live-refresh path for a new quantity appearing, or an existing one's
   `units`/`shape`/values changing after `open()`.
+- `instr_get`/`instr_set` reach only one attribute deep (`getattr(plugin, attr)`), so they can't bind a
+  quantity to a property of a sub-object, such as a pymeasure channel
+  (`self.controller.output_1.setpoint`). Such a plugin needs a `_read_x`/`_write_x` method pair per
+  control that only forwards, or a helper of its own. Possible fix: accept a dotted path to the
+  property, returning both `get=` and `set=`. Found while porting the LakeShore 340 plugin.
 - Nothing here has run against real hardware yet; `pymodaq_plugins_mock`-backed plugins only.
 - This file lives here, next to the code it describes, deliberately - the design is still moving
   through review. Once it settles and merges, the plugin-authoring parts of it (declaring

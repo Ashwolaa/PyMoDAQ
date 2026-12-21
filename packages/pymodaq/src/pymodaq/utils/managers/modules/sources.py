@@ -139,11 +139,26 @@ class DeviceSource(Source):
         self.title = title
         self.device = DataDevice(controller, title)
         controller.ownership_lost.connect(self._on_ownership_lost)
+        controller.quantities_changed.connect(self._on_quantities_changed)
         capabilities = controller.capabilities
-        self._listeners: list[Listener] = [  # every reading reaching the Controller, to the hub
-            controller.listen(q.name, lambda reading, read_time, name=q.name: self._publish(name, reading, read_time),
-                              policy='all')
-            for q in capabilities.controls + capabilities.measurements]
+        self._listeners: dict[str, Listener] = {}  # every reading reaching the Controller, to the hub
+        for quantity in capabilities.controls + capabilities.measurements:
+            self._listen(quantity.name)
+
+    def _listen(self, name: str) -> None:
+        self._listeners[name] = self.controller.listen(
+            name, lambda reading, read_time, name=name: self._publish(name, reading, read_time), policy='all')
+
+    def _on_quantities_changed(self, added: list, removed: list) -> None:
+        """A settings entry made a quantity of the device, or no longer: its readings go to the hub, or stop and
+        its channel is forgotten"""
+        for quantity in added:
+            self._listen(quantity.name)
+        for name in removed:
+            listener = self._listeners.pop(name, None)
+            if listener is not None:
+                listener.close()
+            self.hub.drop(self.key(name))
 
     def _publish(self, name: str, reading: object, read_time: float) -> None:
         dwa = self.device.to_data(name, reading)
@@ -184,13 +199,15 @@ class DeviceSource(Source):
         self.ownership_lost.emit([self.key(name) for name in names], previous, owner)
 
     def dispose(self) -> None:
-        for listener in self._listeners:
+        for listener in self._listeners.values():
             listener.close()
-        self._listeners = []
-        try:
-            self.controller.ownership_lost.disconnect(self._on_ownership_lost)
-        except (TypeError, RuntimeError):
-            pass
+        self._listeners = {}
+        for signal, slot in ((self.controller.ownership_lost, self._on_ownership_lost),
+                             (self.controller.quantities_changed, self._on_quantities_changed)):
+            try:
+                signal.disconnect(slot)
+            except (TypeError, RuntimeError):
+                pass
         self.device.dispose()
 
 

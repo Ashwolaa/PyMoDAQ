@@ -65,6 +65,11 @@ class OwnershipError(RuntimeError):
     """A write, read, poll or action was refused: the quantity is driven by another owner."""
 
 
+class OutOfBounds(ValueError):
+    """A write was refused before reaching the device: the value is outside what the control may be set to, its
+    declared range narrowed by the user's bounds (see :meth:`Controller.set_bounds`)."""
+
+
 class Ownership:
     """The claim *owner* holds on *names*, returned by :meth:`Controller.claim`.
 
@@ -205,6 +210,7 @@ class Controller(QObject):
         self._settle_seconds: dict[str, float] = {}  # each watch's own limit, for its failure message
         self._timeout_overrides: dict[str, float] = {}  # set_timeout's, by name: over the declared and config ones
         self._epsilon_overrides: dict[str, float] = {}  # set_epsilon's, by name: over the declared ones
+        self._bounds: dict[str, tuple | list] = {}  # set_bounds's, by name: narrow the declared range
         self._settle_timers: dict[str, QTimer] = {}
         self._owners: dict[str, str] = {}  # a claimed quantity's trigger owner, see claim()
         self._poll_owners: dict[str, str | None] = {}  # who started each poll in _polled (None: no owner)
@@ -330,7 +336,8 @@ class Controller(QObject):
                     try:
                         self._require_open(quantity.name)
                         self._require_trigger(quantity.name, None)  # a dock edit is the user's
-                    except OwnershipError as exc:
+                        self._require_allowed(quantity.name, data)
+                    except (OwnershipError, OutOfBounds) as exc:
                         self.write_failed.emit(quantity.name, str(exc))
                         self._restore_dock_value(param, quantity.name)
                         continue
@@ -465,6 +472,7 @@ class Controller(QObject):
         self._last_values.pop(name, None)
         self._timeout_overrides.pop(name, None)
         self._epsilon_overrides.pop(name, None)
+        self._bounds.pop(name, None)
         self._extras = [q for q in self._extras if q.name != name]
         self.capabilities = self._with_extras(self._extras)
         self.extras_requested.emit([q.to_dict() for q in self._extras])
@@ -601,6 +609,89 @@ class Controller(QObject):
 
     def _epsilon_of(self, quantity: Quantity) -> float:
         return self._epsilon_overrides.get(quantity.name, quantity.epsilon)
+
+    # ── Bounds: what a control may be set to, narrowed by the user ──
+
+    def set_bounds(self, name: str, bounds: tuple | list | None) -> None:
+        """Narrow what the control *name* may be set to, for every writer (the Dashboard row, the extensions, a
+        script): ``(lo, hi)`` for a continuous control (either may be None: left open), the allowed values for a
+        discrete one; None takes them away. They narrow the declared range, never widen it (see :meth:`limits`).
+        Emits ``quantity_updated(name)``.
+
+        Raises ValueError for an undeclared name, a measurement, a value a discrete control does not have, or a
+        continuous pair that is not two numbers with lo <= hi.
+        """
+        self._require_declared([name])
+        quantity = self._quantity_named(name)
+        if quantity.access is not Access.CONTROL:
+            raise ValueError(f'{name!r} is a measurement: only a control has bounds')
+        if bounds is None:
+            self._bounds.pop(name, None)
+        elif quantity.values:
+            unknown = [value for value in bounds if value not in quantity.values]
+            if unknown:
+                raise ValueError(f'{name!r} has no value {unknown[0]!r}: its values are {list(quantity.values)}')
+            self._bounds[name] = [value for value in quantity.values if value in bounds]
+        else:
+            self._bounds[name] = self._checked_pair(name, bounds)
+        self.quantity_updated.emit(name)
+
+    @staticmethod
+    def _checked_pair(name: str, bounds) -> tuple:
+        try:
+            lo, hi = bounds
+            lo = None if lo is None else float(lo)
+            hi = None if hi is None else float(hi)
+        except (TypeError, ValueError):
+            raise ValueError(f'the bounds of {name!r} are (lo, hi), two numbers or None, not {bounds!r}') from None
+        if lo is not None and hi is not None and lo > hi:
+            raise ValueError(f'the bounds of {name!r} are (lo, hi) with lo <= hi, not {bounds!r}')
+        return lo, hi
+
+    def bounds(self, name: str) -> tuple | list | None:
+        """The bounds :meth:`set_bounds` gave *name*, as set, or None"""
+        return self._bounds.get(name)
+
+    def limits(self, name: str) -> tuple | list:
+        """What the control *name* may be set to: ``(lo, hi)`` for a continuous one (None: open), its declared range
+        narrowed by its bounds; the allowed values for a discrete one."""
+        quantity = self._quantity_named(name)
+        bounds = self._bounds.get(name)
+        if quantity.values:
+            return list(bounds) if bounds is not None else list(quantity.values)
+        lo, hi = quantity.lo, quantity.hi
+        if bounds is not None:
+            lo = bounds[0] if lo is None else lo if bounds[0] is None else max(lo, bounds[0])
+            hi = bounds[1] if hi is None else hi if bounds[1] is None else min(hi, bounds[1])
+        return lo, hi
+
+    def allows(self, name: str, value: object) -> bool:
+        """Whether the control *name* may be set to *value* (an array: each of its elements), see :meth:`limits`"""
+        limits = self.limits(name)
+        if self._quantity_named(name).values:
+            return value in limits
+        lo, hi = limits
+        try:
+            array = np.asarray(value, dtype=float)
+        except (TypeError, ValueError):
+            return True  # not a number: the plugin decides
+        # not >= / not <=: a NaN is outside, as in setting_domain.in_domain
+        if lo is not None and not np.all(array >= lo):
+            return False
+        if hi is not None and not np.all(array <= hi):
+            return False
+        return True
+
+    def _require_allowed(self, name: str, value: object) -> None:
+        quantity = self._quantity_named(name)
+        if quantity is None or quantity.access is not Access.CONTROL or self.allows(name, value):
+            return
+        limits = self.limits(name)
+        if quantity.values:
+            allowed = ', '.join(str(v) for v in limits) or 'none'
+            raise OutOfBounds(f'{name}: {value!r} is not allowed (allowed: {allowed})')
+        lo, hi = ('-inf' if limits[0] is None else f'{limits[0]:g}', 'inf' if limits[1] is None else f'{limits[1]:g}')
+        raise OutOfBounds(f'{name}: {value!r} is outside {lo} to {hi}')
 
     def _start_write_timeout(self, name: str, _value: object = None) -> None:
         self._start_timeout('write', name, self._timeout_of(name, WRITE_TIMEOUT_S))
@@ -756,10 +847,12 @@ class Controller(QObject):
     def write(self, name: str, value: object, owner: str | None = None) -> None:
         """Write *value* to the control *name*; ``controller.<name> = value`` is this with no owner.
 
-        Raises RuntimeError if the device is not open, OwnershipError if another owner drives *name*.
+        Raises RuntimeError if the device is not open, OwnershipError if another owner drives *name*,
+        OutOfBounds if *value* is outside what *name* may be set to (see :meth:`limits`).
         """
         self._require_open(name)
         self._require_trigger(name, owner)
+        self._require_allowed(name, value)
         self.write_requested.emit(name, value)
 
     def poll(self, name: str, period_ms: float, policy: str = 'latest',

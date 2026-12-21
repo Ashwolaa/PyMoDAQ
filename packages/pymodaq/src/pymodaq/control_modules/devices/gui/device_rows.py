@@ -97,7 +97,7 @@ class DeviceRows(AlignedRows):
 
 
 class QuantitySettings:
-    """The settings of one row's quantity (wait time, timeout), as a tree in a settings panel
+    """The settings of one row's quantity (bounds, epsilon, wait time, timeout), as a tree in a settings panel
 
     Parameters
     ----------
@@ -112,15 +112,17 @@ class QuantitySettings:
         The Timeout entry's tooltip.
     units : str
         The control's units: Epsilon's.
+    bounds : dict, optional
+        A control's Bounds group (a parameter's dict), shown first; None: none.
     """
 
     def __init__(self, title: str, values: dict, settings_dock: Dock | None, timeout_tip: str = '',
-                 units: str = ''):
+                 units: str = '', bounds: dict | None = None):
         move = [{'title': 'Epsilon:', 'name': 'epsilon', 'type': 'float', 'min': 0., 'value': values['epsilon'],
                  'suffix': units, 'tip': 'A move is done once its readback is within epsilon of the target, in the '
                                          "control's units; 0: as soon as the device confirms it"}] \
             if 'epsilon' in values else []
-        self.tree = Parameter.create(name='settings', type='group', children=[
+        self.tree = Parameter.create(name='settings', type='group', children=([bounds] if bounds else []) + [
             {'title': 'Move', 'name': 'move', 'type': 'group', 'visible': bool(move), 'children': move},
             {'title': 'Acquisition', 'name': 'acquisition', 'type': 'group', 'children': [
                 {'title': 'Wait time (ms):', 'name': 'wait_time', 'type': 'int', 'min': 0,
