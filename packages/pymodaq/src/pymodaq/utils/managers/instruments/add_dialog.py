@@ -127,6 +127,7 @@ class AddDialog(QtWidgets.QDialog):
         self.title = QtWidgets.QLineEdit()
         self.title.setToolTip('Its name in the experiment: unique')
         self.connection_tree = ParameterTree(showHeader=False)
+        self.connection_tree.setHeaderHidden(True)
         self.connection_tree.setToolTip('Applied when it opens: its port, its address...')
         self.connection_tree.setMinimumHeight(90)
         self.open_box = QtWidgets.QCheckBox('Open after adding')
@@ -257,10 +258,7 @@ class AddDialog(QtWidgets.QDialog):
             self.title.setText(self._suggested)
 
     def _show_row(self, field_widget: QtWidgets.QWidget, show: bool) -> None:
-        label = self.form.labelForField(field_widget)  # not setRowVisible: Qt 6.4 or later only
-        for widget in (label, field_widget):
-            if widget is not None:
-                widget.setVisible(show)
+        self.form.setRowVisible(field_widget, show)
 
     def _suggest(self, base: str) -> str:
         suggestion, index = base, 1
