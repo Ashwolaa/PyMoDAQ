@@ -104,6 +104,8 @@ class QuantitySettings:
     - a control without one: **Write timeout** (the device confirming the target), **Wait time**;
     - a measurement: **Read timeout**, **Wait time**.
 
+    - a control: first its **Bounds** (a group: see :func:`~pymodaq.utils.managers.instruments.host._bounds_group`).
+
     Its entries are ``epsilon``, ``timeout`` and ``wait_time`` (:meth:`entry`), whatever their titles.
 
     Parameters
@@ -119,11 +121,13 @@ class QuantitySettings:
         The quantity heading the row.
     controller : Controller
         Its device's: the defaults the tooltips give.
+    bounds : dict, optional
+        A control's Bounds group (a parameter's dict), shown first; None: none.
     """
 
     def __init__(self, title: str, values: dict, settings_dock: Dock | None, quantity: Quantity,
-                 controller: Controller):
-        children = []
+                 controller: Controller, bounds: dict | None = None):
+        children = [bounds] if bounds else []
         if self.has_epsilon(quantity):
             children.append(
                 {'title': 'Epsilon:', 'name': 'epsilon', 'type': 'float', 'min': 0., 'value': values['epsilon'],

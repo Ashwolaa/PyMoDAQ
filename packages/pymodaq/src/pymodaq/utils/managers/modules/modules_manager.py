@@ -73,6 +73,7 @@ class ModulesManager(QObject, ParameterManager):
     """
     settings_name = 'ModulesManagerSettings'
     modules_added_signal = Signal()
+    modules_removed_signal = Signal()
     detectors_changed = Signal(list)
     actuators_changed = Signal(list)
     det_done_signal = Signal(DataToExport)  # dte here contains DataWithAxes
@@ -320,6 +321,7 @@ class ModulesManager(QObject, ParameterManager):
                            [mod for mod in self.actuators if id(mod) not in gone])
         self.set_detectors([mod for mod in self.detectors_all if id(mod) not in gone],
                            [mod for mod in self.detectors if id(mod) not in gone])
+        self.modules_removed_signal.emit()
 
     def set_actuators(self, actuators: list['DAQ_Move'], selected_actuators: list['DAQ_Move']) -> None:
         """Populates actuators and the subset to be selected in the UI"""

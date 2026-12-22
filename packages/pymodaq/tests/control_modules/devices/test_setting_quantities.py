@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from pymodaq.control_modules.devices.capabilities import Access, measurement, quantity_from_setting
-from pymodaq.control_modules.devices.controller import OwnershipError
+from pymodaq.control_modules.devices.controller import OutOfBounds, OwnershipError
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 
 
@@ -106,7 +106,7 @@ class TestAddSettingQuantity:
         ctrl = attach(registry, controller_id=3)
         ctrl.add_setting_quantity('exposure')
         ctrl.thread.ini_hardware()
-        with qtbot.waitSignal(ctrl.write_failed, timeout=2000):
+        with pytest.raises(OutOfBounds):  # before it reaches the device
             ctrl.write('exposure', 5000.0)
 
     def test_a_dock_edit_of_it_goes_through_the_write(self, registry, qtbot):
@@ -192,3 +192,23 @@ class TestRemoveSettingQuantity:
         ctrl.thread.ini_hardware()
         ctrl.remove_setting_quantity('exposure')
         qtbot.waitUntil(lambda: ctrl.thread._caps.control('exposure') is None, timeout=2000)
+
+
+class TestExtensionsFollow:
+    """What the extensions see of a device (its DeviceSource in the hub) follows its quantities"""
+
+    def test_an_added_quantity_reaches_the_hub_and_a_removed_one_leaves_it(self, registry, qtbot):
+        from pymodaq.utils.managers.modules.channel_hub import ChannelHub
+        from pymodaq.utils.managers.modules.sources import DeviceSource
+        ctrl = attach(registry, controller_id=6)
+        hub = ChannelHub()
+        source = DeviceSource(ctrl, 'camera', hub=hub)
+        ctrl.thread.ini_hardware()
+        ctrl.add_setting_quantity('gain', Access.MEASUREMENT)
+        ctrl.poll('gain', 100)
+        ctrl.thread._plugin.settings.child('amplifier', 'gain').setValue(4)
+        qtbot.waitUntil(lambda: hub.latest('camera/gain') is not None, timeout=2000)
+        ctrl.stop_poll('gain')
+        ctrl.remove_setting_quantity('gain')
+        assert hub.latest('camera/gain') is None and 'gain' not in source._listeners
+        source.dispose()
