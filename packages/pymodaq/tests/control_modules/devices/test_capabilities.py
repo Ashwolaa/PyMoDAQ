@@ -323,7 +323,7 @@ class TestReadback:
 
     def test_a_declared_measurement_is_linked_not_duplicated(self):
         class Stage:
-            x = control(readback='x_position')
+            x = control(units='mm', readback='x_position')
             x_position = measurement(units='mm')
 
         caps = Capabilities.from_device(Stage)
@@ -353,6 +353,30 @@ class TestReadback:
         caps = Capabilities.from_device(Stage)
         assert caps.controls[0].readback == 'my_z_readback'
         assert [q.name for q in caps.measurements] == ['my_z_readback']
+
+    def test_a_readback_in_other_units_is_refused(self):
+        """Its epsilon compares the readback with the target as plain numbers: they must be in the same units"""
+        class Stage:
+            z = control(units='mm', readback='z_position', epsilon=0.01)
+            z_position = measurement(units='um')
+
+        with pytest.raises(ValueError, match="'z' is in 'mm' but its readback 'z_position' in 'um'"):
+            Capabilities.from_device(Stage)
+
+    def test_a_readback_without_units_for_a_control_with_some_is_refused(self):
+        class Stage:
+            z = control(units='mm', readback='z_position')
+            z_position = measurement()
+
+        with pytest.raises(ValueError, match="readback 'z_position' in 'no units'"):
+            Capabilities.from_device(Stage)
+
+    def test_the_same_units_written_another_way_are_the_same(self):
+        class Stage:
+            z = control(units='mm', readback='z_position')
+            z_position = measurement(units='millimeter')
+
+        Capabilities.from_device(Stage)
 
     def test_two_controls_cannot_share_an_explicit_readback(self):
         class Stage:

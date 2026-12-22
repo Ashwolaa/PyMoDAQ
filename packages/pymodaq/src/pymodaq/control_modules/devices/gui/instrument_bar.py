@@ -1,5 +1,7 @@
-"""The device's instrument part: its name, Ini., Settings and status line, and its settings tree."""
+"""The device's instrument part: its name, Ini., Settings, Snap all / Grab all and status line, and its settings tree."""
 from __future__ import annotations
+
+from typing import Callable
 
 from pyqtgraph.parametertree import ParameterTree
 from qtpy import QtCore, QtWidgets
@@ -27,6 +29,9 @@ class InstrumentBar(QObject, ActionManager):
     lets the host (its rows) write to it too. :attr:`about_to_close` fires before the device is
     closed from here, :attr:`settings_toggled` when **Settings** is clicked - showing the tree is
     the host's job, :meth:`set_settings_checked` keeps the button in step when the host hides it.
+
+    **Snap all** and **Grab all** act on the rows the host shows under the bar, as a compact dock's do on its
+    modules: hidden until the host gives them with :meth:`set_collective_rows`.
 
     :meth:`hide_connection_settings` hides the connection settings from this tree only, where the host shows
     them elsewhere (the Dashboard, in the experiment's Details).
@@ -61,6 +66,16 @@ class InstrumentBar(QObject, ActionManager):
         self.connect_action('show_settings', lambda *_: self.settings_toggled.emit(
             self.get_action('show_settings').isChecked()))
         bar.addSeparator()
+        self._collective_rows: Callable[[], list] = list
+        self.add_action('snap_all', 'Snap all', 'looks_one', 'Read every row once', toolbar=INSTRUMENT_TOOLBAR)
+        self.connect_action('snap_all', lambda *_: self._apply_to_rows('snap'))
+        self.add_action('grab_all', 'Grab all', ActionIconNames.GRAB, 'Grab every row (uncheck to stop them all)',
+                        checkable=True, icon_checked=ActionIconNames.GRAB_STOP, icon_checked_color=ThemeColor.GREEN,
+                        toolbar=INSTRUMENT_TOOLBAR)
+        self.connect_action('grab_all', lambda *_: self._apply_to_rows('grab', self.get_action('grab_all').isChecked()))
+        for name in ('snap_all', 'grab_all'):
+            self.set_action_visible(name, False)
+            self.set_action_enabled(name, False)
         spacer = QtWidgets.QWidget()  # pushes the status to the right end of the toolbar
         spacer.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
         self.add_widget('spacer', spacer, toolbar=INSTRUMENT_TOOLBAR)
@@ -155,6 +170,22 @@ class InstrumentBar(QObject, ActionManager):
         menu.exec(self._settings_tree.viewport().mapToGlobal(pos))
         menu.deleteLater()
 
+    def set_collective_rows(self, rows: Callable[[], list]) -> None:
+        """Show Snap all and Grab all, acting on the rows *rows* returns (:class:`QuantityRow` s, read when clicked)"""
+        self._collective_rows = rows
+        for name in ('snap_all', 'grab_all'):
+            self.set_action_visible(name, True)
+
+    def _apply_to_rows(self, name: str, checked: bool | None = None) -> None:
+        """Trigger each row's own action for *name* (see :meth:`QuantityRow.collective_action`); a checkable one
+        only where it is not in the state *checked* already"""
+        for row in self._collective_rows():
+            action = row.collective_action(name)
+            if action is None or not action.isEnabled():
+                continue
+            if checked is None or action.isChecked() != checked:
+                action.trigger()
+
     def show_message(self, text: str) -> None:
         self.status_label.setText(text)
 
@@ -194,7 +225,15 @@ class InstrumentBar(QObject, ActionManager):
         self._show_open(connected)
 
     def _show_open(self, connected: bool) -> None:
-        """Ini. checked and green while the device is open, without opening or closing it."""
+        """Ini. checked and green while the device is open, without opening or closing it; Snap all and Grab all
+        enabled while it is open, Grab all unchecked when it closes (closing stops every grab)."""
+        for name in ('snap_all', 'grab_all'):
+            self.set_action_enabled(name, connected)
+        if not connected:
+            grab_all = self.get_action('grab_all')
+            grab_all.blockSignals(True)
+            grab_all.setChecked(False)
+            grab_all.blockSignals(False)
         ini = self.get_action('ini')
         ini.blockSignals(True)
         ini.setChecked(connected)

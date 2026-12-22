@@ -239,6 +239,41 @@ def test_a_row_s_gear_sets_its_quantity_s_timeout(host):
     assert controller.timeout('x') == controller.default_timeout('x') == timeout.value()
 
 
+def test_a_row_s_gear_sets_its_control_s_epsilon_in_its_units(host):
+    host, model, common, area = host
+    device = host.device('stage')
+    controller = device.instrument.controller
+    device.rows['x'].get_action('x_settings').trigger()
+    epsilon = device.quantity_settings['x'].tree.child('move', 'epsilon')
+    assert epsilon.value() == controller.default_epsilon('x') and epsilon.opts['suffix'] == 'mm'
+    epsilon.setValue(0.02)  # edited in the tree: the model's and the controller's
+    assert model.quantity_setting('stage/x', 'epsilon') == 0.02 and controller.epsilon('x') == 0.02
+    model.set_quantity_setting('stage/x', 'epsilon', 0.5)  # from the model: the controller and the tree follow
+    assert controller.epsilon('x') == 0.5 and epsilon.value() == 0.5
+    epsilon.setValue(controller.default_epsilon('x'))  # its declared one typed back: no setting
+    assert model.quantity_setting('stage/x', 'epsilon') is None
+
+
+def test_a_row_without_a_readback_has_no_epsilon(host):
+    host, model, common, area = host
+    device = host.device('stage')
+    device.rows['power'].get_action('power_settings').trigger()
+    assert not device.quantity_settings['power'].tree.child('move').opts['visible']
+
+
+def test_an_epsilon_loads_with_the_device_and_is_reset_when_removed(registry, qtbot):
+    area = DockArea()
+    qtbot.addWidget(area)
+    model = InstrumentsModel()
+    host = DeviceHost(model, FakeCommonDocks(), area)  # noqa: F841 - kept alive: it applies the settings
+    controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=2), Stage)
+    model.add(DeviceInstrument(controller, 'stage'), in_use=set(), quantity_settings={'x': {'epsilon': 0.3}})
+    assert controller.epsilon('x') == 0.3
+    for instrument in list(model.instruments):
+        model.remove(instrument)
+    assert controller.epsilon('x') == controller.default_epsilon('x')
+
+
 def test_a_measurement_s_timeout_is_its_read_timeout(host):
     host, model, common, area = host
     device = host.device('stage')
@@ -391,6 +426,28 @@ def test_the_device_dock_header_is_the_device_s(host):
     device.bar.get_action('show_settings').trigger()  # its Settings is the device's
     assert model.instrument('stage').settings_shown
     assert device.bar.get_action('show_settings').isChecked()
+
+
+def test_the_device_dock_header_grabs_the_rows_of_its_dock(host):
+    """Snap all and Grab all in the device dock's header, as in a standalone DeviceWindow: on the rows of that dock,
+    not on those of the device placed with the other modules; a dock made again acts on its own rows"""
+    host, model, common, area = host
+    model.set_placement('stage/x', Placement.DEVICE)
+    device = host.device('stage')
+    grab_all = device.bar.get_action('grab_all')
+    assert grab_all.isVisible() and grab_all.isEnabled()  # the device is open
+    grab_all.trigger()
+    assert device.rows['x'].get_action('x_readback_grab').isChecked()
+    assert not device.rows['power'].get_action('power_grab').isChecked()  # in the common docks
+    grab_all.trigger()
+    assert not device.rows['x'].get_action('x_readback_grab').isChecked()
+
+    model.set_placement('stage/x', Placement.COMMON)  # the dock goes
+    model.set_placement('stage/power', Placement.DEVICE)  # and is made again
+    grab_all.trigger()
+    assert device.rows['power'].get_action('power_grab').isChecked()
+    assert not device.rows['x'].get_action('x_readback_grab').isChecked()
+    grab_all.trigger()
 
 
 def test_a_dock_drops_the_columns_none_of_its_rows_fills(host):

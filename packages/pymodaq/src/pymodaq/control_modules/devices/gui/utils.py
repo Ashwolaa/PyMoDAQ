@@ -63,14 +63,16 @@ def _range_of(quantity: Quantity) -> tuple[float, float]:
 
 
 def _format(data) -> str:
-    """A short text for a toolbar: the value of a scalar, a summary of an array."""
-    values = np.asarray(data)
+    """A short text for a toolbar: the value of a scalar."""
+    item = np.asarray(data).ravel()[0]
+    return f'{item:.4g}' if np.issubdtype(np.asarray(data).dtype, np.number) else str(item)
+
+
+def _shape_text(values: np.ndarray) -> str:
+    """The shape of a reading, in words: a scalar, '512 pts', '256 × 512'"""
     if values.size == 1:
-        item = values.ravel()[0]
-        return f'{item:.4g}' if np.issubdtype(values.dtype, np.number) else str(item)
-    if np.issubdtype(values.dtype, np.number):
-        return f'{values.shape} max {np.nanmax(values):.3g}'
-    return str(values.shape)
+        return 'a scalar'
+    return ' × '.join(str(n) for n in values.shape) + (' pts' if values.ndim == 1 else '')
 
 
 def _viewer_type(quantity: Quantity) -> ViewersEnum:

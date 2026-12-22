@@ -24,7 +24,7 @@ from pymodaq.control_modules.devices.gui.representations import (
     RepresentationFactory, RepresentationRule, representation_of)
 from pymodaq.control_modules.devices.gui.utils import (
     CAPTION_LETTER_SPACING, DISPLAY_WIDTH, SLIDER_STEPS, SLIDER_WIDTH, SLOTS, VALUE_WIDTH, _access_color, _caption,
-    _format, _led_states, _range_of, _row_widgets, _viewer_type)
+    _format, _shape_text, _led_states, _range_of, _row_widgets, _viewer_type)
 
 __all__ = ['QuantityRow']
 
@@ -238,9 +238,10 @@ class QuantityRow(QObject, ActionManager):
             self.add_widget(f'{row}_ini_slot', spacer, toolbar=row)
             for slot in ('source', 'ini_slot'):
                 self.set_action_visible(f'{row}_{slot}', False)  # in the module look only
-        # its quantity's settings (not the device's: those are in the Instruments panel), as a legacy row's gear
-        self.add_action(f'{row}_settings', 'Settings', 'settings', 'Show the settings of this quantity',
-                        checkable=True, toolbar=row)
+        # its quantity's settings (wait time, timeout), not the device's (its instrument bar's gear, or the Instruments
+        # panel): an icon of its own, so the two are not taken one for the other
+        self.add_action(f'{row}_settings', 'Settings', 'tune', 'Show the settings of this quantity (wait time, timeout)',
+                        checkable=True, icon_checked_color=ThemeColor.GREEN, toolbar=row)
         self.connect_action(f'{row}_settings', lambda *_: self.settings_toggled.emit(  # no argument on PySide6
             self.get_action(f'{row}_settings').isChecked()))
 
@@ -514,6 +515,11 @@ class QuantityRow(QObject, ActionManager):
         action.setChecked(checked)
         action.blockSignals(False)
 
+    @property
+    def grab_period_ms(self) -> float:
+        """The wait from the end of a reading to the next while grabbed (see :meth:`set_grab_period`)"""
+        return self._grab_period_ms
+
     def set_grab_period(self, period_ms: float) -> None:
         """The wait from the end of a reading to the next while grabbed: a running grab goes on with it"""
         if period_ms == self._grab_period_ms:
@@ -639,21 +645,30 @@ class QuantityRow(QObject, ActionManager):
         self.failed.discard(name)  # a recovered read clears a previous one's rejected state
         self._refresh_led()
         if name in self.displays:
-            self.displays[name].setText(self._display_text(name, data))
+            text, tip = self._display_text(name, data)
+            display = self.displays[name]
+            # elided, not cut, when it does not fit its fixed width: the tooltip has it whole
+            display.setText(display.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight,
+                                                             DISPLAY_WIDTH - 4))
+            display.setToolTip(tip)
 
-    def _display_text(self, name: str, data: object) -> str:
+    def _display_text(self, name: str, data: object) -> tuple[str, str]:
+        """What the display shows of a reading, and its tooltip: a single value, with its units; nothing for an array
+        or a reading of several channels (as a DAQ_Viewer's toolbar shows nothing: the view shows them), their shape
+        in the tooltip only."""
         units = self._quantities[name].units
+        if isinstance(data, DataWithAxes) and len(data.data) > 1:
+            arrays = [np.asarray(array) for array in data.data]
+            labels = f" ({', '.join(data.labels)})" if len(data.labels) == len(arrays) else ''
+            return '', f'{len(arrays)} channels{labels}, each {_shape_text(arrays[0])}'
         if isinstance(data, DataWithAxes):
-            if len(data.data) > 1:
-                # The toolbar's own text display has no legend to show every curve by name in -
-                # a count and the max *across all of them* (not silently just the first curve's
-                # own, which said nothing about there being more than one at all) is what fits.
-                overall_max = max(np.nanmax(arr) for arr in data.data)
-                text = f'{len(data.data)} curves {data.data[0].shape} max {overall_max:.3g}'
-                return f'{text} {units}' if units else text
             data = data.data[0]
-        text = _format(data)
-        return f'{text} {units}' if units and np.asarray(data).size == 1 else text
+        values = np.asarray(data)
+        if values.size != 1:
+            return '', _shape_text(values)
+        text = _format(values)
+        text = f'{text} {units}' if units else text
+        return text, text
 
     def _on_read_failed(self, name: str, message: str) -> None:
         if name not in self.channels:

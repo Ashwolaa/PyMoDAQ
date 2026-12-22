@@ -49,6 +49,7 @@ SETTING_QUANTITIES = 'setting_quantities'  # the group of the settings entries t
 QUANTITY_SETTING_PARAMS = {  # how each setting is written in an entry
     'wait_time': {'title': 'Wait time (ms):', 'type': 'int', 'min': 0},
     'timeout': {'title': 'Timeout (s):', 'type': 'float', 'min': 0},
+    'epsilon': {'title': 'Epsilon:', 'type': 'float', 'min': 0},
     'bounds': {'title': 'Bounds:', 'type': 'str'},  # JSON: [lo, hi] or the allowed values (quantity_setting_defaults)
 }
 

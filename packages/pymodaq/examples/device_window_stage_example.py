@@ -16,7 +16,7 @@ at a fixed speed, and only while the device is read. So:
 - Stop an axis mid-move: the target freezes where the axis currently is, like a real motor's stop.
 - Grab the position of an axis (Grab, blue LED). Its display follows the target with a delay.
 - Motion shows "moving" while any axis is still on its way.
-- Settings (instrument toolbar): "speed", a plugin parameter, not a channel - it's shared by every
+- Settings (instrument bar): "speed", a plugin parameter, not a channel - it's shared by every
   axis, so it belongs with the plugin's settings rather than any one row. Changing it reaches
   commit_settings and takes effect on the next move.
 - Each axis starts disabled: its own control (merge_into=<axis>), rendered as a checkable action right

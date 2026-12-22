@@ -550,40 +550,51 @@ only, so that another host - the Dashboard - can place the same pieces its own w
   quantity name can share a host. What is the host's to decide goes out as signals: `message` (a
   status-line text) and `show_graph_toggled(channel, shown)` (the host places the view).
 - `QuantityViewer`: a `Viewer0D`/`1D`/`2D` subscribed to one quantity (see Views below).
-- `InstrumentBar`: the device's name, **Ini.**, **Settings** and status line as a toolbar, plus its
-  settings tree. **Ini.** opens/closes the device itself (`about_to_close` first, so a host can
+- `InstrumentBar`: the device's name, **Ini.**, **Settings**, **Snap all**, **Grab all** and status line as a
+  toolbar, plus its settings tree. **Ini.** opens/closes the device itself (`about_to_close` first, so a host can
   uncheck its grabs); `settings_toggled` leaves showing the tree to the host; `show_message` is
-  how rows write to the status line.
+  how rows write to the status line. **Snap all** and **Grab all** stay hidden until the host gives the rows they
+  act on (`set_collective_rows`); they trigger each row's own Snap/Read and Grab, as a compact dock's do.
+- `device_rows.py`, what both hosts (`DeviceWindow`, the Dashboard's `DeviceHost`) share: `AlignedRows` (rows
+  lined up, a column none of them fills dropped), `DeviceRows` (a device's rows under its `InstrumentBar`, whose
+  Snap all / Grab all act on them) and `QuantitySettings` (a row's own settings, its gear: wait time while grabbed,
+  timeout).
 
-`DeviceWindow` puts an `InstrumentBar` on top and its settings tree in a dock, one `QuantityRow`
-per row into its channel dock, and one `QuantityViewer` per view dock. Its `get_action`,
-`has_action`, `get_toolbar`/`has_toolbar` also look in its pieces.
+`DeviceWindow` lays a device out as the Dashboard shows it in its own dock: a `DockArea` holding the device's dock (a
+`DeviceRows`: its `InstrumentBar` over one `QuantityRow` per row), one `QuantityViewer` per view dock, and a
+Settings dock. Its `get_action`, `has_action`, `get_toolbar`/`has_toolbar` also look in its pieces.
 
 ## 11. Layout
 
 ```
-[ Ini. | status | Settings ]                       <- instrument toolbar (top)
-+----------------+------------------------------+
-| Channels (dock)|  view docks (right)          |
-| spectrum  [Snap] [Grab] [Show Graph]          |  <- one toolbar per quantity
-| temperature [Read] [Show Graph]               |
-| status    [Read]                              |
-| exposure  [spinbox]                           |
-| trigger   [selector]                          |
-+----------------+------------------------------+
++------------------------------------------------------------+------------+----------+
+| device dock                                                | view docks | Settings |
+| Name [Ini.] [Settings] [Snap all] [Grab all]       status  | (one per   | (shown   |
+| SPECTRUM    o [tune] display   [Snap] [Grab] [Show Graph]  |  Show      |  on      |
+| TEMPERATURE o [tune] display   [Read] [Grab] [Show Graph]  |  Graph)    |  demand) |
+| EXPOSURE    o [tune]           [spinbox]                   |            |          |
+| TRIGGER     o [tune]           [selector]                  |            |          |
++------------------------------------------------------------+------------+----------+
 ```
 
-- **Instrument toolbar** (top): the device's name, **Ini.** (checkable - cable icon, red when
-  closed, green when open; uncheck to close), **Settings** (opens/closes the plugin settings
-  dock), and the status text, right-aligned.
-- **Channel dock** (left): one `QuantityRow` toolbar per row - name, a display (for a measurement
-  or a control's own readback), a value widget (spinbox/selector/toggle, picked by
-  `representations.py` from the quantity's access/domain), any declared actions, and **Show
-  Graph** if it has one. Built once, from the **class-level** declared `Capabilities`
-  (`_build_channels`, in `__init__`; `Capabilities.rows()` decides which quantities get a row) - before the
-  device is even opened, and disabled (each row's own toolbar, and `channels_dock` here) until it
-  actually connects, so a click can never silently reach a device thread that's not running yet.
-- **Views** (right): one dock per quantity with **Show Graph** open, each holding a
+All docks of a `pymodaq_gui` `DockArea`: moved, stacked and resized as in the Dashboard.
+
+- **Instrument bar** (heads the device dock): the device's name, **Ini.** (checkable - cable icon, red when
+  closed, green when open; uncheck to close), **Settings** (shows/hides the plugin settings), **Snap all** (each
+  row read once), **Grab all** (each row grabbed; unchecked: all stopped), and the status text, right-aligned.
+- **Rows** (under it): one `QuantityRow` toolbar per row - name, status LED, its own settings (the `tune` icon,
+  not the device's gear: wait time while grabbed, timeout, and for a control with a readback its epsilon,
+  in the control's units), a display (for a measurement or a control's own
+  readback: a single value; an array or a reading of several channels shows nothing, as a DAQ_Viewer's toolbar,
+  its shape in the tooltip), a value widget (spinbox/selector/toggle, picked by `representations.py` from the quantity's
+  access/domain), any declared actions, and **Show Graph** if it has one. Built once, from the **class-level**
+  declared `Capabilities` (`_build_channels`, in `__init__`; `Capabilities.rows()` decides which quantities get a
+  row) - before the device is even opened, and disabled (each row's own actions, but its name, LED and settings)
+  until it actually connects, so a click can never silently reach a device thread that's not running yet.
+- **Settings**: the device's settings and each row's own, each a panel in the Settings dock or floating (config
+  `settings_as_popup`), as a control module's settings are. A row's timeout set here goes back to its default when
+  the window is released (the controller may be shared).
+- **Views** (right of the device dock): one closable dock per quantity with **Show Graph** open, each holding a
   `QuantityViewer` - picked by shape, `Viewer0D`/`Viewer1D`/`Viewer2D` for a scalar/1D/2D reading
   (`_viewer_type`, from `Quantity.dim`; anything past 2D is rejected at construction, in
   `QuantityRow._fill_toolbar`, not later inside a paint callback). A reading that's
@@ -600,8 +611,8 @@ per row into its channel dock, and one `QuantityViewer` per view dock. Its `get_
 `__init__` builds every row from `controller.capabilities` - the class-level declared
 `Capabilities` - synchronously, before the device has ever been opened. Pressing **Ini.** queues
 `ini_hardware` onto the device thread (see section 2, Lifecycle); once
-`device_status(True, ...)` comes back, the window's `_on_status` enables the channel dock, the
-`InstrumentBar` checks **Ini.** and shows `open: <info>`, and each row's own
+`device_status(True, ...)` comes back, the
+`InstrumentBar` checks **Ini.**, enables Snap all / Grab all and shows `open: <info>`, and each row's own
 `QuantityRow._on_status`:
 
 - Enables its toolbar.
@@ -624,6 +635,11 @@ A row stays **pending** (orange) from the moment a value is committed until `Con
 `settled` for it. When a write is done is decided by `Controller`, not by this window, so a
 script or a scan gets the same answer (see section 7, Actions and timeouts):
 
+- `epsilon` is a plain number in the control's units, compared with the readback's value as is (no unit
+  conversion): a readback declared apart (a measurement) must be in the control's units, the same as pint reads
+  them ('mm' and 'millimeter'), or the declaration is refused. The units of a settings entry (its suffix) are not
+  known at declaration: a readback backed by one is not checked. The user can change it
+  (`Controller.set_epsilon`, the row's settings: 0 does not wait for the readback), as a DAQ_Move's Epsilon.
 - a control with both `readback=` and a non-zero `epsilon` (e.g. a motor axis) settles once its
   readback is within `epsilon` of the *confirmed* value (not the requested one: a `setting=` entry
   may change it, and a plugin changing its own `setting=`-backed setpoint confirms a value nobody
