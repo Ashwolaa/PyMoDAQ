@@ -97,6 +97,17 @@ class ModuleCreator:
             suggestion = f'{base}_{index}'
         return suggestion
 
+    def name_problem(self, name: str) -> str | None:
+        """Why *name* cannot be a new instrument's (a module's or a device's), None if it can"""
+        name = name.strip()
+        if not name:
+            return 'A name is needed'
+        if self.dashboard.instruments_model.is_name_taken(name):
+            return f'{name!r} is already the name of a module or a row: a name must be unique'
+        if '/' in name:
+            return "A name cannot hold a '/'"
+        return None
+
     def choose_name(self, base: str, refused: Callable[[str], str | None] = lambda name: None) -> str | None:
         """The name of an instrument the user adds: asked, with *base* as a suggestion (numbered if taken); a name
         already taken by a row or an instrument is refused, and so is one for which *refused* gives a reason. None
@@ -121,66 +132,48 @@ class ModuleCreator:
         if modules and self.dashboard.experiment_manager is not None:
             self.dashboard.experiment_manager.add_legacy_entry(info)
 
-    def _add_actuator(self, path: list[str]):
-        actuator_class = path[0]
-        axis = path[1] if path[1] != 'default_axis' else None
-        master = path[2] == 'Master'
-        if not master:
-            master_module: DAQ_Move | DAQ_Viewer = self.dashboard.modules_manager.get_mod_from_name(
-                path[3], mod=ModuleType.Control)
-            controller = master_module.controller_and_thread
-            id = controller.id
-        else:
-            controller = None
-            id = self.dashboard.modules_manager.get_random_id()
-        name = self.choose_name(actuator_class)
-        if name is None:
-            return
+    def _controller_of(self, slave_of: str | None) -> tuple[object, int]:
+        """The controller and ID a new module gets: its Master's if it is a Slave, none and a free ID otherwise"""
+        if slave_of is None:
+            return None, self.dashboard.modules_manager.get_random_id()
+        master: DAQ_Move | DAQ_Viewer = self.dashboard.modules_manager.get_mod_from_name(
+            slave_of, mod=ModuleType.Control)
+        return master.controller_and_thread, master.id
 
-        module_info = PluginInfo(
-            id=id,
-            name=name,
-            class_name=actuator_class,
-            type=ModuleType.Actuator,
-            settings=None,
-            is_master=master,
-            do_init=True,
-            ui=None,
-            daq_type=None,
-            controller=controller,
-            axis_name=axis
-        )
-        self.load_created_modules([[module_info]], callback=partial(self._write_added, module_info))
+    def add_legacy_actuator(self, class_name: str, title: str, axis: str | None = None, slave_of: str | None = None,
+                     do_init: bool = True) -> None:
+        """Add a legacy actuator of plugin *class_name*, titled *title* (free: see :meth:`name_problem`), on
+        *axis*, the Slave of the Master titled *slave_of* if given; initialised if *do_init*. Written in the loaded
+        experiment once created."""
+        controller, id = self._controller_of(slave_of)
+        info = PluginInfo(id=id, name=title, class_name=class_name, type=ModuleType.Actuator, settings=None,
+                          is_master=slave_of is None, do_init=do_init, ui=None, daq_type=None,
+                          controller=controller, axis_name=axis)
+        self.load_created_modules([[info]], callback=partial(self._write_added, info))
+
+    def add_legacy_detector(self, daq_type: str | DAQTypesEnum, class_name: str, title: str, slave_of: str | None = None,
+                     do_init: bool = True) -> None:
+        """Add a legacy detector of dimension *daq_type* (``'DAQ0D'``...) and plugin *class_name*, titled *title*,
+        the Slave of the Master titled *slave_of* if given; initialised if *do_init*. Written in the loaded
+        experiment once created."""
+        controller, id = self._controller_of(slave_of)
+        info = PluginInfo(id=id, name=title, class_name=class_name, type=ModuleType.Detector, settings=None,
+                          is_master=slave_of is None, do_init=do_init, ui=None,
+                          daq_type=enum_checker(DAQTypesEnum, daq_type), controller=controller)
+        self.load_created_modules([[info]], callback=partial(self._write_added, info))
+
+    def _add_actuator(self, path: list[str]):
+        """From the old Add actuator menu's path: plugin, axis, Master or Slave of, its Master"""
+        name = self.choose_name(path[0])
+        if name is not None:
+            self.add_legacy_actuator(path[0], name, axis=path[1] if path[1] != 'default_axis' else None,
+                              slave_of=None if path[2] == 'Master' else path[3])
 
     def _add_detector(self, path: list[str]):
-        daq_type = enum_checker(DAQTypesEnum, path[0])
-        detector_class = path[1]
-        master = path[2] == 'Master'
-        if not master:
-            master_module: DAQ_Move | DAQ_Viewer = self.dashboard.modules_manager.get_mod_from_name(
-                path[3], mod=ModuleType.Control)
-            controller = master_module.controller_and_thread
-            id = controller.id
-        else:
-            controller = None
-            id = self.dashboard.modules_manager.get_random_id()
-        name = self.choose_name(detector_class)
-        if name is None:
-            return
-
-        module_info = PluginInfo(
-            id=id,
-            name=name,
-            class_name=detector_class,
-            type=ModuleType.Detector,
-            settings=None,
-            is_master=master,
-            do_init=True,
-            ui=None,
-            daq_type=daq_type,
-            controller=controller
-        )
-        self.load_created_modules([[module_info]], callback=partial(self._write_added, module_info))
+        """From the old Add detector menu's path: dimension, plugin, Master or Slave of, its Master"""
+        name = self.choose_name(path[1])
+        if name is not None:
+            self.add_legacy_detector(path[0], path[1], name, slave_of=None if path[2] == 'Master' else path[3])
 
     def load_created_modules(self, modules_info: list[list[PluginInfo]],
                              callback: Callable = None, ):

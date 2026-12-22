@@ -232,3 +232,13 @@ def test_the_closed_box_shows_its_experiment_as_the_list_does(bar, manager):
     assert bar.selector.view().palette().color(text) != colour  # the other names stay plain
     bar.selector.setCurrentText(SECOND)
     assert bar.selector.palette().color(text) != colour and not bar.selector.font().bold()
+
+
+def test_the_load_list_loads_the_one_chosen_and_selects_it(bar, manager):
+    menu = bar.load_list_menu
+    menu.aboutToShow.emit()  # filled as it opens: the experiments there are then
+    names = [action.text() for action in menu.actions()]
+    assert FIRST in names and SECOND in names
+    next(action for action in menu.actions() if action.text() == SECOND).trigger()
+    assert manager.entry == SECOND
+    assert manager.executed == [(manager.entry_path_from_name(SECOND), {})]

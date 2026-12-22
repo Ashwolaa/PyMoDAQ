@@ -465,3 +465,15 @@ def test_a_dashboard_quit_after_a_loading_is_freed(qtbot, tmp_path, monkeypatch)
     QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
     gc.collect()
     assert gone() is None
+
+
+def test_a_device_added_closed_gets_the_connection_settings_chosen(qtbot, dashboard, thermometer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    device = dashboard.add_device('serial', 'port_7', open=False,
+                                  connection_state={'children': {'port': {'value': 'COM7'}}})
+    assert not device.initialized
+    assert device.controller.settings['port'] == 'COM7'
+    [entry] = manager.loaded.child('device').children()
+    assert entry['settings', 'port'] == 'COM7'
+    assert manager.has_unsaved_loaded()
