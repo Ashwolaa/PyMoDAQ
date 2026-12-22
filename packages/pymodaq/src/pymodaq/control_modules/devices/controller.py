@@ -573,14 +573,14 @@ class Controller(QObject):
         return quantity
 
     def default_epsilon(self, name: str) -> float:
-        """The move tolerance of the control *name* without :meth:`set_epsilon`: its declared ``epsilon=``.
+        """The settling tolerance of the control *name* without :meth:`set_epsilon`: its declared ``epsilon=``.
 
         Raises ValueError for a name that is not a control with a readback.
         """
         return self._require_readback_control(name).epsilon
 
     def epsilon(self, name: str) -> float:
-        """The move tolerance of the control *name*: a write is done once its readback is within it of the target
+        """The settling tolerance of the control *name*: a write is settled once its readback is within it of the target
         (0: as soon as the plugin confirms it). The one :meth:`set_epsilon` gave, else :meth:`default_epsilon`."""
         return self._epsilon_overrides.get(name, self.default_epsilon(name))
 

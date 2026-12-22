@@ -99,7 +99,7 @@ class DeviceRows(AlignedRows):
 class QuantitySettings:
     """The settings of one row's quantity, as a flat tree in a settings panel, each named for what it bounds:
 
-    - a control with a readback: **Epsilon** (in its units), **Move timeout** (the device confirming the target,
+    - a control with a readback: **Epsilon** (in its units), **Settle timeout** (the device confirming the target,
       then the readback reaching it within epsilon), **Wait time**;
     - a control without one: **Write timeout** (the device confirming the target), **Wait time**;
     - a measurement: **Read timeout**, **Wait time**.
@@ -128,13 +128,13 @@ class QuantitySettings:
             children.append(
                 {'title': 'Epsilon:', 'name': 'epsilon', 'type': 'float', 'min': 0., 'value': values['epsilon'],
                  'suffix': quantity.units,
-                 'tip': f'A move is done once its readback is within epsilon of the target, in the control\'s units '
-                        f'(0: as soon as the device confirms it); {controller.default_epsilon(quantity.name):g} '
-                        f'declared'})
+                 'tip': f'A write is settled once its readback is within epsilon of the target, in the control\'s '
+                        f'units (0: as soon as the device confirms it); '
+                        f'{controller.default_epsilon(quantity.name):g} declared'})
         default = f'{controller.default_timeout(quantity.name):g} s by default'
         if quantity.access is Access.CONTROL:
-            timeout = ('Move timeout (s):', 'How long a move may take: the device confirming the target, then the '
-                       f'readback reaching it within epsilon; {default}') if quantity.readback else \
+            timeout = ('Settle timeout (s):', 'How long a write may take to settle: the device confirming the '
+                       f'target, then the readback reaching it within epsilon; {default}') if quantity.readback else \
                 ('Write timeout (s):', f'How long the device may take to confirm a target; {default}')
         else:
             timeout = ('Read timeout (s):', f'How long a reading may take; {default}')

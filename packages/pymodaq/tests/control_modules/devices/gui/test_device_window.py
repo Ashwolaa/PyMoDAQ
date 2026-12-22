@@ -586,7 +586,7 @@ class TestQuantitySettings:
             module.get_action(f'{name}_settings').trigger()
         titles = {name: [child.title() for child in settings.tree.children()]
                   for name, settings in module._quantity_settings.items()}
-        assert titles == {'z': ['Epsilon:', 'Move timeout (s):', 'Wait time (ms):'],
+        assert titles == {'z': ['Epsilon:', 'Settle timeout (s):', 'Wait time (ms):'],
                           'exposure': ['Write timeout (s):', 'Wait time (ms):'],
                           'temperature': ['Read timeout (s):', 'Wait time (ms):']}
         assert 'readback reaching it within epsilon' in module._quantity_settings['z'].entry('timeout').opts['tip']

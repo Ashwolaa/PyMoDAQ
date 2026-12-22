@@ -240,8 +240,9 @@ class QuantityRow(QObject, ActionManager):
                 self.set_action_visible(f'{row}_{slot}', False)  # in the module look only
         # its quantity's settings (wait time, timeout), not the device's (its instrument bar's gear, or the Instruments
         # panel): an icon of its own, so the two are not taken one for the other
-        self.add_action(f'{row}_settings', 'Settings', 'tune', 'Show the settings of this quantity (wait time, timeout)',
-                        checkable=True, icon_checked_color=ThemeColor.GREEN, toolbar=row)
+        self.add_action(f'{row}_settings', 'Settings', 'tune',
+                        'Show the settings of this quantity (wait time, timeout)', checkable=True,
+                        icon_checked_color=ThemeColor.GREEN, toolbar=row)
         self.connect_action(f'{row}_settings', lambda *_: self.settings_toggled.emit(  # no argument on PySide6
             self.get_action(f'{row}_settings').isChecked()))
 

@@ -14,7 +14,7 @@ The attribute name is the quantity's name, which is the channel name used by
 Two independent properties describe a quantity:
 
 - **access**: :attr:`Access.MEASUREMENT` (read only) or :attr:`Access.CONTROL` (read and write).
-- **domain**: :attr:`Domain.CONTINUOUS` (a range, with optional limits and move tolerance) or
+- **domain**: :attr:`Domain.CONTINUOUS` (a range, with optional limits and settling tolerance) or
   :attr:`Domain.DISCRETE` (a finite list of ``values``).
 
 Either access can have either domain: a discrete measurement is a status readback.
@@ -545,7 +545,7 @@ def control(
 ) -> Quantity:
     """Declare a readable and writable quantity: a target, with the device's actual value as a readback.
 
-    ``lo``, ``hi`` and ``epsilon`` describe a continuous range (``epsilon`` is the move tolerance).
+    ``lo``, ``hi`` and ``epsilon`` describe a continuous range (``epsilon`` is the settling tolerance: see ``readback``).
     ``values`` describes a discrete set instead.
 
     ``widget`` substitutes the one alternative representation for the default a two-valued discrete
