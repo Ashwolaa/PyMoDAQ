@@ -551,8 +551,8 @@ class TestQuantitySettings:
         settings = module._quantity_settings['temperature']
         assert settings.widget.isVisible()
         assert settings.widget in module.settings_dock.widgets
-        assert settings.tree.child('acquisition', 'wait_time').value() == DEFAULT_GRAB_PERIOD_MS
-        assert settings.tree.child('acquisition', 'timeout').value() == module.controller.timeout('temperature')
+        assert settings.entry('wait_time').value() == DEFAULT_GRAB_PERIOD_MS
+        assert settings.entry('timeout').value() == module.controller.timeout('temperature')
         module.get_action('temperature_settings').trigger()
         assert not settings.widget.isVisible()
 
@@ -562,7 +562,7 @@ class TestQuantitySettings:
 
         module = make_module(registry, qtbot, Stage, 28)
         module.get_action('z_settings').trigger()
-        epsilon = module._quantity_settings['z'].tree.child('move', 'epsilon')
+        epsilon = module._quantity_settings['z'].entry('epsilon')
         assert epsilon.value() == 0.5 and epsilon.opts['suffix'] == 'mm'
         epsilon.setValue(0.01)
         controller = module.controller
@@ -574,7 +574,23 @@ class TestQuantitySettings:
 
     def test_a_control_without_a_readback_has_no_epsilon(self, module):
         module.get_action('exposure_settings').trigger()
-        assert not module._quantity_settings['exposure'].tree.child('move').opts['visible']
+        assert 'epsilon' not in module._quantity_settings['exposure'].tree.names
+
+    def test_each_timeout_is_named_for_what_it_bounds(self, registry, qtbot):
+        """No groups: a flat list, a control's timeout being its move's (or write's), a measurement's its read's"""
+        class Stage(Camera):
+            z = control(units='mm', lo=0, hi=50, epsilon=0.5, readback=True)
+
+        module = make_module(registry, qtbot, Stage, 29)
+        for name in ('z', 'exposure', 'temperature'):
+            module.get_action(f'{name}_settings').trigger()
+        titles = {name: [child.title() for child in settings.tree.children()]
+                  for name, settings in module._quantity_settings.items()}
+        assert titles == {'z': ['Epsilon:', 'Move timeout (s):', 'Wait time (ms):'],
+                          'exposure': ['Write timeout (s):', 'Wait time (ms):'],
+                          'temperature': ['Read timeout (s):', 'Wait time (ms):']}
+        assert 'readback reaching it within epsilon' in module._quantity_settings['z'].entry('timeout').opts['tip']
+        module.release()
 
     def test_the_row_gear_differs_from_the_device_settings(self, module):
         assert module.get_action('temperature_settings').icon().cacheKey() != \
@@ -588,7 +604,7 @@ class TestQuantitySettings:
 
     def test_the_wait_time_is_the_grab_period(self, module, qtbot):
         module.get_action('temperature_settings').trigger()
-        module._quantity_settings['temperature'].tree.child('acquisition', 'wait_time').setValue(50)
+        module._quantity_settings['temperature'].entry('wait_time').setValue(50)
         assert module._rows['temperature'].grab_period_ms == 50
         module.initialize()
         qtbot.waitUntil(lambda: module.controller.connected, timeout=2000)
@@ -600,7 +616,7 @@ class TestQuantitySettings:
         controller = module.controller
         default = controller.default_timeout('temperature')
         module.get_action('temperature_settings').trigger()
-        timeout = module._quantity_settings['temperature'].tree.child('acquisition', 'timeout')
+        timeout = module._quantity_settings['temperature'].entry('timeout')
         timeout.setValue(default + 3)
         assert controller.timeout('temperature') == default + 3
         timeout.setValue(default)

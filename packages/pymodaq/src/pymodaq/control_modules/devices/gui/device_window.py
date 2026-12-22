@@ -315,15 +315,13 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
             if QuantitySettings.has_epsilon(quantity):
                 values['epsilon'] = self.controller.epsilon(name)
             settings = QuantitySettings(f'{row.caption_label.text().capitalize()} settings', values,
-                                        self.settings_dock,
-                                        timeout_tip=QuantitySettings.timeout_tip(self.controller, quantity),
-                                        units=quantity.units)
+                                        self.settings_dock, quantity, self.controller)
             if 'epsilon' in values:
-                settings.tree.child('move', 'epsilon').sigValueChanged.connect(
+                settings.entry('epsilon').sigValueChanged.connect(
                     lambda _param, value, name=name: self._set_epsilon(name, value))
-            settings.tree.child('acquisition', 'wait_time').sigValueChanged.connect(
+            settings.entry('wait_time').sigValueChanged.connect(
                 lambda _param, value, row=row: row.set_grab_period(value))
-            settings.tree.child('acquisition', 'timeout').sigValueChanged.connect(
+            settings.entry('timeout').sigValueChanged.connect(
                 lambda _param, value, name=name: self._set_timeout(name, value))
             settings.widget.sig_close.connect(lambda name=name: self._show_quantity_settings(name, False))
             self._quantity_settings[name] = settings

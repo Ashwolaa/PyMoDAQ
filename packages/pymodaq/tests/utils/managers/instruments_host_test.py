@@ -203,9 +203,9 @@ def test_a_row_s_gear_shows_its_quantity_s_settings_and_its_wait_time_drives_its
     assert gear.isEnabled()
     gear.trigger()
     settings = device.quantity_settings['power']
-    assert settings.shown and settings.tree.child('acquisition', 'wait_time').value() == \
+    assert settings.shown and settings.entry('wait_time').value() == \
         model.quantity_setting('stage/power', 'wait_time')
-    settings.tree.child('acquisition', 'wait_time').setValue(35)  # edited in the tree: the model's
+    settings.entry('wait_time').setValue(35)  # edited in the tree: the model's
     assert model.quantity_setting('stage/power', 'wait_time') == 35
     model.instrument('stage').initialize(True)
     qtbot.waitUntil(lambda: model.instrument('stage').initialized, timeout=3000)
@@ -213,7 +213,7 @@ def test_a_row_s_gear_shows_its_quantity_s_settings_and_its_wait_time_drives_its
     assert row.controller._polled['power'].period_ms == 35
     model.set_quantity_setting('stage/power', 'wait_time', 60)  # from the model: the grab goes on with it
     assert row.controller._polled['power'].period_ms == 60
-    assert settings.tree.child('acquisition', 'wait_time').value() == 60
+    assert settings.entry('wait_time').value() == 60
     settings.widget.sig_close.emit()  # its panel closed: the gear follows
     assert not gear.isChecked() and not settings.shown
     row.get_action('power_grab').trigger()
@@ -224,7 +224,7 @@ def test_a_row_s_gear_sets_its_quantity_s_timeout(host):
     device = host.device('stage')
     controller = device.instrument.controller
     device.rows['x'].get_action('x_settings').trigger()
-    timeout = device.quantity_settings['x'].tree.child('acquisition', 'timeout')
+    timeout = device.quantity_settings['x'].entry('timeout')
     assert timeout.value() == controller.default_timeout('x')  # a control: the time to reach its target
     assert model.quantity_setting('stage/x', 'timeout') is None
     timeout.setValue(12.5)  # edited in the tree: the model's and the controller's
@@ -244,7 +244,7 @@ def test_a_row_s_gear_sets_its_control_s_epsilon_in_its_units(host):
     device = host.device('stage')
     controller = device.instrument.controller
     device.rows['x'].get_action('x_settings').trigger()
-    epsilon = device.quantity_settings['x'].tree.child('move', 'epsilon')
+    epsilon = device.quantity_settings['x'].entry('epsilon')
     assert epsilon.value() == controller.default_epsilon('x') and epsilon.opts['suffix'] == 'mm'
     epsilon.setValue(0.02)  # edited in the tree: the model's and the controller's
     assert model.quantity_setting('stage/x', 'epsilon') == 0.02 and controller.epsilon('x') == 0.02
@@ -258,7 +258,7 @@ def test_a_row_without_a_readback_has_no_epsilon(host):
     host, model, common, area = host
     device = host.device('stage')
     device.rows['power'].get_action('power_settings').trigger()
-    assert not device.quantity_settings['power'].tree.child('move').opts['visible']
+    assert 'epsilon' not in device.quantity_settings['power'].tree.names
 
 
 def test_an_epsilon_loads_with_the_device_and_is_reset_when_removed(registry, qtbot):
@@ -278,7 +278,7 @@ def test_a_measurement_s_timeout_is_its_read_timeout(host):
     host, model, common, area = host
     device = host.device('stage')
     device.rows['power'].get_action('power_settings').trigger()
-    timeout = device.quantity_settings['power'].tree.child('acquisition', 'timeout')
+    timeout = device.quantity_settings['power'].entry('timeout')
     assert timeout.value() == device.instrument.controller.default_timeout('power')
     assert 'reading' in timeout.opts['tip']
 

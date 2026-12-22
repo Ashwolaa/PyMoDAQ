@@ -97,37 +97,54 @@ class DeviceRows(AlignedRows):
 
 
 class QuantitySettings:
-    """The settings of one row's quantity (wait time, timeout), as a tree in a settings panel
+    """The settings of one row's quantity, as a flat tree in a settings panel, each named for what it bounds:
+
+    - a control with a readback: **Epsilon** (in its units), **Move timeout** (the device confirming the target,
+      then the readback reaching it within epsilon), **Wait time**;
+    - a control without one: **Write timeout** (the device confirming the target), **Wait time**;
+    - a measurement: **Read timeout**, **Wait time**.
+
+    Its entries are ``epsilon``, ``timeout`` and ``wait_time`` (:meth:`entry`), whatever their titles.
 
     Parameters
     ----------
     title : str
         The panel's title.
     values : dict
-        ``wait_time`` (ms) and ``timeout`` (s): the values shown first; ``epsilon`` too, for a control with a
-        readback (see :meth:`has_epsilon`), in *units*.
+        ``wait_time`` (ms), ``timeout`` (s), and ``epsilon`` for a control with a readback (see
+        :meth:`has_epsilon`): the values shown first.
     settings_dock : Dock, optional
         Where the panel is shown when attached; None: always floating.
-    timeout_tip : str
-        The Timeout entry's tooltip.
-    units : str
-        The control's units: Epsilon's.
+    quantity : Quantity
+        The quantity heading the row.
+    controller : Controller
+        Its device's: the defaults the tooltips give.
     """
 
-    def __init__(self, title: str, values: dict, settings_dock: Dock | None, timeout_tip: str = '',
-                 units: str = ''):
-        move = [{'title': 'Epsilon:', 'name': 'epsilon', 'type': 'float', 'min': 0., 'value': values['epsilon'],
-                 'suffix': units, 'tip': 'A move is done once its readback is within epsilon of the target, in the '
-                                         "control's units; 0: as soon as the device confirms it"}] \
-            if 'epsilon' in values else []
-        self.tree = Parameter.create(name='settings', type='group', children=[
-            {'title': 'Move', 'name': 'move', 'type': 'group', 'visible': bool(move), 'children': move},
-            {'title': 'Acquisition', 'name': 'acquisition', 'type': 'group', 'children': [
-                {'title': 'Wait time (ms):', 'name': 'wait_time', 'type': 'int', 'min': 0,
-                 'value': values['wait_time'],
-                 'tip': 'The pause from the end of a reading to the start of the next, while grabbed'},
-                {'title': 'Timeout (s):', 'name': 'timeout', 'type': 'float', 'min': 0.001, 'decimals': 6,
-                 'value': values['timeout'], 'tip': timeout_tip}]}])
+    def __init__(self, title: str, values: dict, settings_dock: Dock | None, quantity: Quantity,
+                 controller: Controller):
+        children = []
+        if self.has_epsilon(quantity):
+            children.append(
+                {'title': 'Epsilon:', 'name': 'epsilon', 'type': 'float', 'min': 0., 'value': values['epsilon'],
+                 'suffix': quantity.units,
+                 'tip': f'A move is done once its readback is within epsilon of the target, in the control\'s units '
+                        f'(0: as soon as the device confirms it); {controller.default_epsilon(quantity.name):g} '
+                        f'declared'})
+        default = f'{controller.default_timeout(quantity.name):g} s by default'
+        if quantity.access is Access.CONTROL:
+            timeout = ('Move timeout (s):', 'How long a move may take: the device confirming the target, then the '
+                       f'readback reaching it within epsilon; {default}') if quantity.readback else \
+                ('Write timeout (s):', f'How long the device may take to confirm a target; {default}')
+        else:
+            timeout = ('Read timeout (s):', f'How long a reading may take; {default}')
+        children += [
+            {'title': timeout[0], 'name': 'timeout', 'type': 'float', 'min': 0.001, 'decimals': 6,
+             'value': values['timeout'], 'tip': timeout[1]},
+            {'title': 'Wait time (ms):', 'name': 'wait_time', 'type': 'int', 'min': 0, 'value': values['wait_time'],
+             'tip': 'The pause from the end of a reading to the start of the next, while grabbed'
+                    + (' (the readback\'s)' if quantity.readback else '')}]
+        self.tree = Parameter.create(name='settings', type='group', children=children)
         self.view = ParameterTree(showHeader=False)
         self.view.setParameters(self.tree, showTop=False)
         self.widget = WidgetWithLabelTitle(title, closable=True, attachable=True, expand_subwidget=True)
@@ -135,17 +152,14 @@ class QuantitySettings:
         self.panel = settings_panel(self.widget, settings_dock, title, is_shown=lambda: self.shown)
         self.shown = False
 
+    def entry(self, name: str) -> Parameter:
+        """The entry ``epsilon``, ``timeout`` or ``wait_time``"""
+        return self.tree.child(name)
+
     @staticmethod
     def has_epsilon(quantity: Quantity) -> bool:
         """Whether the quantity's settings have an Epsilon: a control with a readback to compare with its target"""
         return quantity.access is Access.CONTROL and bool(quantity.readback)
-
-    @staticmethod
-    def timeout_tip(controller: Controller, quantity: Quantity) -> str:
-        """The Timeout entry's tooltip: what it bounds, and its default"""
-        tip = ('How long a move may take to reach its target before it fails' if quantity.access is Access.CONTROL
-               else 'How long a reading may take before it fails')
-        return f'{tip}; {controller.default_timeout(quantity.name):g} s by default'
 
     def show(self, show: bool) -> None:
         self.shown = show
