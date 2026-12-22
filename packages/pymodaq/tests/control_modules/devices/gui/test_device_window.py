@@ -565,10 +565,11 @@ class TestQuantitySettings:
         epsilon = module._quantity_settings['z'].tree.child('move', 'epsilon')
         assert epsilon.value() == 0.5 and epsilon.opts['suffix'] == 'mm'
         epsilon.setValue(0.01)
-        assert module.controller.epsilon('z') == 0.01
+        controller = module.controller
+        assert controller.epsilon('z') == 0.01
         other = make_module(registry, qtbot, Stage, 28)  # shares the controller
         module.release()
-        assert module.controller.epsilon('z') == 0.5  # reset: the controller is shared
+        assert controller.epsilon('z') == 0.5  # reset: the controller is shared
         other.release()
 
     def test_a_control_without_a_readback_has_no_epsilon(self, module):
@@ -1620,3 +1621,112 @@ class TestSettingBackedControl:
         qtbot.wait(800)  # past the patched settle timeout
         assert 'setpoint' not in widget._failed
         widget.release()
+
+
+class OtherCamera(Camera):
+    """A second device, to switch to"""
+    gain = control(lo=0, hi=10)
+
+
+class TestDeviceSelector:
+    """As a DAQ_Move's or DAQ_Viewer's plugin selector: the installed devices, chosen while the device is closed"""
+
+    @pytest.fixture
+    def installed(self, monkeypatch):
+        """Two installed devices, and one whose package does not import"""
+        from pymodaq.control_modules.devices import discovery
+        from pymodaq.control_modules.devices.gui import device_window
+        entries = {'camera': discovery.DeviceEntry('camera', f'{Camera.__module__}:{Camera.__qualname__}'),
+                   'other': discovery.DeviceEntry('other', f'{OtherCamera.__module__}:OtherCamera'),
+                   'broken': discovery.DeviceEntry('broken', 'nowhere:Nothing')}
+        classes = {'camera': Camera, 'other': OtherCamera}
+        loaded = []
+
+        def load(name):
+            loaded.append(name)
+            if name not in classes:
+                raise ImportError('No module named nowhere')
+            return classes[name]
+
+        monkeypatch.setattr(device_window, 'get_device_entries', lambda: entries)
+        monkeypatch.setattr(device_window, 'load_device_class', load)
+        return loaded
+
+    def test_with_no_device_it_shows_the_selector_only(self, installed, registry, qtbot):
+        window = DeviceWindow(registry=registry)
+        qtbot.addWidget(window)
+        assert window.device_name == '' and window.controller is None
+        assert window.windowTitle() == 'Device'
+        assert window.device_names == ['broken', 'camera', 'other']
+        assert window.selector.currentText() == 'Choose a device...'
+        assert not window.has_toolbar('instrument')
+        window.initialize()  # nothing to open: nothing happens
+        assert installed == []  # nothing imported until chosen
+
+    def test_choosing_a_device_shows_it(self, installed, registry, qtbot):
+        window = DeviceWindow(registry=registry)
+        qtbot.addWidget(window)
+        assert window.choose_device('camera')
+        assert installed == ['camera']
+        assert window.device_name == 'camera' and window.windowTitle() == 'Camera'
+        assert window.has_toolbar('temperature') and window.has_action('ini')
+        assert window.selector.currentText() == 'camera'
+        assert window.instrument.toolbar.isAncestorOf(window.selector)  # before Ini., as a DAQ_Move's
+        window.release()
+
+    def test_a_class_given_is_selected_under_its_installed_name(self, installed, registry, qtbot):
+        window = make_module(registry, qtbot)
+        assert window.device_name == 'camera' and window.selector.currentText() == 'camera'
+        window.release()
+
+    def test_a_class_not_installed_is_listed_under_its_class_name(self, registry, qtbot):
+        window = make_module(registry, qtbot)  # Camera is no installed device here
+        assert window.device_name == 'Camera' and 'Camera' in window.device_names
+        window.release()
+
+    def test_switching_lets_go_of_the_device_shown(self, installed, registry, qtbot):
+        window = make_module(registry, qtbot)
+        window.show()
+        old_key = window._key
+        window.get_action('temperature_show_graph').trigger()
+        window.get_action('temperature_settings').trigger()
+        window.get_action('show_settings').trigger()
+        assert window.choose_device('other')
+        assert registry.ref_count(old_key) == 0  # detached: the device closed with its last module
+        assert window.has_toolbar('gain') and window.has_toolbar('temperature')
+        assert window._views == {} and window._quantity_settings == {}
+        assert window.settings_dock.isHidden()
+        assert not window.get_action('show_settings').isChecked()
+        window.release()
+
+    def test_the_selector_is_disabled_while_the_device_is_open(self, installed, registry, qtbot):
+        window = make_module(registry, qtbot, initialize=True)
+        assert not window.selector.isEnabled()
+        assert not window.choose_device('other')  # refused, as the selector would be
+        assert window.device_name == 'camera'
+        window.get_action('ini').trigger()
+        qtbot.waitUntil(lambda: window.selector.isEnabled(), timeout=2000)
+        window.release()
+
+    def test_a_device_that_cannot_be_imported_leaves_the_window_as_it_is(self, installed, registry, qtbot):
+        window = make_module(registry, qtbot)
+        assert not window.choose_device('broken')
+        assert window.device_name == 'camera' and window.selector.currentText() == 'camera'
+        assert 'broken could not be loaded' in window.status_label.text()
+        window.release()
+
+    def test_releasing_shows_no_device(self, installed, registry, qtbot):
+        window = make_module(registry, qtbot)
+        key = window._key
+        window.release()
+        assert registry.ref_count(key) == 0
+        assert window.device_name == '' and window.windowTitle() == 'Device'
+        assert window.selector.currentText() == 'Choose a device...'
+        window.release()  # twice: nothing more
+
+    def test_the_launcher_is_a_console_script(self):
+        import tomllib
+        from pathlib import Path
+        pyproject = Path(__file__).parents[4] / 'pyproject.toml'
+        scripts = tomllib.loads(pyproject.read_text())['project']['scripts']
+        assert scripts['device_window'] == 'pymodaq.control_modules.devices.gui.device_window:main'
