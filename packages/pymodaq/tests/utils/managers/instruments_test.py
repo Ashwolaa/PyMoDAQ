@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from qtpy.QtCore import QObject, Signal
+from qtpy.QtCore import QObject, QPoint, Signal
 
 from pymodaq_gui.utils.status_palette import Status
 
@@ -750,3 +750,72 @@ def test_the_details_follow_the_experiment_for_modules_kept(qtbot):
         assert details_of(panel, 'move')['detail0'] is False
     finally:
         panel.stop_following()
+
+
+# ── Adding, from the panel ───────────────────────────────────────────────────
+
+
+def texts(menu):
+    return [action.text() for action in menu.actions() if not action.isSeparator()]
+
+
+def test_add_is_on_the_open_all_close_all_row(panel):
+    assert [action.text() for action in panel.toolbar.actions()] == ['Open all', 'Close all', 'Add…']
+    asked = []
+    panel.on_add = asked.append
+    panel.add_action.trigger()
+    assert asked == [None]
+
+
+def test_a_right_click_on_empty_space_adds(panel):
+    asked = []
+    panel.on_add = asked.append
+    menu = panel.menu_for(None)
+    assert texts(menu) == ['Add…']
+    menu.actions()[0].trigger()
+    assert asked == [None]
+
+
+def test_a_right_click_on_a_legacy_master_adds_its_slave_opens_and_removes(panel):
+    move = panel.model.instrument('move')
+    asked, removed = [], []
+    panel.on_add, panel.on_remove_legacy = asked.append, removed.append
+    menu = panel.menu_for(panel.instrument_param(move))
+    assert texts(menu) == ['Add…', 'Add Slave of move…', 'Open', 'Remove']
+    next(action for action in menu.actions() if action.text() == 'Add Slave of move…').trigger()
+    assert asked == ['move']
+    next(action for action in menu.actions() if action.text() == 'Remove').trigger()
+    assert removed == [move]
+
+
+def test_a_right_click_on_a_device_opens_closes_and_removes_it_but_adds_no_slave(panel, qtbot):
+    stage = panel.model.instrument('stage')
+    menu = panel.menu_for(panel.instrument_param(stage))
+    assert texts(menu) == ['Add…', 'Open', 'Remove']
+    next(action for action in menu.actions() if action.text() == 'Open').trigger()
+    qtbot.waitUntil(lambda: stage.initialized, timeout=2000)
+    assert texts(panel.menu_for(panel.instrument_param(stage))) == ['Add…', 'Close', 'Remove']
+    requested = []
+    panel.model.remove_requested.connect(requested.append)
+    panel.confirm_remove = lambda title: True
+    next(action for action in panel.menu_for(panel.instrument_param(stage)).actions()
+         if action.text() == 'Remove').trigger()
+    assert requested == [stage]
+
+
+def test_without_a_host_to_remove_it_a_legacy_module_has_no_remove(panel):
+    assert 'Remove' not in texts(panel.menu_for(panel.instrument_param(panel.model.instrument('move'))))
+
+
+def test_the_right_click_menu_is_the_tree_s_on_empty_space_and_title_lines_only(panel):
+    tree = panel.tree
+    panel.settings_tree.resize(400, 600)
+    panel.settings_tree.show()
+    viewport = tree.viewport()
+    assert texts(panel.menu_at(QPoint(5, viewport.height() - 3))) == ['Add…']  # below the last line
+    [item] = panel.instrument_param(panel.model.instrument('stage')).items
+    assert texts(panel.menu_at(tree.visualItemRect(item).center()))[0] == 'Add…'
+    item.setExpanded(True)
+    row = panel.item_param('stage/x')
+    [row_item] = row.items
+    assert panel.menu_at(tree.visualItemRect(row_item).center()) is None  # a row keeps its own menu
