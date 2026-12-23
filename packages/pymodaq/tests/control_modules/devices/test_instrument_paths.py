@@ -194,9 +194,9 @@ class TestPaths:
             instrument(Plain).speed
 
     def test_string_annotations_resolve_one_by_one(self):
-        class Holder:
-            axis: 'Axis'
-            other: 'NotDefinedAnywhere'
+        # built with type(): a class body annotated with a name never defined is what flake8 flags (F821)
+        Holder = type('Holder', (), {'__module__': __name__,
+                                     '__annotations__': {'axis': 'Axis', 'other': 'NotDefinedAnywhere'}})
         assert instrument(Holder).axis.position.path == 'instrument(Holder).axis.position'
         assert instrument(Holder).other.readable  # read and written, but not walked into
         with pytest.raises(AttributeError, match="annotation 'NotDefinedAnywhere'"):
