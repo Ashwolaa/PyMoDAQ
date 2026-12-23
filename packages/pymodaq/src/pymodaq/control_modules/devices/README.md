@@ -336,9 +336,11 @@ class LakeShore340:
 ```
 
 `controller.output_1.setpoint` is an `InstrumentPath`, not a value. It is walked on the classes when
-the class body runs - into a pymeasure `ChannelCreator`'s channel class, or into the class an
-annotation names (`axis: Axis`, for an attribute the driver creates in its own `__init__`) - so a name
-the class does not have raises `AttributeError` at import, not at the first read. Called by the device
+the class body runs - into a pymeasure `ChannelCreator`'s channel class, a `MultiChannelCreator`'s
+channel by its name (`ch_A`), or the class an annotation names (`axis: Axis`, for an attribute the
+driver creates in its own `__init__`; a string annotation is resolved from the driver's module, and one
+that cannot be is still read and written, but not walked into) - so a name the class does not have
+raises `AttributeError` at import, not at the first read. Called by the device
 thread, after `open()`, it reads `self.controller.output_1.setpoint`, or writes it, or calls a method
 with the value, the way `get=`/`set=` call any callable: `path(plugin)`, `path(plugin, value)`.
 
@@ -365,6 +367,27 @@ quantity; of the 3382 writable ones with a validator, 2659 give their values or 
 discrete set joined with a range (`MIN`/`MAX` or a number), values an instance sets at run time, or a
 validator of the driver's own. A `MultiChannelCreator`'s channels are reached by the name pymeasure
 gives them on the instance, prefix and id (`controller.ch_A`).
+
+**Several paths in one measurement.** Readings that belong together (a temperature controller's
+inputs, a meter's channels) are one quantity when `measurement()` is given an iterable of paths, or a
+dict naming them:
+
+```python
+temperatures = measurement([controller.input_A.kelvin, controller.input_B.kelvin], units='K')
+temperatures = measurement({'sample': controller.input_A.kelvin, 'shield': controller.input_B.kelvin},
+                           units='K')
+temperatures = measurement([channel.kelvin for channel in (controller.input_A, controller.input_B)],
+                           units='K')
+```
+
+A read reads each path in turn and returns one `DataRaw`, one array per path (one plot, one curve
+each, as for any `get=` returning a `DataRaw`, section 6). Curves are labelled by the dict's keys, or
+by the segments where the paths differ (`input_A`, `input_B`; `voltage`, `current` for two properties of
+one channel). A group shares `units`, has no `values`, cannot be a `control()` (a write would have no
+single target), and is read on its own (`get=`), not through `read()`. In a comprehension, the class
+body's names are only seen in the first `for` clause - Python's own scoping rule for class bodies - so
+iterate over paths (third form), not over names looked up on `controller`. Readings that share one
+query, or that settings choose (the LakeShore 340's unit and ticked inputs), still belong in `read()`.
 
 `instrument(cls)` is typed as returning a *cls* instance, so an IDE completes `controller.output_1.` in
 the class body and `self.controller.` in the methods; reading `self.controller` before `open()`

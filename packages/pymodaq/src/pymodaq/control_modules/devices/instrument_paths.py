@@ -41,6 +41,7 @@ with a validator give their values or range.
 from __future__ import annotations
 
 import inspect
+import sys
 import typing
 from typing import Any, TypeVar
 
@@ -62,12 +63,13 @@ class InstrumentPath:
     """
 
     def __init__(self, parent: InstrumentPath | None, name: str | None, kind: str = _VALUE,
-                 cls: type | None = None, target: Any = None) -> None:
+                 cls: type | None = None, target: Any = None, annotation: str | None = None) -> None:
         self._parent = parent
         self._name = name    # the root's: the device attribute, from __set_name__ unless given
         self._kind = kind
         self._cls = cls      # the class to walk on, when there is one
         self._target = target  # what the parent's class holds under this name, as getattr_static gives it
+        self._annotation = annotation  # an annotation naming a class not found from the driver's module
 
     # The root is a class attribute of the device, named by __set_name__. It is only a non-data
     # descriptor: once open() assigns self.controller, the instance's own attribute wins
@@ -84,7 +86,13 @@ class InstrumentPath:
 
     def __getattr__(self, name: str) -> InstrumentPath:
         cls = self.__dict__.get('_cls')  # not self._cls: a half-built copy would recurse
-        if name.startswith('__') or cls is None:
+        if name.startswith('__'):
+            raise AttributeError(name)
+        if cls is None:
+            annotation = self.__dict__.get('_annotation')
+            if annotation is not None:
+                raise AttributeError(f'{self.path}.{name}: the annotation {annotation!r} of {self.path} names no '
+                                     f'class found from its module, so the path cannot go further')
             raise AttributeError(name)
         try:
             target = inspect.getattr_static(cls, name)
@@ -92,10 +100,12 @@ class InstrumentPath:
             channel = _multi_channel(cls, name)
             if channel is not None:
                 return InstrumentPath(self, name, _VALUE, channel)
-            annotated = _annotations(cls).get(name)
+            annotated = _annotation(cls, name)
             if annotated is None:
                 raise AttributeError(f'{self.path}.{name}: {cls.__name__} has no attribute {name!r}; one created '
                                      f'in __init__ needs an annotation in the class, e.g. {name}: float') from None
+            if isinstance(annotated, str):  # not resolved: it can still be read and written, not walked into
+                return InstrumentPath(self, name, _VALUE, None, annotation=annotated)
             return InstrumentPath(self, name, _VALUE, annotated if isinstance(annotated, type) else None)
         pairs = getattr(target, 'pairs', None)  # a pymeasure ChannelCreator or MultiChannelCreator
         if pairs is not None and not callable(target):
@@ -289,10 +299,41 @@ def _domain(validator: Any, values: Any, map_values: bool) -> dict:
     return {}
 
 
-def _annotations(cls: type) -> dict:
+def _annotation(cls: type, name: str) -> Any:
+    """*cls*'s annotation of *name* (its base classes' too), resolved; the string itself if it cannot be.
+
+    One at a time, so that one annotation not found (``from __future__ import annotations`` naming a
+    class of another module) does not hide the others, as ``typing.get_type_hints`` would.
+    """
+    for klass in cls.__mro__:
+        annotations = _class_annotations(klass)
+        if name not in annotations:
+            continue
+        annotation = annotations[name]
+        forward = getattr(annotation, '__forward_arg__', None)  # Python 3.14: a name not defined (yet)
+        if isinstance(forward, str):
+            annotation = forward
+        if isinstance(annotation, str):
+            module = sys.modules.get(klass.__module__)
+            try:
+                return eval(annotation, dict(vars(module)) if module else {}, dict(vars(klass)))
+            except Exception:
+                return annotation
+        return annotation
+    return None
+
+
+def _class_annotations(klass: type) -> dict:
+    """*klass*'s own annotations, without evaluating a name that is not defined (Python 3.14 evaluates lazily)."""
     try:
-        return typing.get_type_hints(cls)
-    except Exception:  # an annotation naming something not importable here: no annotation to walk
+        return inspect.get_annotations(klass)
+    except NameError:
+        try:
+            import annotationlib  # Python 3.14+
+            return annotationlib.get_annotations(klass, format=annotationlib.Format.FORWARDREF)
+        except Exception:
+            return {}
+    except Exception:
         return {}
 
 

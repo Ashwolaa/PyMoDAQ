@@ -1,5 +1,6 @@
 """Tests for instrument(): paths to an instrument's attributes, and quantities declared from them."""
 import functools
+import sys
 
 import numpy as np
 import pytest
@@ -191,6 +192,22 @@ class TestPaths:
                 self.speed = 1.0
         with pytest.raises(AttributeError, match='needs an annotation'):
             instrument(Plain).speed
+
+    def test_string_annotations_resolve_one_by_one(self):
+        class Holder:
+            axis: 'Axis'
+            other: 'NotDefinedAnywhere'
+        assert instrument(Holder).axis.position.path == 'instrument(Holder).axis.position'
+        assert instrument(Holder).other.readable  # read and written, but not walked into
+        with pytest.raises(AttributeError, match="annotation 'NotDefinedAnywhere'"):
+            instrument(Holder).other.speed
+
+    @pytest.mark.skipif(sys.version_info < (3, 14), reason='unquoted names not defined only work lazily, 3.14+')
+    def test_an_unquoted_annotation_not_defined_is_kept_as_its_name(self):
+        namespace = {}
+        exec('class Holder:\n    other: NotDefinedAnywhere\n', namespace)
+        with pytest.raises(AttributeError, match="annotation 'NotDefinedAnywhere'"):
+            instrument(namespace['Holder']).other.speed
 
     def test_an_annotated_attribute_is_read_and_assigned(self):
         device = opened()
@@ -446,6 +463,91 @@ class TestQuantities:
 
     def test_the_path_is_not_serialized(self):
         assert 'get' not in Device.setpoint.to_dict() and 'set' not in Device.setpoint.to_dict()
+
+
+# ── Several paths in one measurement ───────────────────────────────────────
+
+
+class Meter:
+    """Four inputs, each a channel with the same properties, and two readings on one channel."""
+    input_A = ChannelCreator(HeaterChannel, 'A')
+    input_B = ChannelCreator(HeaterChannel, 'B')
+
+    def __init__(self):
+        self.input_A = HeaterChannel({'HTR?': '1.5', 'SETP?': '10'}, [])
+        self.input_B = HeaterChannel({'HTR?': '2.5', 'SETP?': '20'}, [])
+
+
+class MeterDevice:
+    controller = instrument(Meter)
+    outputs = measurement([controller.input_A.output, controller.input_B.output], units='%')
+    # a comprehension in a class body sees the class's names in its first for clause only
+    built = measurement([channel.output for channel in (controller.input_A, controller.input_B)], units='%')
+    named = measurement({'sample': controller.input_A.output, 'shield': controller.input_B.output}, units='%')
+    mixed = measurement((controller.input_A.output, controller.input_A.setpoint))
+
+    def open(self, settings=None):
+        self.controller = Meter()
+
+
+def opened_meter() -> MeterDevice:
+    device = MeterDevice()
+    device.open()
+    return device
+
+
+class TestGroups:
+
+    def test_one_reading_with_one_curve_per_path(self):
+        reading = Capabilities.from_device(MeterDevice).measurements[0].get(opened_meter())
+        assert reading.name == 'outputs' and reading.units == '%'
+        assert [array.tolist() for array in reading.data] == [[1.5], [2.5]]
+
+    def test_labels_are_where_the_paths_differ(self):
+        caps = {q.name: q for q in Capabilities.from_device(MeterDevice).measurements}
+        device = opened_meter()
+        assert caps['outputs'].get(device).labels == ['input_A', 'input_B']
+        assert caps['built'].get(device).labels == ['input_A', 'input_B']
+        assert caps['mixed'].get(device).labels == ['output', 'setpoint']
+
+    def test_a_dict_names_the_curves(self):
+        reading = Capabilities.from_device(MeterDevice).measurements[2].get(opened_meter())
+        assert reading.labels == ['sample', 'shield']
+
+    def test_a_group_is_read_on_its_own(self):
+        assert MeterDevice.outputs.get is not None  # not through read()
+        check_device_class(MeterDevice)
+
+    def test_a_failing_path_fails_the_reading(self):
+        device = opened_meter()
+        device.controller.input_B.replies['HTR?'] = ''
+        with pytest.raises(ValueError, match='input_B.output: the instrument answered'):
+            Capabilities.from_device(MeterDevice).measurements[0].get(device)
+
+    def test_a_group_is_a_measurement_only(self):
+        with pytest.raises(TypeError, match='only a measurement'):
+            control([MeterDevice.controller.input_A.setpoint, MeterDevice.controller.input_B.setpoint])
+
+    @pytest.mark.parametrize('keyword', ['values', 'get', 'setting'])
+    def test_a_group_takes_no_values_get_or_setting(self, keyword):
+        with pytest.raises(ValueError, match=f'{keyword}='):
+            measurement([MeterDevice.controller.input_A.output], **{keyword: ['a', 'b'] if keyword == 'values'
+                                                                    else 'x'})
+
+    def test_an_empty_or_odd_group_raises(self):
+        with pytest.raises(ValueError, match='empty'):
+            measurement([])
+        with pytest.raises(TypeError, match='instrument'):
+            measurement([MeterDevice.controller.input_A.output, 3])
+        with pytest.raises(TypeError, match='method'):
+            measurement([Device.controller.get_trigger])
+
+    def test_the_same_path_twice_raises(self):
+        with pytest.raises(ValueError, match='twice'):
+            measurement([MeterDevice.controller.input_A.output, MeterDevice.controller.input_A.output])
+
+    def test_a_group_is_not_serialized_beyond_its_fields(self):
+        assert 'get' not in MeterDevice.outputs.to_dict()
 
 
 # ── The real pymeasure, when installed: its internals are what this reads ───

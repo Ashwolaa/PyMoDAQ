@@ -23,12 +23,15 @@ from __future__ import annotations
 
 import copy
 import re
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any, Callable
 
+import numpy as np
+
 from pymodaq_data import Unit
-from pymodaq_data.data import DataDim
+from pymodaq_data.data import DataDim, DataRaw
 from pymodaq.control_modules.devices.instrument_paths import InstrumentPath, instrument
 from pymodaq.control_modules.devices.setting_domain import (
     count_param_entries, derive_setting_domain, find_param_entry, in_domain, param_resolves_a_domain,
@@ -471,6 +474,18 @@ def measurement(
     pymeasure property also gives its ``values`` and ``docs``; see
     :mod:`~pymodaq.control_modules.devices.instrument_paths` and :func:`control`.
 
+    *source* can also be several paths, readings that belong together: an iterable
+    (``[controller.input_A.kelvin, controller.input_B.kelvin]``) or a dict naming each one
+    (``{'sample': controller.input_A.kelvin, ...}``). In a comprehension, the class body's names
+    (``controller``) are only seen in the first ``for`` clause, as anywhere in Python:
+    ``[channel.kelvin for channel in (controller.input_A, controller.input_B)]`` works,
+    ``[getattr(controller, name).kelvin for name in names]`` does not. A read reads them one after the other and
+    returns one ``DataRaw``, one array per path, shown as one curve each on one plot. The curves are
+    labelled by the dict's keys, otherwise by where the paths differ (``input_A``, ``input_B``). All share
+    ``units``; a group is continuous, so ``values=`` cannot be given with it, and it is read on its own,
+    not through ``read()``. Readings that share a query, or that settings choose, still belong in
+    ``read()``.
+
     ``push=True`` means the plugin sends its readings with ``push_reading`` instead of being polled.
 
     ``setting=<name>`` means this quantity's value lives in the plugin's own settings tree, at the
@@ -518,7 +533,11 @@ def measurement(
     ``timeout`` is how many seconds a read of this quantity may take before it fails, instead of
     the ``read_timeout_s`` config default: e.g. ``timeout=10`` for a camera with long exposures.
     """
-    if source is not None:
+    group = None
+    if source is not None and _is_group(source):
+        group = _GroupReading(source, get=get, setting=setting, values=values)
+        get = group
+    elif source is not None:
         bound = _from_instrument(source, Access.MEASUREMENT, get=get, setting=setting, values=values, docs=docs)
         get, values, docs = bound['get'], bound['values'], bound['docs']
     if setting is not None:
@@ -529,10 +548,13 @@ def measurement(
         if values:
             raise ValueError('setting= is mutually exclusive with values=: its domain is derived '
                              'from the matching settings entry, never declared twice')
-    return Quantity(Access.MEASUREMENT, units=units, label=label, dtype=dtype, shape=shape,
-                    values=values, docs=docs, ui_add=ui_add, ui_remove=ui_remove,
-                    push=push or setting is not None, get=get, actions=actions, setting=setting,
-                    timeout=timeout)
+    quantity = Quantity(Access.MEASUREMENT, units=units, label=label, dtype=dtype, shape=shape,
+                        values=values, docs=docs, ui_add=ui_add, ui_remove=ui_remove,
+                        push=push or setting is not None, get=get, actions=actions, setting=setting,
+                        timeout=timeout)
+    if group is not None:
+        group.quantity = quantity  # its name and units, known once the class body assigns it
+    return quantity
 
 
 def control(
@@ -700,6 +722,8 @@ def _from_instrument(source: Any, access: Access, **given: Any) -> dict:
     answers the reads, and a control's writes too; what it declares about itself (values, range, docs)
     fills the matching arguments. *given* are the arguments as the device class gave them.
     """
+    if access is Access.CONTROL and _is_group(source):
+        raise TypeError('several paths are only a measurement: a control writes one property')
     if not isinstance(source, InstrumentPath) or source.is_root:
         raise TypeError(f'{access.value}() takes as first argument a property of the instrument, such as '
                         f'controller.output_1.setpoint with controller = instrument(Driver) in the class body; '
@@ -729,6 +753,68 @@ def _from_instrument(source: Any, access: Access, **given: Any) -> dict:
     if not given.get('docs') and 'docs' in declared:
         bound['docs'] = declared['docs']
     return bound
+
+
+def _is_group(source: Any) -> bool:
+    """Whether *source* is several instrument paths (an iterable, or a dict naming them), not one."""
+    return not isinstance(source, (InstrumentPath, str, bytes)) and isinstance(source, (Iterable, Mapping))
+
+
+class _GroupReading:
+    """``get=`` of a measurement declared from several instrument paths: one ``DataRaw``, one array per path.
+
+    See :func:`measurement`. Not serialized, as any ``get=``.
+    """
+
+    def __init__(self, source: Iterable | Mapping, **given: Any) -> None:
+        for keyword, value in given.items():
+            if value is not None and (keyword != 'values' or value):
+                raise ValueError(f'several paths already answer the reads, as one continuous reading: '
+                                 f'{keyword}= cannot be given with them')
+        if isinstance(source, Mapping):
+            labels, paths = [str(key) for key in source], list(source.values())
+        else:
+            paths = list(source)
+            labels = None
+        if not paths:
+            raise ValueError('measurement() was given an empty group of paths')
+        for path in paths:
+            if not isinstance(path, InstrumentPath) or path.is_root:
+                raise TypeError(f'a group holds properties of the instrument, such as controller.input_A.kelvin; '
+                                f'got {path!r}')
+            if path.is_method:
+                raise TypeError(f'{path.path} is a method: a group holds properties or attributes')
+            if not path.readable:
+                raise ValueError(f'{path.path} cannot be read')
+        if len({path.path for path in paths}) != len(paths):
+            raise ValueError('a group names the same path twice')
+        self.paths = paths
+        self.labels = labels if labels is not None else _distinct_parts([path.path for path in paths])
+        self.quantity: Quantity | None = None
+
+    def __call__(self, plugin: Any) -> DataRaw:
+        arrays = []
+        for path in self.paths:
+            value = path(plugin)
+            try:
+                arrays.append(np.atleast_1d(np.asarray(value, dtype=float)))
+            except (TypeError, ValueError):
+                raise ValueError(f'{path.path}: {value!r} is not a number') from None
+        quantity = self.quantity
+        return DataRaw(quantity.name if quantity is not None else 'group', data=arrays, labels=list(self.labels),
+                       units=quantity.units if quantity is not None else '')
+
+
+def _distinct_parts(paths: list[str]) -> list[str]:
+    """Each dotted path without the segments all of them share at the start and at the end."""
+    parts = [path.split('.') for path in paths]
+    start = 0
+    while all(len(p) > start + 1 for p in parts) and len({p[start] for p in parts}) == 1:
+        start += 1
+    end = 0
+    while all(len(p) - end - 1 > start for p in parts) and len({p[-1 - end] for p in parts}) == 1:
+        end += 1
+    return ['.'.join(p[start:len(p) - end]) for p in parts]
 
 
 def _shape_of(shape: tuple[int | None, ...] | DataDim) -> tuple[int | None, ...]:
