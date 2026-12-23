@@ -163,7 +163,8 @@ def legacy_entry(info, param_name: str) -> dict:
     Parameters
     ----------
     info : PluginInfo
-        What the module was created with (its name, plugin, Master or Slave, controller ID, axis, dimension).
+        What the module was created with (its name, plugin, Master or Slave, controller ID, axis, dimension,
+        initialised or not).
     param_name : str
         The name of the entry's parameter (``act00``, ``det01``...).
     """
@@ -177,6 +178,9 @@ def legacy_entry(info, param_name: str) -> dict:
         title = 'Detector'
         info_param = create_info_param(ModuleType.Detector, info.class_name, dim=info.daq_type.name)
         controller = make_detector_controller_param()
+    for child in info_param['children']:  # initialised at load as it was when added
+        if child['name'] == 'init':
+            child['value'] = info.do_init
     for child in controller['children']:
         if child['name'] == 'controller_ID':
             child['value'] = info.id

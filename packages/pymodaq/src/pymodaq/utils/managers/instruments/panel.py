@@ -15,7 +15,9 @@ read-only while it is open, since they apply at opening; an edit is the device's
 experiment by the Dashboard. Then its rows, one per toolbar, each with a show action checked while its toolbar is shown, its readback
 and the controls merged into it under it; or a legacy controller's Details (what its experiment says of each module, read-only) and its modules, each
 with its status LED. **Open all** /
-**Close all** open or close every instrument. The tree only reads the model and asks it for changes. The search box
+**Close all** open or close every instrument; **Add…** asks the host to add one (see :attr:`InstrumentsPanel.on_add`),
+and so does a right-click on empty space. A right-click on an instrument's title line offers Add…, a legacy Master's
+**Add Slave of**, Open or Close, and Remove. The tree only reads the model and asks it for changes. The search box
 (Ctrl+F) filters it. Only launching is owned - moving a control, acquiring a measurement - never
 showing readings: while an extension launches a quantity of a row, its title names the owner and the row's menu
 offers **Take over** for that quantity. Once confirmed, the owner loses it (PyMoDAQ's extensions stop their run)
@@ -24,6 +26,7 @@ and the row's own toolbar can launch it again.
 from __future__ import annotations
 
 from functools import partial
+from typing import Callable
 
 from qtpy import QtCore, QtWidgets
 
@@ -35,7 +38,7 @@ from pymodaq_gui.utils.styling import ThemeColor, create_icon
 from pymodaq.control_modules.devices.connection import connection_settings, is_connection
 from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.utils.managers.instruments.model import (
-    DeviceInstrument, Instrument, InstrumentsModel, Item, Placement, Role, quantity_key)
+    DeviceInstrument, Instrument, InstrumentsModel, Item, LegacyInstrument, Placement, Role, quantity_key)
 from pymodaq.utils.managers.instruments.panel_items import INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE, InstrumentParameter
 
 __all__ = ['InstrumentsPanel']
@@ -102,13 +105,20 @@ class InstrumentsPanel(ParameterManager):
         self.confirm_take_over = _ask_take_over  # callable(label, role, owner) -> bool, replaceable (tests)
         self.confirm_remove = _ask_remove  # callable(title) -> bool, replaceable (tests)
         self.tell = _tell  # callable(text), replaceable (tests)
+        # callable(title of a Master or None): the host asks what to add, a Slave of that Master if given
+        self.on_add: Callable[[str | None], None] | None = None
+        # callable(LegacyInstrument): the host removes a legacy controller's modules (their own Remove does)
+        self.on_remove_legacy: Callable[[LegacyInstrument], None] | None = None
         super().__init__(action_list=('search',))
+        self._context_filter = _ContextMenuFilter(self)
 
         self.toolbar = QtWidgets.QToolBar('Instruments')
         self.init_all_action = self.toolbar.addAction(create_icon(ActionIconNames.INI, ThemeColor.GREEN), 'Open all')
         self.init_all_action.setToolTip('Open every instrument')
         self.close_all_action = self.toolbar.addAction(create_icon(ActionIconNames.INI, ThemeColor.RED), 'Close all')
         self.close_all_action.setToolTip('Close every instrument')
+        self.add_action = self.toolbar.addAction(create_icon('add'), 'Add…')
+        self.add_action.setToolTip('Add a device, an actuator or a detector to the experiment')
         self.toolbar.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
         self.widget = QtWidgets.QWidget()
@@ -119,6 +129,8 @@ class InstrumentsPanel(ParameterManager):
 
         self.init_all_action.triggered.connect(model.init_all)
         self.close_all_action.triggered.connect(model.close_all)
+        self.add_action.triggered.connect(lambda: self._add(None))
+        self.tree.viewport().installEventFilter(self._context_filter)
 
         self._following = [(model.instrument_added, self._on_instrument_added),
                            (model.instrument_removed, self._rebuild),
@@ -395,6 +407,42 @@ class InstrumentsPanel(ParameterManager):
 
     # ── From the tree ────────────────────────────────────────────────────────
 
+    # adding, and the right-click menu
+    def _add(self, slave_of: str | None) -> None:
+        if self.on_add is not None:
+            self.on_add(slave_of)
+
+    def menu_at(self, pos: QtCore.QPoint) -> QtWidgets.QMenu | None:
+        """The right-click menu at *pos* in the tree's viewport: on empty space or an instrument's title line;
+        None elsewhere (a row keeps its own menu)"""
+        item = self.tree.itemAt(pos)
+        if item is None:
+            return self.menu_for(None)
+        param = getattr(item, 'param', None)
+        if param is not None and param.type() == INSTRUMENT_TYPE:
+            return self.menu_for(param)
+        return None
+
+    def menu_for(self, group: Parameter | None) -> QtWidgets.QMenu:
+        """The right-click menu of an instrument's group, or of empty space (*group* None)"""
+        menu = QtWidgets.QMenu(self.tree)
+        menu.addAction(create_icon('add'), 'Add…').triggered.connect(lambda: self._add(None))
+        instrument = None if group is None else self._instrument_of(group)
+        if instrument is None:
+            return menu
+        if isinstance(instrument, LegacyInstrument):
+            menu.addAction(f'Add Slave of {instrument.title}…').triggered.connect(
+                lambda: self._add(instrument.title))
+        menu.addSeparator()
+        opened = instrument.initialized
+        menu.addAction('Close' if opened else 'Open').triggered.connect(
+            lambda: instrument.initialize(not opened))
+        if isinstance(instrument, DeviceInstrument):
+            menu.addAction('Remove').triggered.connect(lambda: self._on_remove_requested(group))
+        elif self.on_remove_legacy is not None:
+            menu.addAction('Remove').triggered.connect(lambda: self.on_remove_legacy(instrument))
+        return menu
+
     def _instrument_of(self, group: Parameter) -> Instrument | None:
         """The instrument whose group is *group*"""
         return next((instrument for instrument, param in self._instruments.items() if param is group), None)
@@ -472,3 +520,21 @@ class InstrumentsPanel(ParameterManager):
         item = device.item(quantity_key(device.title, name))
         if owner is not None and self.confirm_take_over(item.label, item.role, owner):
             device.take_over(name)
+
+
+class _ContextMenuFilter(QtCore.QObject):
+    """Shows the panel's right-click menu on empty space and title lines; lets the others through (a row's)"""
+
+    def __init__(self, panel: InstrumentsPanel) -> None:
+        super().__init__(panel.tree)
+        self._panel = panel
+
+    def eventFilter(self, watched: QtCore.QObject, event: QtCore.QEvent) -> bool:
+        if event.type() != QtCore.QEvent.Type.ContextMenu:
+            return False
+        menu = self._panel.menu_at(event.pos())
+        if menu is None:
+            return False
+        menu.exec(event.globalPos())
+        menu.deleteLater()
+        return True

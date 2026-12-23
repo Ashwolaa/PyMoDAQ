@@ -97,6 +97,11 @@ class ExperimentBar(QtCore.QObject):
         menu_button.setMenu(self.menu)
         self.toolbar.addWidget(menu_button)
 
+        # every experiment, to load one at once (the Experiment button's arrow): filled as it opens
+        self.load_list_menu = QtWidgets.QMenu('Load', self.toolbar)
+        self.load_list_menu.setIcon(icon(ManagerActions.EXECUTE))
+        self.load_list_menu.aboutToShow.connect(self._fill_load_list)
+
         self.save_action.triggered.connect(lambda: manager.save_loaded())
         self.load_action.triggered.connect(lambda: manager.execute_entry(manager.entry_path_from_name(manager.entry)))
         self.load_closed_action.triggered.connect(lambda: manager.execute_entry(
@@ -120,6 +125,16 @@ class ExperimentBar(QtCore.QObject):
         self.loaded_label.setText(text)
         self.save_action.setEnabled(manager.has_unsaved_loaded())
         self.reload_action.setEnabled(manager.loaded_name is not None)
+
+    def _fill_load_list(self) -> None:
+        self.load_list_menu.clear()
+        for name in self.manager.entries:
+            self.load_list_menu.addAction(name).triggered.connect(lambda _checked=False, name=name: self._load(name))
+
+    def _load(self, name: str) -> None:
+        """Select *name*, then load it"""
+        self.manager.entry = name
+        self.manager.execute_entry(self.manager.entry_path_from_name(name))
 
     def _reload(self) -> None:
         if self.manager.loaded_name is not None:

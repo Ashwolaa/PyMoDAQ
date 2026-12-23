@@ -152,6 +152,16 @@ def test_adding_and_removing_a_device(manager):
     assert manager.has_unsaved_loaded()
 
 
+@pytest.mark.parametrize('do_init', [False, True])
+def test_a_legacy_module_added_is_written_to_initialise_as_it_was_chosen(manager, do_init):
+    from pymodaq.utils.managers.modules.loader import PluginInfo
+    from pymodaq.utils.managers.modules.utils import ModuleType
+    manager.add_legacy_entry(PluginInfo(id=4, name='stage', class_name='Mock', type=ModuleType.Actuator,
+                                        do_init=do_init, axis_name='X'))
+    [entry] = manager.loaded.child(ModuleType.Actuator.value).children()
+    assert entry['name'] == 'stage' and entry['info', 'init'] is do_init
+
+
 def test_adding_with_nothing_loaded_starts_an_unnamed_experiment(manager):
     manager.add_device_entry('probe', title='probe', controller_id=1)
     assert manager.loaded is not None and manager.loaded_name is None

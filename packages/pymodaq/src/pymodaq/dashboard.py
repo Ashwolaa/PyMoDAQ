@@ -73,6 +73,7 @@ from pymodaq_gui.managers.manager_base import ManagerActions, ManagerBase # shou
 
 if TYPE_CHECKING:
     from pymodaq.utils.custom_ext import CustomExt
+    from pymodaq.utils.managers.instruments.add_dialog import AddCatalog, AddChoice
 
 logger = set_logger(get_module_name(__file__))
 
@@ -180,6 +181,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.wait_time = 1000
 
         self.experiment_manager: ExperimentManager = None  # instantiation in do_things_after_ui_setup
+        # callable(AddCatalog, title of a Master or None) -> AddChoice or None (cancelled), replaceable (tests)
+        self.ask_add = self._ask_add
         self.state_manager: StateManager = None  # instantiation in do_things_after_ui_setup
         self.overshooter: Overshooter = None  # instantiation in do_things_after_ui_setup
         self.roi_manager: ROIManager = None  # instantiation in do_things_after_ui_setup
@@ -254,9 +257,18 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.experiment_manager.update_entry()
         self.experiment_manager.entry = 'default'
         self.experiment_manager.applied_entry.connect(self.do_things_after_experiment_set)
-        # the Experiment dock: the loaded experiment and the one to load, above the instruments
+        # the Experiment dock: the loaded experiment and the one to load, above the instruments, each bar named
         self.experiment_bar = ExperimentBar(self.experiment_manager)
-        self.instruments_panel.widget.layout().insertWidget(0, self.experiment_bar.toolbar)
+        layout = self.instruments_panel.widget.layout()
+        layout.insertWidget(0, self._dock_heading('Experiment'))
+        layout.insertWidget(1, self.experiment_bar.toolbar)
+        layout.insertWidget(2, self._dock_heading('Instruments'))
+        # the Experiment button's arrow: the experiment's own actions (adding is the dock's)
+        group = self.get_action_group('show_instruments')
+        for key, action in (('save', self.experiment_bar.save_action), ('reload', self.experiment_bar.reload_action),
+                            ('new', self.experiment_bar.new_action)):
+            group.add_entry(key, action, f'experiment_{key}')
+        self.set_action_group_submenu('show_instruments', 'load', self.experiment_bar.load_list_menu)
         self.experiment_manager.loaded_changed.connect(self.show_loaded_experiment)
         self.show_loaded_experiment()
         self.state_manager = StateManager(dashboard=self)
@@ -465,13 +477,9 @@ class DashBoard(CustomApp, LECOComponentMixin):
         # instrument
         self.instruments_button = self.add_action_group(
             'show_instruments', 'Experiment', 'handyman',
-            'Show or hide the Experiment dock. The arrow adds a device, an actuator or a detector',
+            'Show or hide the Experiment dock. The arrow saves, reloads, makes or loads an experiment',
             checkable=True, checked=True, icon_checked_color=ThemeColor.GREEN, toolbar='experiment')
         self.get_menu(MenuToolbarNames.VIEW).addAction(self.get_action('show_instruments'))
-        self._add_device_menu = self._build_add_device_menu()
-        self.set_action_group_submenu('show_instruments', 'devices', self._add_device_menu)
-        self._add_module_menus: list[QtWidgets.QMenu] = []
-        self._update_add_module_menus()
 
     def connect_things(self):
         self.status_signal[str].connect(self.add_status)
@@ -480,7 +488,9 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.connect_action("show_log_widget", self.show_log_widget)
         self.connect_action('show_instruments', self.show_instruments)
         self.instruments_model.remove_requested.connect(self.remove_device_by_user)
-        self.modules_manager.modules_added_signal.connect(self._update_add_module_menus)
+        self.instruments_panel.on_add = self.add_asking
+        self.instruments_panel.on_remove_legacy = lambda instrument: self.module_creator.remove_by_user(
+            instrument.master)
 
         # self.connect_action('show_remote', self.show_remote)
         # self.connect_action("new_remote", self.create_remote)
@@ -535,40 +545,76 @@ class DashBoard(CustomApp, LECOComponentMixin):
     #     self.remote_widget.closeEvent = lambda event: self.set_action_checked('show_remote', False)
 
     def show_instruments(self, show: bool = True):
-        """Show or hide the Experiment dock (the Instruments panel, under the experiment's bar)"""
+        """Show, in front of the docks sharing its place, or hide the Experiment dock (the experiment's bar above the
+        Instruments panel)"""
         self.instruments_dock.setVisible(show)
+        container = self.instruments_dock.container()
+        if show and hasattr(container, 'raiseDock'):  # tabbed with other docks: its tab brought to the front
+            container.raiseDock(self.instruments_dock)
         self.set_action_checked('show_instruments', show)
 
-    def _build_add_device_menu(self) -> QtWidgets.QMenu:
-        """One entry per installed device (listed without importing them)"""
+    @staticmethod
+    def _dock_heading(text: str) -> QtWidgets.QLabel:
+        """The name of a bar of the Experiment dock"""
+        label = QtWidgets.QLabel(text)
+        font = label.font()
+        font.setBold(True)
+        label.setFont(font)
+        label.setContentsMargins(4, 4, 4, 0)
+        return label
+
+    # adding to the experiment
+    def add_catalog(self) -> 'AddCatalog':
+        """What the user can add: the installed devices (listed without importing them), the legacy plugins, and
+        the legacy Masters a Slave can share a controller with"""
         from pymodaq.control_modules.devices import discovery
-        menu = QtWidgets.QMenu('Add device', self.mainwindow)
-        names = discovery.get_device_names()
-        for name in names:
-            menu.addAction(name).triggered.connect(lambda _checked=False, name=name: self.add_device_asking(name))
-        if not names:
-            menu.addAction('No device installed').setEnabled(False)
-        return menu
+        from pymodaq.control_modules.instruments import ACTUATOR_NAMES, DET_TYPES, find_actuator_class_from_name
+        from pymodaq.utils.managers.instruments.add_dialog import AddCatalog, Kind
 
-    def _update_add_module_menus(self):
-        """The menus adding an actuator or a detector, built again as their Slave of: entries follow the Masters"""
-        old = self._add_module_menus
-        self._add_module_menus = self.module_creator.build_add_menus(parent=self.mainwindow)
-        for key, menu in zip(('actuators', 'detectors'), self._add_module_menus):
-            self.set_action_group_submenu('show_instruments', key, menu)
-        for menu in old:
-            menu.deleteLater()
+        actuators = {}
+        for name in ACTUATOR_NAMES:
+            axes = find_actuator_class_from_name(name).get_class_axis_names()
+            actuators[name] = [] if axes is None or axes == [''] else list(axes)
+        masters = {module.title: Kind.ACTUATOR if isinstance(module, DAQ_Move) else Kind.DETECTOR
+                   for module in self.actuators_modules + self.detector_modules if module.master}
+        return AddCatalog(devices=discovery.get_device_names(), actuators=actuators,
+                          detectors={daq_type: [plugin['name'] for plugin in plugins]
+                                     for daq_type, plugins in DET_TYPES.items()},
+                          masters=masters)
 
-    def add_device_asking(self, name: str) -> DeviceInstrument | None:
-        """Add the device *name* (its discovery name) as the user does from the Add device menu: its title asked,
-        with its name as a suggestion (numbered if taken). None if the user cancels."""
-        title = self.module_creator.choose_name(
-            name, refused=lambda title: "A device's title cannot hold a '/'" if '/' in title else None)
-        return None if title is None else self.add_device(name, title)
+    def _ask_add(self, catalog: 'AddCatalog', slave_of: str | None) -> 'AddChoice | None':
+        from pymodaq.control_modules.devices.discovery import load_device_class
+        from pymodaq.utils.managers.instruments.add_dialog import AddDialog
+        return AddDialog(catalog, connection_params=lambda name: getattr(load_device_class(name), 'params', []),
+                         name_problem=self.module_creator.name_problem, slave_of=slave_of,
+                         parent=self.mainwindow).ask()
 
-    def add_device(self, name: str, title: str | None = None) -> DeviceInstrument | None:
-        """Add the device *name* (its discovery name), opened, titled *title* (by default after its name, with a
-        number if taken), and show the Instruments panel to tick its rows"""
+    def add_asking(self, slave_of: str | None = None) -> None:
+        """Ask what to add (a Slave of the Master titled *slave_of* if given), then add it: nothing is opened
+        unless chosen"""
+        choice = self.ask_add(self.add_catalog(), slave_of)
+        if choice is not None:
+            self.add_chosen(choice)
+
+    def add_chosen(self, choice: 'AddChoice') -> None:
+        """Add what the Add dialog gave"""
+        from pymodaq.utils.managers.instruments.add_dialog import Kind
+        if choice.kind == Kind.DEVICE:
+            self.add_device(choice.plugin, choice.title, open=choice.open, connection_state=choice.connection_state)
+        elif choice.kind == Kind.ACTUATOR:
+            self.module_creator.add_legacy_actuator(choice.plugin, choice.title, axis=choice.axis,
+                                                    slave_of=choice.slave_of, do_init=choice.open)
+        else:
+            self.module_creator.add_legacy_detector(choice.daq_type, choice.plugin, choice.title,
+                                                    slave_of=choice.slave_of, do_init=choice.open)
+        self.show_instruments(True)
+
+    def add_device(self, name: str, title: str | None = None, open: bool = True,
+                   connection_state: dict | None = None) -> DeviceInstrument | None:
+        """Add the device *name* (its discovery name), titled *title* (by default after its name, with a number if
+        taken), opened if *open*, its connection settings from *connection_state* (a settings ``saveState``) if
+        given; and show the Experiment dock to tick its rows. Its experiment entry opens it at load if *open*."""
+        from pymodaq.control_modules.devices.connection import state_values
         if title is None:
             title = self.module_creator.suggest_name(name)
         elif self.instruments_model.is_name_taken(title) or '/' in title:
@@ -577,9 +623,13 @@ class DashBoard(CustomApp, LECOComponentMixin):
         used = {module.id for module in self.modules_manager.modules_all}
         used |= {key.controller_id for key in self._device_keys.values()}
         controller_id = next(i for i in range(1, len(used) + 2) if i not in used)
-        added = self.load_devices([DeviceInfo(title=title, device=name, controller_id=controller_id, do_init=True)])
+        added = self.load_devices([DeviceInfo(title=title, device=name, controller_id=controller_id, do_init=open,
+                                              settings_state=connection_state)])
         if added:  # an unsaved change of the loaded experiment (a new unnamed one if nothing is loaded)
             self.experiment_manager.add_device_entry(name, title=title, controller_id=controller_id)
+            self.experiment_manager.set_device_info(title, 'init', open)
+            for path, value in state_values(connection_state or {}).items():
+                self.experiment_manager.set_device_setting(title, path, value)
         self.show_instruments(True)
         return added[0] if added else None
 
