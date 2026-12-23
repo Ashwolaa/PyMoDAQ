@@ -613,7 +613,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
                    connection_state: dict | None = None) -> DeviceInstrument | None:
         """Add the device *name* (its discovery name), titled *title* (by default after its name, with a number if
         taken), opened if *open*, its connection settings from *connection_state* (a settings ``saveState``) if
-        given; and show the Experiment dock to tick its rows"""
+        given; and show the Experiment dock to tick its rows. Its experiment entry opens it at load if *open*."""
         from pymodaq.control_modules.devices.connection import state_values
         if title is None:
             title = self.module_creator.suggest_name(name)
@@ -623,10 +623,11 @@ class DashBoard(CustomApp, LECOComponentMixin):
         used = {module.id for module in self.modules_manager.modules_all}
         used |= {key.controller_id for key in self._device_keys.values()}
         controller_id = next(i for i in range(1, len(used) + 2) if i not in used)
-        added = self.load_devices([DeviceInfo(title=title, device=name, controller_id=controller_id, do_init=True,
-                                              settings_state=connection_state)], open_devices=open)
+        added = self.load_devices([DeviceInfo(title=title, device=name, controller_id=controller_id, do_init=open,
+                                              settings_state=connection_state)])
         if added:  # an unsaved change of the loaded experiment (a new unnamed one if nothing is loaded)
             self.experiment_manager.add_device_entry(name, title=title, controller_id=controller_id)
+            self.experiment_manager.set_device_info(title, 'init', open)
             for path, value in state_values(connection_state or {}).items():
                 self.experiment_manager.set_device_setting(title, path, value)
         self.show_instruments(True)

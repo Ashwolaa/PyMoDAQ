@@ -210,7 +210,9 @@ class TestInstrumentsButton:
         assert asked == [None]
         [device] = dashboard.devices
         assert device.title == 'bath' and not device.initialized  # nothing connects on add
-        assert device.open_at_load  # but it opens with its experiment
+        assert not device.open_at_load  # nor when its experiment is loaded again
+        [entry] = dashboard.experiment_manager.loaded.child('device').children()
+        assert entry['info', 'init'] is False
         assert not dashboard.instruments_dock.isHidden()
 
     def test_a_device_chosen_to_open_is_opened(self, dashboard, monkeypatch):
@@ -222,6 +224,8 @@ class TestInstrumentsButton:
                                                                 title='bath', open=True)
         dashboard.add_asking()
         assert opened == ['bath']
+        [entry] = dashboard.experiment_manager.loaded.child('device').children()
+        assert entry['info', 'init'] is True and dashboard.devices[0].open_at_load
 
     def test_a_cancelled_add_adds_nothing(self, dashboard):
         dashboard.ask_add = lambda catalog, slave_of: None
