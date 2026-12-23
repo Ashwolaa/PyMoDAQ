@@ -140,7 +140,7 @@ def test_taking_over_a_scanned_control_from_the_panel_stops_the_scan(scan_with_a
     qtbot.waitUntil(lambda: controller.owner_of('x') == 'DAQ_Scan', timeout=5000)
     panel = dashboard.instruments_panel
     row = panel.item_param('stage/x')
-    assert row.opts['context']['take_over:x'] == 'Take over x from DAQ_Scan'
+    assert row.opts['context']['take_over:x'] == 'Take over X from DAQ_Scan'
     panel.confirm_take_over = lambda label, role, owner: True
     assert scan.scan_acquisition.is_running
     row.contextMenu('take_over:x')

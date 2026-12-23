@@ -9,14 +9,7 @@ import pytest
 
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
-
-
-class _Reading:
-    def __init__(self, values: dict):
-        self._values = values
-
-    def get_data_from_name(self, name):
-        return np.array([self._values[name]])
+from pymodaq.utils.data import DataRaw, DataToExport
 
 
 class Probe:
@@ -30,9 +23,9 @@ class Probe:
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
-        values = {'temperature': 2.5, 'gain': self.gain}
-        return _Reading({name: values[name] for name in names})
+    def read(self, names):
+        values = {'temperature': np.array([2.5]), 'gain': np.array([self.gain])}
+        return {name: values[name] for name in names}
 
     def write(self, name, value):
         pass
@@ -129,3 +122,68 @@ class TestLastValue:
             ctrl.write('gain', 5.)
         with ctrl.claim(['gain'], 'scan'):
             assert ctrl.last_value('gain') == 5.
+
+
+def attach(qtbot, device_class):
+    registry = DeviceRegistry()
+    ctrl = registry.attach(DeviceKey(hardware_class=device_class, controller_id=1), device_class)
+    ctrl.thread.ini_hardware()
+    qtbot.waitUntil(lambda: ctrl.connected, timeout=3000)
+    return registry, ctrl
+
+
+def step(ctrl, qtbot, names):
+    done, failures = [], []
+    ctrl.read_failed.connect(lambda name, message: failures.append((name, message)))
+    ctrl.read_step(names, lambda readings, missing: done.append((readings, missing)))
+    qtbot.waitUntil(lambda: bool(done), timeout=3000)
+    return done[0][0], done[0][1], failures
+
+
+class TestWhatReadAnswers:
+    """``read(names)`` answers with a dict ``{name: reading}``, or anything with ``get_data_from_name`` (a DataToExport)"""
+
+    def test_a_dict(self, ctrl, qtbot):
+        readings, missing, _ = step(ctrl, qtbot, ['temperature', 'gain'])
+        assert readings['temperature'] == pytest.approx(2.5) and missing == []
+
+    def test_a_data_to_export(self, qtbot):
+        class Exporting(Probe):
+            def read(self, names):
+                return DataToExport('probe', data=[DataRaw(name, data=[np.array([2.5])])
+                                                   for name in names])
+
+        registry, ctrl = attach(qtbot, Exporting)
+        try:
+            readings, missing, _ = step(ctrl, qtbot, ['temperature'])
+            assert readings['temperature'].value() == pytest.approx(2.5) and missing == []
+        finally:
+            registry.close_all()
+
+    @pytest.mark.parametrize('answer', [dict, DataToExport])
+    def test_a_name_missing_from_the_answer_fails_that_quantity_only(self, qtbot, answer):
+        class Forgetful(Probe):
+            def read(self, names):
+                if answer is dict:
+                    return {'temperature': np.array([2.5])}
+                return DataToExport('probe', data=[DataRaw('temperature', data=[np.array([2.5])])])
+
+        registry, ctrl = attach(qtbot, Forgetful)
+        try:
+            readings, missing, failures = step(ctrl, qtbot, ['temperature', 'gain'])
+            assert list(readings) == ['temperature'] and missing == ['gain']
+            assert failures == [('gain', "read() gave no reading for 'gain'")]
+        finally:
+            registry.close_all()
+
+    def test_a_read_still_taking_fresh_works(self, qtbot):
+        class Older(Probe):
+            def read(self, names=None, fresh=True):
+                return super().read(names)
+
+        registry, ctrl = attach(qtbot, Older)
+        try:
+            readings, _, _ = step(ctrl, qtbot, ['temperature'])
+            assert readings['temperature'] == pytest.approx(2.5)
+        finally:
+            registry.close_all()

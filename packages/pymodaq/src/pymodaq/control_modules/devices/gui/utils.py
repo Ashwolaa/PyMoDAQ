@@ -40,9 +40,8 @@ def _led_states() -> list[tuple[str, str]]:
 
 
 def _caption(quantity: Quantity) -> str:
-    """The text shown for a channel: its label in capitals, or its name made readable."""
-    text = quantity.label or quantity.name.replace('_', ' ').capitalize()
-    return text.upper()
+    """The text shown for a channel: its label (see :attr:`Quantity.label`), in capitals."""
+    return quantity.label.upper()
 
 
 def caption_width(captions) -> int:

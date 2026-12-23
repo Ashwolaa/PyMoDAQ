@@ -13,7 +13,7 @@ from pymodaq_gui.parameter.utils import clear_parameter_tree
 from pymodaq_gui.utils.styling import ThemeColor
 
 from pymodaq.control_modules.enums import ActionIconNames
-from pymodaq.control_modules.devices.capabilities import Access, quantity_for_setting, quantity_from_setting
+from pymodaq.control_modules.devices.capabilities import Access, quantity_backed_by, quantity_from_setting
 from pymodaq.control_modules.devices.controller import Controller
 from pymodaq.control_modules.devices.setting_domain import params_of
 from pymodaq.control_modules.devices.gui.utils import INSTRUMENT_TOOLBAR
@@ -143,7 +143,7 @@ class InstrumentBar(QObject, ActionManager):
                 controller.remove_setting_quantity, setting))]
         caps = controller.capabilities
         quantities = caps.quantities
-        if setting in [q.name for q in quantities] or quantity_for_setting(quantities, setting) is not None:
+        if setting in [q.name for q in quantities] or quantity_backed_by(quantities, setting) is not None:
             return []  # a quantity already, or backing one
         try:
             quantity_from_setting(params_of(controller.settings), setting, Access.CONTROL)

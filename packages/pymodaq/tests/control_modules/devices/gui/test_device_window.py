@@ -15,7 +15,6 @@ from pymodaq.control_modules.devices.controller import SETTLE_POLL_MS
 from pymodaq.control_modules.devices.gui.device_window import (
     DeviceWindow, SLIDER_WIDTH, DEFAULT_GRAB_PERIOD_MS, _viewer_type)
 from pymodaq.control_modules.devices.gui.utils import _led_states
-from pymodaq_data.data import DataDim
 from pymodaq_gui.plotting.data_viewers.base import ViewersEnum
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 
@@ -1502,8 +1501,8 @@ class TestWidgetSync:
 
 
 @pytest.mark.parametrize('shape, viewer', [
-    ((1,), ViewersEnum.Viewer0D), ((256,), ViewersEnum.Viewer1D), (DataDim.Data1D, ViewersEnum.Viewer1D),
-    ((32, 32), ViewersEnum.Viewer2D), (DataDim.Data2D, ViewersEnum.Viewer2D),
+    ((1,), ViewersEnum.Viewer0D), ((256,), ViewersEnum.Viewer1D), ((None,), ViewersEnum.Viewer1D),
+    ((32, 32), ViewersEnum.Viewer2D), ((None, None), ViewersEnum.Viewer2D),
 ])
 def test_the_viewer_follows_the_quantitys_dim(shape, viewer):
     assert _viewer_type(measurement(shape=shape)) is viewer

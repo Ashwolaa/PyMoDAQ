@@ -22,7 +22,7 @@ from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_gui.parameter.utils import apply_param_change, get_param_from_name, serialize_child_added
 
 from pymodaq.control_modules.devices.capabilities import (
-    Access, Capabilities, Quantity, quantity_for_setting, quantity_from_setting)
+    Access, Capabilities, Quantity, quantity_backed_by, quantity_from_setting)
 from pymodaq.control_modules.devices.setting_domain import changes_the_domain, follow_setting, params_of
 from pymodaq.control_modules.devices.subscription import Subscription
 
@@ -289,11 +289,11 @@ class Controller(QObject):
             param = self.settings.child(*path) if path else self.settings  # [] : an entry added at the top
             apply_param_change(param, data, change)
             if change == 'value':
-                quantity = quantity_for_setting(self.capabilities.controls, path[-1]) if path else None
+                quantity = quantity_backed_by(self.capabilities.controls, path[-1]) if path else None
                 if quantity is not None:
                     self.written.emit(quantity.name, data)
             elif path and changes_the_domain(change, data):
-                quantity = quantity_for_setting(self.capabilities.quantities,
+                quantity = quantity_backed_by(self.capabilities.quantities,
                                                 path[-1])
                 if quantity is not None and follow_setting(quantity, param, suffix_changed=change == 'options'
                                                            and 'suffix' in data):
@@ -331,7 +331,7 @@ class Controller(QObject):
             return  # a change coming from the device, not the user: do not write it back
         for param, change, data in changes:
             if change == 'value':
-                quantity = quantity_for_setting(self.capabilities.controls, param.name())
+                quantity = quantity_backed_by(self.capabilities.controls, param.name())
                 if quantity is not None:
                     try:
                         self._require_open(quantity.name)
@@ -442,7 +442,7 @@ class Controller(QObject):
         quantity = quantity_from_setting(params_of(self.settings), setting, access)
         if self._quantity_named(quantity.name) is not None:
             raise ValueError(f'{quantity.name!r} is already a quantity of this device')
-        used_by = quantity_for_setting(self.capabilities.quantities, setting)
+        used_by = quantity_backed_by(self.capabilities.quantities, setting)
         if used_by is not None:
             raise ValueError(f'the settings entry {setting!r} is already the quantity {used_by.name!r}')
         extras = self._extras + [quantity]

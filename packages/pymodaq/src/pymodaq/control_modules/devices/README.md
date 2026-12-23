@@ -426,14 +426,19 @@ so could not bind a quantity to a property of a sub-object such as a pymeasure c
 
 | Form of `get=` | Resolves to | Effect on periodic batching |
 |---|---|---|
-| nothing (default) | the channel is answered through `plugin.read(names, fresh)`, shared with every other channel at the same poll period | included in the shared batch |
+| nothing (default) | the channel is answered through `plugin.read(names)`, shared with every other channel at the same poll period | included in the shared batch |
 | `get=STORED` (controls only) | `lambda plugin: getattr(plugin, name)`: the last value written | **opts the channel out of batching** - read individually |
 | `get='_method_name'` | `lambda plugin: plugin._method_name()` | opts out, same as above |
 | `get=callable` | used as-is | opts out, same as above |
 
+**What `read(names)` answers.** A dict `{name: reading}`, one entry per name asked, or anything with
+`get_data_from_name(name)` (a `DataToExport`): the device thread takes each name's reading out of it
+(`device_thread.reading_of`). A name the answer holds no reading for fails that quantity's read alone
+(`read() gave no reading for 'name'`, through `read_failed`); the others are read as usual.
+
 A single-channel request (Read/Snap, a one-shot subscription, `read_blocking`) always uses a
 channel's own `get` if it has one. A *periodic* read (`DeviceThread._read_period`) batches every
-channel sharing a poll period into one `plugin.read(names=[...], fresh=True)` call, but only for
+channel sharing a poll period into one `plugin.read(names=[...])` call, but only for
 the channels *without* their own `get` - declaring `get=` on one channel is therefore also a
 decision to stop sharing hardware transactions with the others at that period, not only a question
 of where the value comes from. A `setting=` channel never goes through `plugin.read`: a periodic
@@ -797,7 +802,7 @@ back to idle rather than staying stuck.
 - **Grab** (`QuantityRow._set_grabbing(name, True)`): `controller.poll(name, grab_period_ms)`
   creates a `'latest'`-policy `Subscription`. One shared `QTimer` per distinct period serves every
   channel subscribed at it; each tick batches every channel sharing that period into one
-  `plugin.read(names=..., fresh=True)` call - except a channel with its own `get=` or `setting=`,
+  `plugin.read(names=...)` call - except a channel with its own `get=` or `setting=`,
   answered individually and so out of the plugin's batching. The reading becomes the quantity's last
   value and goes out as `new_reading` (section 4); the row's `_on_new_reading` updates its display
   label. A shown view gets the same reading through its own listener (see Views above).

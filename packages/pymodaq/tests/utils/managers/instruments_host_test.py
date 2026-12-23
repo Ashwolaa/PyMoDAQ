@@ -162,8 +162,8 @@ def test_the_source_arrow_switches_the_row_in_place(host):
     menu = device.rows['gain'].source_button.menu()
     menu.aboutToShow.emit()
     entries = {action.text(): action for action in menu.actions()}
-    assert set(entries) == {'X   (used by stage X)', 'gain'}  # same role only; a used one names its row
-    assert entries['gain'].isChecked() and not entries['X   (used by stage X)'].isEnabled()
+    assert set(entries) == {'X   (used by stage X)', 'Gain'}  # same role only; a used one names its row
+    assert entries['Gain'].isChecked() and not entries['X   (used by stage X)'].isEnabled()
     model.set_in_use('stage/x', False)
     menu.aboutToShow.emit()
     [x] = [action for action in menu.actions() if action.text() == 'X']
@@ -408,13 +408,13 @@ def test_the_device_dock_header_plus_menu_shows_and_hides_rows(host):
     menu = bar.rows_button.menu()
     menu.aboutToShow.emit()
     entries = {action.text(): action for action in menu.actions() if not action.isSeparator()}
-    assert set(entries) == {'X', 'gain', 'power'}  # every row of the device, by role
-    assert entries['X'].isChecked() and not entries['gain'].isChecked()
-    entries['gain'].trigger()
+    assert set(entries) == {'X', 'Gain', 'Power'}  # every row of the device, by role
+    assert entries['X'].isChecked() and not entries['Gain'].isChecked()
+    entries['Gain'].trigger()
     assert model.is_in_use('stage/gain') and 'gain' in host.device('stage').rows
     menu.aboutToShow.emit()
     entries = {action.text(): action for action in menu.actions() if not action.isSeparator()}
-    entries['power'].trigger()
+    entries['Power'].trigger()
     assert not model.is_in_use('stage/power') and 'power' not in host.device('stage').rows
 
 
@@ -470,7 +470,7 @@ def test_show_graph_opens_and_closes_a_viewer(host):
     host, model, common, area = host
     device = host.device('stage')
     show_graph(host, 'power', 'power')
-    assert {name: title for name, (title, _) in common.viewers.items()} == {'stage/power': 'stage/power'}
+    assert {name: title for name, (title, _) in common.viewers.items()} == {'stage/power': 'stage/Power'}
     assert device.open_viewers['power'].viewer.listening
     show_graph(host, 'x', 'x_readback')  # a control's graph is its readback's
     assert set(common.viewers) == {'stage/power', 'stage/x_readback'}
@@ -677,7 +677,7 @@ def test_row_names_load_from_and_are_written_to_the_experiment(dashboard):
     [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='stage', controller_id=47, in_use={'x'},
                                                  names={'x': 'Delay', 'vanished': 'Gone'})])
     model = dashboard.instruments_model
-    assert model.row_name('stage/x') == 'Delay' and model.row_name('stage/power') == 'stage power'
+    assert model.row_name('stage/x') == 'Delay' and model.row_name('stage/power') == 'stage Power'
     written = []
     dashboard.experiment_manager.set_device_row_name = lambda key, name: written.append((key, name))
     model.set_row_name('stage/power', 'Laser power')
