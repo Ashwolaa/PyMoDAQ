@@ -23,12 +23,16 @@ from __future__ import annotations
 
 import copy
 import re
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any, Callable
 
+import numpy as np
+
 from pymodaq_data import Unit
-from pymodaq_data.data import DataDim
+from pymodaq_data.data import DataDim, DataRaw
+from pymodaq.control_modules.devices.instrument_paths import InstrumentPath, instrument
 from pymodaq.control_modules.devices.setting_domain import (
     count_param_entries, derive_setting_domain, find_param_entry, in_domain, param_resolves_a_domain,
     quantity_for_setting)
@@ -46,8 +50,7 @@ __all__ = [
     'store_pushed_readings',
     'measurement',
     'control',
-    'instr_get',
-    'instr_set',
+    'instrument',
     'quantity_for_setting',
     'toolbar_widgets',
     'UI_WIDGETS',
@@ -134,10 +137,12 @@ class Action:
     ``interrupts=True`` means a successful run resolves any write still in flight for this control
     (pending, settling, or unanswered) - not just one named ``'stop'``. ``stop=`` sets it automatically.
 
-    ``actions={'home': callback}`` is shorthand for ``actions={'home': Action(callback)}``.
+    ``actions={'home': callback}`` is shorthand for ``actions={'home': Action(callback)}``. A string
+    callback names a method of the plugin, called with the same arguments: ``'_home'`` is
+    ``lambda plugin: plugin._home()`` (``plugin._home(checked)`` for a checkable action).
     """
 
-    callback: Callable
+    callback: Callable | str
     icon: str = ''
     label: str = ''
     checkable: bool = False
@@ -218,8 +223,8 @@ class Quantity:
         set: Callable[[Any, Any], None] | str | None = None,
         pre_set: Callable[[Any, Any], None] | str | None = None,
         post_set: Callable[[Any, Any], None] | str | None = None,
-        stop: Callable[[Any], None] | None = None,
-        actions: dict[str, Callable | Action] | None = None,
+        stop: Callable[[Any], None] | str | None = None,
+        actions: dict[str, Callable | str | Action] | None = None,
         merge_into: str | None = None,
         setting: str | None = None,
         timeout: float | None = None,
@@ -298,6 +303,10 @@ class Quantity:
                     or (keyword == 'get' and value is STORED)):
                 accepted = 'a callable, a method name or STORED' if keyword == 'get' else 'a callable or a method name'
                 raise ValueError(f'{keyword}= must be {accepted}, got {value!r}')
+        for name, action in self.actions.items():
+            if not (isinstance(action.callback, str) or callable(action.callback)):
+                raise ValueError(f'action {name!r}: the callback must be a callable or a method name, '
+                                 f'got {action.callback!r}')
         if self.get is STORED and self.access is not Access.CONTROL:
             raise ValueError(
                 'get=STORED is only for a control: nothing writes a measurement, so nothing stores '
@@ -440,6 +449,8 @@ class Quantity:
 
 
 def measurement(
+    source: Any = None,
+    /,
     *,
     units: str = '',
     label: str = '',
@@ -451,11 +462,29 @@ def measurement(
     ui_remove: tuple | list = (),
     push: bool = False,
     get: Callable[[Any], Any] | str | None = None,
-    actions: dict[str, Callable | Action] | None = None,
+    actions: dict[str, Callable | str | Action] | None = None,
     setting: str | None = None,
     timeout: float | None = None,
 ) -> Quantity:
     """Declare a read-only quantity: a sensor reading, a detector channel, a status.
+
+    *source*, the only positional argument, is a property of the device's instrument, named by a path:
+    ``measurement(controller.output_1.output, units='%')`` with ``controller = instrument(Driver)`` in
+    the class body. It answers the reads (``get=`` and ``setting=`` cannot be given with it), and a
+    pymeasure property also gives its ``values`` and ``docs``; see
+    :mod:`~pymodaq.control_modules.devices.instrument_paths` and :func:`control`.
+
+    *source* can also be several paths, readings that belong together: an iterable
+    (``[controller.input_A.kelvin, controller.input_B.kelvin]``) or a dict naming each one
+    (``{'sample': controller.input_A.kelvin, ...}``). In a comprehension, the class body's names
+    (``controller``) are only seen in the first ``for`` clause, as anywhere in Python:
+    ``[channel.kelvin for channel in (controller.input_A, controller.input_B)]`` works,
+    ``[getattr(controller, name).kelvin for name in names]`` does not. A read reads them one after the other and
+    returns one ``DataRaw``, one array per path, shown as one curve each on one plot. The curves are
+    labelled by the dict's keys, otherwise by where the paths differ (``input_A``, ``input_B``). All share
+    ``units``; a group is continuous, so ``values=`` cannot be given with it, and it is read on its own,
+    not through ``read()``. Readings that share a query, or that settings choose, still belong in
+    ``read()``.
 
     ``push=True`` means the plugin sends its readings with ``push_reading`` instead of being polled.
 
@@ -504,6 +533,13 @@ def measurement(
     ``timeout`` is how many seconds a read of this quantity may take before it fails, instead of
     the ``read_timeout_s`` config default: e.g. ``timeout=10`` for a camera with long exposures.
     """
+    group = None
+    if source is not None and _is_group(source):
+        group = _GroupReading(source, get=get, setting=setting, values=values)
+        get = group
+    elif source is not None:
+        bound = _from_instrument(source, Access.MEASUREMENT, get=get, setting=setting, values=values, docs=docs)
+        get, values, docs = bound['get'], bound['values'], bound['docs']
     if setting is not None:
         if get is not None:
             raise ValueError('setting= and get= are mutually exclusive: setting= already answers a read')
@@ -512,13 +548,18 @@ def measurement(
         if values:
             raise ValueError('setting= is mutually exclusive with values=: its domain is derived '
                              'from the matching settings entry, never declared twice')
-    return Quantity(Access.MEASUREMENT, units=units, label=label, dtype=dtype, shape=shape,
-                    values=values, docs=docs, ui_add=ui_add, ui_remove=ui_remove,
-                    push=push or setting is not None, get=get, actions=actions, setting=setting,
-                    timeout=timeout)
+    quantity = Quantity(Access.MEASUREMENT, units=units, label=label, dtype=dtype, shape=shape,
+                        values=values, docs=docs, ui_add=ui_add, ui_remove=ui_remove,
+                        push=push or setting is not None, get=get, actions=actions, setting=setting,
+                        timeout=timeout)
+    if group is not None:
+        group.quantity = quantity  # its name and units, known once the class body assigns it
+    return quantity
 
 
 def control(
+    source: Any = None,
+    /,
     *,
     units: str = '',
     label: str = '',
@@ -536,14 +577,25 @@ def control(
     set: Callable[[Any, Any], None] | str | None = None,
     pre_set: Callable[[Any, Any], None] | str | None = None,
     post_set: Callable[[Any, Any], None] | str | None = None,
-    stop: Callable[[Any], None] | None = None,
-    actions: dict[str, Callable | Action] | None = None,
+    stop: Callable[[Any], None] | str | None = None,
+    actions: dict[str, Callable | str | Action] | None = None,
     merge_into: str | None = None,
     setting: str | None = None,
     timeout: float | None = None,
     settle_timeout: float | None = None,
 ) -> Quantity:
     """Declare a readable and writable quantity: a target, with the device's actual value as a readback.
+
+    *source*, the only positional argument, is a property of the device's instrument, named by a path:
+    ``control(controller.output_1.setpoint, units='K')`` with ``controller = instrument(Driver)`` in the
+    class body (see :mod:`~pymodaq.control_modules.devices.instrument_paths`). It answers the reads and
+    the writes, so ``get=``/``set=``/``pre_set=``/``post_set=``/``setting=`` cannot be given with it, and
+    a read-only property raises. A write-only one (pymeasure's ``setting()``) is read as with
+    ``get=STORED``: the last value written. A pymeasure property also gives what it declares: ``values`` (a
+    ``map_values`` dict or a discrete-set validator), ``lo``/``hi`` (a range validator) and ``docs``.
+    As with ``setting=``, a domain is declared once: ``values=``/``lo=``/``hi=`` raise when the property
+    declares them, and are declared as usual when it does not; an explicit ``docs=`` wins. A method of
+    the instrument is not a source: name it with ``get=controller.get_x``/``set=controller.set_x``.
 
     ``lo``, ``hi`` and ``epsilon`` describe a continuous range (``epsilon`` is the settling tolerance: see ``readback``).
     ``values`` describes a discrete set instead.
@@ -624,8 +676,9 @@ def control(
     ``checkable=True`` (the callback then also takes the button's new state,
     ``callback(plugin, checked)``), and/or ``button=False`` to register the action without a toolbar
     button for it. ``stop=`` is shorthand for a conventionally-iconed ``'stop'`` entry in ``actions``;
-    both may be given together. With ``readback`` and ``epsilon`` set, a write's pending state also
-    waits for the readback to settle, so ``stop`` has something meaningful to interrupt - see
+    both may be given together. A string callback, on ``stop=`` as in ``actions``, names a plugin
+    method, as on ``get``/``set``: ``stop='_stop'`` is ``lambda plugin: plugin._stop()``. With
+    ``readback`` and ``epsilon`` set, a write's pending state also waits for the readback to settle, so ``stop`` has something meaningful to interrupt - see
     ``control_modules/devices/README.md`` (sections 13 and 16) for the full
     action/settle/LED interaction and why only ``stop`` clears a pending row.
 
@@ -640,6 +693,10 @@ def control(
     long a write may take to settle (see ``hardware/README.md``, "Settling"), instead of
     ``settle_timeout_s``: e.g. ``settle_timeout=60`` for a slow translation stage.
     """
+    if source is not None:
+        bound = _from_instrument(source, Access.CONTROL, get=get, set=set, pre_set=pre_set, post_set=post_set,
+                                 setting=setting, values=values, lo=lo, hi=hi, docs=docs)
+        get, set, values, lo, hi, docs = (bound[k] for k in ('get', 'set', 'values', 'lo', 'hi', 'docs'))
     if setting is not None:
         if get is not None or set is not None or pre_set is not None or post_set is not None:
             raise ValueError(
@@ -657,45 +714,107 @@ def control(
                     settle_timeout=settle_timeout)
 
 
-def instr_get(method: Callable[[Any], Any], attr: str = 'controller') -> Callable[[Any], Any]:
-    """Bridge ``get=`` to a method of a *composed* instrument object, by direct reference.
+def _from_instrument(source: Any, access: Access, **given: Any) -> dict:
+    """The keyword arguments of ``control()``/``measurement()`` for a quantity declared from *source*.
 
-    For a plugin that holds its real driver as an attribute (``self.controller`` by default - the
-    same name ``ini_stage``/``ini_detector`` already use for the old-style control modules, so a
-    bare ``controller: MyInstr`` class-level annotation still gives IDE autocompletion on it)
-    rather than inheriting from it. ``control()``/``measurement()`` are evaluated in the class
-    body, before any instance - and so ``self.controller`` - exists, so *method* has to be the
-    driver class's own method, referenced directly (``MyInstr.get_trigger``, never
-    ``self.controller.get_trigger`` - there is no ``self`` at that point to write it with); *attr*
-    is looked up on the actual plugin instance only once *method* is actually called::
-
-        class MySpectrometer:
-            controller: MyInstr  # type hint only, for autocompletion - no runtime effect
-
-            def open(self, settings):
-                self.controller = MyInstr(resource_name)  # assigned here, not __init__
-
-            trigger = control(values=['internal', 'external'],
-                               get=instr_get(MyInstr.get_trigger),
-                               set=instr_set(MyInstr.set_trigger))
-
-    When the driver's own attribute already shares the quantity's name (e.g. a pymeasure
-    property), reach into its ``fget``/``fset`` instead of a plain method -
-    ``instr_get(SomePymeasureInstrument.trigger.fget)`` - as long as the PyMoDAQ-facing quantity
-    is declared under a *different* name; declaring it under the identical name would instead
-    replace that attribute outright (see ``hardware/README.md``, "Wrapping an existing instrument
-    object").
-
-    If the plugin inherits from the driver class instead of composing it, skip this wrapper
-    entirely and pass *method* straight to ``get=``: ``getter(plugin)`` already resolves, since
-    ``plugin`` then *is* an instance of the driver class.
+    *source* is a property of the device's instrument, named by a path such as
+    ``controller.output_1.setpoint`` (see :mod:`~pymodaq.control_modules.devices.instrument_paths`). It
+    answers the reads, and a control's writes too; what it declares about itself (values, range, docs)
+    fills the matching arguments. *given* are the arguments as the device class gave them.
     """
-    return lambda plugin: method(getattr(plugin, attr))
+    if access is Access.CONTROL and _is_group(source):
+        raise TypeError('several paths are only a measurement: a control writes one property')
+    if not isinstance(source, InstrumentPath) or source.is_root:
+        raise TypeError(f'{access.value}() takes as first argument a property of the instrument, such as '
+                        f'controller.output_1.setpoint with controller = instrument(Driver) in the class body; '
+                        f'got {source!r}')
+    if source.is_method:
+        raise TypeError(f'{source.path} is a method: give it as get= or set=')
+    answers = 'reads and writes' if access is Access.CONTROL else 'reads'
+    for keyword in ('get', 'set', 'pre_set', 'post_set', 'setting'):
+        if given.get(keyword) is not None:
+            raise ValueError(f'{source.path} already answers the {answers}: {keyword}= cannot be given with it')
+    if not source.readable and access is Access.MEASUREMENT:
+        raise ValueError(f'{source.path} cannot be read: a write-only property can only be a control')
+    if access is Access.CONTROL and not source.writable:
+        raise ValueError(f'{source.path} cannot be written: declare it with measurement()')
+    declared = source.declared()
+    if 'values' in declared and given.get('values'):
+        raise ValueError(f'{source.path} already declares its values {declared["values"]}: '
+                         f'values= cannot be given with it')
+    if 'lo' in declared and (given.get('lo') is not None or given.get('hi') is not None):
+        raise ValueError(f'{source.path} already declares its range [{declared["lo"]}, {declared["hi"]}]: '
+                         f'lo=/hi= cannot be given with it')
+    # a write-only property (pymeasure's setting()): answered by the last value written, as get=STORED
+    bound = dict(given, get=source if source.readable else STORED)
+    if access is Access.CONTROL:
+        bound['set'] = source
+    bound.update({keyword: declared[keyword] for keyword in ('values', 'lo', 'hi') if keyword in declared})
+    if not given.get('docs') and 'docs' in declared:
+        bound['docs'] = declared['docs']
+    return bound
 
 
-def instr_set(method: Callable[[Any, Any], None], attr: str = 'controller') -> Callable[[Any, Any], None]:
-    """The ``set=``/``pre_set=``/``post_set=`` mirror of :func:`instr_get` - see there."""
-    return lambda plugin, value: method(getattr(plugin, attr), value)
+def _is_group(source: Any) -> bool:
+    """Whether *source* is several instrument paths (an iterable, or a dict naming them), not one."""
+    return not isinstance(source, (InstrumentPath, str, bytes)) and isinstance(source, (Iterable, Mapping))
+
+
+class _GroupReading:
+    """``get=`` of a measurement declared from several instrument paths: one ``DataRaw``, one array per path.
+
+    See :func:`measurement`. Not serialized, as any ``get=``.
+    """
+
+    def __init__(self, source: Iterable | Mapping, **given: Any) -> None:
+        for keyword, value in given.items():
+            if value is not None and (keyword != 'values' or value):
+                raise ValueError(f'several paths already answer the reads, as one continuous reading: '
+                                 f'{keyword}= cannot be given with them')
+        if isinstance(source, Mapping):
+            labels, paths = [str(key) for key in source], list(source.values())
+        else:
+            paths = list(source)
+            labels = None
+        if not paths:
+            raise ValueError('measurement() was given an empty group of paths')
+        for path in paths:
+            if not isinstance(path, InstrumentPath) or path.is_root:
+                raise TypeError(f'a group holds properties of the instrument, such as controller.input_A.kelvin; '
+                                f'got {path!r}')
+            if path.is_method:
+                raise TypeError(f'{path.path} is a method: a group holds properties or attributes')
+            if not path.readable:
+                raise ValueError(f'{path.path} cannot be read')
+        if len({path.path for path in paths}) != len(paths):
+            raise ValueError('a group names the same path twice')
+        self.paths = paths
+        self.labels = labels if labels is not None else _distinct_parts([path.path for path in paths])
+        self.quantity: Quantity | None = None
+
+    def __call__(self, plugin: Any) -> DataRaw:
+        arrays = []
+        for path in self.paths:
+            value = path(plugin)
+            try:
+                arrays.append(np.atleast_1d(np.asarray(value, dtype=float)))
+            except (TypeError, ValueError):
+                raise ValueError(f'{path.path}: {value!r} is not a number') from None
+        quantity = self.quantity
+        return DataRaw(quantity.name if quantity is not None else 'group', data=arrays, labels=list(self.labels),
+                       units=quantity.units if quantity is not None else '')
+
+
+def _distinct_parts(paths: list[str]) -> list[str]:
+    """Each dotted path without the segments all of them share at the start and at the end."""
+    parts = [path.split('.') for path in paths]
+    start = 0
+    while all(len(p) > start + 1 for p in parts) and len({p[start] for p in parts}) == 1:
+        start += 1
+    end = 0
+    while all(len(p) - end - 1 > start for p in parts) and len({p[-1 - end] for p in parts}) == 1:
+        end += 1
+    return ['.'.join(p[start:len(p) - end]) for p in parts]
 
 
 def _shape_of(shape: tuple[int | None, ...] | DataDim) -> tuple[int | None, ...]:
@@ -789,8 +908,9 @@ class Capabilities:
         if duplicates:
             raise ValueError(f'quantity names must be unique, duplicated: {duplicates}')
         # get=STORED answers a read from the quantity's own attribute; a string on
-        # get/set/pre_set/post_set is sugar for calling a plugin method by name instead of writing a
-        # one-line lambda just to forward to it - both resolved here into plain callables.
+        # get/set/pre_set/post_set or on an action's callback is sugar for calling a plugin method by
+        # name instead of writing a one-line lambda just to forward to it - all resolved here into
+        # plain callables.
         for quantity in self.measurements + self.controls:
             if quantity.get is STORED:
                 quantity.get = lambda plugin, name=quantity.name: getattr(plugin, name)
@@ -802,6 +922,10 @@ class Capabilities:
                 quantity.pre_set = lambda plugin, value, method=quantity.pre_set: getattr(plugin, method)(value)
             if isinstance(quantity.post_set, str):
                 quantity.post_set = lambda plugin, value, method=quantity.post_set: getattr(plugin, method)(value)
+            for name, action in quantity.actions.items():
+                if isinstance(action.callback, str):  # a new Action: the declaration's own keeps the string
+                    quantity.actions[name] = replace(
+                        action, callback=lambda plugin, *args, method=action.callback: getattr(plugin, method)(*args))
         measured = {q.name for q in self.measurements}
         controlled = {q.name for q in self.controls}
         readback_owner: dict[str, str] = {}
@@ -976,6 +1100,10 @@ def check_device_class(plugin_class: type) -> None:
             method = getattr(quantity, keyword)
             if isinstance(method, str) and not callable(getattr(plugin_class, method, None)):
                 problems.append(f'{name}: {keyword}={method!r} is not a method of the class')
+        for action_name, action in quantity.actions.items():
+            if isinstance(action.callback, str) and not callable(getattr(plugin_class, action.callback, None)):
+                problems.append(f'{name}: action {action_name!r} callback {action.callback!r} is not a method '
+                                f'of the class')
     caps = Capabilities.from_device(plugin_class)
     polled = [q.name for q in caps.measurements if q.get is None and not q.push]
     if polled and not callable(getattr(plugin_class, 'read', None)):

@@ -317,36 +317,84 @@ pymeasure's own - reach into the property object's `fget`/`fset` instead of a me
 standard Python - no PyMoDAQ-specific magic involved).
 
 **Same name, or composed rather than inherited (one plugin holding several instrument instances,
-or simply not wanting to tie the plugin's own lifecycle to the driver's): compose, and redirect
-`self` with `instr_get`/`instr_set` (`capabilities.py`) - still passing the real method, not a
-bridge method per quantity:**
+or simply not wanting to tie the plugin's own lifecycle to the driver's): compose, name the driver
+once with `instrument()` (`instrument_paths.py`), and reach its attributes as attribute access:**
 
 ```python
-from pymodaq.devices import control, instr_get, instr_set
+from pymodaq.devices import control, instrument, measurement
 
-class MySpectrometer:
-    controller: MyInstr  # type hint only, for IDE autocompletion on self.controller.<method> -
-                          # the same name and the same trick ini_stage/ini_detector already use
+class LakeShore340:
+    controller = instrument(LakeShore340Driver)   # self.controller, assigned in open()
 
     def open(self, settings):
-        self.controller = MyInstr(resource_name)  # assigned here, not __init__ - see below
+        self.controller = LakeShore340Driver(settings['com_port'])
 
-    trigger = control(values=['internal', 'external'],
-                       get=instr_get(MyInstr.get_trigger), set=instr_set(MyInstr.set_trigger))
+    setpoint = control(controller.output_1.setpoint, units='K', lo=0)   # a pymeasure property
+    heater_range = control(controller.output_1.heater_range)            # values from the driver
+    heater_output = measurement(controller.output_1.output, units='%')
+    trigger = control(get=controller.get_trigger, set=controller.set_trigger)   # two methods
 ```
 
-`instr_get(method, attr='controller')`/`instr_set(method, attr='controller')` default to
-`'controller'` to match that same old-style convention; pass `attr=` to override it for a
-differently-named attribute, or for a plugin composing more than one instrument. *`method`* has to
-be the driver class's own method, referenced directly as above (`MyInstr.get_trigger`) - **never**
-`self.controller.get_trigger`: `control()`/`measurement()` run in the class body, before any
-instance (and so `self`) exists at all, so there is nothing for `self` to refer to at that point.
-`instr_get`/`instr_set` only resolve `attr` against the real instance later, inside the lambda they
-return, when the device thread actually calls it - which is always well after `open()` has
-already run, so assigning `self.controller` there rather than in `__init__` (same timing as
-`ini_stage`/`ini_detector`) is not just safe, it is the expected shape.
+`controller.output_1.setpoint` is an `InstrumentPath`, not a value. It is walked on the classes when
+the class body runs - into a pymeasure `ChannelCreator`'s channel class, a `MultiChannelCreator`'s
+channel by its name (`ch_A`), or the class an annotation names (`axis: Axis`, for an attribute the
+driver creates in its own `__init__`; a string annotation is resolved from the driver's module, and one
+that cannot be is still read and written, but not walked into) - so a name the class does not have
+raises `AttributeError` at import, not at the first read. Called by the device
+thread, after `open()`, it reads `self.controller.output_1.setpoint`, or writes it, or calls a method
+with the value, the way `get=`/`set=` call any callable: `path(plugin)`, `path(plugin, value)`.
 
-`plugin.controller` (the driver's own state) and `plugin.trigger` (PyMoDAQ's unconditional storage,
+Given as the **first argument** of `control()`/`measurement()`, a property (or an annotated attribute)
+answers the reads, and a control's writes too: `get=`/`set=` (and `pre_set=`/`post_set=`, `setting=`)
+cannot be given with it. A pymeasure property also gives what it already declares
+(`InstrumentPath.declared`): `values` from a `map_values` dict or list or a discrete-set validator
+(`joined_validators` of discrete sets included), `lo`/`hi` from a range validator (`strict_discrete_range`
+too, without its step), `docs` from its docstring, and whether it can be read or written at all: a
+pymeasure `measurement` cannot be a `control`, and a write-only `setting` is a control read as with
+`get=STORED`, the last value written. A `dynamic=True` property uses what its class sets
+(`voltage_values = (0, 60)` in a model's subclass), not what an instance sets at run time. Like `setting=`, a domain is declared once: `values=`/`lo=`/`hi=`
+raise when the property declares them, and are declared as usual when it does not (`lo=0` on
+`setpoint` above). A reply pymeasure could not cast to the property's number (it keeps it as a string,
+e.g. an empty reply) raises instead of reaching the GUI as a string. All of it ends up in the fields a
+`Quantity` already has; nothing new is stored or serialized.
+
+The pymeasure part reads the default arguments pymeasure (0.16) gives the getter and setter of its
+properties, not a public API: a property without them (a plain Python one, or a pymeasure version that
+changed them) gives no values, range or docs, and those are declared on the quantity.
+`tests/control_modules/devices/test_instrument_paths.py` checks it against the real pymeasure when
+installed. Run over all of pymeasure 0.16 (200 instrument classes, 2026-12-23), every property builds a
+quantity; of the 3382 writable ones with a validator, 2659 give their values or range. The others are a
+discrete set joined with a range (`MIN`/`MAX` or a number), values an instance sets at run time, or a
+validator of the driver's own. A `MultiChannelCreator`'s channels are reached by the name pymeasure
+gives them on the instance, prefix and id (`controller.ch_A`).
+
+**Several paths in one measurement.** Readings that belong together (a temperature controller's
+inputs, a meter's channels) are one quantity when `measurement()` is given an iterable of paths, or a
+dict naming them:
+
+```python
+temperatures = measurement([controller.input_A.kelvin, controller.input_B.kelvin], units='K')
+temperatures = measurement({'sample': controller.input_A.kelvin, 'shield': controller.input_B.kelvin},
+                           units='K')
+temperatures = measurement([channel.kelvin for channel in (controller.input_A, controller.input_B)],
+                           units='K')
+```
+
+A read reads each path in turn and returns one `DataRaw`, one array per path (one plot, one curve
+each, as for any `get=` returning a `DataRaw`, section 6). Curves are labelled by the dict's keys, or
+by the segments where the paths differ (`input_A`, `input_B`; `voltage`, `current` for two properties of
+one channel). A group shares `units`, has no `values`, cannot be a `control()` (a write would have no
+single target), and is read on its own (`get=`), not through `read()`. In a comprehension, the class
+body's names are only seen in the first `for` clause - Python's own scoping rule for class bodies - so
+iterate over paths (third form), not over names looked up on `controller`. Readings that share one
+query, or that settings choose (the LakeShore 340's unit and ticked inputs), still belong in `read()`.
+
+`instrument(cls)` is typed as returning a *cls* instance, so an IDE completes `controller.output_1.` in
+the class body and `self.controller.` in the methods; reading `self.controller` before `open()`
+assigned it raises an `AttributeError` saying so. Its attribute name comes from the class body
+(`controller = ...`), so `instrument(cls, attr=...)` is only needed for a path not assigned there.
+
+`plugin.controller` (the driver's own state) and `plugin.setpoint` (PyMoDAQ's unconditional storage,
 section 5 above) are two different attributes on two different objects, so there's nothing left to
 collide.
 
@@ -356,10 +404,12 @@ skip naming `get=`/`set=` at all - was considered and rejected: it only pays for
 when the driver's own attribute name matches the PyMoDAQ quantity name exactly, it would need a
 real decision about whether a proxied write still also does the unconditional storage step (two
 copies of the value that could drift) and how it interacts with `pre_set=`/`post_set=`'s
-exclusivity with `set=`, and `instr_get`/`instr_set` above already get the same ergonomics with no
-new `Quantity` field to maintain - consistent with `attr=` and `curves=`, both added and then
-removed earlier in this same review once an explicit form proved just as clear with nothing
-left to keep in sync.
+exclusivity with `set=`, and a new `Quantity` field to maintain - consistent with `attr=` and
+`curves=`, both added and then removed earlier in this same review once an explicit form proved just
+as clear with nothing left to keep in sync. The path form above names the driver's attribute
+explicitly, keeps the storage step as it is, and resolves into `get`/`set` and the domain fields; it
+replaced `instr_get`/`instr_set`, which reached one attribute deep only (`getattr(plugin, attr)`) and
+so could not bind a quantity to a property of a sub-object such as a pymeasure channel.
 
 ## 6. Reading one channel
 
@@ -526,11 +576,6 @@ fake_stage = "pymodaq_plugins_mock.devices.stage:FakeStage"
 - Instance capabilities (`self.capabilities`, set after `open()`) reach `Controller` but are only
   stored, never acted on - no live-refresh path for a new quantity appearing, or an existing one's
   `units`/`shape`/values changing after `open()`.
-- `instr_get`/`instr_set` reach only one attribute deep (`getattr(plugin, attr)`), so they can't bind a
-  quantity to a property of a sub-object, such as a pymeasure channel
-  (`self.controller.output_1.setpoint`). Such a plugin needs a `_read_x`/`_write_x` method pair per
-  control that only forwards, or a helper of its own. Possible fix: accept a dotted path to the
-  property, returning both `get=` and `set=`. Found while porting the LakeShore 340 plugin.
 - Nothing here has run against real hardware yet; `pymodaq_plugins_mock`-backed plugins only.
 - This file lives here, next to the code it describes, deliberately - the design is still moving
   through review. Once it settles and merges, the plugin-authoring parts of it (declaring

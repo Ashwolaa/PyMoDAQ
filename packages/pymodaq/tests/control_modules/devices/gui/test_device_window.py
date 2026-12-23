@@ -10,6 +10,7 @@ from qtpy.QtCore import Property, Qt, Signal
 
 from pymodaq.control_modules.devices import controller
 from pymodaq.control_modules.devices.capabilities import STORED, Action, control, measurement
+from pymodaq.control_modules.devices.instrument_paths import instrument
 from pymodaq.control_modules.devices.controller import SETTLE_POLL_MS
 from pymodaq.control_modules.devices.gui.device_window import (
     DeviceWindow, SLIDER_WIDTH, DEFAULT_GRAB_PERIOD_MS, _viewer_type)
@@ -65,6 +66,22 @@ class Camera:
 
     def write(self, name, value):
         self.written.append((name, value))
+
+
+class _Sensor:
+    kelvin: float
+
+    def __init__(self, kelvin):
+        self.kelvin = kelvin
+
+
+class _TwoInputs:
+    """A driver whose inputs are created in __init__: reached through its annotations, strings here."""
+    input_A: _Sensor
+    input_B: _Sensor
+
+    def __init__(self):
+        self.input_A, self.input_B = _Sensor(296.6), _Sensor(4.21)
 
 
 @pytest.fixture
@@ -337,6 +354,23 @@ class TestViews:
         display = widget._displays['inputs']
         qtbot.waitUntil(lambda: display.text() != '-', timeout=2000)
         assert display.text() == ''
+        assert display.toolTip() == '2 channels (input_A, input_B), each a scalar'
+        widget.release()
+
+    def test_a_group_of_instrument_paths_is_one_multi_channel_reading(self, registry, qtbot):
+        """measurement([...]) of two drivers' attributes: read through the device thread as one reading"""
+        class Inputs(Camera):
+            controller = instrument(_TwoInputs)
+            inputs = measurement([controller.input_A.kelvin, controller.input_B.kelvin], units='K')
+
+            def open(self, settings):
+                super().open(settings)
+                self.controller = _TwoInputs()
+
+        widget = make_module(registry, qtbot, Inputs, 28, initialize=True)
+        widget.get_action('inputs_read').trigger()
+        display = widget._displays['inputs']
+        qtbot.waitUntil(lambda: display.text() != '-', timeout=2000)
         assert display.toolTip() == '2 channels (input_A, input_B), each a scalar'
         widget.release()
 

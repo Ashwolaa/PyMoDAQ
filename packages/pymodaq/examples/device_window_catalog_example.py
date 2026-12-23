@@ -63,10 +63,10 @@ What to try, and what each one is for:
 - beam_shutter: the composed equivalent of ``aux_relay`` - ``_ShutterDriver`` is held as
   ``self.controller`` (assigned in ``open()``, not ``__init__`` - the same timing the old-style
   ``ini_stage``/``ini_detector`` already use) rather than inherited, for a plugin that shouldn't tie
-  its own lifecycle to the driver's, or that composes more than one instrument. Bridged with
-  ``instr_get``/``instr_set`` (``capabilities.py``) instead of a one-line bridge method per
-  quantity: still the real ``_ShutterDriver.get_shutter``/``.set_shutter`` passed by reference, just
-  redirected to ``self.controller`` instead of ``self``.
+  its own lifecycle to the driver's, or that composes more than one instrument. Named once in the
+  class body, ``controller = instrument(_ShutterDriver)``, then ``get=controller.get_shutter``/
+  ``set=controller.set_shutter``: the driver's own methods, called on ``self.controller`` instead of
+  ``self``, with no bridge method per quantity (see ``instrument_paths.py``).
 - operating_mode: a control with ``setting='operating_mode'`` alone - no ``get=``/``set=``, both
   answered by the matching settings entry directly, and its two choices (``values=``) derived from
   that entry's own ``limits``, not declared a second time. Editing it from either the toolbar or the
@@ -101,7 +101,7 @@ from pymodaq_gui.qt_utils import mkQApp
 from pymodaq_gui.utils.shared_ui import SharedUI
 from qtpy.QtCore import QTimer
 
-from pymodaq.devices import STORED, control, instr_get, instr_set, measurement
+from pymodaq.devices import STORED, control, instrument, measurement
 from pymodaq.control_modules.devices.gui.device_window import DeviceWindow
 from pymodaq.control_modules.devices.device_registry import DeviceKey
 
@@ -172,7 +172,7 @@ class CatalogDevice(_RelayDriver):
         ]},
     ]
 
-    controller: _ShutterDriver  # type hint only, for IDE autocompletion - assigned in open() below
+    controller = instrument(_ShutterDriver)  # the driver, assigned in open() below
 
     calibration_offset = control(units='dB', lo=-20, hi=20, label='Calibration offset',
                                  docs='Write dispatch: set=\'_apply_offset\' (string sugar)',
@@ -205,9 +205,8 @@ class CatalogDevice(_RelayDriver):
                              'directly, no bridge code',
                         get=_RelayDriver.get_relay, set=_RelayDriver.set_relay)
     beam_shutter = control(values=['open', 'closed'], label='Beam shutter',
-                           docs='Composed driver (self.controller): get=/set= via instr_get/instr_set',
-                           get=instr_get(_ShutterDriver.get_shutter),
-                           set=instr_set(_ShutterDriver.set_shutter))
+                           docs='Composed driver (self.controller): get=/set= name its methods',
+                           get=controller.get_shutter, set=controller.set_shutter)
     operating_mode = control(setting='operating_mode', label='Operating mode',
                              docs='setting= alone: both read and write answered by the matching '
                                   'settings entry, its values= derived from that entry\'s own limits',
@@ -238,8 +237,8 @@ class CatalogDevice(_RelayDriver):
         self._start = time.monotonic()
         self._stage_last_update = time.monotonic()
         # Assigned here, not __init__ - the same timing as the old-style ini_stage/ini_detector.
-        # instr_get/instr_set only look this up when a read/write actually happens, always after
-        # open() has already returned, so there is no ordering problem.
+        # get=controller.get_shutter only looks it up when a read/write actually happens, always
+        # after open() has already returned, so there is no ordering problem.
         self.controller = _ShutterDriver()
         # Kept for _discover_calibrate_mode/_advance_pid below - the plugin's own route to its
         # settings tree, the same reference setting=/get=/set= never need since DeviceThread

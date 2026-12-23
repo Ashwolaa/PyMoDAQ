@@ -9,7 +9,7 @@
 The code lives in :mod:`pymodaq.control_modules.devices`; this module only gives it a short, stable path.
 """
 from pymodaq.control_modules.devices.capabilities import (
-    STORED, Access, Action, Capabilities, Domain, control, instr_get, instr_set, measurement)
+    STORED, Access, Action, Capabilities, Domain, control, instrument, measurement)
 
-__all__ = ['control', 'measurement', 'Action', 'STORED', 'instr_get', 'instr_set', 'Access', 'Domain',
+__all__ = ['control', 'measurement', 'Action', 'STORED', 'instrument', 'Access', 'Domain',
            'Capabilities']
