@@ -5,7 +5,7 @@ One ``DeviceThread`` lives in a dedicated ``QThread`` (see
 Requests from GUI subscribers arrive as queued slot calls, so the plugin is never
 called from two threads at once.
 
-Plugins use the new API: ``open(settings)``, ``close()``, ``read(names, fresh)``,
+Plugins use the new API: ``open(settings)``, ``close()``, ``read(names)``,
 ``write(name, value)`` and optionally ``commit_settings(param)``.  Legacy
 ``DAQ_Move_base`` / ``DAQ_Viewer_base`` plugins are handled by the existing modules
 and are not run in this thread.
@@ -19,10 +19,11 @@ import copy
 import functools
 import threading
 import time
+from collections.abc import Mapping
 from typing import Any, Callable
 
 from pymodaq.control_modules.devices.capabilities import Access, Capabilities, Quantity, apply_write
-from pymodaq.control_modules.devices.setting_domain import changes_the_domain, follow_setting, quantity_for_setting
+from pymodaq.control_modules.devices.setting_domain import changes_the_domain, follow_setting, quantity_backed_by
 from pymodaq.control_modules.devices.subscription import Subscription
 from pymodaq_gui.parameter.utils import apply_param_change, get_param_from_name, serialize_child_added
 from pymodaq_utils.logger import set_logger, get_module_name
@@ -40,6 +41,15 @@ def make_plugin_settings(plugin_class: type, params_state: dict | None = None) -
     if params_state is not None:
         settings.restoreState(params_state, addChildren=False, removeChildren=False)
     return settings
+
+
+def reading_of(answer: Any, name: str) -> object:
+    """*name*'s reading in what a plugin's ``read(names)`` answered: a dict ``{name: reading}``, or anything with
+    ``get_data_from_name`` (a ``DataToExport``). Raises LookupError when it holds none for *name*."""
+    reading = answer.get(name) if isinstance(answer, Mapping) else answer.get_data_from_name(name)
+    if reading is None:
+        raise LookupError(f'read() gave no reading for {name!r}')
+    return reading
 
 
 def _when_open(method: Callable) -> Callable:
@@ -303,7 +313,7 @@ class DeviceThread(QObject):
         checked against the range the setting has now (see :func:`~.setting_domain.follow_setting`)"""
         if not changes_the_domain(change, data):
             return
-        quantity = quantity_for_setting(self._caps.quantities, param.name())
+        quantity = quantity_backed_by(self._caps.quantities, param.name())
         if quantity is not None:
             follow_setting(quantity, param, suffix_changed=change == 'options' and 'suffix' in data)
 
@@ -424,8 +434,7 @@ class DeviceThread(QObject):
         getter = self._get_of.get(channel)
         if getter is not None:
             return getter(self._plugin)
-        dte = self._plugin.read(names=[channel], fresh=True)
-        return dte.get_data_from_name(channel)
+        return reading_of(self._plugin.read(names=[channel]), channel)
 
     def _send(self, sub: Subscription, data: object, read_time: float) -> None:
         if not sub.try_claim():
@@ -514,10 +523,10 @@ class DeviceThread(QObject):
                    if channel not in self._get_of and channel not in self._setting_of]
         readings: dict[str, object] = {}
         errors: dict[str, str] = {}
-        dte = None
+        answer = None
         if batched:
             try:
-                dte = self._plugin.read(names=batched, fresh=True)
+                answer = self._plugin.read(names=batched)
             except Exception as exc:
                 logger.exception(f'batched read of {batched} failed')
                 errors.update({channel: str(exc) for channel in batched})
@@ -526,7 +535,7 @@ class DeviceThread(QObject):
                 continue
             try:
                 if channel in batched:
-                    readings[channel] = dte.get_data_from_name(channel)
+                    readings[channel] = reading_of(answer, channel)
                 else:
                     readings[channel] = self._read_channel(channel)
             except Exception as exc:

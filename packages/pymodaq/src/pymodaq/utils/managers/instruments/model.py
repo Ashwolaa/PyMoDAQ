@@ -85,8 +85,8 @@ def quantity_role(quantity) -> Role:
 
 
 def quantity_label(quantity) -> str:
-    """The text shown for a quantity: its label, or its name"""
-    return quantity.label or quantity.name
+    """The text shown for a quantity: its label, its name made readable if it was given none"""
+    return quantity.label
 
 
 @dataclass(eq=False)

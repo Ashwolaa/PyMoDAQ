@@ -31,16 +31,6 @@ from pymodaq.control_modules.devices.gui.device_window import DeviceWindow
 from pymodaq.control_modules.devices.device_registry import DeviceKey
 
 
-class _Reading:
-    """Stands in for DataToExport: one array per requested channel."""
-
-    def __init__(self, arrays):
-        self._arrays = arrays
-
-    def get_data_from_name(self, name):
-        return self._arrays[name]
-
-
 class FakeHeater:
     """A single control and a single measurement: the smallest useful plugin.
 
@@ -51,8 +41,8 @@ class FakeHeater:
     same idea the stage example uses for three axes at once.
     """
 
-    target = control(units='C', lo=0, hi=100, label='Target')
-    temperature = measurement(units='C', label='Temperature')
+    target = control(units='C', lo=0, hi=100)
+    temperature = measurement(units='C')
 
     def __init__(self):
         self._target = 20.0
@@ -72,9 +62,9 @@ class FakeHeater:
         self._last_update = now
         self._temperature += (self._target - self._temperature) * min(1.0, elapsed / 3)
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         self._advance()
-        return _Reading({'temperature': np.array([self._temperature])})
+        return {'temperature': np.array([self._temperature])}
 
     def write(self, name, value):
         self._target = float(value)

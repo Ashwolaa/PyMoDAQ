@@ -44,16 +44,6 @@ from pymodaq.control_modules.devices.gui.device_window import DeviceWindow
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 
 
-class _Reading:
-    """Stands in for DataToExport: one array per requested channel."""
-
-    def __init__(self, arrays):
-        self._arrays = arrays
-
-    def get_data_from_name(self, name):
-        return self._arrays[name]
-
-
 class FakeSpectrometer:
     """A plugin with the new-style API: declarations, open/close and read.
 
@@ -89,12 +79,12 @@ class FakeSpectrometer:
          'tip': 'Number of reads averaged into the spectrum; turned off above 500 ms exposure'},
     ]
 
-    spectrum = measurement(units='counts', shape=(256,), label='Spectrum', docs='Replaced on each read')
+    spectrum = measurement(units='counts', shape=(256,), docs='Replaced on each read')
     temperature = measurement(units='K', label='Sensor temperature', docs='Sensor temperature',
                               get='_read_temperature')
     status = measurement(values=['idle', 'running'], label='Device state', docs='Device state',
                          get='_read_status')
-    exposure = control(units='ms', lo=1, hi=1000, label='Exposure', docs='Exposure time',
+    exposure = control(units='ms', lo=1, hi=1000, docs='Exposure time',
                       get=STORED, post_set='_clamp_averaging')
     trigger = control(values=['internal', 'external'], label='Trigger source', docs='Trigger source',
                       get=STORED)
@@ -120,7 +110,7 @@ class FakeSpectrometer:
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         arrays = {}
         for name in names:
             if name == 'spectrum':
@@ -130,7 +120,7 @@ class FakeSpectrometer:
                 # Real averaging: the shape stays put, only the noise shrinks, by 1 / sqrt(N).
                 noise_std = (1.5 / 10) / np.sqrt(max(self._averaging, 1))
                 arrays[name] = signal + np.random.normal(0, noise_std, size=256)
-        return _Reading(arrays)
+        return arrays
 
     def _read_temperature(self):
         return np.array([293.1 + 0.5 * np.sin(self._elapsed())])

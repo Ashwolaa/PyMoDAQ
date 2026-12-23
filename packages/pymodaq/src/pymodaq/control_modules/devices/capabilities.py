@@ -22,6 +22,7 @@ Either access can have either domain: a discrete measurement is a status readbac
 from __future__ import annotations
 
 import copy
+import numbers
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
@@ -35,7 +36,7 @@ from pymodaq_data.data import DataDim, DataRaw
 from pymodaq.control_modules.devices.instrument_paths import InstrumentPath, instrument
 from pymodaq.control_modules.devices.setting_domain import (
     count_param_entries, derive_setting_domain, find_param_entry, in_domain, param_resolves_a_domain,
-    quantity_for_setting)
+    quantity_backed_by)
 
 
 __all__ = [
@@ -51,7 +52,7 @@ __all__ = [
     'measurement',
     'control',
     'instrument',
-    'quantity_for_setting',
+    'quantity_backed_by',
     'toolbar_widgets',
     'UI_WIDGETS',
 ]
@@ -207,7 +208,7 @@ class Quantity:
         units: str = '',
         label: str = '',
         dtype: str = 'float64',
-        shape: tuple[int | None, ...] | DataDim = (1,),
+        shape: tuple[int | None, ...] = (1,),
         lo: float | None = None,
         hi: float | None = None,
         epsilon: float = 0.0,
@@ -232,7 +233,7 @@ class Quantity:
     ) -> None:
         self.access = Access(access)
         self.units = units
-        self.label = label
+        self._label = label  # '' leaves it to the name, see the label property
         self.dtype = dtype
         self.shape = _shape_of(shape)
         self.lo = lo
@@ -377,6 +378,16 @@ class Quantity:
         instance.__dict__[self.name] = value
 
     @property
+    def label(self) -> str:
+        """The text naming the quantity to the user: the label it was given, else its name made readable
+        (``heater_output``: "Heater output")."""
+        return self._label or (self.name or '').replace('_', ' ').capitalize()
+
+    @label.setter
+    def label(self, label: str) -> None:
+        self._label = label
+
+    @property
     def domain(self) -> Domain:
         return Domain.DISCRETE if self.values else Domain.CONTINUOUS
 
@@ -401,7 +412,7 @@ class Quantity:
             'access': self.access.value,
             'domain': self.domain.value,
             'units': self.units,
-            'label': self.label,
+            'label': self._label,
             'readback': self.readback,
             'merge_into': self.merge_into,
             'dtype': self.dtype,
@@ -455,7 +466,7 @@ def measurement(
     units: str = '',
     label: str = '',
     dtype: str = 'float64',
-    shape: tuple[int | None, ...] | DataDim = (1,),
+    shape: tuple[int | None, ...] = (1,),
     values: tuple | list = (),
     docs: str = '',
     ui_add: tuple | list = (),
@@ -489,13 +500,13 @@ def measurement(
     ``push=True`` means the plugin sends its readings with ``push_reading`` instead of being polled.
 
     ``setting=<name>`` means this quantity's value lives in the plugin's own settings tree, at the
-    entry named *name* (found by leaf name - see ``hardware/README.md``, "setting="), instead of a
+    entry named *name* (found by leaf name - see ``devices/README.md``, "setting="), instead of a
     plugin attribute; ``DeviceThread`` reads the ``Parameter`` directly, so ``get=`` isn't needed
     and raises if given. Also implies ``push=True`` - the settings-tree listener already fires on
     every real change - so an explicit ``push=`` alongside it raises too.
 
     ``get``, when given, answers a read of this quantity on its own: ``get(plugin)`` returns the value,
-    instead of going through ``read(names, fresh)``. A single-channel read (Read, Snap, a one-shot
+    instead of going through ``read(names)``. A single-channel read (Read, Snap, a one-shot
     subscription) always uses it. A periodic read groups it with other channels sharing the same period
     only for channels without their own ``get``; channels with one are read individually, so declaring
     it opts a channel out of the plugin's batching.
@@ -519,10 +530,7 @@ def measurement(
 
     ``shape`` is a tuple of sizes, ``None`` for a size not known in advance: ``(1,)`` (the default)
     for a scalar, ``(1024,)`` or ``(None,)`` for a spectrum, ``(480, 640)`` for an image. Only the
-    number of dimensions is used so far (see :attr:`Quantity.dim`), so a
-    :class:`~pymodaq_data.data.DataDim` is accepted too: ``shape=DataDim.Data1D`` is
-    ``shape=(None,)``, ``Data0D`` is ``(1,)`` and ``Data2D`` is ``(None, None)``. ``DataND`` is
-    rejected: it doesn't say how many dimensions.
+    number of dimensions is used so far (see :attr:`Quantity.dim`).
 
     ``actions`` adds a button per entry, same as on :func:`control` (see there for the full shape,
     including ``checkable`` and ``button=False``): a measurement can trigger a plugin-side operation
@@ -605,7 +613,9 @@ def control(
     whose two values read better as on/off than as a labelled list (e.g. ``values=['disabled',
     'enabled']``). It replaces the default outright, rather than adding alongside it - unlike
     ``ui_add``/``ui_remove`` below, which are for additive companion widgets, never the representation
-    itself.
+    itself. A row has one representation and any number of companions: ``widget='toggle'`` shows a
+    toggle *instead of* the dropdown; ``ui_add=('slider',)`` shows a slider *next to* the spinbox, which
+    stays.
 
     ``widget_class`` substitutes the Qt class :mod:`~pymodaq.control_modules.devices.gui.device_window` builds for
     this control's representation (the ``value`` spinbox, or the ``selector``/``toggle`` a discrete
@@ -664,7 +674,7 @@ def control(
 
     ``setting=<name>`` means this control's value - read and write - lives in that settings entry
     instead of a plugin attribute: a toolbar write, a Settings-dock edit, or the plugin changing it
-    internally all keep each other in sync (see ``hardware/README.md``, "setting="). Mutually
+    internally all keep each other in sync (see ``devices/README.md``, "setting="). Mutually
     exclusive with ``get=``/``set=``/``pre_set=``/``post_set=``/``values=``/``lo=``/``hi=`` - fully
     derived from the entry's own type and limits. Can still have a real ``readback=``/``epsilon=``:
     the setpoint's storage and the device's physical response lag are unrelated.
@@ -690,7 +700,7 @@ def control(
 
     ``timeout`` is how many seconds a write (and a read) of this control may take before it fails,
     instead of the ``write_timeout_s``/``read_timeout_s`` config defaults. ``settle_timeout`` is how
-    long a write may take to settle (see ``hardware/README.md``, "Settling"), instead of
+    long a write may take to settle (see ``devices/README.md``, "Settling"), instead of
     ``settle_timeout_s``: e.g. ``settle_timeout=60`` for a slow translation stage.
     """
     if source is not None:
@@ -817,16 +827,11 @@ def _distinct_parts(paths: list[str]) -> list[str]:
     return ['.'.join(p[start:len(p) - end]) for p in parts]
 
 
-def _shape_of(shape: tuple[int | None, ...] | DataDim) -> tuple[int | None, ...]:
-    """*shape* as a tuple of sizes; a ``DataDim`` becomes its number of dimensions, sizes unknown."""
-    if isinstance(shape, DataDim):
-        if shape is DataDim.DataND:
-            raise ValueError('shape=DataDim.DataND does not say how many dimensions: give a tuple, '
-                             'e.g. shape=(None, None, None)')
-        # not a dict lookup: BaseEnum defines __eq__ without __hash__, so a DataDim isn't hashable
-        if shape is DataDim.Data0D:
-            return (1,)
-        return (None,) if shape is DataDim.Data1D else (None, None)
+def _shape_of(shape: tuple[int | None, ...]) -> tuple[int | None, ...]:
+    """*shape* as a tuple of sizes, None for a size not known in advance."""
+    if isinstance(shape, DataDim) or not all(size is None or isinstance(size, numbers.Integral) for size in shape):
+        raise ValueError(f'shape= is a tuple of sizes, None for an unknown one (e.g. (None,) for a spectrum), '
+                         f'got {shape!r}')
     return tuple(shape)
 
 
@@ -857,7 +862,7 @@ def _readback_of(control: Quantity, params: list) -> Quantity:
     """
     setting = control.readback if param_resolves_a_domain(params, control.readback) else None
     readback = Quantity(Access.MEASUREMENT, units=control.units,
-                        label=f'{control.label} readback' if control.label else '',
+                        label=f'{control._label} readback' if control._label else '',
                         dtype=control.dtype, shape=control.shape,
                         values=() if setting else control.values,
                         setting=setting, push=bool(setting))
@@ -1049,12 +1054,6 @@ class Capabilities:
             if quantity.name == name:
                 return quantity
         raise ValueError(f'no quantity {name!r}')
-
-    def has_measurements(self) -> bool:
-        return bool(self.measurements)
-
-    def has_controls(self) -> bool:
-        return bool(self.controls)
 
     def rows(self) -> tuple[list[Quantity], dict[str, list[Quantity]]]:
         """The quantities that get a row of their own, in declaration order (measurements first), and

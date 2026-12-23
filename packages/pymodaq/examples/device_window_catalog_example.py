@@ -58,7 +58,7 @@ What to try, and what each one is for:
   (``_RelayDriver.get_relay``/``.set_relay``), no bridge method, because
   ``get=`` already accepts any callable and ``plugin`` *is* a ``_RelayDriver`` once inherited. Works
   with zero wrapper code specifically because ``get_relay``/``set_relay`` don't share the quantity's
-  own name (``aux_relay``) - see ``hardware/README.md``, "Wrapping an existing instrument object,"
+  own name (``aux_relay``) - see ``devices/README.md``, "Wrapping an existing instrument object,"
   for the same-name case this doesn't cover.
 - beam_shutter: the composed equivalent of ``aux_relay`` - ``_ShutterDriver`` is held as
   ``self.controller`` (assigned in ``open()``, not ``__init__`` - the same timing the old-style
@@ -106,21 +106,11 @@ from pymodaq.control_modules.devices.gui.device_window import DeviceWindow
 from pymodaq.control_modules.devices.device_registry import DeviceKey
 
 
-class _Reading:
-    """Stands in for DataToExport: one array per requested channel."""
-
-    def __init__(self, arrays):
-        self._arrays = arrays
-
-    def get_data_from_name(self, name):
-        return self._arrays[name]
-
-
 def _stop_stage(plugin) -> float:
-    """``stop=`` takes a real callable, not the string sugar ``get=``/``set=``/``pre_set=``/
-    ``post_set=`` have - so this is a plain function taking ``plugin`` explicitly, the same shape
-    the stage example's own ``stop_axis`` closure uses, not a bound method. Freezes ``stage_target``
-    where the axis currently is, like a real motor's stop. Returning the new target lets the GUI
+    """``stop=`` takes a callable, as here (a plain function taking ``plugin``, the shape of the stage
+    example's own ``stop_axis`` closure), or a method name like ``get=``/``set=`` (``stop='_stop'``, as the
+    LakeShore 340 plugin does). Freezes ``stage_target`` where the axis currently is, like a real
+    motor's stop. Returning the new target lets the GUI
     show it too, instead of silently freezing it only on the plugin's side.
     """
     plugin._advance_stage()
@@ -131,7 +121,7 @@ def _stop_stage(plugin) -> float:
 class _RelayDriver:
     """A real driver, inherited by ``CatalogDevice`` below for ``aux_relay`` - no PyMoDAQ import,
     reusable on its own. ``get_relay``/``set_relay`` don't share ``aux_relay``'s own name, so
-    there's nothing to shadow by inheriting this directly (see ``hardware/README.md``).
+    there's nothing to shadow by inheriting this directly (see ``devices/README.md``).
     """
 
     def get_relay(self) -> str:
@@ -174,40 +164,40 @@ class CatalogDevice(_RelayDriver):
 
     controller = instrument(_ShutterDriver)  # the driver, assigned in open() below
 
-    calibration_offset = control(units='dB', lo=-20, hi=20, label='Calibration offset',
+    calibration_offset = control(units='dB', lo=-20, hi=20,
                                  docs='Write dispatch: set=\'_apply_offset\' (string sugar)',
                                  set='_apply_offset')
-    safety_limit = control(units='V', lo=0, hi=12, label='Safety limit',
+    safety_limit = control(units='V', lo=0, hi=12,
                            docs='pre_set alone: rejects above 10 V, nothing else',
                            pre_set='_check_safety')
-    heater_power = control(units='W', lo=0, hi=500, label='Heater power',
+    heater_power = control(units='W', lo=0, hi=500,
                            docs='pre_set and post_set together',
                            pre_set='_check_power_range', post_set='_log_power_change')
-    gain = measurement(units='dB', label='Gain', docs='get= a real lambda, not True/string sugar',
+    gain = measurement(units='dB', docs='get= a real lambda, not True/string sugar',
                        get=lambda plugin: np.array([20 * np.log10(max(plugin._raw_amplitude(), 1e-9))]))
-    setpoint = control(units='V', lo=-10, hi=10, label='Setpoint',
+    setpoint = control(units='V', lo=-10, hi=10,
                        docs='get=STORED: a read answers the last value written, no device access',
                        get=STORED)
-    stage_target = control(units='mm', lo=0, hi=50, epsilon=0.05, label='Stage target',
+    stage_target = control(units='mm', lo=0, hi=50, epsilon=0.05,
                            docs='Laggy case: readback is a differently-named measurement, '
                                 'answered through read() since there is no single get= for it',
                            readback='stage_actual_position', set='_set_stage_target',
                            stop=_stop_stage)
-    stage_actual_position = measurement(units='mm', label='Stage actual position')
+    stage_actual_position = measurement(units='mm')
     channels = measurement(units='counts', shape=(64,), label='Two channels',
                            docs='get= returning a ready-made DataRaw: two channels, one Viewer1D',
                            get='_read_channels')
     frame = measurement(units='counts', shape=(32, 32), label='Camera frame',
                         docs='A plain 2D shape: Viewer2D is picked automatically, nothing else needed',
                         get='_read_frame')
-    aux_relay = control(values=['on', 'off'], label='Aux relay',
+    aux_relay = control(values=['on', 'off'],
                         docs='Inherited driver (_RelayDriver): get=/set= reference its methods '
                              'directly, no bridge code',
                         get=_RelayDriver.get_relay, set=_RelayDriver.set_relay)
-    beam_shutter = control(values=['open', 'closed'], label='Beam shutter',
+    beam_shutter = control(values=['open', 'closed'],
                            docs='Composed driver (self.controller): get=/set= name its methods',
                            get=controller.get_shutter, set=controller.set_shutter)
-    operating_mode = control(setting='operating_mode', label='Operating mode',
+    operating_mode = control(setting='operating_mode',
                              docs='setting= alone: both read and write answered by the matching '
                                   'settings entry, its values= derived from that entry\'s own limits',
                              actions={'discover_calibrate_mode': lambda plugin: plugin._discover_calibrate_mode()})
@@ -242,7 +232,7 @@ class CatalogDevice(_RelayDriver):
         self.controller = _ShutterDriver()
         # Kept for _discover_calibrate_mode/_advance_pid below - the plugin's own route to its
         # settings tree, the same reference setting=/get=/set= never need since DeviceThread
-        # dispatches those directly against it instead (see hardware/README.md, "setting=").
+        # dispatches those directly against it instead (see devices/README.md, "setting=").
         self._settings = settings
         # A real QTimer, not read()-driven like _advance_stage above: pid_temperature is
         # setting=-backed, so nothing ever polls it - something has to change its Parameter's
@@ -275,7 +265,7 @@ class CatalogDevice(_RelayDriver):
         current = self._settings.child('pid_group', 'pid_temperature').value()
         self._settings.child('pid_group', 'pid_temperature').setValue(current + 0.2 * (setpoint - current))
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         """Only ``stage_actual_position`` ever reaches this - every other quantity answers through
         its own declared ``get``/``set``, so there is nothing else for this to serve.
         """
@@ -284,7 +274,7 @@ class CatalogDevice(_RelayDriver):
         for name in names:
             if name == 'stage_actual_position':
                 arrays[name] = np.array([self._stage_position])
-        return _Reading(arrays)
+        return arrays
 
     def _advance(self) -> None:
         """Wall-clock elapsed time. Called from ``_raw_amplitude`` rather than from ``read()``,

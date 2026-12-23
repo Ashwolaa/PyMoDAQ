@@ -52,6 +52,22 @@ class TestDeclaration:
         assert q.shape == (1,)
         assert q.values == []
 
+    def test_the_label_is_the_name_made_readable_unless_given(self):
+        class Heater:
+            heater_output = measurement()
+            setpoint = control(label='Target')
+
+        assert Heater.heater_output.label == 'Heater output'
+        assert Heater.setpoint.label == 'Target'
+
+    def test_a_label_left_to_the_name_is_not_written_out(self):
+        """It follows the name: a quantity rebuilt under another name gets that name's label"""
+        class Heater:
+            heater_output = measurement()
+
+        assert Heater.heater_output.to_dict()['label'] == ''
+        assert Quantity.from_dict(Heater.heater_output.to_dict()).label == 'Heater output'
+
     def test_name_must_be_identifier(self):
         # called directly: Python < 3.12 wraps errors raised from __set_name__ in a RuntimeError
         with pytest.raises(ValueError, match='identifiers'):
@@ -125,8 +141,6 @@ class TestFromDevice:
     def test_device_without_declarations_is_empty(self):
         caps = Capabilities.from_device(object)
         assert caps.measurements == [] and caps.controls == []
-        assert not caps.has_measurements()
-        assert not caps.has_controls()
 
     def test_its_quantities_are_the_measurements_then_the_controls(self):
         caps = Capabilities.from_device(Spectrometer)
@@ -140,12 +154,6 @@ class TestFromDevice:
     def test_an_unknown_name_raises(self):
         with pytest.raises(ValueError, match="no quantity 'pressure'"):
             Capabilities.from_device(Spectrometer).quantity('pressure')
-
-    def test_has_helpers_reflect_content(self):
-        caps = Capabilities.from_device(Spectrometer)
-        assert caps.has_measurements()
-        assert caps.has_controls()
-        assert not Capabilities(measurements=[Spectrometer.temperature]).has_controls()
 
 
 class TestSerialization:
@@ -878,6 +886,21 @@ class TestSettingDomainDerivation:
         assert (Stage.exposure.lo, Stage.exposure.hi) == (None, None)  # the declaration is untouched
 
 
+class TestQuantityBackedBy:
+
+    def test_it_finds_the_quantity_a_settings_entry_backs(self):
+        from pymodaq.control_modules.devices.capabilities import quantity_backed_by
+
+        class Camera:
+            params = [{'name': 'exposure', 'type': 'float', 'value': 1.0, 'limits': [0, 10]}]
+            exposure_time = control(setting='exposure')
+            gain = control(lo=0, hi=1)
+
+        quantities = Capabilities.from_device(Camera).quantities
+        assert quantity_backed_by(quantities, 'exposure').name == 'exposure_time'
+        assert quantity_backed_by(quantities, 'gain') is None  # a quantity's name, not a settings entry
+
+
 class TestSettingRoundTrip:
 
     def test_a_bounded_setting_survives_serialization(self):
@@ -1257,7 +1280,7 @@ class TestFromDeviceLeavesTheClassAlone:
 
 
 class TestDim:
-    """Quantity.dim: the DataDim of a reading, from shape; shape= also accepts a DataDim."""
+    """Quantity.dim: the DataDim of a reading, from shape."""
 
     @pytest.mark.parametrize('shape, dim', [
         ((1,), DataDim.Data0D), ((1024,), DataDim.Data1D), ((None,), DataDim.Data1D),
@@ -1266,24 +1289,17 @@ class TestDim:
     def test_dim_follows_the_number_of_dimensions(self, shape, dim):
         assert measurement(shape=shape).dim is dim
 
-    @pytest.mark.parametrize('dim, shape', [
-        (DataDim.Data0D, (1,)), (DataDim.Data1D, (None,)), (DataDim.Data2D, (None, None)),
-    ])
-    def test_shape_accepts_a_datadim_with_sizes_unknown(self, dim, shape):
-        q = measurement(shape=dim)
-        assert q.shape == shape and q.dim is dim
+    def test_a_shape_is_a_tuple_of_sizes(self):
+        with pytest.raises(ValueError, match='a tuple of sizes'):
+            measurement(shape=DataDim.Data1D)
 
-    def test_datand_is_rejected_as_a_shape(self):
-        with pytest.raises(ValueError, match='how many dimensions'):
-            measurement(shape=DataDim.DataND)
-
-    def test_a_datadim_shape_survives_serialization(self):
-        q = Quantity.from_dict(measurement(shape=DataDim.Data1D).to_dict())
+    def test_a_shape_of_unknown_sizes_survives_serialization(self):
+        q = Quantity.from_dict(measurement(shape=(None,)).to_dict())
         assert q.shape == (None,) and q.dim is DataDim.Data1D
 
-    def test_a_datadim_spectrum_gets_the_array_widgets(self):
-        assert 'snap' in toolbar_widgets(measurement(shape=DataDim.Data1D))
-        assert 'read' in toolbar_widgets(measurement(shape=DataDim.Data0D))
+    def test_a_spectrum_gets_the_array_widgets(self):
+        assert 'snap' in toolbar_widgets(measurement(shape=(None,)))
+        assert 'read' in toolbar_widgets(measurement(shape=(1,)))
 
 
 class TestTimeouts:

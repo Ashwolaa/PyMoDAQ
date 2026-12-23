@@ -46,14 +46,6 @@ from pymodaq.control_modules.devices.gui.device_window import DeviceWindow
 from pymodaq.control_modules.devices.device_registry import DeviceKey
 
 
-class _Reading:
-    def __init__(self, arrays):
-        self._arrays = arrays
-
-    def get_data_from_name(self, name):
-        return self._arrays[name]
-
-
 def _axis_controls(axis, lo, hi, *, readback=True):
     """The enable and target controls for one axis of the stage: the shared shape, built once
     here instead of copy-pasted per axis below. Assumes the plugin keeps ``_enabled``, ``_target``
@@ -77,7 +69,7 @@ def _axis_controls(axis, lo, hi, *, readback=True):
     def set_enabled(plugin, value):
         plugin._enabled[axis] = value == 'enabled'
 
-    enable = control(values=['disabled', 'enabled'], merge_into=axis, label='Enable', set=set_enabled)
+    enable = control(values=['disabled', 'enabled'], merge_into=axis, set=set_enabled)
     target = control(units='mm', lo=lo, hi=hi, epsilon=0.01, label=axis.upper(), ui_add=('slider',),
                      readback=readback, set=set_target, stop=stop_axis)
     return enable, target
@@ -106,7 +98,7 @@ class FakeStage:
     y_enable, y = _axis_controls('y', 0, 50)
     z_enable, z = _axis_controls('z', 0, 10, readback='my_z_readback')
     my_z_readback = measurement(units='mm', label='Z readback')  # a named readback is declared
-    motion = measurement(values=['idle', 'moving'], label='Motion')
+    motion = measurement(values=['idle', 'moving'])
 
     AXES = ('x', 'y', 'z')
 
@@ -143,7 +135,7 @@ class FakeStage:
     def _moving(self) -> bool:
         return any(abs(self._target[a] - self._position[a]) > 1e-6 for a in self.AXES)
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         self._advance()
         arrays = {}
         for name in names:
@@ -151,7 +143,7 @@ class FakeStage:
                 arrays[name] = np.array([self._position[self._axis_of_readback[name]]])
             elif name == 'motion':
                 arrays[name] = np.array(['moving' if self._moving() else 'idle'])
-        return _Reading(arrays)
+        return arrays
 
 
 def main() -> int:

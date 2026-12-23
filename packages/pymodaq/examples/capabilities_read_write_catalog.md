@@ -16,7 +16,7 @@ role in how several channels can end up on one plot, both at the bottom).
 
 | Form | Resolves to | What the plugin needs | Shown in |
 |---|---|---|---|
-| nothing (default) | `read(names, fresh)` | one shared `read()` handling every name it's given | `temperature` (minimal), `spectrum`/`motion` (stage) |
+| nothing (default) | `read(names)` | one shared `read()` handling every name it's given | `temperature` (minimal), `spectrum`/`motion` (stage) |
 | `get=STORED` (controls only) | `lambda plugin: plugin.<name>`: the last value written, no device access | nothing extra - storage is automatic (see below). Right only if the device applies the value exactly and immediately | `exposure`, `trigger` (spectrometer); `setpoint` (catalog) |
 | `get='_method_name'` | `lambda plugin: plugin._method_name()` | that no-arg method | `temperature`, `status` (spectrometer): `_read_temperature`, `_read_status` |
 | `get=callable` | used as-is | whatever the callable needs | `gain` (catalog) - a real lambda, for exactly the case one no-arg method call can't express: a calculation combined with the method call, inline |

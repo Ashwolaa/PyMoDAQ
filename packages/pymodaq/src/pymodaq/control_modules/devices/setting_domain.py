@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from pymodaq.control_modules.devices.capabilities import Quantity
 
 __all__ = ['find_param_entry', 'count_param_entries', 'params_of', 'derive_setting_domain', 'in_domain',
-           'param_resolves_a_domain', 'quantity_for_setting', 'follow_setting', 'changes_the_domain']
+           'param_resolves_a_domain', 'quantity_backed_by', 'follow_setting', 'changes_the_domain']
 
 
 def find_param_entry(params: list, name: str) -> dict | None:
@@ -160,7 +160,7 @@ def param_resolves_a_domain(params: list, name: str) -> bool:
     return ptype in _DOMAIN_FROM or ptype in _BOUNDS_FROM
 
 
-def quantity_for_setting(quantities: Iterable[Quantity], setting: str) -> Quantity | None:
+def quantity_backed_by(quantities: Iterable[Quantity], setting: str) -> Quantity | None:
     """The quantity among *quantities* whose ``setting=`` is *setting*, if any.
 
     Takes the collection as an argument rather than reading off a fixed object: a plugin's

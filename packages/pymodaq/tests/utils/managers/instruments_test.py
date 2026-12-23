@@ -113,8 +113,8 @@ def fake_modules_have_a_role(monkeypatch):
 
 def test_a_device_lists_its_quantities_with_keys_and_roles(stage):
     assert [(item.key, item.role, item.label) for item in stage.items] == [
-        ('stage/power', Role.MEASUREMENT, 'power'), ('stage/x_readback', Role.MEASUREMENT, 'X readback'),
-        ('stage/enable', Role.CONTROL, 'enable'), ('stage/x', Role.CONTROL, 'X')]
+        ('stage/power', Role.MEASUREMENT, 'Power'), ('stage/x_readback', Role.MEASUREMENT, 'X readback'),
+        ('stage/enable', Role.CONTROL, 'Enable'), ('stage/x', Role.CONTROL, 'X')]
     # only a row is ticked: the readback and the merged control are shown in x's
     assert [item.name for item in stage.items if item.tickable] == ['power', 'x']
     assert stage.channels('x') == ['x', 'x_readback', 'enable']
@@ -318,8 +318,8 @@ def tree(param):
 
 def test_by_device_an_instrument_is_a_collapsed_group(panel):
     assert tree(panel.settings) == {
-        'stage': {'Details': {'Controller ID:': {}, 'Open at load:': {}}, 'power': {'Name': {}},
-                  'X': {'Name': {}, 'X readback': {}, 'enable': {}}},  # one entry per toolbar: its name, what it shows
+        'stage': {'Details': {'Controller ID:': {}, 'Open at load:': {}}, 'Power': {'Name': {}},
+                  'X': {'Name': {}, 'X readback': {}, 'Enable': {}}},  # one entry per toolbar: its name, what it shows
         'move': {'move': {}, 'cam': {}}}
     stage = panel.instrument_param(panel.model.instrument('stage'))
     assert not stage.opts['expanded'] and stage.type() == INSTRUMENT_TYPE
@@ -358,10 +358,10 @@ def test_a_row_is_named_on_its_name_line(panel, qtbot):
     line.setValue('Delay')
     assert panel.model.row_name('stage/x') == 'Delay'
     panel.item_param('stage/power').child('row_name').setValue('Delay')  # taken: refused
-    assert panel.model.row_name('stage/power') == 'stage power' and len(told) == 1
-    qtbot.waitUntil(lambda: panel.item_param('stage/power').child('row_name').value() == 'stage power')
+    assert panel.model.row_name('stage/power') == 'stage Power' and len(told) == 1
+    qtbot.waitUntil(lambda: panel.item_param('stage/power').child('row_name').value() == 'stage Power')
     panel.item_param('stage/power').child('row_name').setValue('move')  # a legacy module's title
-    assert panel.model.row_name('stage/power') == 'stage power' and len(told) == 2
+    assert panel.model.row_name('stage/power') == 'stage Power' and len(told) == 2
     line.setValue('')  # back to its default name
     assert panel.model.given_row_name('stage/x') == ''
     qtbot.waitUntil(lambda: line.value() == 'stage X')
@@ -594,7 +594,7 @@ def test_each_launched_quantity_can_be_taken_over_once_confirmed(panel):
     lost, asked = [], []
     stage.controller.ownership_lost.connect(lambda names, previous, owner: lost.append((names, previous, owner)))
     stage.controller.claim(['x', 'enable'], 'Scan')  # the row's control and the one merged into it
-    assert takeovers(row) == {'take_over:x': 'Take over X from Scan', 'take_over:enable': 'Take over enable from Scan'}
+    assert takeovers(row) == {'take_over:x': 'Take over X from Scan', 'take_over:enable': 'Take over Enable from Scan'}
 
     panel.confirm_take_over = lambda label, role, owner: asked.append((label, role, owner)) or False
     row.contextMenu('take_over:x')  # declined
@@ -605,7 +605,7 @@ def test_each_launched_quantity_can_be_taken_over_once_confirmed(panel):
     assert lost == [(['x'], 'Scan', TAKE_OVER_OWNER)]
     assert stage.controller.owner_of('x') is None  # free for the row's toolbar
     assert stage.controller.owner_of('enable') == 'Scan'  # only what was taken over
-    assert row.title() == 'X' and takeovers(row) == {'take_over:enable': 'Take over enable from Scan'}
+    assert row.title() == 'X' and takeovers(row) == {'take_over:enable': 'Take over Enable from Scan'}
 
 
 def test_a_measurement_is_taken_over_for_its_acquisition_only(panel):

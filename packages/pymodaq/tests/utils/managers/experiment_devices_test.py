@@ -53,7 +53,7 @@ def test_an_entry_holds_info_settings_and_quantities():
     assert (entry['info', 'type'], entry['info', 'init'], entry['info', 'controller_ID']) == ('stage', True, 3)
     assert [child.name() for child in entry.child('settings').children()] == ['port']  # the connection only
     quantities = {child.name(): (child.title(), child.value()) for child in entry.child('quantities').children()}
-    assert quantities == {'power': ('power', True), 'x': ('X axis', True), 'mode': ('mode', False)}
+    assert quantities == {'power': ('Power', True), 'x': ('X axis', True), 'mode': ('Mode', False)}
 
 
 def test_the_add_menu_lists_installed_devices_and_adds_entries(stage_installed):
