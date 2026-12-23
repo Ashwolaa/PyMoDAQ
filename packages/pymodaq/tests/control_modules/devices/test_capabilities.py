@@ -128,6 +128,19 @@ class TestFromDevice:
         assert not caps.has_measurements()
         assert not caps.has_controls()
 
+    def test_its_quantities_are_the_measurements_then_the_controls(self):
+        caps = Capabilities.from_device(Spectrometer)
+        assert [q.name for q in caps.quantities] == ['spectrum', 'temperature', 'status', 'exposure', 'trigger']
+
+    def test_a_quantity_is_found_by_name(self):
+        caps = Capabilities.from_device(Spectrometer)
+        assert caps.quantity('exposure') is caps.controls[0]
+        assert caps.quantity('status') is caps.measurements[2]
+
+    def test_an_unknown_name_raises(self):
+        with pytest.raises(ValueError, match="no quantity 'pressure'"):
+            Capabilities.from_device(Spectrometer).quantity('pressure')
+
     def test_has_helpers_reflect_content(self):
         caps = Capabilities.from_device(Spectrometer)
         assert caps.has_measurements()

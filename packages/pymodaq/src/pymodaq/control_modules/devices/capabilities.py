@@ -903,7 +903,7 @@ class Capabilities:
     params: list = field(default_factory=list, compare=False, repr=False)
 
     def __post_init__(self) -> None:
-        names = [q.name for q in self.measurements + self.controls]
+        names = [q.name for q in self.quantities]
         duplicates = sorted({n for n in names if names.count(n) > 1})
         if duplicates:
             raise ValueError(f'quantity names must be unique, duplicated: {duplicates}')
@@ -911,7 +911,7 @@ class Capabilities:
         # get/set/pre_set/post_set or on an action's callback is sugar for calling a plugin method by
         # name instead of writing a one-line lambda just to forward to it - all resolved here into
         # plain callables.
-        for quantity in self.measurements + self.controls:
+        for quantity in self.quantities:
             if quantity.get is STORED:
                 quantity.get = lambda plugin, name=quantity.name: getattr(plugin, name)
             elif isinstance(quantity.get, str):
@@ -968,7 +968,7 @@ class Capabilities:
         # attribute. Two quantities (any mix of measurement/control) can't share one setting, same
         # reasoning as readback_owner above - one Parameter, one confirmed value, one owner.
         setting_owner: dict[str, str] = {}
-        for quantity in self.measurements + self.controls:
+        for quantity in self.quantities:
             if not quantity.setting:
                 continue
             if quantity.setting in setting_owner:
@@ -980,7 +980,7 @@ class Capabilities:
             derive_setting_domain(quantity, self.params)
         # a control settles once its readback is within epsilon of its target, plain numbers compared as they are:
         # a readback declared apart (a measurement, a settings entry) must report in the control's units
-        by_name = {q.name: q for q in self.measurements + self.controls}
+        by_name = {q.name: q for q in self.quantities}
         for control in self.controls:
             if control.readback and not same_units(control.units, by_name[control.readback].units):
                 raise ValueError(
@@ -992,7 +992,7 @@ class Capabilities:
         # is as good a home for it as another control's, since the write still goes through this
         # control's own set path either way (e.g. a channel's enable, merged into that
         # measurement's row rather than getting a row of its own)
-        by_name = {q.name: q for q in self.measurements + self.controls}
+        by_name = {q.name: q for q in self.quantities}
         for control in self.controls:
             if control.merge_into is None:
                 continue
@@ -1038,6 +1038,18 @@ class Capabilities:
             controls=[Quantity.from_dict(q) for q in d.get('controls', [])],
         )
 
+    @property
+    def quantities(self) -> list[Quantity]:
+        """Every quantity: the measurements, then the controls."""
+        return self.measurements + self.controls
+
+    def quantity(self, name: str) -> Quantity:
+        """The quantity called *name*. Raises ValueError if there is none."""
+        for quantity in self.quantities:
+            if quantity.name == name:
+                return quantity
+        raise ValueError(f'no quantity {name!r}')
+
     def has_measurements(self) -> bool:
         return bool(self.measurements)
 
@@ -1054,7 +1066,7 @@ class Capabilities:
                 merged_into.setdefault(control.merge_into, []).append(control)
         merged_names = {c.name for controls in merged_into.values() for c in controls}
         linked = {q.readback for q in self.controls if q.readback} | merged_names
-        return [q for q in self.measurements + self.controls if q.name not in linked], merged_into
+        return [q for q in self.quantities if q.name not in linked], merged_into
 
     def control(self, name: str) -> Quantity | None:
         """The declared control named *name*, or ``None``."""

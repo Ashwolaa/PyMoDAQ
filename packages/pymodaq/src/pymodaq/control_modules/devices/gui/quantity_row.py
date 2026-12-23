@@ -400,8 +400,7 @@ class QuantityRow(QObject, ActionManager):
         """The controller's quantity *name* got a new range or unit (its backing setting changed, see
         ``Controller.quantity_updated``) or new bounds: the row's copy and its widgets follow it"""
         quantity = self._quantities.get(name)
-        fresh = next((q for q in self.controller.capabilities.measurements + self.controller.capabilities.controls
-                      if q.name == name), None)
+        fresh = next((q for q in self.controller.capabilities.quantities if q.name == name), None)
         if quantity is None or fresh is None:
             return
         if fresh is not quantity:

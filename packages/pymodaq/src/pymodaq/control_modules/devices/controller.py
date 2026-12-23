@@ -293,7 +293,7 @@ class Controller(QObject):
                 if quantity is not None:
                     self.written.emit(quantity.name, data)
             elif path and changes_the_domain(change, data):
-                quantity = quantity_for_setting(self.capabilities.measurements + self.capabilities.controls,
+                quantity = quantity_for_setting(self.capabilities.quantities,
                                                 path[-1])
                 if quantity is not None and follow_setting(quantity, param, suffix_changed=change == 'options'
                                                            and 'suffix' in data):
@@ -418,10 +418,10 @@ class Controller(QObject):
 
     def _quantity_named(self, name: str) -> Quantity | None:
         """The declared quantity called *name*, looked up fresh (capabilities can be replaced)."""
-        for quantity in self.capabilities.measurements + self.capabilities.controls:
-            if quantity.name == name:
-                return quantity
-        return None
+        try:
+            return self.capabilities.quantity(name)
+        except ValueError:
+            return None
 
     # ── Settings made quantities: chosen at run time, on top of the declared ones ──
 
@@ -442,7 +442,7 @@ class Controller(QObject):
         quantity = quantity_from_setting(params_of(self.settings), setting, access)
         if self._quantity_named(quantity.name) is not None:
             raise ValueError(f'{quantity.name!r} is already a quantity of this device')
-        used_by = quantity_for_setting(self.capabilities.measurements + self.capabilities.controls, setting)
+        used_by = quantity_for_setting(self.capabilities.quantities, setting)
         if used_by is not None:
             raise ValueError(f'the settings entry {setting!r} is already the quantity {used_by.name!r}')
         extras = self._extras + [quantity]
@@ -1107,7 +1107,7 @@ def controller_class(device_cls: type) -> type:
     property would replace it.
     """
     caps = Capabilities.from_device(device_cls)
-    quantities = caps.measurements + caps.controls
+    quantities = caps.quantities
     reserved = set(dir(Controller)) | {'capabilities', 'settings', 'thread'}
     taken = sorted(q.name for q in quantities if q.name in reserved)
     if taken:

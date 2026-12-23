@@ -142,7 +142,7 @@ class InstrumentBar(QObject, ActionManager):
             return [('Stop using as a quantity', lambda: self._change_quantities(
                 controller.remove_setting_quantity, setting))]
         caps = controller.capabilities
-        quantities = caps.measurements + caps.controls
+        quantities = caps.quantities
         if setting in [q.name for q in quantities] or quantity_for_setting(quantities, setting) is not None:
             return []  # a quantity already, or backing one
         try:

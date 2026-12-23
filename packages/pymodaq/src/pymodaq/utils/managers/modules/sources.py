@@ -142,7 +142,7 @@ class DeviceSource(Source):
         controller.quantities_changed.connect(self._on_quantities_changed)
         capabilities = controller.capabilities
         self._listeners: dict[str, Listener] = {}  # every reading reaching the Controller, to the hub
-        for quantity in capabilities.controls + capabilities.measurements:
+        for quantity in capabilities.quantities:
             self._listen(quantity.name)
 
     def _listen(self, name: str) -> None:

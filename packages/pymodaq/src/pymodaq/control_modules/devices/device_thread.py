@@ -142,19 +142,19 @@ class DeviceThread(QObject):
         the user made quantities (:meth:`set_extra_quantities`)."""
         self._caps = caps
         self._pushed: set[str] = {q.name for q in caps.measurements if q.push}
-        self._get_of: dict[str, Callable] = {q.name: q.get for q in caps.measurements + caps.controls if q.get}
+        self._get_of: dict[str, Callable] = {q.name: q.get for q in caps.quantities if q.get}
         # setting=: name -> backing param name, for reads (see capabilities.py's Quantity.setting).
         # _measurement_setting_of is the reverse, measurements only: what _on_plugin_settings_changed
         # needs to fan a changed param out as a pushed reading.
         self._setting_of: dict[str, str] = {
-            q.name: q.setting for q in caps.measurements + caps.controls if q.setting
+            q.name: q.setting for q in caps.quantities if q.setting
         }
         self._measurement_setting_of: dict[str, str] = {
             q.setting: q.name for q in caps.measurements if q.setting
         }
         # a measurement's channel can have these too, same as a control's - see request_action
         self._actions_of: dict[str, dict[str, Any]] = {
-            q.name: dict(q.actions) for q in caps.measurements + caps.controls if q.actions
+            q.name: dict(q.actions) for q in caps.quantities if q.actions
         }
 
     @Slot(list)
@@ -303,7 +303,7 @@ class DeviceThread(QObject):
         checked against the range the setting has now (see :func:`~.setting_domain.follow_setting`)"""
         if not changes_the_domain(change, data):
             return
-        quantity = quantity_for_setting(self._caps.measurements + self._caps.controls, param.name())
+        quantity = quantity_for_setting(self._caps.quantities, param.name())
         if quantity is not None:
             follow_setting(quantity, param, suffix_changed=change == 'options' and 'suffix' in data)
 
