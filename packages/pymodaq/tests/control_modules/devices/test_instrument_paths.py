@@ -1,4 +1,7 @@
 """Tests for instrument(): paths to an instrument's attributes, and quantities declared from them."""
+import functools
+
+import numpy as np
 import pytest
 
 from pymodaq.control_modules.devices.capabilities import (
@@ -21,8 +24,27 @@ def strict_range(value, values):
     return value
 
 
+def strict_discrete_range(value, values, step):
+    return strict_range(value, values)
+
+
+def joined_validators(*validators):
+    def validate(value, values):
+        for validator, vals in zip(validators, values):
+            try:
+                return validator(value, vals)
+            except (ValueError, TypeError):
+                pass
+        raise ValueError(f'{value!r} matches none of the joined validators')
+    return validate
+
+
+class DynamicProperty(property):
+    """pymeasure's DynamicProperty, as far as the class level goes: a property subclass."""
+
+
 def pm_control(get_command, set_command, docs, validator=lambda v, vs: v, values=(), map_values=False,
-               cast=float):
+               cast=float, dynamic=False):
     """A property shaped as pymeasure 0.16's ``CommonBase.control`` makes them: the configuration as
     default arguments of fget/fset, the cast in fget's closure."""
 
@@ -45,7 +67,14 @@ def pm_control(get_command, set_command, docs, validator=lambda v, vs: v, values
         self.written.append(set_command % (values[value] if map_values else value))
 
     fget.__doc__ = docs
+    if dynamic:
+        fget.__doc__ += '(dynamic)'
+        return DynamicProperty(fget, fset)
     return property(fget, fset)
+
+
+def pm_setting(set_command, docs, **kwargs):
+    return pm_control(None, set_command, docs, **kwargs)
 
 
 def pm_measurement(get_command, docs, **kwargs):
@@ -57,6 +86,15 @@ class ChannelCreator:
 
     def __init__(self, cls, id=None):
         self.pairs = ((cls, id),)
+        self.kwargs = {}
+
+
+class MultiChannelCreator:
+    """pymeasure's ``Instrument.MultiChannelCreator``: channels named prefix + id on the instance."""
+
+    def __init__(self, cls, ids, prefix='ch_'):
+        self.pairs = [(cls, id) for id in ids]
+        self.kwargs = {'prefix': prefix}
 
 
 class HeaterChannel:
@@ -165,12 +203,14 @@ class TestPaths:
                 controller = instrument(Driver)
                 setpoint = control(controller.output_1.setpiont)
 
-    def test_a_multi_channel_creator_cannot_be_walked(self):
+    def test_a_multi_channel_creators_channels_are_named_prefix_and_id(self):
         class Multi:
-            channels = ChannelCreator(HeaterChannel)
-        Multi.channels.pairs = ((HeaterChannel, 'A'), (HeaterChannel, 'B'))
-        with pytest.raises(AttributeError, match='MultiChannelCreator'):
+            channels = MultiChannelCreator(HeaterChannel, ('A', 'B'))
+        assert instrument(Multi).ch_B.setpoint.path == 'instrument(Multi).ch_B.setpoint'
+        with pytest.raises(AttributeError, match=r'name one of its channels: .*\.ch_A, .*\.ch_B'):
             instrument(Multi).channels
+        with pytest.raises(AttributeError, match='has no attribute'):
+            instrument(Multi).ch_C
 
     def test_reading_the_instrument_before_open_says_where_it_comes_from(self):
         with pytest.raises(AttributeError, match='assigned in open'):
@@ -245,6 +285,55 @@ class TestDeclared:
     def test_the_docstring_gives_the_docs(self):
         assert Device.controller.output_1.setpoint.declared() == {'docs': 'Control the setpoint.'}
 
+    def test_a_map_values_list_gives_its_values(self):
+        class Channel:
+            mode = pm_control('M?', 'M %d', 'Mode.', values=['dc', 'ac'], map_values=True)
+        assert instrument(Channel).mode.declared()['values'] == ['dc', 'ac']
+
+    def test_numpy_values_become_plain_values(self):
+        class Channel:
+            delay = pm_control('D?', 'D %g', 'Delay.', validator=strict_discrete_set,
+                               values=np.arange(0, 0.3, 0.1))
+        values = instrument(Channel).delay.declared()['values']
+        assert values == pytest.approx([0, 0.1, 0.2]) and type(values[0]) is float
+
+    def test_a_set_of_values_gives_them_sorted(self):
+        class Channel:
+            rate = pm_control('R?', 'R %g', 'Rate.', validator=strict_discrete_set, values={2.0, 0.5, 1.0})
+        assert instrument(Channel).rate.declared()['values'] == [0.5, 1.0, 2.0]
+
+    def test_a_partial_discrete_range_gives_lo_and_hi(self):
+        class Channel:
+            points = pm_control('P?', 'P %d', 'Points.', values=range(2, 1602),
+                                validator=functools.partial(strict_discrete_range, step=1))
+        declared = instrument(Channel).points.declared()
+        assert (declared['lo'], declared['hi']) == (2, 1601)
+
+    def test_joined_discrete_sets_give_all_their_values(self):
+        class Channel:
+            shape = pm_control('S?', 'S %s', 'Shape.', cast=str, values=[['SIN', 'SQU'], ['RAMP', 'SIN']],
+                               validator=joined_validators(strict_discrete_set, strict_discrete_set))
+            level = pm_control('L?', 'L %s', 'Level.', values=[['MIN', 'MAX'], (0, 10)],
+                               validator=joined_validators(strict_discrete_set, strict_range))
+        assert instrument(Channel).shape.declared()['values'] == ['SIN', 'SQU', 'RAMP']
+        assert instrument(Channel).level.declared() == {'docs': 'Level.'}  # a set joined with a range: no domain
+
+    def test_a_dynamic_property_uses_what_its_class_sets(self):
+        class Source:
+            voltage = pm_control('V?', 'V %g', 'Voltage.', validator=strict_range, values=(0, 10), dynamic=True)
+
+        class BigSource(Source):
+            voltage_values = (0, 60)
+
+        assert instrument(Source).voltage.declared() == {'docs': 'Voltage.', 'lo': 0, 'hi': 10}
+        assert instrument(BigSource).voltage.declared() == {'docs': 'Voltage.', 'lo': 0, 'hi': 60}
+
+    @pytest.mark.parametrize('values', [float, None, 3, 'abc', np.array([]), {}])
+    def test_values_that_are_no_collection_give_no_domain(self, values):
+        class Channel:
+            odd = pm_control('O?', 'O %s', 'Odd.', validator=strict_discrete_set, values=values)
+        assert instrument(Channel).odd.declared() == {'docs': 'Odd.'}
+
     def test_a_plain_property_and_a_method_declare_nothing(self):
         assert Device.controller.label.declared() == {}
         assert Device.controller.get_trigger.declared() == {}
@@ -299,6 +388,27 @@ class TestQuantities:
     def test_a_read_only_property_cannot_be_a_control(self):
         with pytest.raises(ValueError, match='cannot be written'):
             control(Device.controller.output_1.output)
+
+    def test_a_write_only_property_is_a_control_read_from_the_last_value_written(self):
+        class Channel:
+            trigger = pm_setting('TRIG %s', 'Trigger.', validator=strict_discrete_set, values=['int', 'ext'])
+
+            def __init__(self):
+                self.replies, self.written = {}, []
+
+        class Source:
+            controller = instrument(Channel)
+            trigger = control(controller.trigger)
+
+        device = Source()
+        device.controller = Channel()
+        caps = Capabilities.from_device(Source)
+        assert Source.trigger.values == ['int', 'ext']
+        apply_write(device, caps, 'trigger', 'ext')
+        assert device.controller.written == ['TRIG ext']
+        assert caps.control('trigger').get(device) == 'ext'
+        with pytest.raises(ValueError, match='write-only'):
+            measurement(Source.controller.trigger)
 
     def test_a_writable_property_can_be_a_measurement(self):
         assert measurement(Device.controller.output_1.setpoint).get is not None
@@ -380,3 +490,24 @@ class TestRealPymeasure:
         assert caps.control('setpoint').get(device) == 3
         with pytest.raises(ValueError, match='not a number'):
             caps.control('setpoint').get(device)
+
+    def test_dynamic_properties_multi_channels_and_settings_of_the_real_pymeasure(self):
+        pytest.importorskip('pymeasure')
+        from pymeasure.instruments import Channel as PymeasureChannel, Instrument
+        from pymeasure.instruments.validators import strict_discrete_set as discrete, strict_range as range_
+
+        class Output(PymeasureChannel):
+            voltage = Instrument.control('V{ch}?', 'V{ch} %g', 'Voltage.', validator=range_, values=(0, 10),
+                                         dynamic=True)
+            trigger = Instrument.setting('TRIG{ch} %s', 'Trigger.', validator=discrete, values=['INT', 'EXT'])
+
+        class BigOutput(Output):
+            voltage_values = (0, 60)
+
+        class Supply(Instrument):
+            channels = Instrument.MultiChannelCreator((Output, BigOutput), ('A', 'B'))
+
+        controller = instrument(Supply, attr='controller')
+        assert (control(controller.ch_A.voltage).hi, control(controller.ch_B.voltage).hi) == (10, 60)
+        assert control(controller.ch_B.voltage).docs == 'Voltage.'
+        assert control(controller.ch_A.trigger).values == ['INT', 'EXT']

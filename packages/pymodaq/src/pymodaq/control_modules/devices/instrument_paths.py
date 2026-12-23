@@ -16,6 +16,8 @@ same path reads ``self.controller.output_1.setpoint``. The walk goes from one cl
 
 - a pymeasure ``ChannelCreator`` (``output_1 = Instrument.ChannelCreator(HeaterChannel, 1)``): its channel
   class;
+- a channel of a pymeasure ``MultiChannelCreator``, by the name pymeasure gives it on the instance, its
+  prefix and id (``channels = Instrument.MultiChannelCreator(Output, ('A', 'B'))`` makes ``ch_A``, ``ch_B``);
 - an annotation of the class (``axis: Axis``), for an attribute created in the driver's own ``__init__``.
 
 What a path ends on decides how it is called, the way ``get=``/``set=`` call their callables,
@@ -26,13 +28,15 @@ What a path ends on decides how it is called, the way ``get=``/``set=`` call the
 - an annotated attribute: read, or assigned.
 
 A pymeasure property tells more than how to read and write it: whether it can be read or written at all,
-its values (``values=`` with a discrete-set validator, or a ``map_values`` dict), its range (a range
-validator) and its docstring. :func:`~pymodaq.control_modules.devices.capabilities.control` and
+its values or its range (from its validator and ``values``, see :meth:`InstrumentPath.declared`) and its
+docstring. :func:`~pymodaq.control_modules.devices.capabilities.control` and
 :func:`~pymodaq.control_modules.devices.capabilities.measurement` take a property or an annotated
 attribute as their first argument and use all of it (see :meth:`InstrumentPath.declared`). It is read
 from the default arguments pymeasure gives its getter and setter, without importing pymeasure; a
 property that does not have them (a plain Python one, or a pymeasure version that changed them) gives no
-values, range or docs, and those are then declared on the quantity as usual.
+values, range or docs, and those are then declared on the quantity as usual. Checked on pymeasure 0.16:
+every property of its 200 instrument classes can be declared this way, and about four in five of those
+with a validator give their values or range.
 """
 from __future__ import annotations
 
@@ -45,7 +49,7 @@ __all__ = ['instrument', 'InstrumentPath']
 T = TypeVar('T')
 
 _DISCRETE_VALIDATORS = ('strict_discrete_set', 'truncated_discrete_set')
-_RANGE_VALIDATORS = ('strict_range', 'truncated_range')
+_RANGE_VALIDATORS = ('strict_range', 'truncated_range', 'strict_discrete_range')
 _NUMBER_CASTS = (float, int)
 _PROPERTY, _METHOD, _VALUE = 'property', 'method', 'value'
 
@@ -85,6 +89,9 @@ class InstrumentPath:
         try:
             target = inspect.getattr_static(cls, name)
         except AttributeError:
+            channel = _multi_channel(cls, name)
+            if channel is not None:
+                return InstrumentPath(self, name, _VALUE, channel)
             annotated = _annotations(cls).get(name)
             if annotated is None:
                 raise AttributeError(f'{self.path}.{name}: {cls.__name__} has no attribute {name!r}; one created '
@@ -92,9 +99,11 @@ class InstrumentPath:
             return InstrumentPath(self, name, _VALUE, annotated if isinstance(annotated, type) else None)
         pairs = getattr(target, 'pairs', None)  # a pymeasure ChannelCreator or MultiChannelCreator
         if pairs is not None and not callable(target):
-            if len(pairs) != 1:
-                raise AttributeError(f'{self.path}.{name}: a MultiChannelCreator, whose channels are only '
-                                     f'created on the instance: a path cannot reach them')
+            if type(target).__name__ == 'MultiChannelCreator':
+                prefix = getattr(target, 'kwargs', {}).get('prefix') or ''
+                names = ', '.join(f'{self.path}.{prefix}{id}' for _, id in pairs) if prefix else ''
+                raise AttributeError(f'{self.path}.{name}: a MultiChannelCreator; name one of its channels'
+                                     + (f': {names}' if names else ' (it has no prefix, so none has a name)'))
             return InstrumentPath(self, name, _VALUE, pairs[0][0])
         if isinstance(target, property):
             return InstrumentPath(self, name, _PROPERTY, target=target)
@@ -167,27 +176,42 @@ class InstrumentPath:
     def declared(self) -> dict:
         """What a pymeasure property says about itself, as arguments of ``control()``/``measurement()``.
 
-        ``values`` (a discrete-set validator with its values, or the keys of a ``map_values`` dict), ``lo``
-        and ``hi`` (a range validator), ``docs`` (its docstring). Empty for anything else, and for a
-        pymeasure property declared ``dynamic=True``, whose values can change on each instance.
+        ``docs`` (its docstring), and its domain when its validator and values give one:
+
+        - ``values``: the keys of a ``map_values`` dict, the values of a ``map_values`` list, or the values
+          of a discrete-set validator (``strict_discrete_set``, ``truncated_discrete_set``, or
+          ``joined_validators`` of those);
+        - ``lo`` and ``hi``: the bounds of a range validator (``strict_range``, ``truncated_range``,
+          ``strict_discrete_range``, whose step is not kept).
+
+        Anything else gives no domain. A ``dynamic=True`` property uses what its class sets, e.g.
+        ``voltage_values = [0, 20]`` in a model's subclass, but not what an instance sets at run time.
         """
         target = self._target
-        if self._kind != _PROPERTY or not _is_pymeasure(target) or type(target).__name__ == 'DynamicProperty':
+        if self._kind != _PROPERTY or not _is_pymeasure(target):
             return {}
         found = {}
         docs = inspect.cleandoc(target.fget.__doc__ or '') if target.fget is not None else ''
         if docs:
-            found['docs'] = docs
-        accessor = target.fget if target.fget is not None else target.fset
-        values = _default(accessor, 'values')
-        validator = getattr(_default(target.fset, 'validator'), '__name__', '') if target.fset else ''
-        if _default(accessor, 'map_values') is True and isinstance(values, dict):
-            found['values'] = list(values)
-        elif validator in _DISCRETE_VALIDATORS and values:
-            found['values'] = list(values)
-        elif validator in _RANGE_VALIDATORS and len(values) == 2:
-            found['lo'], found['hi'] = values
+            found['docs'] = docs.removesuffix('(dynamic)').rstrip()
+        found.update(_domain(self._pymeasure_argument('validator'), self._pymeasure_argument('values'),
+                             self._pymeasure_argument('map_values') is True))
         return found
+
+    def _pymeasure_argument(self, name: str) -> Any:
+        """The pymeasure property's argument *name*, as its class sets it for a dynamic property."""
+        target = self._target
+        if type(target).__name__ == 'DynamicProperty' and self._parent._cls is not None:
+            try:  # pymeasure reads <property>_<argument> on the class (and on the instance)
+                return inspect.getattr_static(self._parent._cls, f'{self._name}_{name}')
+            except AttributeError:
+                pass
+        for accessor in (target.fset, target.fget) if name == 'validator' else (target.fget, target.fset):
+            if accessor is not None:
+                value = _default(accessor, name)
+                if value is not inspect.Parameter.empty:
+                    return value
+        return None
 
 
 def instrument(cls: type[T], attr: str | None = None) -> T:
@@ -203,6 +227,66 @@ def instrument(cls: type[T], attr: str | None = None) -> T:
     if not isinstance(cls, type):
         raise TypeError(f'instrument() takes the instrument class, got {cls!r}')
     return typing.cast(T, InstrumentPath(None, attr, _VALUE, cls))
+
+
+def _multi_channel(cls: type, name: str) -> type | None:
+    """The channel class of *cls*'s channel *name*, when a ``MultiChannelCreator`` makes it: prefix + id."""
+    for klass in cls.__mro__:
+        for creator in vars(klass).values():
+            if type(creator).__name__ != 'MultiChannelCreator':
+                continue
+            prefix = getattr(creator, 'kwargs', {}).get('prefix') or ''
+            for channel_class, id in getattr(creator, 'pairs', ()):
+                if prefix and f'{prefix}{id}' == name:
+                    return channel_class
+    return None
+
+
+def _as_list(values: Any) -> list | None:
+    """*values* as a plain list (numpy items made Python ones), None if it is not a collection of values."""
+    if hasattr(values, 'tolist') and not isinstance(values, (str, bytes)):
+        values = values.tolist()  # a numpy array
+    if isinstance(values, (list, tuple, range)):
+        return list(values)
+    if isinstance(values, (set, frozenset)):
+        try:
+            return sorted(values)
+        except TypeError:  # unorderable items: a set has no order of its own to keep
+            return list(values)
+    return None
+
+
+def _domain(validator: Any, values: Any, map_values: bool) -> dict:
+    """``values`` or ``lo``/``hi`` from a pymeasure validator and its values (see ``InstrumentPath.declared``)."""
+    if map_values:
+        if isinstance(values, dict):
+            return {'values': list(values)} if values else {}
+        listed = _as_list(values)
+        return {'values': listed} if listed else {}
+    function = getattr(validator, 'func', validator)  # functools.partial(strict_discrete_range, step=...)
+    name = getattr(function, '__name__', '')
+    if name == 'validate' and getattr(function, '__qualname__', '').startswith('joined_validators'):
+        try:
+            validators = inspect.getclosurevars(function).nonlocals['validators']
+        except (TypeError, ValueError, KeyError):
+            return {}
+        parts = [_domain(v, vs, False) for v, vs in zip(validators, values or ())]
+        if not parts or any('values' not in part for part in parts):
+            return {}  # a discrete set joined with a range: neither describes it alone
+        return {'values': list(dict.fromkeys(value for part in parts for value in part['values']))}
+    if isinstance(values, dict):
+        values = list(values)  # a discrete set validator checks the keys
+    listed = _as_list(values)
+    if not listed:
+        return {}
+    if name in _DISCRETE_VALIDATORS:
+        return {'values': listed}
+    if name in _RANGE_VALIDATORS:
+        try:
+            return {'lo': min(listed), 'hi': max(listed)}
+        except TypeError:
+            return {}
+    return {}
 
 
 def _annotations(cls: type) -> dict:

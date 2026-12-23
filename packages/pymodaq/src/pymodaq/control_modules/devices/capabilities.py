@@ -568,7 +568,8 @@ def control(
     ``control(controller.output_1.setpoint, units='K')`` with ``controller = instrument(Driver)`` in the
     class body (see :mod:`~pymodaq.control_modules.devices.instrument_paths`). It answers the reads and
     the writes, so ``get=``/``set=``/``pre_set=``/``post_set=``/``setting=`` cannot be given with it, and
-    a read-only property raises. A pymeasure property also gives what it declares: ``values`` (a
+    a read-only property raises. A write-only one (pymeasure's ``setting()``) is read as with
+    ``get=STORED``: the last value written. A pymeasure property also gives what it declares: ``values`` (a
     ``map_values`` dict or a discrete-set validator), ``lo``/``hi`` (a range validator) and ``docs``.
     As with ``setting=``, a domain is declared once: ``values=``/``lo=``/``hi=`` raise when the property
     declares them, and are declared as usual when it does not; an explicit ``docs=`` wins. A method of
@@ -709,8 +710,8 @@ def _from_instrument(source: Any, access: Access, **given: Any) -> dict:
     for keyword in ('get', 'set', 'pre_set', 'post_set', 'setting'):
         if given.get(keyword) is not None:
             raise ValueError(f'{source.path} already answers the {answers}: {keyword}= cannot be given with it')
-    if not source.readable:
-        raise ValueError(f'{source.path} cannot be read')
+    if not source.readable and access is Access.MEASUREMENT:
+        raise ValueError(f'{source.path} cannot be read: a write-only property can only be a control')
     if access is Access.CONTROL and not source.writable:
         raise ValueError(f'{source.path} cannot be written: declare it with measurement()')
     declared = source.declared()
@@ -720,7 +721,8 @@ def _from_instrument(source: Any, access: Access, **given: Any) -> dict:
     if 'lo' in declared and (given.get('lo') is not None or given.get('hi') is not None):
         raise ValueError(f'{source.path} already declares its range [{declared["lo"]}, {declared["hi"]}]: '
                          f'lo=/hi= cannot be given with it')
-    bound = dict(given, get=source)
+    # a write-only property (pymeasure's setting()): answered by the last value written, as get=STORED
+    bound = dict(given, get=source if source.readable else STORED)
     if access is Access.CONTROL:
         bound['set'] = source
     bound.update({keyword: declared[keyword] for keyword in ('values', 'lo', 'hi') if keyword in declared})
