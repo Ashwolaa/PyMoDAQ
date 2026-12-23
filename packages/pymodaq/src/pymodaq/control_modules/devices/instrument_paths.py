@@ -1,0 +1,239 @@
+"""Paths from a device to the attributes of the instrument object it holds, written as attribute access.
+
+A device that composes its driver (``self.controller = Driver(...)`` in ``open()``) names it once in its
+class body with :func:`instrument`, then reaches the driver's properties and methods, those of its
+sub-objects included, as plain attribute access::
+
+    class LakeShore340:
+        controller = instrument(LakeShore340Driver)
+
+        setpoint = control(controller.output_1.setpoint, units='K')   # a property: read and written
+        trigger = control(get=controller.get_trigger, set=controller.set_trigger)   # two methods
+
+The path is walked on the classes when the class body runs: a name the class does not have raises
+``AttributeError`` there, at import, instead of at the first read. On the device, after ``open()``, the
+same path reads ``self.controller.output_1.setpoint``. The walk goes from one class to the next through:
+
+- a pymeasure ``ChannelCreator`` (``output_1 = Instrument.ChannelCreator(HeaterChannel, 1)``): its channel
+  class;
+- an annotation of the class (``axis: Axis``), for an attribute created in the driver's own ``__init__``.
+
+What a path ends on decides how it is called, the way ``get=``/``set=`` call their callables,
+``attribute(device)`` to read and ``attribute(device, value)`` to write:
+
+- a property: read, or written;
+- a method: called, with no argument or with the value;
+- an annotated attribute: read, or assigned.
+
+A pymeasure property tells more than how to read and write it: whether it can be read or written at all,
+its values (``values=`` with a discrete-set validator, or a ``map_values`` dict), its range (a range
+validator) and its docstring. :func:`~pymodaq.control_modules.devices.capabilities.control` and
+:func:`~pymodaq.control_modules.devices.capabilities.measurement` take a property or an annotated
+attribute as their first argument and use all of it (see :meth:`InstrumentPath.declared`). It is read
+from the default arguments pymeasure gives its getter and setter, without importing pymeasure; a
+property that does not have them (a plain Python one, or a pymeasure version that changed them) gives no
+values, range or docs, and those are then declared on the quantity as usual.
+"""
+from __future__ import annotations
+
+import inspect
+import typing
+from typing import Any, TypeVar
+
+__all__ = ['instrument', 'InstrumentPath']
+
+T = TypeVar('T')
+
+_DISCRETE_VALIDATORS = ('strict_discrete_set', 'truncated_discrete_set')
+_RANGE_VALIDATORS = ('strict_range', 'truncated_range')
+_NUMBER_CASTS = (float, int)
+_PROPERTY, _METHOD, _VALUE = 'property', 'method', 'value'
+
+
+class InstrumentPath:
+    """A path from the device to its instrument, or to an attribute of it: ``controller``,
+    ``controller.output_1``, ``controller.output_1.setpoint``...
+
+    Made by :func:`instrument`, then by attribute access; see the module docstring.
+    """
+
+    def __init__(self, parent: InstrumentPath | None, name: str | None, kind: str = _VALUE,
+                 cls: type | None = None, target: Any = None) -> None:
+        self._parent = parent
+        self._name = name    # the root's: the device attribute, from __set_name__ unless given
+        self._kind = kind
+        self._cls = cls      # the class to walk on, when there is one
+        self._target = target  # what the parent's class holds under this name, as getattr_static gives it
+
+    # The root is a class attribute of the device, named by __set_name__. It is only a non-data
+    # descriptor: once open() assigns self.controller, the instance's own attribute wins
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        if self._parent is None and self._name is None:
+            self._name = name
+
+    def __get__(self, instance: Any, owner: type | None = None) -> Any:
+        if instance is None or self._parent is not None:
+            return self
+        raise AttributeError(f'{type(instance).__name__}.{self._name} is the instrument, assigned in open(): '
+                             f'it does not exist before')
+
+    def __getattr__(self, name: str) -> InstrumentPath:
+        cls = self.__dict__.get('_cls')  # not self._cls: a half-built copy would recurse
+        if name.startswith('__') or cls is None:
+            raise AttributeError(name)
+        try:
+            target = inspect.getattr_static(cls, name)
+        except AttributeError:
+            annotated = _annotations(cls).get(name)
+            if annotated is None:
+                raise AttributeError(f'{self.path}.{name}: {cls.__name__} has no attribute {name!r}; one created '
+                                     f'in __init__ needs an annotation in the class, e.g. {name}: float') from None
+            return InstrumentPath(self, name, _VALUE, annotated if isinstance(annotated, type) else None)
+        pairs = getattr(target, 'pairs', None)  # a pymeasure ChannelCreator or MultiChannelCreator
+        if pairs is not None and not callable(target):
+            if len(pairs) != 1:
+                raise AttributeError(f'{self.path}.{name}: a MultiChannelCreator, whose channels are only '
+                                     f'created on the instance: a path cannot reach them')
+            return InstrumentPath(self, name, _VALUE, pairs[0][0])
+        if isinstance(target, property):
+            return InstrumentPath(self, name, _PROPERTY, target=target)
+        if callable(target) or isinstance(target, (staticmethod, classmethod)):
+            return InstrumentPath(self, name, _METHOD, target=target)
+        return InstrumentPath(self, name, _VALUE, type(target), target)
+
+    def __repr__(self) -> str:
+        return f'<instrument path {self.path}>'
+
+    @property
+    def path(self) -> str:
+        """The path as written in the device class, e.g. ``'controller.output_1.setpoint'``."""
+        if self._parent is None:
+            return self._name or f'instrument({self._cls.__name__})'
+        return f'{self._parent.path}.{self._name}'
+
+    @property
+    def is_root(self) -> bool:
+        return self._parent is None
+
+    @property
+    def is_method(self) -> bool:
+        return self._kind == _METHOD
+
+    @property
+    def readable(self) -> bool:
+        """Whether it can be read: not a method, nor a property without a getter (or a get command)."""
+        if self._kind == _METHOD or self._parent is None:
+            return False
+        if self._kind == _VALUE:
+            return True
+        return self._target.fget is not None and (
+            not _is_pymeasure(self._target) or _default(self._target.fget, 'get_command') is not None)
+
+    @property
+    def writable(self) -> bool:
+        """Whether it can be written: not a method, nor a property without a setter (or a set command)."""
+        if self._kind == _METHOD or self._parent is None:
+            return False
+        if self._kind == _VALUE:
+            return True
+        return self._target.fset is not None and (
+            not _is_pymeasure(self._target) or _default(self._target.fset, 'set_command') is not None)
+
+    def resolve(self, device: Any) -> Any:
+        """The object this path names on *device*, an instance of the device class."""
+        if self._parent is None:
+            if self._name is None:
+                raise AttributeError(f'{self.path} is not assigned to an attribute of the device class, so '
+                                     f'nothing says where the instrument is: give instrument(..., attr=)')
+            return getattr(device, self._name)
+        return getattr(self._parent.resolve(device), self._name)
+
+    def __call__(self, device: Any, *value: Any) -> Any:
+        if self._parent is None:
+            raise TypeError(f'{self.path} is the instrument itself: name one of its attributes')
+        obj = self._parent.resolve(device)
+        if self._kind == _METHOD:
+            return getattr(obj, self._name)(*value)
+        if value:
+            setattr(obj, self._name, *value)
+            return None
+        reading = getattr(obj, self._name)
+        if isinstance(reading, str) and self._kind == _PROPERTY and _casts_to_number(self._target):
+            # pymeasure keeps a reply it cannot cast as a string: an empty or garbled reply
+            raise ValueError(f'{self.path}: the instrument answered {reading!r}, not a number')
+        return reading
+
+    def declared(self) -> dict:
+        """What a pymeasure property says about itself, as arguments of ``control()``/``measurement()``.
+
+        ``values`` (a discrete-set validator with its values, or the keys of a ``map_values`` dict), ``lo``
+        and ``hi`` (a range validator), ``docs`` (its docstring). Empty for anything else, and for a
+        pymeasure property declared ``dynamic=True``, whose values can change on each instance.
+        """
+        target = self._target
+        if self._kind != _PROPERTY or not _is_pymeasure(target) or type(target).__name__ == 'DynamicProperty':
+            return {}
+        found = {}
+        docs = inspect.cleandoc(target.fget.__doc__ or '') if target.fget is not None else ''
+        if docs:
+            found['docs'] = docs
+        accessor = target.fget if target.fget is not None else target.fset
+        values = _default(accessor, 'values')
+        validator = getattr(_default(target.fset, 'validator'), '__name__', '') if target.fset else ''
+        if _default(accessor, 'map_values') is True and isinstance(values, dict):
+            found['values'] = list(values)
+        elif validator in _DISCRETE_VALIDATORS and values:
+            found['values'] = list(values)
+        elif validator in _RANGE_VALIDATORS and len(values) == 2:
+            found['lo'], found['hi'] = values
+        return found
+
+
+def instrument(cls: type[T], attr: str | None = None) -> T:
+    """The instrument a device holds, named in its class body: ``controller = instrument(Driver)``.
+
+    *cls* is the instrument's class: paths from it are checked against it (see the module docstring).
+    *attr* is the device attribute ``open()`` assigns the instrument to; it defaults to the name this is
+    assigned to in the class body, so it is only needed for a path used without such an assignment.
+
+    Typed as returning a *cls* instance, so that an IDE completes ``controller.output_1.`` in the class
+    body and ``self.controller.`` in the methods; it actually returns an :class:`InstrumentPath`.
+    """
+    if not isinstance(cls, type):
+        raise TypeError(f'instrument() takes the instrument class, got {cls!r}')
+    return typing.cast(T, InstrumentPath(None, attr, _VALUE, cls))
+
+
+def _annotations(cls: type) -> dict:
+    try:
+        return typing.get_type_hints(cls)
+    except Exception:  # an annotation naming something not importable here: no annotation to walk
+        return {}
+
+
+def _default(function: Any, name: str) -> Any:
+    """The default of *function*'s argument *name*, ``inspect.Parameter.empty`` if it has none."""
+    try:
+        parameter = inspect.signature(function).parameters.get(name)
+    except (TypeError, ValueError):
+        return inspect.Parameter.empty
+    return inspect.Parameter.empty if parameter is None else parameter.default
+
+
+def _is_pymeasure(target: Any) -> bool:
+    """Whether *target* is a property made by pymeasure's ``control``/``measurement``/``setting``."""
+    return isinstance(target, property) and (
+        (target.fget is not None and _default(target.fget, 'get_command') is not inspect.Parameter.empty)
+        or (target.fset is not None and _default(target.fset, 'set_command') is not inspect.Parameter.empty))
+
+
+def _casts_to_number(target: property) -> bool:
+    """Whether a pymeasure property casts its replies to a number, so that a string reply is a failure."""
+    if not _is_pymeasure(target) or target.fget is None or _default(target.fget, 'map_values') is True:
+        return False  # a mapped property answers the keys of its values, strings included
+    try:
+        cast = inspect.getclosurevars(target.fget).nonlocals.get('cast')
+    except (TypeError, ValueError):
+        return False
+    return cast in _NUMBER_CASTS

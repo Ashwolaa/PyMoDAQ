@@ -15,8 +15,6 @@ from pymodaq.control_modules.devices.capabilities import (
     check_device_class,
     store_pushed_readings,
     control,
-    instr_get,
-    instr_set,
     measurement,
     toolbar_widgets,
 )
@@ -495,76 +493,33 @@ class TestStoredAndMethodNameSugar:
         caps.controls[0].post_set(plugin, 5.0)
         assert plugin.validated == 5.0 and plugin.after == 5.0
 
+    def test_stop_and_action_strings_call_the_named_methods(self):
+        class Stage:
+            position = control(units='mm', stop='_stop',
+                               actions={'home': '_home', 'hold': Action('_hold', checkable=True)})
 
-class TestInstrGetSet:
-    """instr_get/instr_set: bridging get=/set= to a *composed* instrument's own method, by direct
-    reference, instead of a one-line bridge method per quantity. See hardware/README.md,
-    "Wrapping an existing instrument object", for why plain inheritance doesn't need either."""
+            def _stop(self):
+                self.stopped = True
 
-    class MyInstr:
-        """Stands in for a real driver class - no PyMoDAQ import, plain methods."""
+            def _home(self):
+                self.homed = True
 
-        def __init__(self):
-            self.trigger_source = 'internal'
+            def _hold(self, checked):
+                self.held = checked
 
-        def get_trigger(self):
-            return self.trigger_source
+        caps = Capabilities.from_device(Stage)
+        plugin = Stage()
+        actions = caps.controls[0].actions
+        actions['stop'].callback(plugin)
+        actions['home'].callback(plugin)
+        actions['hold'].callback(plugin, True)
+        assert plugin.stopped and plugin.homed and plugin.held is True
+        assert actions['stop'].icon == 'stop_circle' and actions['hold'].checkable
+        assert vars(Stage)['position'].actions['home'].callback == '_home'  # the declaration keeps it
 
-        def set_trigger(self, value):
-            self.trigger_source = value
-
-    def test_instr_get_calls_the_method_on_the_named_attribute(self):
-        class Spectrometer:
-            controller: TestInstrGetSet.MyInstr
-            trigger = measurement(values=['internal', 'external'],
-                                   get=instr_get(TestInstrGetSet.MyInstr.get_trigger))
-
-        plugin = Spectrometer()
-        plugin.controller = TestInstrGetSet.MyInstr()
-        plugin.controller.trigger_source = 'external'
-        caps = Capabilities.from_device(Spectrometer)
-        assert caps.measurements[0].get(plugin) == 'external'
-
-    def test_instr_set_calls_the_method_on_the_named_attribute(self):
-        class Spectrometer:
-            controller: TestInstrGetSet.MyInstr
-            trigger = control(values=['internal', 'external'],
-                               set=instr_set(TestInstrGetSet.MyInstr.set_trigger))
-
-        plugin = Spectrometer()
-        plugin.controller = TestInstrGetSet.MyInstr()
-        caps = Capabilities.from_device(Spectrometer)
-        caps.controls[0].set(plugin, 'external')
-        assert plugin.controller.trigger_source == 'external'
-
-    def test_default_attr_is_controller_matching_the_old_style_convention(self):
-        plugin = type('Plugin', (), {})()
-        plugin.controller = TestInstrGetSet.MyInstr()
-        getter = instr_get(TestInstrGetSet.MyInstr.get_trigger)
-        assert getter(plugin) == 'internal'
-
-    def test_attr_can_be_overridden_for_a_differently_named_attribute(self):
-        plugin = type('Plugin', (), {})()
-        plugin.spectrometer_driver = TestInstrGetSet.MyInstr()
-        getter = instr_get(TestInstrGetSet.MyInstr.get_trigger, attr='spectrometer_driver')
-        assert getter(plugin) == 'internal'
-
-    def test_resolution_is_lazy_the_attribute_need_not_exist_at_declaration_time(self):
-        # control()/measurement() run in the class body, before any instance - and so
-        # self.controller - exists; instr_get/instr_set must not touch it until actually called.
-        class Spectrometer:
-            controller: TestInstrGetSet.MyInstr
-            trigger = measurement(get=instr_get(TestInstrGetSet.MyInstr.get_trigger))
-
-        plugin = Spectrometer()  # controller still unset here, same as before open() runs
-        plugin.controller = TestInstrGetSet.MyInstr()  # assigned later, e.g. inside open()
-        caps = Capabilities.from_device(Spectrometer)
-        assert caps.measurements[0].get(plugin) == 'internal'
-
-    def test_instr_get_and_instr_set_are_not_serialized(self):
-        q = control(get=instr_get(TestInstrGetSet.MyInstr.get_trigger),
-                    set=instr_set(TestInstrGetSet.MyInstr.set_trigger))
-        assert 'get' not in q.to_dict() and 'set' not in q.to_dict()
+    def test_an_action_callback_that_is_neither_callable_nor_a_method_name_is_rejected(self):
+        with pytest.raises(ValueError, match="action 'home'"):
+            control(actions={'home': 3})
 
 
 class TestQuantityDescriptor:
@@ -1200,6 +1155,16 @@ class TestCheckDeviceClass:
                 pass
 
         with pytest.raises(ValueError, match=r"Device: exposure: post_set='_aftr' is not a method"):
+            check_device_class(Device)
+
+    def test_a_misnamed_action_method_is_reported(self):
+        class Device:
+            position = control(lo=0, hi=1, stop='_stpo')
+
+            def _stop(self):
+                pass
+
+        with pytest.raises(ValueError, match=r"position: action 'stop' callback '_stpo' is not a method"):
             check_device_class(Device)
 
     def test_still_caught_after_from_device_resolved_the_strings(self):

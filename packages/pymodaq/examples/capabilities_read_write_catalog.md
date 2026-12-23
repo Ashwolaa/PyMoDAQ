@@ -95,7 +95,8 @@ distinctly-named methods or reuses the quantity's own name:
 |---|---|---|---|
 | Distinctly-named methods (`get_x()`/`set_x()`) | **Inherit** the driver; reference its methods directly - no wrapper at all | `get=MyDriver.get_x, set=MyDriver.set_x` | `aux_relay` (catalog) - `_RelayDriver.get_relay`/`.set_relay` |
 | Same-named property (pymeasure's own `control()`/`measurement()`) | Inherit; reach into the property's `fget`/`fset`, declared under a *different* PyMoDAQ-facing name | `get=MyDriver.x.fget, set=MyDriver.x.fset` | not in any example yet - worked through in `hardware/README.md` |
-| Any API, held as `self.controller` instead of inherited (several composed instruments, or not tying the plugin's own lifecycle to the driver's) | **Compose**; redirect with `instr_get`/`instr_set` (`capabilities.py`) | `get=instr_get(MyDriver.get_x), set=instr_set(MyDriver.set_x)` | `beam_shutter` (catalog) - `_ShutterDriver.get_shutter`/`.set_shutter` |
+| Any API, held as `self.controller` instead of inherited (several composed instruments, or not tying the plugin's own lifecycle to the driver's) | **Compose**; name the driver once with `controller = instrument(MyDriver)`, then its methods | `get=controller.get_x, set=controller.set_x` | `beam_shutter` (catalog) - `_ShutterDriver.get_shutter`/`.set_shutter` |
+| A property of the composed driver or of one of its sub-objects (a pymeasure channel) | **Compose**; give the property as the first argument: it reads and writes, and a pymeasure property also gives its values, range and docs | `control(controller.output_1.setpoint, units='K')` | `tests/control_modules/devices/test_instrument_paths.py`; `devices/README.md`, section 5 |
 
 The same-name case can only ever be inherited, never redeclared under the identical name:
 `control()`/`measurement()` return a data descriptor (`Quantity.__get__`/`__set__`), so declaring
@@ -104,13 +105,11 @@ PyMoDAQ's metadata on top of it. Picking a different PyMoDAQ-facing name (`trigg
 pymeasure's own `trigger`) is what avoids the collision, not a different mechanism. Full reasoning
 and worked examples: `hardware/README.md`, "Wrapping an existing instrument object."
 
-`instr_get(method, attr='controller')`/`instr_set(method, attr='controller')` default `attr` to
-`'controller'` - the same attribute name the old-style `ini_stage`/`ini_detector` already use, so a
-bare `controller: MyDriver` class-level annotation still gives IDE autocompletion on
-`self.controller.<method>`, with no runtime effect of its own. *attr* is only resolved against the
-real instance when the device thread actually calls the callable `instr_get`/`instr_set` return -
-always after `open()` has already run - so `self.controller = MyDriver(...)` belongs in `open()`,
-not `__init__`, the same timing the old style already uses.
+`instrument(MyDriver)` is typed as returning a `MyDriver`, so an IDE completes `controller.` in the
+class body and `self.controller.` in the methods. The path is checked against the classes when the class
+body runs (a typo raises at import) and only resolved on the instance when the device thread calls it -
+always after `open()` has already run - so `self.controller = MyDriver(...)` belongs in `open()`, not
+`__init__`, the same timing the old style already uses.
 
 ## `shape=`: which plotting widget
 
