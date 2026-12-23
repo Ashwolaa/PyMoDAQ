@@ -564,12 +564,20 @@ only, so that another host - the Dashboard - can place the same pieces its own w
 `DeviceRows`: its `InstrumentBar` over one `QuantityRow` per row), one `QuantityViewer` per view dock, and a
 Settings dock. Its `get_action`, `has_action`, `get_toolbar`/`has_toolbar` also look in its pieces.
 
+The device is chosen in the window, as a DAQ_Move's or DAQ_Viewer's plugin: a selector before **Ini.** lists the
+installed devices (`get_device_entries`, nothing imported until one is chosen), enabled while the device is closed.
+Choosing another (`choose_device`, `set_device`) lets go of the device shown (views and settings closed, detached
+from the registry) and builds the new one in the same docks; one that cannot be imported leaves the window as it
+is, with the reason in the status line. A class given to the constructor and not installed is listed under its
+class name. `device_window` (the console script, `device_window.main`) opens the window with no device. The
+Dashboard's device docks have no selector: devices are chosen in the experiment.
+
 ## 11. Layout
 
 ```
 +------------------------------------------------------------+------------+----------+
 | device dock                                                | view docks | Settings |
-| Name [Ini.] [Settings] [Snap all] [Grab all]       status  | (one per   | (shown   |
+| [device v] [Ini.] [Settings] [Snap all] [Grab all]  status | (one per   | (shown   |
 | SPECTRUM    o [tune] display   [Snap] [Grab] [Show Graph]  |  Show      |  on      |
 | TEMPERATURE o [tune] display   [Read] [Grab] [Show Graph]  |  Graph)    |  demand) |
 | EXPOSURE    o [tune]           [spinbox]                   |            |          |

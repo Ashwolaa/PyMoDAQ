@@ -1,4 +1,5 @@
-"""The device's instrument part: its name, Ini., Settings, Snap all / Grab all and status line, and its settings tree."""
+"""The device's instrument part: its name, Ini., Settings, Snap all / Grab all and status line, and its settings
+tree."""
 from __future__ import annotations
 
 from typing import Callable

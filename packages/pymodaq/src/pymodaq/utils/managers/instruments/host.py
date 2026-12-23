@@ -420,17 +420,16 @@ class DeviceHost(QObject):
             if QuantitySettings.has_epsilon(quantity):
                 values['epsilon'] = controller.epsilon(head)
             settings = QuantitySettings(f'{self.model.row_name(key)} settings', values, self.settings_dock,
-                                        timeout_tip=QuantitySettings.timeout_tip(controller, quantity),
-                                        units=quantity.units, bounds=_bounds_group(quantity, controller.bounds(head)))
+                                        quantity, controller, bounds=_bounds_group(quantity, controller.bounds(head)))
             if 'epsilon' in values:
-                settings.tree.child('move', 'epsilon').sigValueChanged.connect(
+                settings.entry('epsilon').sigValueChanged.connect(
                     lambda param, value, device=device, head=head: self._on_epsilon_edited(device, head, value))
             if quantity.access is Access.CONTROL:
                 settings.tree.child('bounds').sigTreeStateChanged.connect(
                     lambda *_args, device=device, head=head: self._on_bounds_edited(device, head))
-            settings.tree.child('acquisition', 'wait_time').sigValueChanged.connect(
+            settings.entry('wait_time').sigValueChanged.connect(
                 lambda param, value, key=key: self.model.set_quantity_setting(key, 'wait_time', value))
-            settings.tree.child('acquisition', 'timeout').sigValueChanged.connect(
+            settings.entry('timeout').sigValueChanged.connect(
                 lambda param, value, device=device, head=head: self._on_timeout_edited(device, head, value))
             settings.widget.sig_close.connect(lambda device=device, head=head:
                                               self._show_quantity_settings(device, head, False))
@@ -464,9 +463,8 @@ class DeviceHost(QObject):
                 return
             value = device.instrument.controller.epsilon(head)
         settings = device.quantity_settings.get(head)
-        group = 'move' if name == 'epsilon' else 'acquisition'
-        if settings is not None and settings.tree.child(group, name).value() != value:
-            settings.tree.child(group, name).setValue(value)
+        if settings is not None and settings.entry(name).value() != value:
+            settings.entry(name).setValue(value)
 
     def _apply_timeout(self, device: _Device, head: str) -> None:
         """The row's Timeout setting, to its quantity's controller: None gives it its own timeout back"""

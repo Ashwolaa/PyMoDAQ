@@ -40,11 +40,11 @@ def quantity_setting_defaults() -> dict[str, object]:
 
     - ``wait_time`` (ms): the pause from the end of a reading to the start of the next, while grabbed (a control:
       its readback's refresh).
-    - ``timeout`` (s): how long a read, a write or a move of the quantity may take before it fails (see
+    - ``timeout`` (s): how long a read, or a write and its settling, of the quantity may take before it fails (see
       :meth:`~pymodaq.control_modules.devices.controller.Controller.set_timeout`); None, the default, keeps the
       quantity's own (:meth:`~pymodaq.control_modules.devices.controller.Controller.default_timeout`).
     - ``epsilon`` (the control's units): a control with a readback, how close its readback must come to its target
-      for a move to be done (see :meth:`~pymodaq.control_modules.devices.controller.Controller.set_epsilon`); None,
+      for a write to be settled (see :meth:`~pymodaq.control_modules.devices.controller.Controller.set_epsilon`); None,
       the default, keeps the declared one.
     - ``bounds``: what a control may be set to, narrowing its declared range (see
       :meth:`~pymodaq.control_modules.devices.controller.Controller.set_bounds`), as a JSON text: ``[lo, hi]`` (null:
