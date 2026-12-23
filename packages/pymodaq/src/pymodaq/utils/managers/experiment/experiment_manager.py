@@ -175,6 +175,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         self.detector_modules: list[DAQ_Viewer] = []
         self.loader: ModuleLoader = None
         self.is_loaded = False  # False as well during a loading and after a failed one
+        self.load_attempted = False  # False only at startup: distinguishes a failed first load from no load yet
 
     ### Reimplemented Methods ####################################################
     def list_managed_entries_path(self, **kwargs_to_entry_folder) -> list[Path]:
@@ -690,6 +691,9 @@ class ExperimentManager(DashboardMixin, ManagerBase):
                               message=f'Are you sure you want '
                                       f'to load a new {self.entry_type.capitalize()}: {entry.stem}? \n'))
                 if ret:
+                    # the docks are partly removed from now on: the layout must not be saved as the one of the experiment
+                    self.is_loaded = False
+                    self.load_attempted = True
                     self.set_loaded(None, None)  # nothing is written back while the instruments go
                     self.dashboard.remove_actuators(self.dashboard.actuators_modules)
                     self.dashboard.remove_detectors(self.dashboard.detector_modules)
@@ -700,6 +704,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
                     return False
 
             self.is_loaded = False
+            self.load_attempted = True
             self.set_loaded(None, None)
             self._loading = self.settings
             self._open_instruments = open_instruments
@@ -747,7 +752,6 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         except ValueError as e:  # two devices with one title...: the experiment has to be fixed
             logger.error(f'The devices of {self.entry} were not loaded: {e}')
             self.dashboard.update_status(f'The devices of {self.entry} were not loaded: {e}', log_type='log')
-        self.dashboard.restore_device_placements()
 
         self.dashboard.mainwindow.setVisible(True)
         for area in self.dashboard.dockarea.tempAreas:
