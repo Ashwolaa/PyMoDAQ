@@ -554,7 +554,7 @@ class QuantityRow(QObject, ActionManager):
                 self.controller.write(name, value)
             except (OwnershipError, OutOfBounds) as exc:
                 self.pending.discard(name)
-                confirmed = getattr(self.controller, name)
+                confirmed = self.controller.last_value(name)
                 if confirmed is not None:  # the widget shows the real value again
                     sync = self.sync_for(name)
                     sync.set_value(confirmed, emit=False)
@@ -568,7 +568,7 @@ class QuantityRow(QObject, ActionManager):
     def _read(self, name: str) -> None:
         if self._attached:
             try:
-                self.controller.read(name, lambda data: self._on_reading(name, data))
+                self.controller.read(name, lambda data: None)  # its answer comes back as new_reading
             except OwnershipError as exc:
                 self._refused(name, exc)
                 return

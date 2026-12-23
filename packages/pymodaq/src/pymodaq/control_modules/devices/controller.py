@@ -142,7 +142,7 @@ def _quantity_property(quantity: Quantity) -> property:
     name = quantity.name
 
     def getter(self: Controller):
-        return self._last_values.get(name)
+        return self.last_value(name)
 
     if quantity.access is Access.CONTROL:
         def setter(self: Controller, value):
@@ -173,7 +173,7 @@ class Controller(QObject):
     action_done = Signal(str, str, object)     # ← thread.action_done: (name, action name, result or None)
     action_failed = Signal(str, str, str)      # ← thread.action_failed: (name, action name, message)
     read_failed = Signal(str, str)             # ← thread.read_failed, or a read() that timed out
-    new_reading = Signal(str, object, float)   # ← a poll's reading: (name, data, wall-clock read time)
+    new_reading = Signal(str, object, float)   # every reading (see _receive_reading): name, data, wall-clock time
     settled = Signal(str, object)              # a write arrived: (name, readback reading), or (name,
     #                                            confirmed value) right after written if nothing settles
     owner_changed = Signal(str, object)        # (name, owner or None): who drives the quantity now
@@ -964,6 +964,16 @@ class Controller(QObject):
         self._pending_reads.add(sub)
         sub.released.connect(functools.partial(self._pending_reads.discard, sub))
 
+    def last_value(self, name: str) -> object:
+        """The latest value known for *name*: its last reading or its last confirmed write, whichever arrived last;
+        None until one has. Asks the device nothing, so anyone may call it, while another owner drives *name* too.
+        ``controller.<name>`` is this, for a declared quantity; a settings entry made a quantity has no property.
+
+        Raises ValueError if *name* is not a quantity of the device (declared, or a settings entry made one).
+        """
+        self.capabilities.quantity(name)
+        return self._last_values.get(name)
+
     def read(self, name: str, on_value, owner: str | None = None) -> Subscription:
         """Read *name* once, asynchronously: *on_value(data)* is called when the reading arrives.
 
@@ -981,8 +991,8 @@ class Controller(QObject):
 
         def _on_value(data, read_time):
             self._stop_read_timeout(name)
+            self._receive_reading(name, data, read_time)
             on_value(data)
-            self._publish(name, data, read_time)
 
         sub.on_data = _on_value
         self._track_until_released(sub)
@@ -1051,8 +1061,7 @@ class Controller(QObject):
             return  # timed out or closed already: a late answer completes nothing
         self._stop_timeout('step', str(token))
         for name, data in readings.items():
-            self._last_values[name] = data
-            self._publish(name, data, read_time)
+            self._receive_reading(name, data, read_time)
         for name, message in errors.items():
             self.read_failed.emit(name, message)
         self._complete_step(token, readings)
@@ -1094,6 +1103,13 @@ class Controller(QObject):
         self._end_all_settle_watches()
 
     def _on_reading(self, name: str, data: object, read_time: float, sub: Subscription) -> None:
+        self._receive_reading(name, data, read_time)
+
+    def _receive_reading(self, name: str, data: object, read_time: float) -> None:
+        """Where every reading reaching the Controller goes - a poll's, a one-shot read's (the settle watch's
+        included), a step's - whoever triggered it: it becomes *name*'s last value, goes out as ``new_reading``
+        (every quantity's, for the device-wide consumers) and to *name*'s listeners. ``read_blocking`` is the one
+        exception: its answer arrives on the device thread, for its caller only."""
         self._last_values[name] = data
         self.new_reading.emit(name, data, read_time)
         self._publish(name, data, read_time)

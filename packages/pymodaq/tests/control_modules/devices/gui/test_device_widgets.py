@@ -236,6 +236,41 @@ class TestQuantityRow:
         row.source_button.click()
         assert clicked == [True]
 
+    def test_it_shows_a_reading_someone_else_made(self, ctrl, qtbot):
+        """Not only its own Read and Grab: another window's read, an extension's step"""
+        temperature = make_row(ctrl, 'temperature')
+        ctrl.read('temperature', lambda data: None)
+        qtbot.waitUntil(lambda: temperature.displays['temperature'].text() == '2.5 K', timeout=2000)
+
+    def test_it_shows_a_step_read(self, ctrl, qtbot):
+        temperature = make_row(ctrl, 'temperature')
+        ctrl.read_step(['temperature'])
+        qtbot.waitUntil(lambda: temperature.displays['temperature'].text() == '2.5 K', timeout=2000)
+
+    def test_its_own_read_shows_once_answered(self, ctrl, qtbot):
+        temperature = make_row(ctrl, 'temperature')
+        temperature.get_action('temperature_read').trigger()
+        assert temperature.led_state() == 'active'
+        qtbot.waitUntil(lambda: temperature.displays['temperature'].text() == '2.5 K', timeout=2000)
+        assert temperature.led_state() == 'idle'
+
+    def test_a_refused_write_of_a_setting_quantity_shows_its_value_again(self, registry, qtbot):
+        """A settings entry the user made a control has no property on the Controller: it is found by name"""
+        class Tuned(Sensor):
+            params = [{'name': 'exposure', 'type': 'float', 'value': 10.0, 'limits': [1, 100]}]
+
+        ctrl = registry.attach(DeviceKey(hardware_class=Tuned, controller_id=4), Tuned)
+        ctrl.thread.ini_hardware()
+        qtbot.waitUntil(lambda: ctrl.connected, timeout=2000)
+        exposure = ctrl.add_setting_quantity('exposure')
+        row = QuantityRow(ctrl, exposure, {q.name: q for q in ctrl.capabilities.quantities})
+        with qtbot.waitSignal(ctrl.settled, timeout=2000):
+            row._write('exposure', 20.)
+        ctrl.set_bounds('exposure', (1, 50))
+        row._write('exposure', 80.)  # refused before it reaches the device
+        assert row.sync_for('exposure').value == 20.
+        assert row.led_state() == 'rejected'
+
     def test_a_closed_row_writes_nothing(self, ctrl):
         """Closing disables the row: a value box losing the focus then commits its edit, with nowhere to go"""
         gain = make_row(ctrl, 'gain')

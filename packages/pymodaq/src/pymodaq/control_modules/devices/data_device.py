@@ -184,8 +184,8 @@ class DataDevice:
         if name in self._settled:
             return self._settled[name]
         quantity = self.quantity(name)
-        reading = getattr(self.controller, quantity.readback, None) if quantity.readback else None
-        return quantity_value(quantity, reading if reading is not None else getattr(self.controller, name, None))
+        reading = self.controller.last_value(quantity.readback) if quantity.readback else None
+        return quantity_value(quantity, reading if reading is not None else self.controller.last_value(name))
 
     # ── Writes ──
 
