@@ -1471,7 +1471,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         controller, title = instrument.controller, instrument.title
         modules = self._quantity_modules.get(title, [])
         caps = controller.capabilities
-        names = {q.name for q in caps.controls + caps.measurements}
+        names = {q.name for q in caps.quantities}
         gone = [module for module in modules if module.name not in names]
         if gone:
             self.modules_manager.remove_modules(gone)

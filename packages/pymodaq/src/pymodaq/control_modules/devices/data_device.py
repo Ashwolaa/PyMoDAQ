@@ -152,11 +152,10 @@ class DataDevice:
 
     def quantity(self, name: str) -> Quantity:
         """The quantity declared as *name*. Raises ValueError if the device declares none"""
-        capabilities = self.controller.capabilities
-        for quantity in capabilities.controls + capabilities.measurements:
-            if quantity.name == name:
-                return quantity
-        raise ValueError(f'{self.title} declares no quantity {name}')
+        try:
+            return self.controller.capabilities.quantity(name)
+        except ValueError:
+            raise ValueError(f'{self.title} declares no quantity {name}') from None
 
     def labels(self, name: str) -> Optional[list[str]]:
         """A discrete quantity's labels, its positions being their indices; None for a continuous one"""
@@ -185,8 +184,8 @@ class DataDevice:
         if name in self._settled:
             return self._settled[name]
         quantity = self.quantity(name)
-        reading = getattr(self.controller, quantity.readback, None) if quantity.readback else None
-        return quantity_value(quantity, reading if reading is not None else getattr(self.controller, name, None))
+        reading = self.controller.last_value(quantity.readback) if quantity.readback else None
+        return quantity_value(quantity, reading if reading is not None else self.controller.last_value(name))
 
     # ── Writes ──
 

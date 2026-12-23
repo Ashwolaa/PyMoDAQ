@@ -177,7 +177,7 @@ class _Device:
     def __init__(self, instrument: DeviceInstrument):
         self.instrument = instrument
         caps = instrument.controller.capabilities
-        self.quantities: dict[str, Quantity] = {q.name: q for q in caps.measurements + caps.controls}
+        self.quantities: dict[str, Quantity] = {q.name: q for q in caps.quantities}
         self.bar = InstrumentBar(instrument.controller, instrument.title)  # the device dock's header
         self.bar.hide_connection_settings()  # shown in the Instruments panel's Details: the experiment's
         self.rows: dict[str, QuantityRow] = {}  # by head
@@ -641,7 +641,7 @@ class DeviceHost(QObject):
             self._close_quantity_settings(device, head)
             device.placed.pop(head, None)
         caps = instrument.controller.capabilities
-        device.quantities = {q.name: q for q in caps.measurements + caps.controls}
+        device.quantities = {q.name: q for q in caps.quantities}
         for key in added_keys:
             self._apply_timeout(device, split_key(key)[1])
             self._apply_epsilon(device, split_key(key)[1])

@@ -258,7 +258,7 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
     def _build_channels(self, caps) -> None:
         """The device's dock: its instrument bar over one :class:`QuantityRow` per row, lined up. A readback is
         shown in its control's row, a merged control in its target's."""
-        for quantity in caps.measurements + caps.controls:
+        for quantity in caps.quantities:
             self._quantities[quantity.name] = quantity
         rows, merged_into = caps.rows()
         self.rows_block = DeviceRows(self.instrument)

@@ -130,8 +130,8 @@ sequenceDiagram
     Note over C: stops the watchdog
 
     Caller->>C: value = controller.trigger
-    C->>Caller: cached last reading only
-    Note over C: returns Controller._last_values of trigger
+    C->>Caller: its last value only
+    Note over C: returns Controller.last_value of trigger
     Note over C: no call into the plugin happens here
 
     Caller->>C: controller.poll trigger, 200
@@ -141,7 +141,7 @@ sequenceDiagram
     T->>P: getattr plugin, trigger
     P->>T: external
     T->>C: data_ready external
-    Note over C: _last_values of trigger set to external, new_reading emitted
+    Note over C: last value of trigger set to external, new_reading emitted
 ```
 
 So: **`<channel>` in the write-storage box above is literally the quantity's own name** - here
@@ -156,10 +156,21 @@ That is right only for a control the device applies exactly and immediately; `ST
 marker (not `True`) so that a reader of the declaration sees no device access happens.
 
 One nuance worth being explicit about, since it is easy to assume otherwise: **touching the
-`Controller` property only ever returns the *cached* last reading** (`_last_values.get(name)`,
-`controller.py`) - it never itself triggers a live `plugin.trigger` call. Only an explicit
-`poll`/`read`/`read_blocking`, or a periodic batch already running, ever calls through `get=`. A
-freshly-opened device that has never been read/polled answers `None` until one of those runs once.
+`Controller` property only ever returns the quantity's *last value*** (`Controller.last_value(name)`:
+its last reading or its last confirmed write, whichever arrived last) - it never itself triggers a
+live `plugin.trigger` call. Only an explicit `poll`/`read`/`read_step`/`read_blocking`, or a periodic
+batch already running, ever calls through `get=`. A freshly-opened device that has never been
+read/polled answers `None` until one of those runs once. `last_value(name)` is the same by name: it
+works for every quantity, a settings entry made one included (it has no property), raises
+`ValueError` for a name that is not a quantity of the device, and is open to anyone while another owner
+drives the quantity, since it asks the device nothing.
+
+**Every reading goes the same way.** A poll's, a one-shot read's (Read/Snap, the settle watch's) and a
+step's reading becomes the quantity's last value, goes out as `new_reading(name, data, read_time)` and
+reaches the quantity's listeners, in one place (`Controller._receive_reading`), whoever triggered it.
+`new_reading` is the device-wide form of an `'all'` listener on every quantity, for what follows a whole
+device (a row, the Instruments panel); `listen` is for one quantity, with a delivery policy. The one
+exception is `read_blocking`: its answer arrives on the device thread, for its caller only.
 
 ## 5. Writing a value: every dispatch, side by side
 
@@ -483,10 +494,10 @@ control with no settling lag needs no readback at all.
   which a window recovers from by restarting its grabs, does not.
 - **Listeners are passive.** `listen(name, callback, policy)` returns a `Listener` receiving every
   reading of *name* that reaches the `Controller` - polls, one-shot reads (the settle watch's
-  included) - as `callback(data, read_time)`, whoever triggered it; listening triggers nothing and
-  works while another owner drives the quantity. `policy='all'` calls back on every reading;
-  `'latest'` delivers from the event loop, only the last of a burst. `read_blocking` answers on the
-  caller's own thread and is not relayed; step reads are. **Stream mode** is an owner's `poll(..., policy='all')`
+  included), step reads - as `callback(data, read_time)`, whoever triggered it, exactly what
+  `new_reading` carries (section 4); listening triggers nothing and works while another owner drives
+  the quantity. `policy='all'` calls back on every reading; `'latest'` delivers from the event loop,
+  only the last of a burst. `read_blocking` answers on the caller's own thread and is not relayed. **Stream mode** is an owner's `poll(..., policy='all')`
   plus an `'all'` listener: every reading, each with the wall-clock time the plugin's read returned
   (taken on the device thread), nothing waiting on any other quantity.
 - **Step mode: `read_step(names, on_done, owner)`.** Reads several quantities of the device once,
@@ -787,11 +798,13 @@ back to idle rather than staying stuck.
   creates a `'latest'`-policy `Subscription`. One shared `QTimer` per distinct period serves every
   channel subscribed at it; each tick batches every channel sharing that period into one
   `plugin.read(names=..., fresh=True)` call - except a channel with its own `get=` or `setting=`,
-  answered individually and so out of the plugin's batching. `Controller._on_reading` caches the
-  value and emits `new_reading`; the row's `_on_reading` updates its display label. A shown view
-  gets the same reading through its own listener (see Views above).
-- **Read / Snap** (`QuantityRow._read(name)`): `controller.read(name, cb)`, a `period_ms=None`
-  one-shot subscription, released once it answers.
+  answered individually and so out of the plugin's batching. The reading becomes the quantity's last
+  value and goes out as `new_reading` (section 4); the row's `_on_new_reading` updates its display
+  label. A shown view gets the same reading through its own listener (see Views above).
+- **Read / Snap** (`QuantityRow._read(name)`): `controller.read(name, ...)`, a `period_ms=None`
+  one-shot subscription, released once it answers. The row shows the answer as it shows any other
+  reading, through `new_reading`: a read made elsewhere (another window, an extension's step) shows
+  in the row as well.
 
 ## 16. Actions: plain, checkable, stop
 

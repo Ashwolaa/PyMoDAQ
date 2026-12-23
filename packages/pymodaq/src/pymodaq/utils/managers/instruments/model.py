@@ -235,7 +235,7 @@ class DeviceInstrument(Instrument):
         self.items = [Item(key=quantity_key(self.title, quantity.name), name=quantity.name,
                            label=quantity_label(quantity), role=quantity_role(quantity), instrument=self,
                            tickable=quantity.name in self._channels)
-                      for quantity in caps.measurements + caps.controls]
+                      for quantity in caps.quantities]
 
     def _on_quantities_changed(self, _added: list, _removed: list) -> None:
         """A settings entry made a quantity, or no longer (see Controller.add_setting_quantity): its rows and items

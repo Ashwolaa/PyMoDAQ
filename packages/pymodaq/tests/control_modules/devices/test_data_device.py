@@ -95,6 +95,28 @@ class TestWrite:
         [position], _ = write(device, qtbot, 'x', 1., relative=True)
         assert position.value() == pytest.approx(answers[0]['x'].value() + 1.)
 
+    def test_a_relative_write_of_a_setting_quantity_starts_from_its_last_reading(self, qtbot):
+        """A settings entry the user made a control has no property on the Controller: it is found by name"""
+        class Tuned(Filtered):
+            params = [{'name': 'gain', 'type': 'float', 'value': 2.0, 'limits': [0, 10]}]
+
+        registry = DeviceRegistry()
+        ctrl = registry.attach(DeviceKey(hardware_class=Tuned, controller_id=71), Tuned)
+        ctrl.thread.ini_hardware()
+        qtbot.waitUntil(lambda: ctrl.connected, timeout=3000)
+        ctrl.add_setting_quantity('gain')
+        device = DataDevice(ctrl, 'tuned')
+        try:
+            answers = []
+            device.read_step(['gain'], lambda data, failed: answers.append(data))
+            qtbot.waitUntil(lambda: bool(answers), timeout=3000)
+            [position], failed = write(device, qtbot, 'gain', 1., relative=True)
+            assert not failed
+            assert position.value() == pytest.approx(3.)
+        finally:
+            device.dispose()
+            registry.close_all()
+
     def test_a_relative_write_with_no_known_position_fails(self, device):
         failed = []
         device.write('x', 1., lambda _: None, failed.append, relative=True)

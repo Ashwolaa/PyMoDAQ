@@ -400,8 +400,7 @@ class QuantityRow(QObject, ActionManager):
         """The controller's quantity *name* got a new range or unit (its backing setting changed, see
         ``Controller.quantity_updated``) or new bounds: the row's copy and its widgets follow it"""
         quantity = self._quantities.get(name)
-        fresh = next((q for q in self.controller.capabilities.measurements + self.controller.capabilities.controls
-                      if q.name == name), None)
+        fresh = next((q for q in self.controller.capabilities.quantities if q.name == name), None)
         if quantity is None or fresh is None:
             return
         if fresh is not quantity:
@@ -555,7 +554,7 @@ class QuantityRow(QObject, ActionManager):
                 self.controller.write(name, value)
             except (OwnershipError, OutOfBounds) as exc:
                 self.pending.discard(name)
-                confirmed = getattr(self.controller, name)
+                confirmed = self.controller.last_value(name)
                 if confirmed is not None:  # the widget shows the real value again
                     sync = self.sync_for(name)
                     sync.set_value(confirmed, emit=False)
@@ -569,7 +568,7 @@ class QuantityRow(QObject, ActionManager):
     def _read(self, name: str) -> None:
         if self._attached:
             try:
-                self.controller.read(name, lambda data: self._on_reading(name, data))
+                self.controller.read(name, lambda data: None)  # its answer comes back as new_reading
             except OwnershipError as exc:
                 self._refused(name, exc)
                 return
