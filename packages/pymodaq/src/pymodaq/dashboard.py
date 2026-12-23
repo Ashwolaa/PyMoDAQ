@@ -33,12 +33,15 @@ from pymodaq_utils.warnings import deprecation_msg
 from pymodaq_gui.parameter import ParameterTree, Parameter
 from pymodaq_gui.utils import DockArea, Dock
 import pymodaq_gui.utils.layout as layout_mod
+from pymodaq_gui.utils.notes_manager import NotesManager
 from pymodaq_gui.parameter import utils as putils
 from pymodaq_gui.utils.custom_app import CustomApp
 from pymodaq_gui.utils.enums import MenuToolbarNames
 from pymodaq_gui.config import get_set_layout_path
 from pymodaq_gui.utils.file_io import select_file
 from pymodaq_gui.utils.widgets.window import make_window
+from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
+from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 
 from pymodaq.utils.managers.modules.modules_manager import ModulesManager
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
@@ -192,7 +195,6 @@ class DashBoard(CustomApp, LECOComponentMixin):
         # the preference to add the toolbar of each extra manager to the dashboard (menus are always added)
         self._extra_manager_qtoolbars: dict[str, QtWidgets.QToolBar] = {}
         self.extra_manager_toolbars = {name: show_toolbar_in_dashboard(name) for name in self.extra_manager_classes}
-        self.dockarea.dock_signal.connect(self.save_layout_state_auto)
 
         self.title = ""
 
@@ -208,7 +210,6 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self._device_keys: dict[str, object] = {}  # a device's registry key, by title
         self._quantity_modules: dict[str, list[QuantityModule]] = {}  # a device's quantity modules, by title
         self._connection_slots: dict[str, tuple] = {}  # (settings, slot) writing a device's connection back
-        self._applying_layout = False
         self.modules_manager.modules_added_signal.connect(self.update_instruments)
 
         self.actuators_modules: list[DAQ_Move] = []
@@ -331,6 +332,13 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.state_manager.execute_entry(self.state_manager.entry_filepath)
 
         self.extension_manager.enable_actions(True)
+
+        # only a layout saved on purpose is restored. The experiment is loaded whatever happens to the layouts folder
+        try:
+            if self.experiment_layout_file.is_file():
+                self.load_layout_state(self.experiment_layout_file)
+        except Exception as e:
+            logger.exception(f'The layout of the experiment could not be loaded: {e}')
 
         if self._scripted_experiment_load:
             self._scripted_experiment_load = False
@@ -458,10 +466,14 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     def setup_actions(self):
         self.add_action("load_layout", "Load Layout", "",
-                        "Load the Saved Docks layout corresponding to the current experiment",
+                        "Load a Docks layout from a file (the layouts folder is proposed)",
                         auto_toolbar=False, menu='docked')
         self.add_action("save_layout", "Save Layout", "",
-                        "Save the Saved Docks layout corresponding to the current experiment",
+                        "Save the Docks layout as the one of the current experiment: it is loaded again "
+                        "each time this experiment is loaded",
+                        auto_toolbar=False, menu='docked')
+        self.add_action("save_layout_as", "Save Layout as...", "",
+                        "Save the Docks layout in a file of your choice",
                         auto_toolbar=False, menu='docked')
         self.add_action("show_log_widget", "Show/hide log window", "", checkable=True, auto_toolbar=False,
                         menu=MenuToolbarNames.VIEW)
@@ -484,7 +496,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
     def connect_things(self):
         self.status_signal[str].connect(self.add_status)
         self.connect_action("load_layout", self.load_layout_state)
-        self.connect_action("save_layout", self.save_layout_state)
+        self.connect_action("save_layout", self.save_experiment_layout_state)
+        self.connect_action("save_layout_as", self.save_layout_state)
         self.connect_action("show_log_widget", self.show_log_widget)
         self.connect_action('show_instruments', self.show_instruments)
         self.instruments_model.remove_requested.connect(self.remove_device_by_user)
@@ -649,6 +662,12 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.get_action('show_instruments').setText(text)
         self.mainwindow.setWindowTitle(f'PyMoDAQ Dashboard: {text}')
 
+    def _place_notes_dock(self):
+        """Put the Notes back on the far left of the dock area, if they are open (the docks were just moved)"""
+        manager = NotesManager.existing()
+        if manager is not None:
+            manager.place_view(self)
+
     def show_log_widget(self, show=True):
         self.logger_widget.setVisible(show)
         self.logger_widget.closeEvent = lambda event: self.set_action_checked('show_log_widget', False)
@@ -749,40 +768,28 @@ class DashBoard(CustomApp, LECOComponentMixin):
         --------
         utils.select_file
         """
+        if isinstance(file, bool):  # the "checked" state sent by a triggered action is not a file
+            file = None
         try:
-            if file is None:
-                file = select_file(start_path=get_set_layout_path(), save=False, ext='dock')
+            if file is None:  # asked here, not by layout_mod.load_layout_state: the placements are read first
+                file = layout_mod.select_file(start_path=get_set_layout_path(), save=False, ext='dock')
             if file is None:
                 return
-            state = layout_mod.read_layout_file(file)
-            self._applying_layout = True  # a placement change would save the layout being replaced
-            try:
-                self.instruments_model.restore_placements(state.get(DEVICE_PLACEMENT_KEY, {}))
-                self.dockarea.restoreState(state)
-            finally:
-                self._applying_layout = False
-            self.settings.child("loaded_files", "layout_file").setValue(Path(file).name)
+            placements = layout_mod.read_layout_file(file).get(DEVICE_PLACEMENT_KEY, {})
+            self.instruments_model.restore_placements(placements)  # the rows' docks exist before the restoration
+            utils_docks = (self.settings_dock, self.rois_dock, self.controls_dock)
+            shown = [not dock.isHidden() for dock in utils_docks]
+            file = layout_mod.load_layout_state(self.dockarea, file)
+            self.settings.child("loaded_files", "layout_file").setValue(file)
+            # the utility docks are not in a layout: the restoration put them back at the bottom, shown.
+            # They are moved aside again, and are shown only if they were
+            self.move_utils_docks()
+            for dock, show in zip(utils_docks, shown):
+                dock.setVisible(show)
+            # a dock that is not part of the layout may have been added to the area by the restoration
+            self._place_notes_dock()
         except Exception as e:
             logger.exception(str(e))
-
-    def restore_device_placements(self):
-        """Place the device rows as the experiment's layout file says, if it has one (the docks' arrangement
-        itself is only applied by Load Layout)"""
-        if self.loaded_file is None:
-            return
-        path = get_set_layout_path().joinpath(self.loaded_file.stem + ".dock")
-        if not path.is_file():
-            return
-        try:
-            placements = layout_mod.read_layout_file(path).get(DEVICE_PLACEMENT_KEY, {})
-        except Exception as e:
-            logger.warning(f'The device placements of {path} could not be read: {e}')
-            return
-        self._applying_layout = True
-        try:
-            self.instruments_model.restore_placements(placements)
-        finally:
-            self._applying_layout = False
 
     def save_layout_state(self, file=None):
         """
@@ -793,19 +800,30 @@ class DashBoard(CustomApp, LECOComponentMixin):
         --------
         utils.select_file
         """
+        if isinstance(file, bool):  # the "checked" state sent by a triggered action is not a file
+            file = None
         try:
             layout_mod.save_layout_state(self.dockarea, file,
                                          extra={DEVICE_PLACEMENT_KEY: self.instruments_model.placements()})
         except Exception as e:
             logger.exception(str(e))
 
-    def save_layout_state_auto(self, *_args):
-        if self._applying_layout:
+    @property
+    def experiment_layout_file(self) -> Path:
+        """The layout file of the experiment loaded in the Dashboard: saved on demand, loaded with the experiment"""
+        return get_set_layout_path().joinpath((self.loaded_name or self.selected_name) + ".dock")
+
+    def save_experiment_layout_state(self, *args):
+        """Save the layout as the one of the loaded experiment, with no file dialog
+
+        Not while an experiment is loading, nor after a failed load: the docks would not be the ones of the
+        experiment which names the file. Before any load, the file is the one of the selected experiment.
+        """
+        manager = self.experiment_manager
+        if manager.load_attempted and not manager.is_loaded:
+            logger.warning('The layout is not saved: the experiment is not completely loaded')
             return
-        # loading an experiment moves docks too: its saved layout should not be replaced by the default one
-        if self.experiment_manager is not None and self.experiment_manager.is_loaded and self.loaded_file is not None:
-            path = get_set_layout_path().joinpath(self.loaded_file.stem + ".dock")
-            self.save_layout_state(path)
+        self.save_layout_state(self.experiment_layout_file)
 
     def compact_manager(self, actuators: bool) -> ActuatorCompactDock | DetectorCompactDock:
         """The compact Actuators (or Detectors) dock, created and shown the first time it is needed"""
@@ -900,6 +918,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self.rois_dock.setVisible(False)
             self.dockarea.moveDock(self.controls_dock, 'right', None)
             self.controls_dock.setVisible(False)
+            self._place_notes_dock()
         else:
             self.dockarea.addDock(self._docks_viewer[-1], "right", self._docks_viewer[-2])
 
@@ -929,6 +948,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.rois_dock.setVisible(False)
         self.dockarea.moveDock(self.controls_dock, position, None)
         self.controls_dock.setVisible(False)
+        self._place_notes_dock()
 
     def override_det_from_extension(self, overriden_grabbers: Sequence[str] = None):
         """(Experimental) If an extension adding detectors within the Dashboard need to,
@@ -1385,18 +1405,18 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.remote_widget.layout().setContentsMargins(0, 0, 0, 0)
         self.remote_widget.setVisible(False)
 
-        self.settings_dock = Dock('Settings', )
+        self.settings_dock = layout_mod.exclude_dock_from_layout(Dock('Settings', ))
         self.settings_dock.label.setDim(True)
         self.dockarea.addDock(self.settings_dock, position='right')
         self.settings_dock.setVisible(False)
 
-        self.rois_dock = Dock('ROIs', )
+        self.rois_dock = layout_mod.exclude_dock_from_layout(Dock('ROIs', ))
         self.rois_dock.label.setDim(True)
         self.dockarea.addDock(self.rois_dock, position='right')
         self.rois_dock.setParent(self.parent)
         self.rois_dock.setVisible(False)
 
-        self.controls_dock = Dock('Controls', )
+        self.controls_dock = layout_mod.exclude_dock_from_layout(Dock('Controls', ))
         self.controls_dock.label.setDim(True)
         self.dockarea.addDock(self.controls_dock, position='right')
         self.controls_dock.setParent(self.parent)
@@ -1413,7 +1433,6 @@ class DashBoard(CustomApp, LECOComponentMixin):
         # collector, so a lambda made a cycle (dashboard -> model -> lambda -> dashboard) that was never freed
         self.device_host.message.connect(self._log_device_message)
         self.device_host.source_clicked.connect(self._show_device_source)
-        self.instruments_model.placement_changed.connect(self.save_layout_state_auto)
         self.instruments_model.in_use_changed.connect(self._device_in_use_changed)
         self.instruments_model.row_name_changed.connect(self._device_row_name_changed)
         self.instruments_model.legacy_detail_changed.connect(self._legacy_detail_changed)
