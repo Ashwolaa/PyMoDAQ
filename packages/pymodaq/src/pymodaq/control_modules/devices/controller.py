@@ -187,8 +187,8 @@ class Controller(QObject):
 
     def __init__(self, thread, settings, capabilities: Capabilities, parent: QObject | None = None):
         super().__init__(parent)
-        self.capabilities = capabilities
-        self._declared = capabilities  # what the device class declares (or its instance reported after open)
+        self._capabilities = capabilities  # the one live set: see capabilities
+        self._declared = capabilities  # what the device class declares, as its settings have it now
         self._extras: list[Quantity] = []  # the settings entries made quantities, see add_setting_quantity
         self.settings = settings
         self.thread = thread
@@ -245,7 +245,6 @@ class Controller(QObject):
         thread.action_failed.connect(self.action_failed)
         thread.read_failed.connect(self.read_failed)
         thread.read_failed.connect(self._stop_read_timeout)
-        thread.capabilities.connect(self._on_instance_capabilities)
         thread.settings_changed.connect(self._on_device_settings_changed)
 
     @property
@@ -265,11 +264,6 @@ class Controller(QObject):
         """Close the device on its device thread. The result comes as :attr:`device_status`; :meth:`close` is the
         GUI side's own cleanup, when the device goes."""
         self.close_requested.emit()
-
-    def _on_instance_capabilities(self, capabilities: Capabilities) -> None:
-        """Keep the capabilities the plugin reported after open, for introspection. Attributes stay class-level."""
-        self._declared = capabilities
-        self.capabilities = self._with_extras(self._extras)
 
     def _on_device_settings_changed(self, path: list, data: object, change: str) -> None:
         """Apply a setting the plugin changed itself. The flag stops it looping back as a GUI edit.
@@ -293,10 +287,11 @@ class Controller(QObject):
                 if quantity is not None:
                     self.written.emit(quantity.name, data)
             elif path and changes_the_domain(change, data):
-                quantity = quantity_backed_by(self.capabilities.quantities,
-                                                path[-1])
-                if quantity is not None and follow_setting(quantity, param, suffix_changed=change == 'options'
-                                                           and 'suffix' in data):
+                quantity = quantity_backed_by(self.capabilities.quantities, path[-1])
+                followed = None if quantity is None else \
+                    follow_setting(quantity, param, suffix_changed=change == 'options' and 'suffix' in data)
+                if followed is not None:
+                    self._replace_quantity(followed)
                     self.quantity_updated.emit(quantity.name)
         except Exception as exc:
             logger.exception(f'applying a device-driven settings change failed: {change!r}')
@@ -416,19 +411,51 @@ class Controller(QObject):
             self._stop_write_timeout(name)
             self._end_settle_watch(name)
 
+    # ── The quantities: one live set, owned here ──
+
+    @property
+    def capabilities(self) -> Capabilities:
+        """The device's quantities as they are now: declared, made of settings entries (see
+        :meth:`add_setting_quantity`), following their settings' ranges and units. Ask again rather than keep it, or
+        one of its quantities: a quantity that changes is replaced (``quantity_updated``), the set too when one is
+        added or removed (``quantities_changed``)."""
+        return self._capabilities
+
+    @property
+    def quantities(self) -> list[Quantity]:
+        """Every quantity of the device as it is now (see :attr:`capabilities`)"""
+        return self._capabilities.quantities
+
+    def quantity(self, name: str) -> Quantity:
+        """The quantity *name* as it is now (see :attr:`capabilities`). Raises ValueError for an unknown name."""
+        return self._capabilities.quantity(name)
+
     def _quantity_named(self, name: str) -> Quantity | None:
-        """The declared quantity called *name*, looked up fresh (capabilities can be replaced)."""
+        """The quantity called *name* as it is now, or None"""
         try:
-            return self.capabilities.quantity(name)
+            return self._capabilities.quantity(name)
         except ValueError:
             return None
+
+    def _replace_quantity(self, quantity: Quantity) -> None:
+        """*quantity* in place of the one of its name, where it is kept (declared or made of a setting): the
+        live set is rebuilt with it, the one it replaces is left as it was"""
+        if any(q.name == quantity.name for q in self._extras):
+            self._extras = [quantity if q.name == quantity.name else q for q in self._extras]
+        else:
+            declared = self._declared
+            self._declared = Capabilities(
+                measurements=[quantity if q.name == quantity.name else q for q in declared.measurements],
+                controls=[quantity if q.name == quantity.name else q for q in declared.controls])
+        self._capabilities = self._with_extras(self._extras)
 
     # ── Settings made quantities: chosen at run time, on top of the declared ones ──
 
     @property
     def setting_quantities(self) -> list[Quantity]:
-        """The quantities made of settings entries with :meth:`add_setting_quantity`, in the order added."""
-        return list(self._extras)
+        """The quantities made of settings entries with :meth:`add_setting_quantity`, in the order added, as they
+        are now."""
+        return [self.quantity(q.name) for q in self._extras]
 
     def add_setting_quantity(self, setting: str, access: Access | str = Access.CONTROL) -> Quantity:
         """Make the settings entry named *setting* a quantity of the device: a control (*access*) written
@@ -446,7 +473,7 @@ class Controller(QObject):
         if used_by is not None:
             raise ValueError(f'the settings entry {setting!r} is already the quantity {used_by.name!r}')
         extras = self._extras + [quantity]
-        self.capabilities = self._with_extras(extras)
+        self._capabilities = self._with_extras(extras)
         self._extras = extras
         self.extras_requested.emit([q.to_dict() for q in extras])
         quantity = self._quantity_named(quantity.name)
@@ -474,17 +501,20 @@ class Controller(QObject):
         self._epsilon_overrides.pop(name, None)
         self._bounds.pop(name, None)
         self._extras = [q for q in self._extras if q.name != name]
-        self.capabilities = self._with_extras(self._extras)
+        self._capabilities = self._with_extras(self._extras)
         self.extras_requested.emit([q.to_dict() for q in self._extras])
         self.quantities_changed.emit([], [name])
 
     def _with_extras(self, extras: list[Quantity]) -> Capabilities:
         """The declared capabilities with *extras* on top, resolved against the live settings tree (entries
-        the plugin added in open() included). Raises ValueError as building any Capabilities does."""
+        the plugin added in open() included), as new objects: building a Capabilities resolves the quantities it is
+        given in place, and the ones handed out so far are left as they were. Raises ValueError as building any
+        Capabilities does."""
         declared = self._declared
         return Capabilities(
-            measurements=declared.measurements + [q for q in extras if q.access is Access.MEASUREMENT],
-            controls=declared.controls + [q for q in extras if q.access is Access.CONTROL],
+            measurements=[q.copy() for q in declared.measurements
+                          + [q for q in extras if q.access is Access.MEASUREMENT]],
+            controls=[q.copy() for q in declared.controls + [q for q in extras if q.access is Access.CONTROL]],
             params=params_of(self.settings))
 
     # ── Timeouts: one QTimer per (kind, name), started on request, stopped by whichever answer ──

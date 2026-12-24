@@ -115,7 +115,6 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
             self.set_device(plugin_class, key=key, params_state=params_state)
 
     def _clear_device_state(self) -> None:
-        self._quantities: dict[str, Quantity] = {}
         self._rows: dict[str, QuantityRow] = {}  # by row name; a readback or merged control is in its row
         self._views: dict[str, Dock] = {}  # the view docks in the area, by channel
         self._quantity_viewers: dict[str, QuantityViewer] = {}
@@ -256,17 +255,20 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
         self.instrument = InstrumentBar(self.controller, self.title, parent=self)
         self.instrument.about_to_close.connect(self._uncheck_grabs)
 
+    @property
+    def _quantities(self) -> dict[str, Quantity]:
+        """The device's quantities as they are now, by name: its controller owns them (asked again, never kept)"""
+        return {q.name: q for q in self.controller.quantities}
+
     def _build_channels(self, caps) -> None:
         """The device's dock: its instrument bar over one :class:`QuantityRow` per row, lined up. A readback is
         shown in its control's row, a merged control in its target's."""
-        for quantity in caps.quantities:
-            self._quantities[quantity.name] = quantity
         rows, merged_into = caps.rows()
         self.rows_block = DeviceRows(self.instrument)
         for quantity in rows:
             # no Qt parent: the window holds it (self._rows) and deletes it when it lets go of the device; a row
             # parented to the window and deleted before it crashed PySide6 (its wrapper freed twice)
-            row = QuantityRow(self.controller, quantity, self._quantities, merged_into.get(quantity.name, []),
+            row = QuantityRow(self.controller, quantity, merged_into.get(quantity.name, []),
                               grab_period_ms=self._grab_period_ms)
             row.message.connect(self.instrument.show_message)
             row.show_graph_toggled.connect(self._show_view)

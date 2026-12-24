@@ -1142,6 +1142,17 @@ class TestApplyWriteToASetting:
             apply_write(device, caps, 'count', 11, settings)
         assert settings.child('count').value() == 0 and device.committed == []
 
+    def test_the_entry_s_own_limits_decide_the_range(self):
+        """The setting decides its range: limits the plugin changed since its declaration are the ones checked,
+        the declaration is not edited for it (one owner of a quantity: the Controller)"""
+        device, caps, settings = self._open()
+        settings.child('count').setLimits((0, 50))
+        assert apply_write(device, caps, 'count', 30, settings) == 30
+        settings.child('count').setLimits((0, 5))
+        with pytest.raises(ValueError, match='outside'):
+            apply_write(device, caps, 'count', 8, settings)
+        assert caps.control('count').hi == 10  # as declared: nothing edited it
+
     def test_the_settings_tree_is_required(self):
         device, caps, _ = self._open()
         with pytest.raises(ValueError, match='needs the settings tree'):

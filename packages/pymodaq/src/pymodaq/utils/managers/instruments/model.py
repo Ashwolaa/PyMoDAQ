@@ -82,6 +82,7 @@ def split_key(key: str) -> tuple[str, str]:
 
 
 def quantity_role(quantity) -> Role:
+    """A quantity's role, or a row's (anything with an access)"""
     return Role.MEASUREMENT if quantity.access is Access.MEASUREMENT else Role.CONTROL
 
 

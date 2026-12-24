@@ -40,7 +40,6 @@ class MockPlugin:
         self._open_raises: Exception | None = None
         self._query_raises: Exception | None = None
         self._change_raises: Exception | None = None
-        self._capabilities = None
 
     def open(self, settings) -> None:
         self.open_called_with = settings
@@ -64,10 +63,6 @@ class MockPlugin:
     def commit_settings(self, param) -> None:
         """Plugins receive a Parameter object from commit_settings."""
         self.commit_calls.append(param)
-
-    @property
-    def capabilities(self):
-        return self._capabilities
 
 
 class FakeSettings:
@@ -166,22 +161,10 @@ class TestIniHardware:
         connected, _ = collector.last()
         assert connected is True
 
-    def test_ini_emits_instance_capabilities_when_the_plugin_sets_them(self, qapp):
+    def test_the_thread_has_no_capabilities_of_the_plugin_s_own(self, qapp):
+        """Instance capabilities are dropped: the Controller owns the quantities"""
         thread_obj, plugin = make_thread()
-        fake_caps = object()
-        plugin._capabilities = fake_caps
-        collector = Collector()
-        thread_obj.capabilities.connect(collector)
-        thread_obj.ini_hardware()
-        assert collector.count == 1
-        assert collector.last()[0] is fake_caps
-
-    def test_ini_emits_no_instance_capabilities_when_none_set(self, qapp):
-        thread_obj, plugin = make_thread()
-        collector = Collector()
-        thread_obj.capabilities.connect(collector)
-        thread_obj.ini_hardware()
-        assert collector.count == 0
+        assert not hasattr(thread_obj, 'capabilities')
 
     def test_ini_failure_emits_hardware_status_false(self, qapp):
         thread_obj, plugin = make_thread()
@@ -626,7 +609,6 @@ class TestUpdateSettings:
             def close(self): pass
             def read(self, names=None, fresh=True): return FAKE_DTE
             def write(self, name, value): pass
-            capabilities = None
 
         thread_obj, _ = make_initialised_thread(_PluginNoCommit())
         thread_obj.update_settings(['param'], 1, 'value')  # must not raise
