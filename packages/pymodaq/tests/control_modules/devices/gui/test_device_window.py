@@ -602,7 +602,7 @@ class TestQuantitySettings:
         assert controller.epsilon('z') == 0.01
         other = make_module(registry, qtbot, Stage, 28)  # shares the controller
         module.release()
-        assert controller.epsilon('z') == 0.5  # reset: the controller is shared
+        assert controller.epsilon('z') == 0.01  # kept: the controller's, which the other window shows too
         other.release()
 
     def test_a_control_without_a_readback_has_no_epsilon(self, module):
@@ -610,7 +610,8 @@ class TestQuantitySettings:
         assert 'epsilon' not in module._quantity_settings['exposure'].tree.names
 
     def test_each_timeout_is_named_for_what_it_bounds(self, registry, qtbot):
-        """No groups: a flat list, a control's timeout being its move's (or write's), a measurement's its read's"""
+        """A flat list (a control's Bounds the only group); a control's timeout is its move's (or write's),
+        a measurement's its read's"""
         class Stage(Camera):
             z = control(units='mm', lo=0, hi=50, epsilon=0.5, readback=True)
 
@@ -619,8 +620,8 @@ class TestQuantitySettings:
             module.get_action(f'{name}_settings').trigger()
         titles = {name: [child.title() for child in settings.tree.children()]
                   for name, settings in module._quantity_settings.items()}
-        assert titles == {'z': ['Epsilon:', 'Settle timeout (s):', 'Wait time (ms):'],
-                          'exposure': ['Write timeout (s):', 'Wait time (ms):'],
+        assert titles == {'z': ['Bounds', 'Epsilon:', 'Settle timeout (s):', 'Wait time (ms):'],
+                          'exposure': ['Bounds', 'Write timeout (s):', 'Wait time (ms):'],
                           'temperature': ['Read timeout (s):', 'Wait time (ms):']}
         assert 'readback reaching it within epsilon' in module._quantity_settings['z'].entry('timeout').opts['tip']
         module.release()
@@ -644,7 +645,7 @@ class TestQuantitySettings:
         module.get_action('temperature_grab').trigger()
         assert module.controller._polled['temperature'].period_ms == 50
 
-    def test_the_timeout_reaches_the_controller_and_is_reset_on_release(self, registry, qtbot):
+    def test_the_timeout_reaches_the_controller_and_is_kept_on_release(self, registry, qtbot):
         module = make_module(registry, qtbot)
         controller = module.controller
         default = controller.default_timeout('temperature')
@@ -657,8 +658,17 @@ class TestQuantitySettings:
         timeout.setValue(default + 3)
         other = make_module(registry, qtbot)  # shares the controller: keeps it open past the first's release
         module.release()
-        assert controller.timeout('temperature') == default
+        assert controller.timeout('temperature') == default + 3  # not reset: the other window relies on it
         other.release()
+
+    def test_a_control_s_gear_has_its_bounds(self, module):
+        module.get_action('exposure_settings').trigger()
+        bounds = module._quantity_settings['exposure'].tree.child('bounds')
+        assert (bounds.child('lo').value(), bounds.child('hi').value()) == (1, 1000)
+        bounds.child('hi').setValue(500.0)
+        bounds.child('on').setValue(True)
+        assert module.controller.bounds('exposure') == (1, 500.0)
+        assert module._rows['exposure'].value_widgets['exposure'].maximum() == 500.0  # the row follows
 
 
 class TestReadActions:

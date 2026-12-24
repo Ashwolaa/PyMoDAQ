@@ -261,7 +261,7 @@ def test_a_row_without_a_readback_has_no_epsilon(host):
     assert 'epsilon' not in device.quantity_settings['power'].tree.names
 
 
-def test_an_epsilon_loads_with_the_device_and_is_reset_when_removed(registry, qtbot):
+def test_an_epsilon_loads_with_the_device_and_is_kept_when_removed(registry, qtbot):
     area = DockArea()
     qtbot.addWidget(area)
     model = InstrumentsModel()
@@ -271,7 +271,7 @@ def test_an_epsilon_loads_with_the_device_and_is_reset_when_removed(registry, qt
     assert controller.epsilon('x') == 0.3
     for instrument in list(model.instruments):
         model.remove(instrument)
-    assert controller.epsilon('x') == controller.default_epsilon('x')
+    assert controller.epsilon('x') == 0.3  # the controller's: whoever uses it next applies their own
 
 
 def test_a_measurement_s_timeout_is_its_read_timeout(host):
@@ -293,7 +293,7 @@ def test_a_timeout_reaches_the_controller_of_a_row_not_shown(registry, qtbot):
     assert controller.timeout('x') == 7.0
     for instrument in list(model.instruments):
         model.remove(instrument)
-    assert controller.timeout('x') == controller.default_timeout('x')  # removed: the shared controller is reset
+    assert controller.timeout('x') == 7.0  # removed: not reset, whoever uses the controller next applies their own
 
 
 
@@ -370,7 +370,7 @@ def test_a_discrete_control_s_gear_ticks_its_allowed_values(registry, qtbot):
         model.remove(instrument)
 
 
-def test_bounds_reach_the_controller_of_a_row_not_shown_and_go_with_it(registry, qtbot):
+def test_bounds_reach_the_controller_of_a_row_not_shown(registry, qtbot):
     area = DockArea()
     qtbot.addWidget(area)
     model = InstrumentsModel()
@@ -380,7 +380,7 @@ def test_bounds_reach_the_controller_of_a_row_not_shown_and_go_with_it(registry,
     assert controller.limits('x') == (1, 4)
     for instrument in list(model.instruments):
         model.remove(instrument)
-    assert controller.bounds('x') is None  # removed: the shared controller is reset
+    assert controller.bounds('x') == (1, 4)  # removed: not reset
 
 
 def test_bounds_that_cannot_be_read_are_dropped_with_a_warning(registry, qtbot, caplog):

@@ -13,8 +13,8 @@ Layout: a :class:`~pymodaq_gui.utils.DockArea`, its docks moved, stacked and res
 The device's dock holds its instrument bar (Ini., Settings, Snap all, Grab all, status) over one row per
 quantity (a :class:`~pymodaq.control_modules.devices.gui.device_rows.DeviceRows`, the Dashboard's own). A
 row's Show Graph opens a view in a dock of its own beside it. The device's Settings and a row's own settings
-(its gear: wait time, timeout) open in a Settings dock, or floating (config ``settings_as_popup``), as a
-control module's settings do.
+(its gear: bounds, epsilon, timeout, wait time) open in a Settings dock, or floating (config
+``settings_as_popup``), as a control module's settings do.
 
 The device is only polled while a channel is grabbed: ``Grab`` polls continuously, ``Snap`` and
 ``Read`` read once. ``Show Graph`` never polls: a shown view is a
@@ -41,6 +41,7 @@ from pymodaq.control_modules.devices.capabilities import Quantity
 from pymodaq.control_modules.devices.controller import Controller
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 from pymodaq.control_modules.devices.discovery import get_device_entries, load_device_class
+from pymodaq.control_modules.devices.quantity_settings import apply_quantity_settings
 from pymodaq.control_modules.devices.gui.device_rows import DeviceRows, QuantitySettings, settings_panel
 from pymodaq.control_modules.devices.gui.instrument_bar import InstrumentBar
 from pymodaq.control_modules.devices.gui.quantity_row import QuantityRow
@@ -304,39 +305,30 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
         self.instrument.set_settings_checked(show)
 
     def _show_quantity_settings(self, name: str, show: bool) -> None:
-        """A row's gear: its quantity's wait time (while grabbed) and timeout, made when first shown"""
+        """A row's gear: its quantity's bounds, epsilon, timeout and wait time (while grabbed), made when first
+        shown. An edit goes straight to the controller (the wait time to the row); the gear then shows the value in
+        force, a refused one's included"""
         settings = self._quantity_settings.get(name)
         if settings is None:
             if not show:
                 return
             row = self._rows[name]
-            quantity = self._quantities[name]
-            values = {'wait_time': int(row.grab_period_ms), 'timeout': self.controller.timeout(name)}
-            if QuantitySettings.has_epsilon(quantity):
-                values['epsilon'] = self.controller.epsilon(name)
-            settings = QuantitySettings(f'{row.caption_label.text().capitalize()} settings', values,
-                                        self.settings_dock, quantity, self.controller)
-            if 'epsilon' in values:
-                settings.entry('epsilon').sigValueChanged.connect(
-                    lambda _param, value, name=name: self._set_epsilon(name, value))
-            settings.entry('wait_time').sigValueChanged.connect(
-                lambda _param, value, row=row: row.set_grab_period(value))
-            settings.entry('timeout').sigValueChanged.connect(
-                lambda _param, value, name=name: self._set_timeout(name, value))
+            settings = QuantitySettings(f'{row.caption_label.text().capitalize()} settings', self.settings_dock,
+                                        self._quantities[name], self.controller, wait_time=row.grab_period_ms)
+            settings.edited.connect(lambda entry, value, name=name: self._on_gear_edited(name, entry, value))
             settings.widget.sig_close.connect(lambda name=name: self._show_quantity_settings(name, False))
             self._quantity_settings[name] = settings
         settings.show(show)
         self._rows[name].set_settings_checked(show)
 
-    def _set_timeout(self, name: str, seconds: float) -> None:
-        """Its default typed back sets it back to its default: it then follows the declared or config one"""
-        default = self.controller.default_timeout(name)
-        self.controller.set_timeout(name, None if abs(seconds - default) < 1e-9 else seconds)
-
-    def _set_epsilon(self, name: str, epsilon: float) -> None:
-        """Its declared epsilon typed back sets it back to it"""
-        default = self.controller.default_epsilon(name)
-        self.controller.set_epsilon(name, None if abs(epsilon - default) < 1e-12 else epsilon)
+    def _on_gear_edited(self, name: str, entry: str, value) -> None:
+        if entry == 'wait_time':
+            self._rows[name].set_grab_period(value)
+            return
+        apply_quantity_settings(self.controller, name, {entry: value}, label=f'{self.title}/{name}')
+        in_force = {'timeout': self.controller.timeout, 'epsilon': self.controller.epsilon,
+                    'bounds': self.controller.bounds}[entry](name)
+        self._quantity_settings[name].show_values({entry: in_force})
 
     # ── The rows, seen as one window (what this window's own callers and tests look at) ──
 
@@ -472,8 +464,9 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
 
     def release(self) -> None:
         """Let go of the device shown: its views and settings closed, its rows and bar deleted, detached from the
-        registry. The device closes when the last module lets go of it; the timeouts and epsilons set from here go
-        back to their defaults (the controller is shared). The window shows no device after."""
+        registry. The device closes when the last module lets go of it; the timeouts, epsilons and bounds set from here
+        stay the controller's (it is shared: another window or the Dashboard may rely on them, and the next one to
+        attach applies its own). The window shows no device after."""
         if not self._attached:
             return
         self._attached = False
@@ -486,10 +479,6 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
             viewer.deleteLater()
         for row in self._rows.values():
             row.detach()
-        for name in self._quantity_settings:
-            self.controller.set_timeout(name, None)
-            if QuantitySettings.has_epsilon(self._quantities[name]):
-                self.controller.set_epsilon(name, None)
         for settings in self._quantity_settings.values():
             settings.close()
         self.settings_panel.close()
