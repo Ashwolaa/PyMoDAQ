@@ -71,3 +71,10 @@ Listening and reading the last value are open to anyone.
 **Settled**:
 A write is settled when its readback is within epsilon of the confirmed value, or right after it is confirmed when
 there is no readback. "Done" means settled.
+
+**Quantity settings**:
+What the user chooses for one quantity in its row's gear. **Timeout**, **epsilon** and **bounds** hold for every
+writer, so they are the Controller's (shared: last set wins, nothing is reset when a window or the Dashboard lets
+go). **Wait time** is one reader's pause between readings while it grabs, so it is the row's, never the
+Controller's.
+_Avoid_: row settings (they belong to the quantity, not to where it is shown)

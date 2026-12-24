@@ -226,9 +226,9 @@ would only fail at the first read or write, on the device thread.
 Bounds only narrow: `limits` intersects them with the declared range, `bounds(name)` gives them back
 as set, `set_bounds(name, None)` takes them away, and every change emits `quantity_updated(name)`.
 Every writer goes through this check: the Dashboard row, a dock edit of a `setting=`-backed control,
-the extensions (`DataDevice.write` turns the refusal into `on_failed`), a script. In the Dashboard,
-the row's settings (its gear) hold a **Bounds** group (Set bounds, Min, Max) for a continuous
-control, **Allowed values** (a tick each) for a discrete one; they are saved in the experiment with
+the extensions (`DataDevice.write` turns the refusal into `on_failed`), a script. In both hosts (the
+Dashboard and the standalone `DeviceWindow`), the row's settings (its gear) hold a **Bounds** group (Set bounds, Min, Max) for a continuous
+control, **Allowed values** (a tick each) for a discrete one; the Dashboard saves them in the experiment with
 the row's other settings, as the `bounds` quantity setting. The row's spinbox, slider and selector
 show the limits: a forbidden value of a selector is greyed out.
 
@@ -618,8 +618,14 @@ only, so that another host - the Dashboard - can place the same pieces its own w
   act on (`set_collective_rows`); they trigger each row's own Snap/Read and Grab, as a compact dock's do.
 - `device_rows.py`, what both hosts (`DeviceWindow`, the Dashboard's `DeviceHost`) share: `AlignedRows` (rows
   lined up, a column none of them fills dropped), `DeviceRows` (a device's rows under its `InstrumentBar`, whose
-  Snap all / Grab all act on them) and `QuantitySettings` (a row's own settings, its gear: wait time while grabbed,
-  timeout).
+  Snap all / Grab all act on them) and `QuantitySettings` (a row's own settings, its gear: bounds, epsilon, timeout,
+  wait time while grabbed). The gear shows the controller's values and sends each edit once, cleaned, as
+  `edited(entry, value)` (a default typed back is None, Min above Max is not sent); it applies nothing itself.
+  `quantity_settings.apply_quantity_settings(controller, name, values)` puts timeout, epsilon and bounds on the
+  controller, with no widget: the standalone window calls it on each edit, the Dashboard saves the edit in its model
+  first and applies what the model holds (also at load, before any gear is shown). Wait time is one reader's poll
+  period, not the controller's: each host gives it to its row. Leaving a host resets nothing: the controller is
+  shared, and whoever attaches it next applies their own.
 
 `DeviceWindow` lays a device out as the Dashboard shows it in its own dock: a `DockArea` holding the device's dock (a
 `DeviceRows`: its `InstrumentBar` over one `QuantityRow` per row), one `QuantityViewer` per view dock, and a
@@ -652,8 +658,8 @@ All docks of a `pymodaq_gui` `DockArea`: moved, stacked and resized as in the Da
   closed, green when open; uncheck to close), **Settings** (shows/hides the plugin settings), **Snap all** (each
   row read once), **Grab all** (each row grabbed; unchecked: all stopped), and the status text, right-aligned.
 - **Rows** (under it): one `QuantityRow` toolbar per row - name, status LED, its own settings (the `tune` icon,
-  not the device's gear: wait time while grabbed, timeout, and for a control with a readback its epsilon,
-  in the control's units), a display (for a measurement or a control's own
+  not the device's gear: a control's bounds, wait time while grabbed, timeout, and for a control with a readback
+  its epsilon, in the control's units), a display (for a measurement or a control's own
   readback: a single value; an array or a reading of several channels shows nothing, as a DAQ_Viewer's toolbar,
   its shape in the tooltip), a value widget (spinbox/selector/toggle, picked by `representations.py` from the quantity's
   access/domain), any declared actions, and **Show Graph** if it has one. Built once, from the **class-level**
