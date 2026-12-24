@@ -26,6 +26,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'schedule' && 'weekly' || 'push' }}
   cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
+env:
+  # the version of each package is computed from git (git_describe.py walks the package's commits since its last
+  # tag): on a branch far from a tag, with uv building the packages side by side, it outlasts the default 40 s
+  SETUPTOOLS_SCM_SUBPROCESS_TIMEOUT: 300
+
 jobs:
   tests:
     continue-on-error: true
