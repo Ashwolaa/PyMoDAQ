@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from pymodaq.control_modules.devices import controller as controller_module
-from pymodaq.control_modules.devices.capabilities import Action, control, measurement
+from pymodaq.control_modules.devices.capabilities import Action, Capabilities, control, measurement
 from pymodaq.control_modules.devices.controller import Controller, OutOfBounds, controller_class
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 
@@ -1542,6 +1542,56 @@ class TestSettingChangesFollowed:
         ctrl.thread._plugin_settings.child('setpoint').setOpts(readonly=True)
         qtbot.waitUntil(lambda: ctrl.settings.child('setpoint').opts['readonly'] is True, timeout=2000)
         assert updates == []
+
+
+class TestOneOwnerOfTheQuantities:
+    """The Controller holds a device's one live set of quantities: declared, made of settings, following their
+    settings. A changed quantity is a new object; nobody is to keep one"""
+
+    def test_a_quantity_is_asked_by_name(self, registry):
+        key, ctrl = attach(registry, hardware_class=Bounded, controller_id=75)
+        assert ctrl.quantity('setpoint').name == 'setpoint'
+        assert [q.name for q in ctrl.quantities] == [q.name for q in ctrl.capabilities.quantities]
+        with pytest.raises(ValueError):
+            ctrl.quantity('nothing')
+
+    def test_a_quantity_following_its_setting_is_replaced_not_edited(self, registry, qtbot):
+        key, ctrl = attach(registry, hardware_class=Bounded, controller_id=76)
+        ctrl.thread.ini_hardware()
+        before = ctrl.quantity('setpoint')
+        ctrl.thread._plugin_settings.child('setpoint').setLimits((0, 500))
+        qtbot.waitUntil(lambda: ctrl.quantity('setpoint').hi == 500, timeout=2000)
+        assert ctrl.quantity('setpoint') is not before and before.hi == 100  # whoever kept it sees no half change
+        assert ctrl.capabilities.quantity('setpoint') is ctrl.quantity('setpoint')
+
+    def test_what_was_built_before_a_change_sees_the_quantity_as_it_is_now(self, registry, qtbot):
+        from pymodaq_data import Q_
+        from pymodaq_gui.parameter.utils import param_from_q
+        from pymodaq.utils.managers.modules.quantity_modules import quantity_modules
+        key, ctrl = attach(registry, hardware_class=Exposed, controller_id=79)
+        ctrl.thread.ini_hardware()
+        ctrl.add_setting_quantity('integration')
+        [module] = [m for m in quantity_modules(ctrl, 'camera') if m.name == 'integration']
+        with qtbot.waitSignal(ctrl.quantity_updated, timeout=2000):
+            param_from_q(Q_(0.02, 's'), ctrl.thread._plugin_settings.child('integration'), update_units=True)
+        assert module.units == 's' and module.quantity is ctrl.quantity('integration')
+
+    def test_the_capabilities_are_not_replaced_from_outside(self, registry):
+        key, ctrl = attach(registry, hardware_class=Bounded, controller_id=77)
+        with pytest.raises(AttributeError):
+            ctrl.capabilities = None
+
+    def test_a_plugin_s_own_capabilities_are_not_read(self, registry, qtbot):
+        """Dropped: they were stored and acted on nowhere"""
+        class Own(Bounded):
+            def open(self, settings):
+                super().open(settings)
+                self.capabilities = Capabilities()
+
+        key, ctrl = attach(registry, hardware_class=Own, controller_id=78)
+        ctrl.thread.ini_hardware()
+        qtbot.waitUntil(lambda: ctrl.connected, timeout=2000)
+        assert [q.name for q in ctrl.quantities] == [q.name for q in Capabilities.from_device(Own).quantities]
 
 
 class Switched(Spectrometer):

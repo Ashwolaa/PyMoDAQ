@@ -64,8 +64,8 @@ class QuantityRow(QObject, ActionManager):
     source_clicked = Signal()               # the source button: the host shows where the row comes from
     settings_toggled = Signal(bool)         # its gear: the host shows or hides the quantity's settings
 
-    def __init__(self, controller: Controller, quantity: Quantity, quantities: dict[str, Quantity],
-                 merged: list[Quantity] | None = None, name_width: int = 0, grab_period_ms: float = 200.0,
+    def __init__(self, controller: Controller, quantity: Quantity, merged: list[Quantity] | None = None,
+                 name_width: int = 0, grab_period_ms: float = 200.0,
                  parent: QObject | None = None, caption: str | None = None, source: str | None = None) -> None:
         QObject.__init__(self, parent)
         bar = QtWidgets.QToolBar(quantity.name)
@@ -73,7 +73,7 @@ class QuantityRow(QObject, ActionManager):
         self.reference_toolbar(quantity.name, bar)
         self.controller = controller
         self.name = quantity.name
-        self._quantities = quantities
+        self.access = quantity.access  # a control's row or a measurement's: fixed, as the quantity's access is
         self._merged = list(merged or [])
         self._name_width = name_width
         self._caption = caption  # the text of the name slot; by default the quantity's own caption
@@ -200,6 +200,10 @@ class QuantityRow(QObject, ActionManager):
         self.source_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         menu.aboutToShow.connect(lambda: fill(menu))
 
+    def _quantity(self, name: str) -> Quantity:
+        """The quantity *name* as it is now: its controller owns it (one following its setting is replaced)"""
+        return self.controller.quantity(name)
+
     def set_name_width(self, width: int) -> None:
         """Resize the name slot: the host keeps its rows aligned as it adds and removes some"""
         self._name_width = width
@@ -260,7 +264,7 @@ class QuantityRow(QObject, ActionManager):
         self.connect_action(f'{row}_settings', lambda *_: self.settings_toggled.emit(  # no argument on PySide6
             self.get_action(f'{row}_settings').isChecked()))
 
-        widgets = _row_widgets(quantity, self._quantities)
+        widgets = _row_widgets(quantity, {q.name: q for q in self.controller.quantities})
         bar = self.toolbar
         bar.addSeparator()
         if has_display:
@@ -293,7 +297,7 @@ class QuantityRow(QObject, ActionManager):
         for merged in self._merged:
             self._add_merged_action(merged)
         if 'show_graph' in widgets:
-            _viewer_type(self._quantities[channel])  # fails now, at construction, for a shape
+            _viewer_type(self._quantity(channel))  # fails now, at construction, for a shape
             # nothing here can render - the same check a QuantityViewer would otherwise only hit
             # much later, deep inside a Qt paint callback, the first time Show Graph is clicked
             bar.addSeparator()
@@ -331,7 +335,7 @@ class QuantityRow(QObject, ActionManager):
         instead of firing once; its new checked state is read off the button itself and passed along,
         since ``_run_action`` otherwise has no way to know which way it just flipped."""
         name = self.name
-        action = self._quantities[name].actions[action_name]
+        action = self._quantity(name).actions[action_name]
         label = action.label or action_name.replace('_', ' ').title()
         self.add_action(f'{name}_{action_name}', label, action.icon, f'{label} this control', toolbar=name,
                         checkable=action.checkable, **action.opts)
@@ -349,12 +353,13 @@ class QuantityRow(QObject, ActionManager):
         label = _caption(quantity)
         self.add_action(f'{quantity.name}_merged', label, '', f'Toggle {label.lower()}', checkable=True,
                         icon_checked_color=ThemeColor.GREEN, toolbar=self.name)
-        self.connect_action(f'{quantity.name}_merged', lambda *_, quantity=quantity: self._write(
-            quantity.name, quantity.values[1] if self.get_action(f'{quantity.name}_merged').isChecked()
-            else quantity.values[0]))
-        action = self.get_action(f'{quantity.name}_merged')
-        self.sync_for(quantity.name).bind(
-            action, setter=lambda v: action.setChecked(quantity.values.index(v) == 1),
+        name = quantity.name
+        self.connect_action(f'{name}_merged', lambda *_, name=name: self._write(
+            name, self._quantity(name).values[1] if self.get_action(f'{name}_merged').isChecked()
+            else self._quantity(name).values[0]))
+        action = self.get_action(f'{name}_merged')
+        self.sync_for(name).bind(
+            action, setter=lambda v, name=name: action.setChecked(self._quantity(name).values.index(v) == 1),
             mode=SyncMode.FROM_SYNC, init_from=None)
 
     def _add_show_graph_action(self, channel: str) -> None:
@@ -412,14 +417,9 @@ class QuantityRow(QObject, ActionManager):
 
     def _on_quantity_updated(self, name: str) -> None:
         """The controller's quantity *name* got a new range or unit (its backing setting changed, see
-        ``Controller.quantity_updated``) or new bounds: the row's copy and its widgets follow it"""
-        quantity = self._quantities.get(name)
-        fresh = next((q for q in self.controller.capabilities.quantities if q.name == name), None)
-        if quantity is None or fresh is None:
-            return
-        if fresh is not quantity:
-            quantity.units, quantity.lo, quantity.hi, quantity.values = fresh.units, fresh.lo, fresh.hi, fresh.values
-        self._apply_limits(name)
+        ``Controller.quantity_updated``) or new bounds: its widgets follow it"""
+        if name in self.channels:
+            self._apply_limits(name)
 
     def _limits(self, name: str):
         """What the control *name* may be set to, from its controller (declared range narrowed by the user's bounds)"""
@@ -430,7 +430,7 @@ class QuantityRow(QObject, ActionManager):
         forbidden ones greyed out, on a toggle's tooltip the value its bounds allow"""
         if name not in self._domain_widgets:
             return
-        quantity = self._quantities[name]
+        quantity = self._quantity(name)
         widget, kind = self._domain_widgets[name]
         limits = self._limits(name)
         with QSignalBlocker(widget):
@@ -476,7 +476,7 @@ class QuantityRow(QObject, ActionManager):
     def _slider_range(self, name: str) -> tuple[float, float]:
         """The slider's span: what the control may be set to, 0 to 1 standing in for an open end"""
         lo, hi = self._limits(name)
-        declared_lo, declared_hi = _range_of(self._quantities[name])
+        declared_lo, declared_hi = _range_of(self._quantity(name))
         return declared_lo if lo is None else lo, declared_hi if hi is None else hi
 
     def _slider_value(self, name: str) -> float:
@@ -640,9 +640,10 @@ class QuantityRow(QObject, ActionManager):
             self.reading.clear()
         self._refresh_led()
         if connected:
+            live = {q.name: q for q in self.controller.quantities}  # one removed: the row is about to go
             for name in self.channels:
-                quantity = self._quantities[name]
-                if quantity.access is Access.CONTROL:
+                quantity = live.get(name)
+                if quantity is not None and quantity.access is Access.CONTROL:
                     self._sync_initial_value(quantity)
             for name in list(self.grabbing):  # _start_grab drops a grab another owner now drives
                 self._start_grab(name)
@@ -670,7 +671,7 @@ class QuantityRow(QObject, ActionManager):
         """What the display shows of a reading, and its tooltip: a single value, with its units; nothing for an array
         or a reading of several channels (as a DAQ_Viewer's toolbar shows nothing: the view shows them), their shape
         in the tooltip only."""
-        units = self._quantities[name].units
+        units = self._quantity(name).units
         if isinstance(data, DataWithAxes) and len(data.data) > 1:
             arrays = [np.asarray(array) for array in data.data]
             labels = f" ({', '.join(data.labels)})" if len(data.labels) == len(arrays) else ''
@@ -726,7 +727,7 @@ class QuantityRow(QObject, ActionManager):
         it froze), the same fan-out a write uses - but not through _on_written, since this isn't one."""
         if name not in self.channels:
             return
-        action = self._quantities[name].actions.get(action_name)
+        action = self._quantity(name).actions.get(action_name)
         if action is not None and action.interrupts:
             self.pending.discard(name)
             self.failed.discard(name)

@@ -133,20 +133,22 @@ def changes_the_domain(change: str, data: object) -> bool:
     return change == 'options' and isinstance(data, dict) and any(key in data for key in _DOMAIN_OPTS)
 
 
-def follow_setting(quantity: Quantity, param, suffix_changed: bool = False) -> bool:
-    """Bring *quantity*'s domain (``values``, or ``lo``/``hi``) back in line with its backing *param* (a live
+def follow_setting(quantity: Quantity, param, suffix_changed: bool = False) -> Quantity | None:
+    """*quantity* with its domain (``values``, or ``lo``/``hi``) in line with its backing *param* (a live
     ``Parameter``), and its units with the param's suffix if *suffix_changed*: the value of the setting is in
-    the unit of its suffix (``param_from_q(..., update_units=True)`` changes it). In place; True if anything
-    changed.
+    the unit of its suffix (``param_from_q(..., update_units=True)`` changes it). A changed copy, or None when it
+    is in line already: *quantity* itself is left as it is.
 
     The units follow only a change of the suffix: a quantity declared with units of its own keeps them
     otherwise.
     """
-    before = (quantity.units, quantity.lo, quantity.hi, list(quantity.values or []))
-    derive_setting_domain(quantity, [_entry_of(param)])
+    followed = quantity.copy()
+    derive_setting_domain(followed, [_entry_of(param)])
     if suffix_changed:
-        quantity.units = str(param.opts.get('suffix') or '')
-    return (quantity.units, quantity.lo, quantity.hi, list(quantity.values or [])) != before
+        followed.units = str(param.opts.get('suffix') or '')
+    changed = (followed.units, followed.lo, followed.hi, list(followed.values or [])) != \
+        (quantity.units, quantity.lo, quantity.hi, list(quantity.values or []))
+    return followed if changed else None
 
 
 def param_resolves_a_domain(params: list, name: str) -> bool:

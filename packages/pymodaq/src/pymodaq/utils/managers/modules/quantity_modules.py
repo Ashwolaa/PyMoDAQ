@@ -65,15 +65,21 @@ class QuantityModule(QObject):
         super().__init__()
         self.controller = controller
         self.device = device
-        self.quantity = quantity
+        self._name = quantity.name  # its quantity is asked to the controller: see quantity
         self.data_device = DataDevice(controller, device)
         self.owner: Optional[str] = None  # who triggers it: claimed by a run (see Controller.claim)
         controller.device_status.connect(self._on_device_status)
 
     @property
+    def quantity(self) -> Quantity:
+        """The quantity it stands for, as it is now (its controller owns it: a quantity following its setting is
+        replaced)"""
+        return self.controller.quantity(self._name)
+
+    @property
     def name(self) -> str:
         """The quantity's name: the ``name`` of its data"""
-        return self.quantity.name
+        return self._name
 
     @property
     def title(self) -> str:

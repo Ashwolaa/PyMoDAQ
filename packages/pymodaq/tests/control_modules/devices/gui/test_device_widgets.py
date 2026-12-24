@@ -150,10 +150,9 @@ class TestInstrumentBar:
 
 
 def make_row(ctrl, name):
-    quantities = {q.name: q for q in ctrl.capabilities.measurements + ctrl.capabilities.controls}
     rows, merged = ctrl.capabilities.rows()
     quantity = next(q for q in rows if q.name == name)
-    return QuantityRow(ctrl, quantity, quantities, merged.get(name, []))
+    return QuantityRow(ctrl, quantity, merged.get(name, []))
 
 
 class TestQuantityRow:
@@ -225,8 +224,7 @@ class TestQuantityRow:
     def test_its_source_button_works_while_the_device_is_closed(self, registry, qtbot):
         """Shown among legacy modules only; it leads to where the row comes from, so it is never disabled"""
         ctrl = registry.attach(DeviceKey(hardware_class=Sensor, controller_id=3), Sensor)
-        quantities = {q.name: q for q in ctrl.capabilities.measurements + ctrl.capabilities.controls}
-        row = QuantityRow(ctrl, quantities['gain'], quantities, source='sensor / gain')
+        row = QuantityRow(ctrl, ctrl.quantity('gain'), source='sensor / gain')
         assert not row.get_action('gain_source').action.isVisible()  # its compact look: among its device's rows
         row.set_module_look(True)
         assert row.get_action('gain_source').action.isVisible() and row.source_button.text() == 'sensor / gain'
@@ -263,7 +261,7 @@ class TestQuantityRow:
         ctrl.thread.ini_hardware()
         qtbot.waitUntil(lambda: ctrl.connected, timeout=2000)
         exposure = ctrl.add_setting_quantity('exposure')
-        row = QuantityRow(ctrl, exposure, {q.name: q for q in ctrl.capabilities.quantities})
+        row = QuantityRow(ctrl, exposure)
         with qtbot.waitSignal(ctrl.settled, timeout=2000):
             row._write('exposure', 20.)
         ctrl.set_bounds('exposure', (1, 50))

@@ -132,8 +132,6 @@ class _Device:
 
     def __init__(self, instrument: DeviceInstrument):
         self.instrument = instrument
-        caps = instrument.controller.capabilities
-        self.quantities: dict[str, Quantity] = {q.name: q for q in caps.quantities}
         self.bar = InstrumentBar(instrument.controller, instrument.title)  # the device dock's header
         self.bar.hide_connection_settings()  # shown in the Instruments panel's Details: the experiment's
         self.rows: dict[str, QuantityRow] = {}  # by head
@@ -152,9 +150,15 @@ class _Device:
         signal.connect(slot)
         self.instrument_slots.append((signal, slot))
 
+    @property
+    def quantities(self) -> dict[str, Quantity]:
+        """Its quantities as they are now, by name: its controller owns them (asked again, never kept)"""
+        return {q.name: q for q in self.instrument.controller.quantities}
+
     def merged_into(self, head: str) -> list[Quantity]:
-        quantity = self.quantities[head]
-        return [self.quantities[name] for name in self.instrument.channels(head)
+        quantities = self.quantities
+        quantity = quantities[head]
+        return [quantities[name] for name in self.instrument.channels(head)
                 if name not in (head, quantity.readback)]
 
     def key(self, name: str) -> str:
@@ -314,7 +318,7 @@ class DeviceHost(QObject):
 
     def _make_row(self, device: _Device, head: str) -> QuantityRow:
         title = device.instrument.title
-        row = QuantityRow(device.instrument.controller, device.quantities[head], device.quantities,
+        row = QuantityRow(device.instrument.controller, device.quantities[head],
                           device.merged_into(head), grab_period_ms=self.grab_period_ms, parent=self,
                           caption=self.model.row_name(device.key(head)),
                           source=f'{title} / {quantity_label(device.quantities[head])}')
@@ -445,7 +449,7 @@ class DeviceHost(QObject):
         if placement == Placement.DEVICE:
             device.rows_block.remove(row)
         else:
-            role = quantity_role(device.quantities[head])
+            role = quantity_role(row)  # its quantity may be gone already (a setting no longer one)
             self._common_rows[role].remove(row)
             self.common.remove_row(role, row)
         self._close_device_dock_if_empty(device)
@@ -536,8 +540,6 @@ class DeviceHost(QObject):
                 self._remove_row(device, head)
             self._close_quantity_settings(device, head)
             device.placed.pop(head, None)
-        caps = instrument.controller.capabilities
-        device.quantities = {q.name: q for q in caps.quantities}
         for key in added_keys:
             self._apply(device, split_key(key)[1])
 
@@ -554,7 +556,7 @@ class DeviceHost(QObject):
         if device.placed[head] == Placement.DEVICE:
             device.rows_block.realign()
         else:
-            self.common.update_alignment(quantity_role(device.quantities[head]))
+            self.common.update_alignment(quantity_role(device.rows[head]))
 
     def _on_row_switched(self, old_key: str, new_key: str) -> None:
         """The row of *old_key* now shows *new_key*'s quantity: a new row, in the old one's place"""

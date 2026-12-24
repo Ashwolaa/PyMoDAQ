@@ -73,9 +73,8 @@ settled, and passes every call, with its owner, to the `Controller`.
    the same key just bumps a ref-count and returns the same `Controller`.
 2. Something calls `QMetaObject.invokeMethod(thread, 'ini_hardware', Qt.QueuedConnection)` (how
    `DeviceWindow` does this). On the device thread: the plugin is constructed, `plugin.open(settings)`
-   runs, and on success `hardware_status(True, ...)` is emitted, plus `capabilities(instance_caps)`
-   if the plugin set its own `self.capabilities` once open (e.g. a shape only known once real
-   hardware answers).
+   runs, and on success `hardware_status(True, ...)` is emitted. The quantities are the class's:
+   the `Controller` owns them (see *One owner of the quantities* below).
 3. `detach(key)` drops the ref-count; at zero, `_teardown` closes the controller, calls
    `close_hardware` on the device's own thread (a blocking queued call unless already on that
    thread), then asks the `QThread` to quit and waits for it **unconditionally** - never abandoning
@@ -94,7 +93,7 @@ Wired once, in `Controller.__init__`:
 | `unsubscribe_requested(sub)` → `unsubscribe` | - |
 | `settings_update_requested(path, data, change)` → `update_settings`: a dock edit (`'value'`, `'limits'`, `'options'`, `'childAdded'`), or a settings-tree button click (`'activated'`, a toggle's `{'checked': bool}` as *data*), which activates the thread-side button so the plugin's own `sigActivated` handlers run | what those handlers set comes back as `settings_changed` |
 | `step_requested(token, names)` → `read_step` | `step_read_done(token, readings, errors, read_time)` → completes that step only (`step_done`) |
-| - | `hardware_status(connected, info)` → `device_status`; `error(msg)` → `device_error`; `capabilities(caps)` → stored for introspection, not re-emitted; `settings_changed(path, data, change)` → applied in place to `self.settings` |
+| - | `hardware_status(connected, info)` → `device_status`; `error(msg)` → `device_error`; `settings_changed(path, data, change)` → applied in place to `self.settings` |
 
 Every one of these crosses the thread boundary as a queued Qt signal/slot call - never a direct
 Python call into the plugin from the `Controller` side, and never a direct call into `Controller`
@@ -243,11 +242,21 @@ Settings dock show one value:
 | Domain | derived from the entry, never declared: `'list'` → `values` (a dict's keys), `'bool'` → `[False, True]`, `'float'`/`'int'`/`'slide'` → `lo`/`hi` from `limits` or `min`/`max`; any other type raises |
 | Excludes | `get=`/`set=`/`pre_set=`/`post_set=`/`values=`/`lo=`/`hi=`: the entry answers both directions |
 | Read | the entry's `Parameter` value, in the device thread's settings tree |
-| Write | `apply_write(plugin, caps, name, value, settings)`: checked against the domain (pyqtgraph's `setValue` only coerces the type), set with the tree's signals blocked, then `commit_settings(param)`; the confirmed value is the `Parameter`'s own afterwards |
+| Write | `apply_write(plugin, caps, name, value, settings)`: checked against the entry's own limits as they are now (pyqtgraph's `setValue` only coerces the type), set with the tree's signals blocked, then `commit_settings(param)`; the confirmed value is the `Parameter`'s own afterwards |
 | Dock edit | of a control: rerouted through `write_requested`, the same pending/timeout/`written` path as a toolbar edit. Of a measurement: fanned out like a pushed reading |
 | Plugin changes it | forwarded to the dock as any settings change; a measurement's entry also fans out as a pushed reading (`setting=` implies `push=True`) |
-| Plugin changes its range or unit | a new `limits`, `min`/`max` or `suffix` on the entry (`setLimits` in `open()`, `param_from_q(..., update_units=True)`): the quantity follows it, in place, in the device thread (writes are checked against the new range) and in the `Controller`, which emits `quantity_updated(name)`; the rows, the quantity modules and the data device read that same quantity. The units follow only a change of the suffix: units declared with the quantity are kept otherwise |
+| Plugin changes its range or unit | a new `limits`, `min`/`max` or `suffix` on the entry (`setLimits` in `open()`, `param_from_q(..., update_units=True)`): the `Controller` replaces the quantity with one following it and emits `quantity_updated(name)`; the rows, the quantity modules and the data device ask the `Controller` for it, so they see the new one. The device thread checks a write against the entry itself, so it has nothing to follow. The units follow only a change of the suffix: units declared with the quantity are kept otherwise |
 | Readback | `readback=True` or `readback='name'`, when no measurement of that name is declared but a usable settings entry is, creates a `setting=`-backed readback (the PID setpoint/temperature pair in the catalog example) |
+
+### One owner of the quantities
+
+The `Controller` holds the device's one live set of quantities: declared, made of settings entries, and following
+their settings. `controller.quantity(name)`, `controller.quantities` and `controller.capabilities` (read-only) give
+them as they are now. Nobody else keeps a `Quantity`: the rows, the viewers, the quantity gear, the quantity
+modules, `DeviceWindow` and the Dashboard host keep the name and ask again. A quantity that changes is replaced,
+never edited in place (`quantity_updated(name)`); the set changes when a settings entry is made a quantity or no
+longer (`quantities_changed`). The device thread keeps a fixed table of what it dispatches (`get`/`set`, hooks,
+actions, the backing setting's name), never edited.
 
 ### A settings entry made a quantity at run time, by the user
 
@@ -589,9 +598,8 @@ fake_stage = "pymodaq_plugins_mock.devices.stage:FakeStage"
 
 ## 10. Known gaps
 
-- Instance capabilities (`self.capabilities`, set after `open()`) reach `Controller` but are only
-  stored, never acted on - no live-refresh path for a new quantity appearing, or an existing one's
-  `units`/`shape`/values changing after `open()`.
+- A quantity whose shape or values are known only once the hardware is open has no path yet: the place for one is
+  the `Controller` replacing the quantity and emitting `quantity_updated(name)`, as for a setting's new range.
 - Nothing here has run against real hardware yet; `pymodaq_plugins_mock`-backed plugins only.
 - This file lives here, next to the code it describes, deliberately - the design is still moving
   through review. Once it settles and merges, the plugin-authoring parts of it (declaring

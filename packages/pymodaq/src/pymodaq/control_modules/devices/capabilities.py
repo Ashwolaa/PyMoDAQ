@@ -35,7 +35,7 @@ from pymodaq_data import Unit
 from pymodaq_data.data import DataDim, DataRaw
 from pymodaq.control_modules.devices.instrument_paths import InstrumentPath, instrument
 from pymodaq.control_modules.devices.setting_domain import (
-    count_param_entries, derive_setting_domain, find_param_entry, in_domain, param_resolves_a_domain,
+    count_param_entries, derive_setting_domain, find_param_entry, follow_setting, in_domain, param_resolves_a_domain,
     quantity_backed_by)
 
 
@@ -377,6 +377,13 @@ class Quantity:
 
     def __set__(self, instance: Any, value: Any) -> None:
         instance.__dict__[self.name] = value
+
+    def copy(self) -> 'Quantity':
+        """A copy to resolve or change without touching this one (a declaration, or a quantity handed out)"""
+        duplicate = copy.copy(self)
+        duplicate.values = list(self.values)
+        duplicate.actions = dict(self.actions)
+        return duplicate
 
     @property
     def label(self) -> str:
@@ -1024,7 +1031,7 @@ class Capabilities:
         a subclass is resolved against itself, not against whichever class was collected first.
         """
         klass = device if isinstance(device, type) else type(device)
-        quantities = [_copy_quantity(q) for q in _declared_quantities(klass).values()]
+        quantities = [q.copy() for q in _declared_quantities(klass).values()]
         return cls(
             measurements=[q for q in quantities if q.access is Access.MEASUREMENT],
             controls=[q for q in quantities if q.access is Access.CONTROL],
@@ -1103,14 +1110,6 @@ def _declared_quantities(klass: type) -> dict[str, Quantity]:
     return declared
 
 
-def _copy_quantity(quantity: Quantity) -> Quantity:
-    """A copy of a declaration that ``Capabilities`` can resolve without touching the original."""
-    duplicate = copy.copy(quantity)
-    duplicate.values = list(quantity.values)
-    duplicate.actions = dict(quantity.actions)
-    return duplicate
-
-
 def check_device_class(plugin_class: type) -> None:
     """Raise a ``ValueError`` now for what would otherwise fail at the first read or write.
 
@@ -1187,9 +1186,10 @@ def _write_setting(plugin: Any, control: Quantity, value: Any, settings: Any) ->
     if settings is None:
         raise ValueError(f'{control.name!r} is backed by setting {control.setting!r}: '
                          f'apply_write needs the settings tree')
-    if not in_domain(control, value):
-        raise ValueError(f"{value!r} is outside {control.name!r}'s declared domain")
     param = get_param_from_name(settings, control.setting)
+    live = follow_setting(control, param) or control  # the entry decides its range: as it is now
+    if not in_domain(live, value):
+        raise ValueError(f"{value!r} is outside {control.name!r}'s domain")
     was_blocked = settings.blockSignals(True)
     try:
         param.setValue(value)

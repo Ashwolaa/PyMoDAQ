@@ -31,11 +31,16 @@ class QuantityViewer(QObject):
     def __init__(self, controller: Controller, quantity: Quantity, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._controller = controller
-        self.quantity = quantity
+        self._name = quantity.name
         self.widget = QtWidgets.QWidget()
         self.viewer: ViewerBase = viewer_factory.get(_viewer_type(quantity).name, parent=self.widget,
                                                      title=quantity.name)
         self._listener: Listener | None = None
+
+    @property
+    def quantity(self) -> Quantity:
+        """Its quantity as it is now: its controller owns it (one following its setting is replaced)"""
+        return self._controller.quantity(self._name)
 
     @property
     def listening(self) -> bool:

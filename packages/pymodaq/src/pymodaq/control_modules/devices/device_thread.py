@@ -23,7 +23,6 @@ from collections.abc import Mapping
 from typing import Any, Callable
 
 from pymodaq.control_modules.devices.capabilities import Access, Capabilities, Quantity, apply_write
-from pymodaq.control_modules.devices.setting_domain import changes_the_domain, follow_setting, quantity_backed_by
 from pymodaq.control_modules.devices.subscription import Subscription
 from pymodaq_gui.parameter.utils import apply_param_change, get_param_from_name, serialize_child_added
 from pymodaq_utils.logger import set_logger, get_module_name
@@ -107,8 +106,10 @@ class DeviceThread(QObject):
         Names of measurements declared ``push=True``: delivered through :meth:`_push_reading`
         instead of ever being polled.
     _caps : Capabilities
-        The plugin class's declared capabilities; :func:`~.capabilities.apply_write` dispatches
-        writes from it.
+        The plugin class's declared capabilities, with the settings entries made quantities: a fixed lookup
+        table, never edited (the Controller owns the quantities as they are now).
+        :func:`~.capabilities.apply_write` dispatches writes from it; a setting-backed write is checked
+        against its entry's own limits.
     _get_of : dict[str, Callable]
         Quantity name -> its declared ``get`` callback, used instead of ``read``.
     _actions_of : dict[str, dict[str, Action]]
@@ -127,7 +128,6 @@ class DeviceThread(QObject):
 
     # ── Device status, not tied to one request ──
     hardware_status = Signal(bool, str)                 # (connected, info): open and close only
-    capabilities = Signal(object)                       # Capabilities the plugin instance sets after open
     error = Signal(str)                                 # anything else unexpected; the plugin stays open
     settings_changed = Signal(list, object, str)        # (path, data, change): the plugin changed its own settings
 
@@ -209,9 +209,6 @@ class DeviceThread(QObject):
             self._release_plugin()
             self.hardware_status.emit(False, str(exc))
             return
-        instance_caps = getattr(plugin, 'capabilities', None)
-        if instance_caps is not None:
-            self.capabilities.emit(instance_caps)
         self.hardware_status.emit(True, f'{self._plugin_class.__name__} connected')
 
     @Slot()
@@ -271,7 +268,6 @@ class DeviceThread(QObject):
         with QSignalBlocker(self._plugin_settings):
             param = self._plugin_settings.child(*path) if path else self._plugin_settings
             apply_param_change(param, data, change)
-        self._follow_setting(param, change, data)
         commit = getattr(self._plugin, 'commit_settings', None)
         if commit is not None:
             commit(param)
@@ -297,7 +293,6 @@ class DeviceThread(QObject):
         for param, change, data in changes:
             if change not in ('value', 'limits', 'options', 'childAdded'):
                 continue
-            self._follow_setting(param, change, data)
             if change == 'value':
                 measurement_name = self._measurement_setting_of.get(param.name())
                 if measurement_name is not None:
@@ -307,15 +302,6 @@ class DeviceThread(QObject):
             path = self._plugin_settings.childPath(param)
             if path is not None:
                 self.settings_changed.emit(path, data, change)
-
-    def _follow_setting(self, param, change: str, data: object) -> None:
-        """A new range or unit for the setting backing a quantity: the quantity follows it, so its writes are
-        checked against the range the setting has now (see :func:`~.setting_domain.follow_setting`)"""
-        if not changes_the_domain(change, data):
-            return
-        quantity = quantity_backed_by(self._caps.quantities, param.name())
-        if quantity is not None:
-            follow_setting(quantity, param, suffix_changed=change == 'options' and 'suffix' in data)
 
     # ── One-shot requests ────────────────────────────────────────────────────
 

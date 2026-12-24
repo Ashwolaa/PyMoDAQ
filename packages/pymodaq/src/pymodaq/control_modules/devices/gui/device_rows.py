@@ -141,7 +141,7 @@ class QuantitySettings(QObject):
     def __init__(self, title: str, settings_dock: Dock | None, quantity: Quantity, controller: Controller,
                  wait_time: int):
         super().__init__()
-        self.quantity = quantity
+        self._name = quantity.name
         self._controller = controller
         self._showing = False  # values put in from elsewhere: not sent
         name = quantity.name
@@ -181,6 +181,11 @@ class QuantitySettings(QObject):
         self.widget.insert_widget(self.view)
         self.panel = settings_panel(self.widget, settings_dock, title, is_shown=lambda: self.shown)
         self.shown = False
+
+    @property
+    def quantity(self) -> Quantity:
+        """Its quantity as it is now: its controller owns it (one following its setting is replaced)"""
+        return self._controller.quantity(self._name)
 
     def entry(self, name: str) -> Parameter:
         """The entry ``bounds``, ``epsilon``, ``timeout`` or ``wait_time``"""
