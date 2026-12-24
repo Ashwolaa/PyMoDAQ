@@ -453,13 +453,15 @@ class ModuleCreator:
             self.dashboard.experiment_manager.set_legacy_plugin(module.title, module.detector.module_name,
                                                                 module.daq_type)
 
-    def remove_by_user(self, module: DAQ_Move | DAQ_Viewer) -> None:
+    def remove_by_user(self, module: DAQ_Move | DAQ_Viewer, confirmed: bool = False) -> None:
         """Remove *module*, as the user asked with its own Remove button: from the loaded experiment too (an
         unsaved change). Loading another experiment removes modules through :meth:`remove_modules`, which leaves
-        the experiment alone. A Master's Slaves share its controller: they go with it, once confirmed."""
+        the experiment alone. A Master's Slaves share its controller: they go with it, once confirmed - unless
+        *confirmed* says the user was asked already (the Instruments panel names them in its own question)."""
         slaves = [other for other in self.dashboard.actuators_modules + self.dashboard.detector_modules
                   if module.master and other is not module and not other.master and other.id == module.id]
-        if slaves and not self.confirm_remove_with_slaves(module.title, [slave.title for slave in slaves]):
+        if slaves and not confirmed and \
+                not self.confirm_remove_with_slaves(module.title, [slave.title for slave in slaves]):
             return  # a Master's Slaves go with it: they share its controller
         for removed in [module] + slaves:
             if self.dashboard.experiment_manager is not None:

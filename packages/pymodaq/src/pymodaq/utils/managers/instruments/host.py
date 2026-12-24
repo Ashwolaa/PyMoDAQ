@@ -264,9 +264,7 @@ class DeviceHost(QObject):
         menu = QtWidgets.QMenu(button)
         button.setMenu(menu)
         menu.aboutToShow.connect(lambda device=device, menu=menu: self._fill_rows_menu(device, menu))
-        spacer = bar.get_action('spacer').widget
-        before = next(action for action in bar.toolbar.actions() if bar.toolbar.widgetForAction(action) is spacer)
-        bar.toolbar.insertWidget(before, button)
+        bar.insert_before_spacer(button)
         bar.rows_button = button
 
     def _fill_rows_menu(self, device: _Device, menu: QtWidgets.QMenu) -> None:
@@ -328,16 +326,9 @@ class DeviceHost(QObject):
         row.message.connect(lambda text, title=title: self.message.emit(f'{title}: {text}'))
         row.show_graph_toggled.connect(lambda channel, shown, device=device, head=head:
                                        self._on_show_graph(device, head, channel, shown))
-        self._add_source_menu(device, head, row)
+        # the source button's arrow: the quantities of the same device and role this row can show instead
+        row.set_source_menu(lambda menu, device=device, head=head: self._fill_source_menu(device, head, menu))
         return row
-
-    def _add_source_menu(self, device: _Device, head: str, row: QuantityRow) -> None:
-        """The source button's arrow: the quantities of the same device and role this row can show instead"""
-        button = row.source_button
-        menu = QtWidgets.QMenu(button)
-        button.setMenu(menu)
-        button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
-        menu.aboutToShow.connect(lambda device=device, head=head, menu=menu: self._fill_source_menu(device, head, menu))
 
     def _fill_source_menu(self, device: _Device, head: str, menu: QtWidgets.QMenu) -> None:
         menu.clear()
@@ -613,7 +604,7 @@ class DashboardCommonDocks:
 
     def add_row(self, role: Role, row: QuantityRow) -> None:
         self.dashboard.compact_manager(role == Role.CONTROL).add_widget(
-            row.toolbar, create_toolbar=False, align={'name': row.caption_label, 'selector': row.source_button},
+            row.toolbar, create_toolbar=False, align=row.alignment,
             collective=row)
 
     def remove_row(self, role: Role, row: QuantityRow) -> None:
@@ -627,7 +618,7 @@ class DashboardCommonDocks:
 
     def replace_row(self, role: Role, old: QuantityRow, new: QuantityRow) -> None:
         self.dashboard.compact_manager(role == Role.CONTROL).replace_widget(
-            old.toolbar, new.toolbar, align={'name': new.caption_label, 'selector': new.source_button},
+            old.toolbar, new.toolbar, align=new.alignment,
             collective=new)
 
     def add_viewer(self, name: str, title: str, widget: QtWidgets.QWidget) -> None:

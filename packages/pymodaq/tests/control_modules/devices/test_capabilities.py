@@ -732,6 +732,23 @@ class TestMergeInto:
         caps = Capabilities.from_device(Stage)
         assert [c.name for c in caps.controls if c.merge_into] == ['x_enable']
 
+    def test_a_row_shows_its_head_its_readback_then_the_controls_merged_into_it(self):
+        class Stage:
+            x = control(units='mm', lo=0, hi=50, readback=True)
+            x_enable = control(values=['disabled', 'enabled'], merge_into='x')
+            power = measurement(units='W')
+
+        caps = Capabilities.from_device(Stage)
+        assert caps.channels('x') == ['x', 'x_readback', 'x_enable']
+        assert caps.channels('power') == ['power']
+
+    def test_only_a_row_s_head_has_channels(self):
+        class Stage:
+            x = control(units='mm', lo=0, hi=50, readback=True)
+
+        with pytest.raises(KeyError, match='x_readback'):
+            Capabilities.from_device(Stage).channels('x_readback')
+
     def test_merge_target_must_be_a_declared_quantity(self):
         class Stage:
             x_enable = control(values=['disabled', 'enabled'], merge_into='x')

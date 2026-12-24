@@ -35,6 +35,18 @@ The driver object a plugin composes and declares with `instrument()` (a pymeasur
 attributes are reached through **instrument paths**.
 _Avoid_: controller (for the driver)
 
+**Panel instrument** (`utils/managers/instruments/model.Instrument`):
+One group of the Dashboard's Instruments panel: a device, or a legacy controller (a Master with its Slaves). The
+panel drives it only through what it states of itself (removable, accepts Slaves, has its own dock, what goes with
+it on removal), its **Details** (facts the panel shows; an edit goes back as `set_detail`), its rows and who
+launches them. Its status (off, idle, running, error) is the panel's and is kept apart from the Controller's
+device status; a shared workflow state machine is upstream PR #1656's.
+_Avoid_: instrument (alone, where the driver could be meant)
+
+**Details**:
+What a panel instrument's experiment says of it: for a device its controller ID, Open at load and connection
+settings (read-only while it is open); for a legacy controller its modules' entries.
+
 **Setting-backed quantity**:
 A quantity whose value is an entry of the device's settings, declared with `setting=`.
 
