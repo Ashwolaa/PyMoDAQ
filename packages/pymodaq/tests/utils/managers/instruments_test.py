@@ -622,15 +622,15 @@ def test_a_device_is_removed_from_its_title_line_once_confirmed(panel):
     stage = panel.model.instrument('stage')
     header = header_of(panel.instrument_param(stage))
     assert not header.remove_button.isHidden()
-    assert header_of(panel.instrument_param(panel.model.instrument('move'))).remove_button.isHidden()  # legacy
+    assert not header_of(panel.instrument_param(panel.model.instrument('move'))).remove_button.isHidden()  # legacy too
     requested, asked = [], []
     panel.model.remove_requested.connect(requested.append)
 
-    panel.confirm_remove = lambda title: asked.append(title) or False
+    panel.confirm_remove = lambda title, along: asked.append((title, along)) or False
     header.remove.trigger()  # declined
-    assert asked == ['stage'] and requested == []
+    assert asked == [('stage', [])] and requested == []
 
-    panel.confirm_remove = lambda title: True
+    panel.confirm_remove = lambda title, along: True
     header.remove.trigger()
     assert requested == [stage]  # the host removes it: its modules and hardware are its own
 
@@ -640,7 +640,7 @@ def test_a_device_something_launches_is_not_removed(panel):
     stage.controller.thread.ini_hardware()
     requested, told = [], []
     panel.model.remove_requested.connect(requested.append)
-    panel.confirm_remove = lambda title: pytest.fail('nothing to confirm')
+    panel.confirm_remove = lambda title, along: pytest.fail('nothing to confirm')
     panel.tell = told.append
 
     with stage.controller.claim(['x'], 'Scan'):
@@ -778,14 +778,17 @@ def test_a_right_click_on_empty_space_adds(panel):
 
 def test_a_right_click_on_a_legacy_master_adds_its_slave_opens_and_removes(panel):
     move = panel.model.instrument('move')
-    asked, removed = [], []
-    panel.on_add, panel.on_remove_legacy = asked.append, removed.append
+    asked, confirmed, requested = [], [], []
+    panel.on_add = asked.append
+    panel.confirm_remove = lambda title, along: confirmed.append((title, along)) or True
+    panel.model.remove_requested.connect(requested.append)
     menu = panel.menu_for(panel.instrument_param(move))
     assert texts(menu) == ['Add…', 'Add Slave of move…', 'Open', 'Remove']
     next(action for action in menu.actions() if action.text() == 'Add Slave of move…').trigger()
     assert asked == ['move']
     next(action for action in menu.actions() if action.text() == 'Remove').trigger()
-    assert removed == [move]
+    assert confirmed == [('move', ['cam'])]  # its Slave goes with it: named in the one question
+    assert requested == [move]  # through the model, as a device
 
 
 def test_a_right_click_on_a_device_opens_closes_and_removes_it_but_adds_no_slave(panel, qtbot):
@@ -797,14 +800,10 @@ def test_a_right_click_on_a_device_opens_closes_and_removes_it_but_adds_no_slave
     assert texts(panel.menu_for(panel.instrument_param(stage))) == ['Add…', 'Close', 'Remove']
     requested = []
     panel.model.remove_requested.connect(requested.append)
-    panel.confirm_remove = lambda title: True
+    panel.confirm_remove = lambda title, along: True
     next(action for action in panel.menu_for(panel.instrument_param(stage)).actions()
          if action.text() == 'Remove').trigger()
     assert requested == [stage]
-
-
-def test_without_a_host_to_remove_it_a_legacy_module_has_no_remove(panel):
-    assert 'Remove' not in texts(panel.menu_for(panel.instrument_param(panel.model.instrument('move'))))
 
 
 def test_the_right_click_menu_is_the_tree_s_on_empty_space_and_title_lines_only(panel):

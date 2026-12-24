@@ -310,7 +310,7 @@ class TestInstrumentsButton:
         key = dashboard._device_keys['thermometer']
         assert 'thermometer/temperature' in dashboard.modules_manager.detectors_name
         panel = dashboard.instruments_panel
-        panel.confirm_remove = lambda title: True
+        panel.confirm_remove = lambda title, along: True
         [item] = panel.instrument_param(device).items
         item.treeWidget().itemWidget(item, 1).remove.trigger()
 

@@ -119,9 +119,10 @@ class InstrumentItem(GroupParameterItem):
             self.header.led.set_state(opts['status'])
         if 'own_dock' in opts:
             self.header.own_dock.setChecked(bool(opts['own_dock']))
-        if 'removable' in opts:  # a device's: a legacy module has its own Remove, and no rows to place
+        if 'removable' in opts:
             self.header.remove_button.setVisible(bool(opts['removable']))
-            self.header.own_dock_button.setVisible(bool(opts['removable']))
+        if 'has_own_dock' in opts:  # a device's rows can be placed in a dock of its own; a legacy module has its own
+            self.header.own_dock_button.setVisible(bool(opts['has_own_dock']))
 
 
 class InstrumentParameter(GroupParameter):
@@ -140,8 +141,9 @@ class InstrumentParameter(GroupParameter):
     own_dock : bool
         Whether its rows are in its own dock: **Own dock** is checked.
     removable : bool
-        Whether its title line has **Own dock** and **Remove** (a device's: a legacy module has its own dock and
-        its own Remove).
+        Whether its title line has **Remove**.
+    has_own_dock : bool
+        Whether its title line has **Own dock** (a device's: a legacy module has a dock of its own already).
     """
 
     itemClass = InstrumentItem

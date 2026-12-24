@@ -64,7 +64,7 @@ from pymodaq.utils.managers.extra_managers import get_extra_managers, show_toolb
 from pymodaq.utils.managers.experiment.devices import DeviceInfo
 from pymodaq_gui.utils.styling import ThemeColor
 from pymodaq.utils.managers.instruments.host import DashboardCommonDocks, DeviceHost
-from pymodaq.utils.managers.instruments.model import DeviceInstrument, InstrumentsModel
+from pymodaq.utils.managers.instruments.model import DeviceInstrument, Instrument, InstrumentsModel, LegacyInstrument
 from pymodaq.utils.managers.experiment.experiment_bar import ExperimentBar
 from pymodaq.utils.managers.instruments.panel import InstrumentsPanel
 from pymodaq.utils.managers.modules.quantity_modules import (
@@ -500,10 +500,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.connect_action("save_layout_as", self.save_layout_state)
         self.connect_action("show_log_widget", self.show_log_widget)
         self.connect_action('show_instruments', self.show_instruments)
-        self.instruments_model.remove_requested.connect(self.remove_device_by_user)
+        self.instruments_model.remove_requested.connect(self.remove_instrument_by_user)
         self.instruments_panel.on_add = self.add_asking
-        self.instruments_panel.on_remove_legacy = lambda instrument: self.module_creator.remove_by_user(
-            instrument.master)
 
         # self.connect_action('show_remote', self.show_remote)
         # self.connect_action("new_remote", self.create_remote)
@@ -645,6 +643,14 @@ class DashBoard(CustomApp, LECOComponentMixin):
                 self.experiment_manager.set_device_setting(title, path, value)
         self.show_instruments(True)
         return added[0] if added else None
+
+    def remove_instrument_by_user(self, instrument: Instrument) -> None:
+        """Remove *instrument*, as the user asked (and confirmed) from the Instruments panel: a device, or a legacy
+        controller's modules, its Master's Slaves with it"""
+        if isinstance(instrument, DeviceInstrument):
+            self.remove_device_by_user(instrument)
+        elif isinstance(instrument, LegacyInstrument):
+            self.module_creator.remove_by_user(instrument.master, confirmed=True)
 
     def remove_device_by_user(self, device: DeviceInstrument):
         """Remove *device*, as the user asked from the Instruments panel: removed from the loaded experiment too"""

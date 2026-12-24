@@ -53,6 +53,7 @@ __all__ = [
     'control',
     'instrument',
     'quantity_backed_by',
+    'row_channels',
     'toolbar_widgets',
     'UI_WIDGETS',
 ]
@@ -1067,9 +1068,26 @@ class Capabilities:
         linked = {q.readback for q in self.controls if q.readback} | merged_names
         return [q for q in self.quantities if q.name not in linked], merged_into
 
+    def channels(self, head: str) -> list[str]:
+        """The quantities the row headed by *head* shows (see :meth:`rows`): see :func:`row_channels`.
+
+        Raises KeyError for a name that heads no row (a readback, a merged control, an unknown name)."""
+        heads, merged_into = self.rows()
+        quantity = next((q for q in heads if q.name == head), None)
+        if quantity is None:
+            raise KeyError(head)
+        return row_channels(quantity, merged_into.get(head, []))
+
     def control(self, name: str) -> Quantity | None:
         """The declared control named *name*, or ``None``."""
         return next((q for q in self.controls if q.name == name), None)
+
+
+def row_channels(head: Quantity, merged: list[Quantity]) -> list[str]:
+    """The quantities a row headed by *head* shows, in order: itself, its readback, the controls merged into it
+    (*merged*). The one rule for a row's quantities, the Instruments panel's and the row widget's."""
+    return [head.name] + ([head.readback] if head.readback and head.readback != head.name else []) + \
+        [quantity.name for quantity in merged]
 
 
 def _declared_quantities(klass: type) -> dict[str, Quantity]:

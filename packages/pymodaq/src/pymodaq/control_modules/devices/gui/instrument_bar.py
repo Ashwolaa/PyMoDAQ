@@ -91,6 +91,12 @@ class InstrumentBar(QObject, ActionManager):
             self._show_open(True)
             self.status_label.setText('open')
 
+    def insert_before_spacer(self, widget: QtWidgets.QWidget) -> None:
+        """Put *widget* on the toolbar after the buttons, before the spacer pushing the status to its right end"""
+        spacer = self.get_action('spacer').widget
+        before = next(action for action in self.toolbar.actions() if self.toolbar.widgetForAction(action) is spacer)
+        self.toolbar.insertWidget(before, widget)
+
     @property
     def settings_tree(self) -> ParameterTree:
         """The controller's own settings, made when first asked: only the device's own bar shows them, not the

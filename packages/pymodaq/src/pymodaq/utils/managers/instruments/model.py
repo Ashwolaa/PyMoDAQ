@@ -15,7 +15,7 @@ Statuses use the :class:`~pymodaq_gui.utils.status_palette.Status` names: ``off`
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Callable, Iterable
 
 from qtpy.QtCore import QObject, Signal
@@ -25,6 +25,7 @@ from pymodaq_utils.enums import StrEnum
 from pymodaq_utils.logger import get_module_name, set_logger
 
 from pymodaq.control_modules.devices.capabilities import Access
+from pymodaq.control_modules.devices.connection import connection_settings, is_connection
 from pymodaq.control_modules.devices.controller import Controller, Owner
 
 if TYPE_CHECKING:
@@ -89,6 +90,23 @@ def quantity_label(quantity) -> str:
     return quantity.label
 
 
+@dataclass
+class Detail:
+    """One line of an instrument's Details, what its experiment says of it: a fact for the panel to show, never a
+    widget. An edit comes back to the instrument as ``set_detail(path, value)``."""
+
+    path: tuple  # what identifies it to its instrument
+    name: str  # unique among its instrument's details
+    title: str
+    type: str  # a parameter type: 'int', 'bool', 'str', 'list'...
+    value: object
+    readonly: bool = False
+    readonly_while_open: bool = False  # applied at opening (a connection setting)
+    tip: str = ''
+    group: str = ''  # shown under a sub-group of this title when the instrument's details have several
+    options: dict = field(default_factory=dict)  # limits, min, max, suffix...: as the parameter takes them
+
+
 @dataclass(eq=False)
 class Item:
     """One child of an instrument: a quantity of a device, or a module of a legacy controller"""
@@ -104,18 +122,69 @@ class Item:
 
 
 class Instrument(QObject):
-    """One row of the panel: something one opens, closes and configures"""
+    """One row of the panel: something one opens, closes and configures
+
+    The panel and the model drive any instrument through this interface only: what it states of itself
+    (:attr:`removable`, :attr:`accepts_slaves`, :attr:`has_own_dock`, :attr:`removed_along`), its :meth:`details`,
+    its rows (:attr:`row_heads`, :meth:`channels`; none for a legacy controller), who launches them
+    (:meth:`claimed`) and :meth:`take_over`.
+    """
 
     status_changed = Signal()  # its own status
     item_changed = Signal(object)  # an Item whose status or owner changed
     settings_shown_changed = Signal(bool)  # its settings were shown or hidden
+    details_changed = Signal()  # what its details hold changed (see details): the panel shows them again
+    detail_edited = Signal(object, object)  # (path, value): a detail edited through set_detail, for the experiment
+    quantities_changed = Signal(list, list)  # (heads of the rows added, names of the quantities removed)
+
+    removable = True  # the user may remove it (the panel's Remove)
+    accepts_slaves = False  # a Slave may be added to it (a legacy Master)
+    has_own_dock = False  # its rows can be placed in a dock of its own (a device)
 
     def __init__(self, title: str, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.title = title
         self.items: list[Item] = []
         self.status = Status.OFF
+        self.row_heads: list[str] = []  # the quantities heading a row, in order (none: no rows)
+        self._channels: dict[str, list[str]] = {}  # by head: the quantities its row shows
+        self._row_of: dict[str, str] = {}  # by quantity: the head of its row
         self._connections: list[tuple[object, Callable[..., object]]] = []  # to what outlives it: see dispose
+
+    @property
+    def removed_along(self) -> list[str]:
+        """What goes with it when it is removed (a legacy Master's Slaves), named when the removal is asked"""
+        return []
+
+    def details(self) -> list[Detail]:
+        """What its experiment says of it, as it is now"""
+        return []
+
+    def set_detail(self, path: tuple, value) -> None:
+        """A detail edited by the user; :attr:`detail_edited` follows when the experiment is to know it"""
+        raise KeyError(path)
+
+    def row_of(self, name: str) -> str:
+        """The quantity heading the row *name* is shown in: its own, its control's for a readback, its target's
+        for a merged control"""
+        return self._row_of[name]
+
+    def in_a_row(self, name: str) -> bool:
+        return name in self._row_of
+
+    def row_key(self, name: str) -> str:
+        return quantity_key(self.title, self.row_of(name))
+
+    def channels(self, head: str) -> list[str]:
+        """The quantities *head*'s row shows: itself, its readback, the controls merged into it"""
+        return list(self._channels[head])
+
+    def claimed(self, head: str) -> dict[str, str]:
+        """{quantity: owner} for the quantities of *head*'s row someone launches (moves or acquires)"""
+        return {}
+
+    def take_over(self, name: str) -> None:
+        """Take the launching of *name* back from its owner (its row's Take over)"""
 
     def _connect(self, signal, slot: Callable[..., object]) -> None:
         """Connect *slot* to a signal of an object that may outlive this instrument, undone by :meth:`dispose`"""
@@ -192,7 +261,8 @@ class DeviceInstrument(Instrument):
     """
 
     about_to_close = Signal()
-    quantities_changed = Signal(list, list)  # (heads of the rows added, names of the quantities removed)
+
+    has_own_dock = True
 
     def __init__(self, controller: Controller, title: str, controller_id: int = 0, open_at_load: bool = True,
                  pending_setting_quantities: dict[str, str] | None = None, parent: QObject | None = None) -> None:
@@ -220,17 +290,15 @@ class DeviceInstrument(Instrument):
         self._connect(controller.owner_changed, self._on_owner)
         self._connect(controller.subscribe_requested, self._on_subscribe_requested)
         self._connect(controller.poll_stopped, self._refresh)
+        self._connect(controller.settings.sigTreeStateChanged, self._on_settings_changed)
         self._refresh_all()
 
     def _build_items(self) -> None:
         """Its rows and items, from its controller's quantities as they are now"""
         caps = self.controller.capabilities
-        heads, merged_into = caps.rows()
-        self.row_heads: list[str] = [q.name for q in heads]  # the quantities heading a row, in order
-        self._channels: dict[str, list[str]] = {}  # by head: the quantities its row shows
-        for head in heads:
-            self._channels[head.name] = [head.name] + ([head.readback] if head.readback else []) + \
-                [merged.name for merged in merged_into.get(head.name, [])]
+        heads, _merged_into = caps.rows()
+        self.row_heads = [q.name for q in heads]
+        self._channels = {head: caps.channels(head) for head in self.row_heads}
         self._row_of = {name: head for head, names in self._channels.items() for name in names}
         self.items = [Item(key=quantity_key(self.title, quantity.name), name=quantity.name,
                            label=quantity_label(quantity), role=quantity_role(quantity), instrument=self,
@@ -268,17 +336,44 @@ class DeviceInstrument(Instrument):
         if changed:
             self.settings_shown_changed.emit(show)
 
-    def row_of(self, name: str) -> str:
-        """The quantity heading the row *name* is shown in: its own, its control's for a readback, its target's
-        for a merged control"""
-        return self._row_of[name]
+    # ── Details: what its experiment says of it ──
 
-    def row_key(self, name: str) -> str:
-        return quantity_key(self.title, self.row_of(name))
+    CONNECTION = 'connection'  # the first element of a connection setting's detail path
 
-    def channels(self, head: str) -> list[str]:
-        """The quantities *head*'s row shows: itself, its readback, the controls merged into it"""
-        return list(self._channels[head])
+    def details(self) -> list[Detail]:
+        """Its controller ID (read-only), whether it opens at load, then its connection settings (see
+        :mod:`~pymodaq.control_modules.devices.connection`), applied at opening: read-only while it is open"""
+        details = [
+            Detail(path=('controller_id',), name='controller_id', title='Controller ID:', type='int',
+                   value=self.controller_id, readonly=True,
+                   tip='Tells apart two devices of the same class, set when the device is added'),
+            Detail(path=('open_at_load',), name='open_at_load', title='Open at load:', type='bool',
+                   value=self.open_at_load, tip='Open it when the experiment loads')]
+        for path, param in connection_settings(self.controller.settings):
+            options = {key: param.opts[key] for key in _CONNECTION_OPTIONS if key in param.opts}
+            tip = param.opts.get('tip', '')
+            tip = (tip + '\n' if tip else '') + 'Applied at opening: read-only while the device is open'
+            details.append(Detail(path=(self.CONNECTION, *path), name='connection__' + '__'.join(path),
+                                  title=param.opts.get('title', param.name()), type=param.type(),
+                                  value=param.value(), readonly_while_open=True, options=options, tip=tip))
+        return details
+
+    def set_detail(self, path: tuple, value) -> None:
+        """Open at load (for the experiment: :attr:`detail_edited`), or a connection setting: the device's own
+        settings take it (the Dashboard writes them back to the experiment)"""
+        if path == ('open_at_load',):
+            if self.open_at_load != value:
+                self.open_at_load = value
+                self.detail_edited.emit(path, value)
+        elif path[:1] == (self.CONNECTION,):
+            self.controller.settings.child(*path[1:]).setValue(value)
+        else:
+            raise KeyError(path)
+
+    def _on_settings_changed(self, _param, changes) -> None:
+        """Its own settings changed: a connection setting is one of its details"""
+        if any(change == 'value' and is_connection(param) for param, change, _data in changes):
+            self.details_changed.emit()
 
     def claimed(self, head: str) -> dict[str, str]:
         """{quantity: owner} for the quantities of *head*'s row someone launches (moves or acquires). Only launching
@@ -356,6 +451,8 @@ class DeviceInstrument(Instrument):
         self._refresh(name)
 
 
+_CONNECTION_OPTIONS = ('limits', 'min', 'max', 'step', 'suffix', 'siPrefix', 'decimals', 'units')
+
 _LED_TO_STATUS = {'uninitialized': Status.OFF, 'idle': Status.IDLE, 'busy': Status.RUNNING, 'error': Status.ERROR}
 
 
@@ -383,7 +480,8 @@ class LegacyInstrument(Instrument):
                  parent: QObject | None = None) -> None:
         super().__init__(modules[0].title, parent)
         self.modules = list(modules)
-        self.details: dict[str, list] = {title: shown for title, shown in (details or {}).items() if shown}
+        # what its experiment says of each module, by module title: the Detail dicts of legacy_detail_params
+        self.entry_details: dict[str, list] = {title: shown for title, shown in (details or {}).items() if shown}
         self._pending_slaves = False
         for module in self.modules:
             self.items.append(Item(key=module.title, name=module.title, label=module.title,
@@ -400,9 +498,48 @@ class LegacyInstrument(Instrument):
         for module in self.modules:
             self._refresh(module)
 
+    accepts_slaves = True
+
     @property
     def master(self):
         return self.modules[0]
+
+    @property
+    def removed_along(self) -> list[str]:
+        """Its Slaves: they share its controller, so they go with it"""
+        return [module.title for module in self.slaves]
+
+    def details(self) -> list[Detail]:
+        """What its experiment entries hold of each module (see
+        :func:`~pymodaq.utils.managers.experiment.experiment_manager.legacy_detail_params`), grouped by module"""
+        details = []
+        for title, shown in self.entry_details.items():
+            for index, entry in enumerate(shown):
+                options = {key: value for key, value in entry.items()
+                           if key not in ('title', 'type', 'value', 'readonly', 'tip', 'detail_path', 'name')}
+                details.append(Detail(path=(title, *entry['detail_path']), name=f'detail{index}',
+                                      title=entry.get('title', ''), type=entry.get('type', 'str'),
+                                      value=entry.get('value'), readonly=bool(entry.get('readonly', False)),
+                                      tip=entry.get('tip', ''), group=title, options=options))
+        return details
+
+    def set_detail(self, path: tuple, value) -> None:
+        """A module's detail (*path*: its title, then the path in its entry), for the experiment, applied at the next
+        load: :attr:`detail_edited`"""
+        title, entry_path = path[0], tuple(path[1:])
+        for entry in self.entry_details.get(title, []):
+            if tuple(entry.get('detail_path', ())) == entry_path:
+                if entry['value'] != value:
+                    entry['value'] = value
+                    self.detail_edited.emit(tuple(path), value)
+                return
+        raise KeyError(path)
+
+    def set_entry_details(self, entry_details: dict[str, list]) -> None:
+        """What another experiment says of its modules (the same modules kept)"""
+        if entry_details != self.entry_details:
+            self.entry_details = entry_details
+            self.details_changed.emit()
 
     @property
     def slaves(self) -> list:
@@ -506,7 +643,7 @@ class InstrumentsModel(QObject):
 
     instrument_added = Signal(object)
     instrument_removed = Signal(object)
-    remove_requested = Signal(object)  # a DeviceInstrument the user asked to remove: the host removes it
+    remove_requested = Signal(object)  # an Instrument the user asked to remove, confirmed: the host removes it
     instrument_changed = Signal(object)  # an Instrument whose own status changed
     item_changed = Signal(object)  # an Item whose status or owner changed
     in_use_changed = Signal(str, bool)  # (quantity key, in use)
@@ -515,7 +652,6 @@ class InstrumentsModel(QObject):
     legacy_detail_changed = Signal(str, object, object)  # (module title, path in its entry, value): see set_legacy_detail
     quantity_setting_changed = Signal(str, str, object)  # (row key, setting, value set: None for its default)
     row_switched = Signal(str, str)  # (old row key, new row key): a row now shows another quantity, see switch_row
-    details_changed = Signal(object)  # a LegacyInstrument whose details changed
     open_at_load_changed = Signal(str, bool)  # (device title, open at load)
     quantities_changed = Signal(object, list, list)  # (DeviceInstrument, row keys added, quantity keys removed)
 
@@ -528,6 +664,7 @@ class InstrumentsModel(QObject):
         self._quantity_settings: dict[str, dict[str, object]] = {}  # the settings set, by row key, then by name
         self._status_slots: dict[Instrument, Callable[[], None]] = {}  # undone on remove
         self._quantities_slots: dict[Instrument, Callable] = {}  # the same, for a device's quantities_changed
+        self._detail_slots: dict[Instrument, Callable] = {}  # the same, for detail_edited
 
     # ── Instruments ──────────────────────────────────────────────────────────
 
@@ -568,7 +705,7 @@ class InstrumentsModel(QObject):
         if self.has_title(instrument.title):
             raise ValueError(f'An instrument is already titled {instrument.title!r}')
         self.instruments.append(instrument)
-        if isinstance(instrument, DeviceInstrument):
+        if instrument.row_heads:  # an instrument with rows (a device): its ticks, placements, names and settings
             in_use = set(in_use)
             for item in instrument.items:
                 if item.tickable:
@@ -596,10 +733,12 @@ class InstrumentsModel(QObject):
                         logger.warning(f'{key}: the setting {name!r} is not known, dropped')
         self._status_slots[instrument] = lambda instrument=instrument: self.instrument_changed.emit(instrument)
         instrument.status_changed.connect(self._status_slots[instrument])
-        if isinstance(instrument, DeviceInstrument):
-            self._quantities_slots[instrument] = lambda added, removed, device=instrument: \
-                self._on_quantities_changed(device, added, removed)
-            instrument.quantities_changed.connect(self._quantities_slots[instrument])
+        self._quantities_slots[instrument] = lambda added, removed, device=instrument: \
+            self._on_quantities_changed(device, added, removed)
+        instrument.quantities_changed.connect(self._quantities_slots[instrument])
+        self._detail_slots[instrument] = lambda path, value, instrument=instrument: \
+            self._on_detail_edited(instrument, path, value)
+        instrument.detail_edited.connect(self._detail_slots[instrument])
         instrument.item_changed.connect(self.item_changed)
         self.instrument_added.emit(instrument)
         return instrument
@@ -615,15 +754,16 @@ class InstrumentsModel(QObject):
             self._quantity_settings.pop(item.key, None)
         self.instrument_removed.emit(instrument)
         instrument.status_changed.disconnect(self._status_slots.pop(instrument))
-        if instrument in self._quantities_slots:
-            instrument.quantities_changed.disconnect(self._quantities_slots.pop(instrument))
+        instrument.quantities_changed.disconnect(self._quantities_slots.pop(instrument))
+        instrument.detail_edited.disconnect(self._detail_slots.pop(instrument))
         instrument.item_changed.disconnect(self.item_changed)
         instrument.dispose()
 
-    def request_remove(self, device: 'DeviceInstrument') -> None:
-        """Ask the host to remove *device* (:attr:`remove_requested`): its quantity modules and its device thread are
-        the host's, which then calls :meth:`remove`"""
-        self.remove_requested.emit(device)
+    def request_remove(self, instrument: Instrument) -> None:
+        """Ask the host to remove *instrument* (:attr:`remove_requested`), once the user confirmed it: what was built
+        for it (a device's quantity modules and thread, a legacy controller's modules) is the host's, which then calls
+        :meth:`remove`"""
+        self.remove_requested.emit(instrument)
 
     def set_legacy_modules(self, modules: Iterable, details_of=None) -> None:
         """Show these legacy modules, grouped by controller, in place of the ones shown so far
@@ -644,9 +784,7 @@ class InstrumentsModel(QObject):
         for ids, group in wanted.items():
             if ids in current:
                 kept = current[ids]
-                if kept.details != details(group):  # another experiment says something else of it
-                    kept.details = details(group)
-                    self.details_changed.emit(kept)
+                kept.set_entry_details(details(group))  # another experiment may say something else of it
                 continue
             if self.has_title(group[0].title):
                 logger.warning(f'{group[0].title} is not shown in the Instruments panel: a device has the '
@@ -690,9 +828,18 @@ class InstrumentsModel(QObject):
 
     def set_open_at_load(self, device: DeviceInstrument, value: bool) -> None:
         """Whether *device* opens when its experiment loads: for the experiment, at the next load"""
-        if device.open_at_load != value:
-            device.open_at_load = value
-            self.open_at_load_changed.emit(device.title, value)
+        device.set_detail(('open_at_load',), value)
+
+    def set_detail(self, instrument: Instrument, path: tuple, value) -> None:
+        """A detail of *instrument* edited in the panel (see :meth:`Instrument.set_detail`)"""
+        instrument.set_detail(path, value)
+
+    def _on_detail_edited(self, instrument: Instrument, path: tuple, value) -> None:
+        """For the experiment: a device's Open at load, a legacy module's entry"""
+        if isinstance(instrument, LegacyInstrument):
+            self.legacy_detail_changed.emit(path[0], tuple(path[1:]), value)
+        elif path == ('open_at_load',):
+            self.open_at_load_changed.emit(instrument.title, value)
 
     # ── Row names ────────────────────────────────────────────────────────────
 
@@ -714,16 +861,12 @@ class InstrumentsModel(QObject):
         return names | {item.key for instrument in self.legacy for item in instrument.items}
 
     def set_legacy_detail(self, title: str, path: tuple, value) -> None:
-        """A Detail of the legacy module *title* edited in the panel (*path* in its experiment entry): kept with its
-        instrument and sent out (:attr:`legacy_detail_changed`) for the experiment"""
+        """A Detail of the legacy module *title* edited (*path* in its experiment entry): kept with its instrument
+        and sent out (:attr:`legacy_detail_changed`) for the experiment"""
         for instrument in self.legacy:
-            for detail in instrument.details.get(title, []):
-                if isinstance(detail, dict) and tuple(detail.get('detail_path', ())) == tuple(path):
-                    if detail['value'] == value:
-                        return
-                    detail['value'] = value
-                    self.legacy_detail_changed.emit(title, tuple(path), value)
-                    return
+            if title in instrument.entry_details:
+                instrument.set_detail((title, *path), value)
+                return
 
     def is_name_taken(self, name: str) -> bool:
         """Whether *name* is a row's (a legacy module's title, a device row's name) or an instrument's title: what a

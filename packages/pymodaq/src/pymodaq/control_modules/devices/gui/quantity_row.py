@@ -2,6 +2,7 @@
 as a toolbar with its own actions, status LED and state."""
 from __future__ import annotations
 
+from typing import Callable
 from weakref import ref
 
 import numpy as np
@@ -18,7 +19,7 @@ from pymodaq_gui.utils.widget_sync import SyncMode, ValueSync, make_property_get
 from pymodaq_gui.utils.widgets.multistate_led import MultistateLED
 
 from pymodaq.control_modules.enums import ActionIconNames
-from pymodaq.control_modules.devices.capabilities import Access, Quantity
+from pymodaq.control_modules.devices.capabilities import Access, Quantity, row_channels
 from pymodaq.control_modules.devices.controller import Controller, OutOfBounds, OwnershipError
 from pymodaq.control_modules.devices.gui.representations import (
     RepresentationFactory, RepresentationRule, representation_of)
@@ -82,9 +83,7 @@ class QuantityRow(QObject, ActionManager):
         self._attached = True
         self._module_look = False  # see set_module_look
         self._locked = False  # see set_locked
-        channel = quantity.readback or self.name
-        self.channels: list[str] = [self.name] + ([channel] if channel != self.name else []) + \
-            [m.name for m in self._merged]
+        self.channels: list[str] = row_channels(quantity, self._merged)
         self.value_widgets: dict[str, QtWidgets.QWidget] = {}
         self.sliders: dict[str, QtWidgets.QSlider] = {}
         self.displays: dict[str, QtWidgets.QLabel] = {}
@@ -185,6 +184,21 @@ class QuantityRow(QObject, ActionManager):
         """The text of the name slot: its host renamed the row"""
         self._caption = text
         self.caption_label.setText(text)
+
+    @property
+    def alignment(self) -> dict[str, QtWidgets.QWidget | None]:
+        """The slots a host lines up across its rows, by name: the name and the source (the selector)"""
+        return {'name': self.caption_label, 'selector': self.source_button}
+
+    def set_source_menu(self, fill: Callable[[QtWidgets.QMenu], None]) -> None:
+        """Give the source button an arrow opening a menu, filled by *fill* each time it opens (what else the row
+        can show); nothing for a row without a source"""
+        if self.source_button is None:
+            return
+        menu = QtWidgets.QMenu(self.source_button)
+        self.source_button.setMenu(menu)
+        self.source_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        menu.aboutToShow.connect(lambda: fill(menu))
 
     def set_name_width(self, width: int) -> None:
         """Resize the name slot: the host keeps its rows aligned as it adds and removes some"""

@@ -228,7 +228,7 @@ def test_a_device_added_or_removed_is_written_in_the_loaded_experiment(qtbot, da
     assert device_titles(manager.settings) == []  # OTHER, selected
     assert manager.has_unsaved_loaded()
 
-    dashboard.instruments_panel.confirm_remove = lambda title: True
+    dashboard.instruments_panel.confirm_remove = lambda title, along: True
     dashboard.instruments_model.request_remove(device)
     assert device_titles(manager.loaded) == []
     assert dashboard.devices == []
