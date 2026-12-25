@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import threading
+import time
 
 import numpy as np
 import pytest
@@ -379,6 +380,41 @@ class TestSettle:
         assert blocker.args[0] == 'z'
         assert 'did not settle' in blocker.args[1]
         assert settled == []
+
+    def test_a_readback_slower_than_the_settle_polls_is_not_queued(self, registry, qtbot):
+        """One read of the readback at a time: queued ones would keep the device busy long after the move"""
+        class SlowStage(SettlingStage):
+            z = control(units='mm', lo=0, hi=50, epsilon=0.5, readback=True, settle_timeout=0.5)
+            reads = 0
+
+            def read(self, names=None, fresh=True):
+                type(self).reads += 1
+                time.sleep(0.1)  # ten settle polls
+                return super().read(names)
+
+        key, ctrl = attach(registry, SlowStage, 47)
+        ctrl.thread.ini_hardware()
+        with qtbot.waitSignal(ctrl.write_failed, timeout=3000):
+            ctrl.z = 20.0  # the readback never moves
+        qtbot.wait(700)
+        assert 2 <= SlowStage.reads <= 7
+
+    def test_a_failed_reading_does_not_end_the_wait(self, registry, qtbot):
+        class FlakyStage(SettlingStage):
+            fails = 2
+
+            def read(self, names=None, fresh=True):
+                if FlakyStage.fails:
+                    FlakyStage.fails -= 1
+                    raise RuntimeError('no answer')
+                return super().read(names)
+
+        key, ctrl = attach(registry, FlakyStage, 48)
+        ctrl.thread.ini_hardware()
+        with qtbot.waitSignal(ctrl.written, timeout=2000):
+            ctrl.z = 20.0
+        with qtbot.waitSignal(ctrl.settled, timeout=2000):
+            ctrl.thread._plugin.advance()
 
     def test_a_rejected_write_never_settles(self, registry, qtbot):
         class Refusing(SettlingStage):

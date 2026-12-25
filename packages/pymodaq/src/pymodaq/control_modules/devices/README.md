@@ -475,7 +475,8 @@ control with no settling lag needs no readback at all.
   once its readback is within `epsilon` of the *confirmed* value carried by `written` (not the
   requested one: a `setting=` entry may change it, and a plugin changing its own `setting=`-backed
   setpoint emits `written` with no request at all); `value` is then the readback's reading.
-  `Controller` re-reads the readback every `SETTLE_POLL_MS` and gives up after `SETTLE_TIMEOUT_S`
+  `Controller` re-reads the readback every `SETTLE_POLL_MS` (one read at a time: a slower readback is
+  asked again once it answered) and gives up after `SETTLE_TIMEOUT_S`
   (both in the `[device_window]` config section), or the control's own `settle_timeout=`, with
   `write_failed(name, 'did not settle within ... s')`. Any other control settles right after `written`, with the confirmed value. A newer
   write request, an interrupting action or a disconnect ends the watch without emitting anything.
