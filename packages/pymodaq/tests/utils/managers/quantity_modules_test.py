@@ -113,3 +113,16 @@ def test_a_discrete_control_moves_by_index(modules, device_writes, qtbot):
     with pytest.raises(ValueError, match='0 to 2'):
         mode.move_abs(3)
 
+
+
+def test_the_module_of_a_quantity_gone_keeps_its_title(device):
+    """A setting no longer used as a quantity: its module still answers its title, as the selections (an extension's
+    modules manager) look it up while they drop it"""
+    device.add_setting_quantity('speed')
+    [speed] = [module for module in quantity_modules(device, 'stage') if module.name == 'speed']
+    manager = ModulesManager(actuators=[speed], hub=ChannelHub())
+    manager.selected_actuators_name = ['stage/speed']
+    device.remove_setting_quantity('speed')
+    assert speed.title == 'stage/speed'
+    assert manager.actuators == [speed]
+    speed.dispose()

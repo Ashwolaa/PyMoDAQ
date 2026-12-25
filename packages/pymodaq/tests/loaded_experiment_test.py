@@ -234,6 +234,21 @@ def test_a_device_added_or_removed_is_written_in_the_loaded_experiment(qtbot, da
     assert dashboard.devices == []
 
 
+def test_a_device_added_is_saved_with_the_rows_the_user_sees(qtbot, dashboard, thermometer):
+    """Added with no row shown: none is ticked in its entry either, or a reload would show rows nobody asked for"""
+    manager, model = dashboard.experiment_manager, dashboard.instruments_model
+    load(qtbot, dashboard, LOADED)
+    device = dashboard.add_device('thermometer')
+    assert model.in_use(device) == []
+    [info] = devices_from_experiment(manager.loaded)
+    assert info.in_use == set()
+    model.set_in_use(device.items[0].key, True)
+    shown = model.in_use(device)
+    assert manager.save_loaded()
+    load(qtbot, dashboard, LOADED)
+    assert model.in_use() == shown
+
+
 def test_loading_reads_the_file_not_the_unsaved_changes(qtbot, dashboard, thermometer):
     manager = dashboard.experiment_manager
     load(qtbot, dashboard, LOADED)

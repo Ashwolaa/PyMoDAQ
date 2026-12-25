@@ -21,7 +21,7 @@ class _Reading:
 
 
 class ChannelStage:
-    params: list = []
+    params: list = [{'title': 'Speed:', 'name': 'speed', 'type': 'float', 'value': 1.}]
     reads: list = []
     mode = control(values=['slow', 'fast', 'turbo'])  # discrete: moved by index, the label written
     x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01)
