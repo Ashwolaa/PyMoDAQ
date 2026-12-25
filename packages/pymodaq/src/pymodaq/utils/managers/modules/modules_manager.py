@@ -704,6 +704,11 @@ class ModulesManager(QObject, ParameterManager):
             grouped.setdefault(source, []).append(name)
         return grouped, unknown
 
+    def position_keys(self, keys: Sequence[str]) -> list[str]:
+        """The channels to :meth:`read` to know where the actuators *keys* are: its readback for a device's control
+        that has one (its plugin may not answer for the control itself), the actuator's own key otherwise"""
+        return [source.position_key(name) for source, name in map(self.source_of, keys)]
+
     def read(self, keys: Sequence[str], on_done: Callable[[DataToExport, dict], Any],
              owner: Optional[str] = None, timeout_s: Optional[float] = None, check_do_override: bool = True,
              policy: str = 'next', naverage: Optional[int] = None, grab_kwargs: Optional[dict] = None) -> int:

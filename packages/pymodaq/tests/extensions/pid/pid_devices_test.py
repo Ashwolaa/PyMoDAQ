@@ -28,7 +28,8 @@ class _Reading:
 
 
 class Stage:
-    """power reads 10 * x; a read fails once *failing* is set"""
+    """power reads 10 * x; a read fails once *failing* is set. As a real stage, it answers where x is by its readback
+    only, not for the control itself"""
     params: list = []
     x = control(units='mm', lo=-10, hi=10, readback=True, epsilon=0.001)
     power = measurement(units='W')
@@ -44,7 +45,7 @@ class Stage:
     def read(self, names=None, fresh=True):
         if Stage.failing and 'power' in names:
             raise RuntimeError('the power meter is unplugged')
-        values = {'x': Stage.position, 'x_readback': Stage.position, 'power': 10 * Stage.position}
+        values = {'x_readback': Stage.position, 'power': 10 * Stage.position}
         return _Reading({name: values[name] for name in names})
 
     def write(self, name, value):

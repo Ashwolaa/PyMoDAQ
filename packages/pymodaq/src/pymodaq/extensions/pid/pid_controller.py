@@ -613,7 +613,8 @@ class DAQ_PID(CustomExt):
         self._run = run
         # the outputs are relative moves: from where the actuators are (a device's control must have been read)
         self._feedback = FeedbackRun(run, manager.selected_detectors_name, self.pid_loop.sample_time,
-                                     self.pid_loop.step, read_first=manager.selected_actuators_name)
+                                     self.pid_loop.step,
+                                     read_first=manager.position_keys(manager.selected_actuators_name))
         self.pid_loop.feedback = self._feedback
         return True
 

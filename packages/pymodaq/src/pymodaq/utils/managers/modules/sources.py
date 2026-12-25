@@ -86,6 +86,10 @@ class Source(QObject):
     def key(self, name: str) -> str:
         raise NotImplementedError
 
+    def position_key(self, name: str) -> str:
+        """The key of the channel telling where the actuator *name* is: its own"""
+        return self.key(name)
+
     def read_step(self, names: list[str], on_done: ReadDone, owner: Optional[str] = None) -> None:
         """Read *names* once, together; *on_done(readings, missing)* is called exactly once"""
         raise NotImplementedError
@@ -167,6 +171,10 @@ class DeviceSource(Source):
 
     def key(self, name: str) -> str:
         return f'{self.title}/{name}'
+
+    def position_key(self, name: str) -> str:
+        """A control's readback, if it has one"""
+        return self.key(self.quantity(name).readback or name)
 
     def quantity(self, name: str) -> Quantity:
         return self.device.quantity(name)
