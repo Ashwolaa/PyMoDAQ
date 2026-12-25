@@ -182,6 +182,37 @@ class TestIniHardware:
         thread_obj.ini_hardware()
         assert thread_obj._plugin is None
 
+    def test_ini_failure_closes_the_plugin(self, qapp):
+        """What open() opened before failing (a serial port) is released"""
+        thread_obj, plugin = make_thread()
+        plugin._open_raises = RuntimeError('oops')
+        thread_obj.ini_hardware()
+        assert plugin.close_called
+
+    def test_a_close_failing_after_a_failed_open_keeps_the_open_error(self, qapp):
+        """close() may use what open() had no time to create: the user still sees why open() failed"""
+        thread_obj, plugin = make_thread()
+        plugin._open_raises = RuntimeError('device not found')
+
+        def close():
+            raise AttributeError('controller')
+
+        plugin.close = close
+        collector = Collector()
+        thread_obj.hardware_status.connect(collector)
+        thread_obj.ini_hardware()
+        assert collector.count == 1
+        assert collector.last() == (False, 'device not found')
+        assert thread_obj._plugin is None
+
+    def test_a_device_opens_again_after_a_failed_open(self, qapp):
+        thread_obj, plugin = make_thread()
+        plugin._open_raises = RuntimeError('oops')
+        thread_obj.ini_hardware()
+        plugin._open_raises = None
+        thread_obj.ini_hardware()
+        assert thread_obj._plugin is plugin
+
 
 # ---------------------------------------------------------------------------
 # close_hardware

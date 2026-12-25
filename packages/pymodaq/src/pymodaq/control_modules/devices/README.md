@@ -73,7 +73,9 @@ settled, and passes every call, with its owner, to the `Controller`.
    the same key just bumps a ref-count and returns the same `Controller`.
 2. Something calls `QMetaObject.invokeMethod(thread, 'ini_hardware', Qt.QueuedConnection)` (how
    `DeviceWindow` does this). On the device thread: the plugin is constructed, `plugin.open(settings)`
-   runs, and on success `hardware_status(True, ...)` is emitted. The quantities are the class's:
+   runs, and on success `hardware_status(True, ...)` is emitted. If `open()` raises, the plugin's
+   `close()` is called as well, to release what was already opened, and `hardware_status(False, ...)`
+   carries the error of `open()`. The quantities are the class's:
    the `Controller` owns them (see *One owner of the quantities* below).
 3. `detach(key)` drops the ref-count; at zero, `_teardown` closes the controller, calls
    `close_hardware` on the device's own thread (a blocking queued call unless already on that

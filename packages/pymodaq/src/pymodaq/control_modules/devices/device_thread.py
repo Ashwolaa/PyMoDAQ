@@ -193,11 +193,15 @@ class DeviceThread(QObject):
         """Create the plugin and open the hardware.
 
         Idempotent: a second call while the plugin exists only re-confirms the status.
+
+        If ``open()`` raises, the plugin's ``close()`` is called too, so that it can release what it
+        opened before failing.
         """
         self._device_ident = threading.get_ident()
         if self._plugin is not None:
             self.hardware_status.emit(True, 'Hardware already initialized')
             return
+        plugin = None
         try:
             self._plugin_settings = make_plugin_settings(self._plugin_class, self._params_state)
             self._plugin_settings.sigTreeStateChanged.connect(self._on_plugin_settings_changed)
@@ -206,7 +210,13 @@ class DeviceThread(QObject):
             plugin.open(self._plugin_settings)
             self._plugin = plugin
         except Exception as exc:
-            self._release_plugin()
+            if plugin is not None:
+                try:
+                    plugin.close()
+                except Exception as close_exc:
+                    # expected when open() failed before creating what close() uses
+                    logger.warning(f'{self._plugin_class.__name__}: close() after the failed open() raised '
+                                   f'{close_exc!r}')
             self.hardware_status.emit(False, str(exc))
             return
         self.hardware_status.emit(True, f'{self._plugin_class.__name__} connected')
