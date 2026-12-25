@@ -10,7 +10,7 @@ import pymodaq.utils.managers.experiment.experiment_manager as experiment_manage
 from pymodaq.dashboard import create_load_dashboard
 from pymodaq.utils.config import get_set_experiment_path
 from pymodaq.control_modules.devices import discovery
-from pymodaq.control_modules.devices.capabilities import measurement
+from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.utils.managers.experiment.devices import DeviceInfo, devices_from_experiment
 from pymodaq_gui.utils.layout import remove_docks_from_state
 from pymodaq_utils.config import GlobalConfig
@@ -234,19 +234,33 @@ def test_a_device_added_or_removed_is_written_in_the_loaded_experiment(qtbot, da
     assert dashboard.devices == []
 
 
+def test_a_device_added_shows_its_default_rows(qtbot, dashboard, monkeypatch):
+    """Every measurement and continuous control, not the discrete controls: as an entry added in the Experiment
+    Manager's window"""
+    class Oven(Thermometer):
+        setpoint = control(units='K', lo=0, hi=400)
+        mode = control(values=['off', 'on'])
+
+    monkeypatch.setattr(discovery, 'get_device_names', lambda: ['oven'])
+    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'oven': Oven}[name])
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('oven', open=False)
+    assert set(dashboard.instruments_model.in_use()) == {'oven/temperature', 'oven/setpoint'}
+    [info] = devices_from_experiment(dashboard.experiment_manager.loaded)
+    assert info.in_use == {'temperature', 'setpoint'}
+
+
 def test_a_device_added_is_saved_with_the_rows_the_user_sees(qtbot, dashboard, thermometer):
-    """Added with no row shown: none is ticked in its entry either, or a reload would show rows nobody asked for"""
     manager, model = dashboard.experiment_manager, dashboard.instruments_model
     load(qtbot, dashboard, LOADED)
     device = dashboard.add_device('thermometer')
-    assert model.in_use(device) == []
+    [key] = model.in_use(device)
+    model.set_in_use(key, False)
     [info] = devices_from_experiment(manager.loaded)
     assert info.in_use == set()
-    model.set_in_use(device.items[0].key, True)
-    shown = model.in_use(device)
     assert manager.save_loaded()
     load(qtbot, dashboard, LOADED)
-    assert model.in_use() == shown
+    assert len(dashboard.devices) == 1 and model.in_use() == []
 
 
 def test_loading_reads_the_file_not_the_unsaved_changes(qtbot, dashboard, thermometer):

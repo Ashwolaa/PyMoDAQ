@@ -624,9 +624,10 @@ class DashBoard(CustomApp, LECOComponentMixin):
                    connection_state: dict | None = None) -> DeviceInstrument | None:
         """Add the device *name* (its discovery name), titled *title* (by default after its name, with a number if
         taken), opened if *open*, its connection settings from *connection_state* (a settings ``saveState``) if
-        given; and show the Experiment dock to tick its rows. Its experiment entry opens it at load if *open*, with
-        the rows shown now (none, until the user ticks them)."""
+        given; its default rows shown (see ``default_in_use``); and show the Experiment dock to tick others. Its
+        experiment entry opens it at load if *open*."""
         from pymodaq.control_modules.devices.connection import state_values
+        from pymodaq.utils.managers.experiment.devices import default_in_use
         if title is None:
             title = self.module_creator.suggest_name(name)
         elif self.instruments_model.is_name_taken(title) or '/' in title:
@@ -638,10 +639,12 @@ class DashBoard(CustomApp, LECOComponentMixin):
         added = self.load_devices([DeviceInfo(title=title, device=name, controller_id=controller_id, do_init=open,
                                               settings_state=connection_state)])
         if added:  # an unsaved change of the loaded experiment (a new unnamed one if nothing is loaded)
+            shown = default_in_use(added[0].controller.capabilities)
+            for item in added[0].items:
+                if item.name in shown:
+                    self.instruments_model.set_in_use(item.key, True)
             self.experiment_manager.add_device_entry(name, title=title, controller_id=controller_id)
             self.experiment_manager.set_device_info(title, 'init', open)
-            for item in added[0].items:  # as shown now: a new entry has its default rows ticked
-                self.experiment_manager.set_device_in_use(item.key, self.instruments_model.is_in_use(item.key))
             for path, value in state_values(connection_state or {}).items():
                 self.experiment_manager.set_device_setting(title, path, value)
         self.show_instruments(True)
