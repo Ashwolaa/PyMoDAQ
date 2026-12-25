@@ -83,8 +83,9 @@ class QuantityModule(QObject):
 
     @property
     def title(self) -> str:
-        """``device/quantity``: the full name of its data, unique in the Dashboard"""
-        return f'{self.device}/{self.quantity.name}'
+        """``device/quantity``: the full name of its data, unique in the Dashboard. Known without the
+        controller: it is still asked for once the quantity is gone (a setting no longer used as one)"""
+        return f'{self.device}/{self._name}'
 
     @property
     def units(self) -> str:
