@@ -144,7 +144,9 @@ class DataDevice:
         self.controller = controller
         self.title = title
         self._writes: dict[str, tuple[WriteDone, WriteFailed]] = {}  # the pending write of each control
-        self._settled: dict[str, float] = {}  # where each control's last write settled
+        self._at: dict[str, float] = {}  # each control's last target, then where it settled
+        controller.written.connect(self._on_written)
+        controller.action_done.connect(self._on_action_done)
         controller.settled.connect(self._on_settled)
         controller.write_failed.connect(self._on_write_failed)
 
@@ -179,10 +181,11 @@ class DataDevice:
         return position
 
     def current_value(self, name: str) -> Optional[float]:
-        """Where *name* is: where its last write settled, else its last reading (its readback's, if it has one and
-        it was read, else its own); None if none is known"""
-        if name in self._settled:
-            return self._settled[name]
+        """Where *name* is, or is going: where its last write settled, or its target while it moves; its last
+        reading (its readback's, if it has one and it was read, else its own) if it was not written, was stopped or
+        did not get there; None if none is known"""
+        if name in self._at:
+            return self._at[name]
         quantity = self.quantity(name)
         reading = self.controller.last_value(quantity.readback) if quantity.readback else None
         return quantity_value(quantity, reading if reading is not None else self.controller.last_value(name))
@@ -232,15 +235,26 @@ class DataDevice:
             return
         self._writes[name] = (on_done, on_failed)
 
+    def _on_written(self, name: str, value: object) -> None:
+        target = self.value_of(name, value)
+        if target is not None:
+            self._at[name] = target
+
+    def _on_action_done(self, name: str, action_name: str, _result: object) -> None:
+        action = self.quantity(name).actions.get(action_name)
+        if action is not None and action.interrupts:
+            self._at.pop(name, None)  # stopped on its way
+
     def _on_settled(self, name: str, reading: object) -> None:
         value = self.value_of(name, reading)
         if value is not None:
-            self._settled[name] = value
+            self._at[name] = value
         pending = self._writes.pop(name, None)
         if pending is not None:
             pending[0](self.position(name, value if value is not None else 0.))
 
     def _on_write_failed(self, name: str, message: str) -> None:
+        self._at.pop(name, None)
         pending = self._writes.pop(name, None)
         if pending is not None:
             pending[1](message)
@@ -271,7 +285,9 @@ class DataDevice:
 
     def dispose(self, reason: str = 'the device was removed') -> None:
         """Stop following the controller; the writes still pending fail with *reason*"""
-        for signal, slot in ((self.controller.settled, self._on_settled),
+        for signal, slot in ((self.controller.written, self._on_written),
+                             (self.controller.action_done, self._on_action_done),
+                             (self.controller.settled, self._on_settled),
                              (self.controller.write_failed, self._on_write_failed)):
             try:
                 signal.disconnect(slot)

@@ -65,6 +65,28 @@ def device(qtbot):
     registry.close_all()
 
 
+class Moving(Filtered):
+    """x only gets anywhere when the test sets *at*"""
+    x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01, stop=lambda plugin: None)
+    at = 0.
+
+    def read(self, names=None, fresh=True):
+        return _Reading({name: Moving.at for name in names})
+
+
+@pytest.fixture
+def moving(qtbot):
+    registry = DeviceRegistry()
+    ctrl = registry.attach(DeviceKey(hardware_class=Moving, controller_id=72), Moving)
+    ctrl.thread.ini_hardware()
+    qtbot.waitUntil(lambda: ctrl.connected, timeout=3000)
+    Moving.at, Filtered.writes = 0., []
+    device = DataDevice(ctrl, 'stage')
+    yield device
+    device.dispose()
+    registry.close_all()
+
+
 def write(device, qtbot, name, value, **kwargs):
     done, failed = [], []
     device.write(name, value, done.append, failed.append, **kwargs)
@@ -116,6 +138,36 @@ class TestWrite:
         finally:
             device.dispose()
             registry.close_all()
+
+    def test_relative_writes_faster_than_the_moves_add_up(self, moving, qtbot):
+        """A PID's: each starts from the previous target, not from a position read before them all"""
+        write(moving, qtbot, 'x', 0.)  # settled there, its readback read
+        for expected in (1., 2., 3.):
+            with qtbot.waitSignal(moving.controller.written, timeout=3000):
+                moving.write('x', 1., lambda _: None, lambda _: None, relative=True)
+            assert Filtered.writes[-1] == ('x', pytest.approx(expected))
+
+    def test_a_relative_write_after_a_stop_starts_where_the_control_stopped(self, moving, qtbot):
+        write(moving, qtbot, 'x', 0.)
+        controller = moving.controller
+        with qtbot.waitSignal(controller.written, timeout=3000):
+            controller.write('x', 8.)
+        Moving.at = 5.
+        qtbot.waitUntil(lambda: controller.last_value('x_readback') == pytest.approx(5.), timeout=3000)
+        with qtbot.waitSignal(controller.action_done, timeout=3000):
+            controller.run_action('x', 'stop')
+        with qtbot.waitSignal(controller.written, timeout=3000):
+            moving.write('x', 1., lambda _: None, lambda _: None, relative=True)
+        assert Filtered.writes[-1] == ('x', pytest.approx(6.))
+
+    def test_a_relative_write_after_a_move_that_never_settled_starts_where_it_got_to(self, moving, qtbot):
+        write(moving, qtbot, 'x', 0.)
+        moving.controller.set_timeout('x', 0.2)
+        _, failed = write(moving, qtbot, 'x', 8.)  # x stays at 0
+        assert failed
+        with qtbot.waitSignal(moving.controller.written, timeout=3000):
+            moving.write('x', 1., lambda _: None, lambda _: None, relative=True)
+        assert Filtered.writes[-1] == ('x', pytest.approx(1.))
 
     def test_a_relative_write_with_no_known_position_fails(self, device):
         failed = []

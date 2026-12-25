@@ -189,7 +189,8 @@ class QuantityActuator(QuantityModule):
         self.data_device.write_value(self.name, value, owner=self.owner)
 
     def move_rel(self, value: DataActuator | float) -> None:
-        """Write the current value plus *value*: from where its last write settled, else from its last reading"""
+        """Write the current value plus *value*: from where its last write settled (from its target while it
+        moves), else from its last reading"""
         self.data_device.write_value(self.name, value, relative=True, owner=self.owner)
 
     def _on_reading(self, reading: object, _read_time: float) -> None:
