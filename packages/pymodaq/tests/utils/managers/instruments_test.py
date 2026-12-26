@@ -9,6 +9,7 @@ from pymodaq_gui.utils.status_palette import Status
 
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.utils.managers.instruments import model as model_module
 from pymodaq.utils.managers.instruments.model import (
     TAKE_OVER_OWNER, DeviceInstrument, InstrumentsModel, LegacyInstrument, Placement, Role, group_legacy_modules)
@@ -24,7 +25,7 @@ class _Reading:
         return self._arrays[name]
 
 
-class Stage:
+class Stage(Device):
     params: list = []
     enable = control(values=['disabled', 'enabled'], merge_into='x')
     x = control(units='mm', lo=0, hi=10, readback=True, label='X')

@@ -7,6 +7,7 @@ import pytest
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 from pymodaq.control_modules.devices.gui import InstrumentBar, QuantityRow, QuantityViewer
+from pymodaq.control_modules.devices.device import Device
 
 
 class _Reading:
@@ -17,7 +18,7 @@ class _Reading:
         return self._arrays[name]
 
 
-class Sensor:
+class Sensor(Device):
     params: list = []
     temperature = measurement(units='K')
     gain = control(lo=0, hi=10)

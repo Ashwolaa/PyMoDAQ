@@ -11,6 +11,7 @@ import functools
 import itertools
 import threading
 import time
+from collections.abc import Iterable
 
 import numpy as np
 from qtpy.QtCore import QObject, QTimer, Qt, Signal
@@ -1156,6 +1157,11 @@ class Controller(QObject):
         self._publish(name, data, read_time)
 
 
+def clashing_names(names: Iterable[str]) -> list[str]:
+    """Those of the quantity *names* a :class:`Controller` already has as attributes: its property would replace it"""
+    return sorted(set(names) & (set(dir(Controller)) | {'capabilities', 'settings', 'thread'}))
+
+
 @functools.lru_cache(maxsize=None)
 def controller_class(device_cls: type) -> type:
     """A :class:`Controller` subclass with one property per quantity declared on *device_cls*.
@@ -1163,10 +1169,8 @@ def controller_class(device_cls: type) -> type:
     A quantity may not reuse the name of an existing :class:`Controller` attribute, since the
     property would replace it.
     """
-    caps = Capabilities.from_device(device_cls)
-    quantities = caps.quantities
-    reserved = set(dir(Controller)) | {'capabilities', 'settings', 'thread'}
-    taken = sorted(q.name for q in quantities if q.name in reserved)
+    quantities = Capabilities.from_device(device_cls).quantities
+    taken = clashing_names(q.name for q in quantities)
     if taken:
         raise ValueError(f'{device_cls.__name__}: quantity names {taken} clash with Controller attributes')
     attrs = {q.name: _quantity_property(q) for q in quantities}

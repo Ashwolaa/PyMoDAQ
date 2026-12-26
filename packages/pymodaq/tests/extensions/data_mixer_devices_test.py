@@ -10,6 +10,7 @@ from pymodaq_data import DataSource, DataToExport, DataWithAxes
 
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control, measurement
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.extensions.data_mixer.data_mixer import DataMixer
 from pymodaq.utils.managers.experiment.devices import DeviceInfo
 from pymodaq.utils.plugin_testing import loaded_extension
@@ -23,7 +24,7 @@ class _Reading:
         return np.array([self._values[name]])
 
 
-class Stage:
+class Stage(Device):
     """power reads 10 * x; every read is counted"""
     params: list = []
     x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01)

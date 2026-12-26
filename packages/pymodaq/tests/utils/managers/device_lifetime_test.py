@@ -17,6 +17,7 @@ import pymodaq.utils.managers.experiment.experiment_manager as experiment_manage
 from pymodaq.utils.data import DataActuator, DataToExport
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.dashboard import create_load_dashboard
 from pymodaq.utils.managers.experiment.devices import DeviceInfo
 
@@ -31,7 +32,7 @@ class _Reading:
         return np.array([self._values[name]])
 
 
-class SlowStage:
+class SlowStage(Device):
     """A stage whose write takes half a second, in its device thread"""
     params: list = []
     x = control(units='mm', lo=-10, hi=10, readback=True, epsilon=0.001)

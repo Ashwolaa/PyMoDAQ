@@ -12,8 +12,9 @@ import threading
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from pymodaq.control_modules.devices.capabilities import Capabilities, check_device_class
+from pymodaq.control_modules.devices.capabilities import Capabilities
 from pymodaq.control_modules.devices.controller import controller_class
+from pymodaq.control_modules.devices.declaration_check import check_device_class
 from pymodaq.control_modules.devices.device_thread import DeviceThread, make_plugin_settings
 from pymodaq_utils.logger import set_logger, get_module_name
 from qtpy import QtCore
@@ -93,10 +94,10 @@ class DeviceRegistry:
                                      f'not {plugin_class.__name__}')
                 entry.ref_count += 1
                 return entry.controller
-            # Build the class and check the plugin before the thread starts: a quantity name clash,
-            # a misnamed callback or a missing read() raises here, not on the device thread.
-            cls = controller_class(plugin_class)
+            # Check the plugin before anything is built: a missing method, a misnamed callback or a quantity
+            # name clash raises here, not on the device thread.
             check_device_class(plugin_class)
+            cls = controller_class(plugin_class)
             settings = make_plugin_settings(plugin_class, params_state)
             thread = self._make_thread(plugin_class, params_state)
             controller = cls(thread, settings, Capabilities.from_device(plugin_class))

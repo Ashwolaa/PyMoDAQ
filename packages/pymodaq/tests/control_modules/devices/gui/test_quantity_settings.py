@@ -11,6 +11,7 @@ from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 from pymodaq.control_modules.devices.gui.device_rows import QuantitySettings
 from pymodaq.control_modules.devices.quantity_settings import apply_quantity_settings
+from pymodaq.control_modules.devices.device import Device
 
 
 class _Reading:
@@ -21,7 +22,7 @@ class _Reading:
         return self._arrays[name]
 
 
-class Stage:
+class Stage(Device):
     x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.5)
     gain = control(lo=0, hi=5)
     mode = control(values=['internal', 'external', 'burst'])

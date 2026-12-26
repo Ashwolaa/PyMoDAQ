@@ -62,12 +62,32 @@ them, not duplicated per caller.
 `DataDevice` is a layer over it, not a second way in: it holds no device state beyond where its own writes
 settled, and passes every call, with its owner, to the `Controller`.
 
-## 2. Lifecycle
+## 2. The plugin class, and its lifecycle
+
+A plugin derives from `Device` (`device.py`, imported from `pymodaq.devices`), whose docstring is the one place
+stating what it defines and when each method is called:
+
+| | |
+|---|---|
+| `open(self, settings)`, `close(self)` | mandatory; `close()` is `pass` if there is nothing to close |
+| `read(self, names)` | mandatory if a measurement has no `get=`, `setting=` or `push=True` |
+| `write(self, name, value)` | mandatory if a control has no `set=`, `setting=` or `get=STORED` |
+| `commit_settings(self, param)` | optional |
+| `params` | the settings, empty by default |
+
+Those names, and `push_reading`, are reserved: a quantity with one raises when the class is defined. The rest needs
+the whole class, which a parent class may leave unfinished: `declaration_check.py` checks it when the device is
+attached, and `check_plugin` runs the same checks. It lists every problem at once. A control whose value nothing
+receives is one of them: it would show as written with nothing sent to the instrument. `get=STORED` says the plugin
+uses the value itself, in its next `read()` for instance. Units pint does not know are only a warning.
+
+A plugin deriving from its instrument's driver too puts the driver first (`class MyPlugin(MyDriver, Device)`).
 
 1. `DeviceRegistry.attach(key, plugin_class, params_state)`. First attach for `key`:
-   `controller_class(plugin_class)` builds a `Controller` subclass with one property per declared
-   quantity (raises here if a quantity name clashes with an existing `Controller` attribute -
-   before anything else exists, so this can never fail later once the thread is running).
+   `check_device_class(plugin_class)` raises if the plugin is not sound (a quantity name clashing with an
+   existing `Controller` attribute included), before anything else exists, so this can never fail later once
+   the thread is running. `controller_class(plugin_class)` then builds a `Controller` subclass with one
+   property per declared quantity.
    `DeviceThread` is created and moved to a new, started `QThread` - the **plugin itself is not
    created yet**. `Controller.__init__` wires every signal in the table below. A later `attach` for
    the same key just bumps a ref-count and returns the same `Controller`.
@@ -210,7 +230,7 @@ name with the natural arguments (`post_set='_clamp_averaging'` instead of writin
 (shared by every subclass) keep the strings and `readback=True` exactly as written.
 
 `check_device_class(plugin_class)` (run by `DeviceRegistry.attach`, before the device thread starts)
-raises a `ValueError` if one of these names is not a method of the class, or if a polled
+raises a `ValueError` (section 2) if one of these names is not a method of the class, or if a polled
 measurement (no `get=`, not `push=True`) needs a `read()` the plugin doesn't define. Without it, both
 would only fail at the first read or write, on the device thread.
 
@@ -325,7 +345,7 @@ class MyInstr:
     def set_trigger(self, value):
         self.write(f'TRIG:SOUR {value}')
 
-class MySpectrometer(MyInstr):
+class MySpectrometer(MyInstr, Device):
     trigger = control(values=['internal', 'external'],
                        get=MyInstr.get_trigger, set=MyInstr.set_trigger)
 ```
@@ -343,9 +363,9 @@ or simply not wanting to tie the plugin's own lifecycle to the driver's): compos
 once with `instrument()` (`instrument_paths.py`), and reach its attributes as attribute access:**
 
 ```python
-from pymodaq.devices import control, instrument, measurement
+from pymodaq.devices import Device, control, instrument, measurement
 
-class LakeShore340:
+class LakeShore340(Device):
     controller = instrument(LakeShore340Driver)   # self.controller, assigned in open()
 
     def open(self, settings):
@@ -594,8 +614,8 @@ fake_stage = "pymodaq_plugins_mock.devices.stage:FakeStage"
   Instruments panel (read-only while it is open), and its settings tree hides them
   (`InstrumentBar.hide_connection_settings`); a standalone `DeviceWindow` shows them all.
 - **Checks.** `check_plugin` imports every device class and runs what `DeviceRegistry.attach`
-  would refuse: `check_device_class`, `controller_class` (a quantity named like a `Controller`
-  attribute), plus at least one `control()` or `measurement()`. `PluginPackageChecks.test_device`
+  would refuse (`declaration_problems`), plus at least one `control()` or `measurement()`; unknown units are a
+  finding (PMQ340). `PluginPackageChecks.test_device`
   does the same, one test per installed device. A device module failing on a missing third-party
   module is a warning, as for instrument plugins.
 
@@ -696,7 +716,7 @@ All docks of a `pymodaq_gui` `DockArea`: moved, stacked and resized as in the Da
 
 `__init__` builds every row from `controller.capabilities` - the class-level declared
 `Capabilities` - synchronously, before the device has ever been opened. Pressing **Ini.** queues
-`ini_hardware` onto the device thread (see section 2, Lifecycle); once
+`ini_hardware` onto the device thread (see section 2); once
 `device_status(True, ...)` comes back, the
 `InstrumentBar` checks **Ini.**, enables Snap all / Grab all and shows `open: <info>`, and each row's own
 `QuantityRow._on_status`:

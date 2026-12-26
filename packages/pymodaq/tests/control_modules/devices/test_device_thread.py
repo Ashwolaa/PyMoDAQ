@@ -18,6 +18,7 @@ import pytest
 from pymodaq.control_modules.devices.capabilities import Action, control, measurement
 from pymodaq.control_modules.devices.device_thread import DeviceThread
 from pymodaq.control_modules.devices.subscription import Subscription
+from pymodaq.control_modules.devices.device import Device
 
 
 # ---------------------------------------------------------------------------
@@ -27,7 +28,7 @@ from pymodaq.control_modules.devices.subscription import Subscription
 FAKE_DTE = object()   # stand-in for DataToExport
 
 
-class MockPlugin:
+class MockPlugin(Device):
     """New-style plugin stub: records every call, raises on demand."""
 
     def __init__(self):
@@ -635,7 +636,7 @@ class TestUpdateSettings:
 
     def test_update_settings_plugin_without_commit_settings(self, qapp):
         """Plugins that don't implement commit_settings are skipped silently."""
-        class _PluginNoCommit:
+        class _PluginNoCommit(Device):
             def open(self, settings): pass
             def close(self): pass
             def read(self, names=None, fresh=True): return FAKE_DTE
@@ -1253,7 +1254,7 @@ class TestPreSetPostSet:
         assert seen == [9.0]
 
     def test_write_is_optional_when_the_plugin_does_not_define_it(self, qapp):
-        class _NoWritePlugin:
+        class _NoWritePlugin(Device):
             level = control(post_set=lambda plugin, value: None)
 
             def open(self, settings):

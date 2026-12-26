@@ -9,6 +9,7 @@ import pytest
 
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.utils.managers.instruments.model import DeviceInstrument
 
 
@@ -20,7 +21,7 @@ class _Reading:
         return np.array([self._values[name]])
 
 
-class ChannelStage:
+class ChannelStage(Device):
     params: list = [{'title': 'Speed:', 'name': 'speed', 'type': 'float', 'value': 1.}]
     reads: list = []
     mode = control(values=['slow', 'fast', 'turbo'])  # discrete: moved by index, the label written

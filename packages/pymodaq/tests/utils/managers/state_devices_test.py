@@ -10,6 +10,7 @@ from pymodaq_gui.managers.settings.subentries import SubEntry
 
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control, measurement
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.utils.managers.experiment.devices import DeviceInfo
 from pymodaq.utils.managers.state import state_manager as state_manager_module
 from pymodaq.utils.managers.state.state_manager import StateManager
@@ -27,7 +28,7 @@ class _Reading:
 STOPPED = []  # the quantities whose stop action ran
 
 
-class Stage:
+class Stage(Device):
     params = [{'title': 'Port:', 'name': 'port', 'type': 'str', 'value': 'COM1', 'connection': True},
               {'title': 'Speed:', 'name': 'speed', 'type': 'float', 'value': 10.0}]
     x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01, stop=lambda plugin: STOPPED.append('x'))

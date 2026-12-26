@@ -12,6 +12,7 @@ from pymodaq_gui.parameter.utils import ParameterWithPath
 
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control, measurement
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.control_modules.enums import DAQTypesEnum
 from pymodaq.extensions.sequencer.sequencer import Sequencer
 from pymodaq.extensions.sequencer.utilities.elements.grab import GrabElt, Status
@@ -32,7 +33,7 @@ class _Reading:
         return np.array([self._values[name]])
 
 
-class Stage:
+class Stage(Device):
     """x settles at once on its readback; power reads 10 * x; every write is recorded"""
     params: list = []
     x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01)

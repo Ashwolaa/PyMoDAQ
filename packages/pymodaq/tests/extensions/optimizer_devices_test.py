@@ -10,6 +10,7 @@ from pymodaq.control_modules.daq_viewer import DAQTypesEnum
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.controller import Owner
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.extensions.bayesian.bayesian_optimization import BayesianOptimization
 from pymodaq.extensions.optimizers_base import optimizer as optimizer_module
 from pymodaq.extensions.optimizers_base.optimizer import OptimizerAction
@@ -25,7 +26,7 @@ class _Reading:
         return np.array([self._values[name]])
 
 
-class Stage:
+class Stage(Device):
     """power peaks at x = 6; every write is kept; a read fails once *failing* is set"""
     params: list = []
     x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01)

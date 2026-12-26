@@ -180,6 +180,7 @@ PMQ335   the extension creates its own ``ExperimentManager`` or ``StateManager``
 PMQ336   ``__init__`` of the extension does not take ``(parent, dashboard)``. PMQ337: it never calls ``self.setup_ui()``
 PMQ338   a class deriving from ``CustomExt`` has no ``_quit_fun`` guard, or one that never returns ``True``: ``quit_fun`` then never closes the extension
 PMQ339   the extension class overrides ``quit_fun`` instead of ``_quit_fun`` (the guard called by ``quit_fun``)
+PMQ340   units of a device's quantity unknown to pint: it works, but its values are not converted
 ======== =================================================================================================
 
 The functions behind this command (*check_package_layout*, *check_move_class*, *check_viewer_class*) return the list of
