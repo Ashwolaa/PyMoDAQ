@@ -1,4 +1,4 @@
-"""The DataMixer mixes a Dashboard's device measurements as it mixes legacy detectors (D2, design §7): it snaps them
+"""The DataMixer mixes a Dashboard's device measurements as it mixes legacy detectors: it snaps them
 itself (a one-shot read, as DataMixer), and, once its model is initialized, mixes whatever readings they get from
 whoever acquires them (passive: it only listens, it never claims)"""
 from __future__ import annotations

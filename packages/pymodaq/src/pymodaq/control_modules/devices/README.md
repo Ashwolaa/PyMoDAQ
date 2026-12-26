@@ -128,7 +128,7 @@ from the device thread's own code.
 
 ## 4. Reading and writing one channel, worked example
 
-This directly answers a question raised during review: for
+For
 
 ```python
 trigger = control(values=['internal', 'external'], get=STORED)
@@ -451,12 +451,9 @@ skip naming `get=`/`set=` at all - was considered and rejected: it only pays for
 when the driver's own attribute name matches the PyMoDAQ quantity name exactly, it would need a
 real decision about whether a proxied write still also does the unconditional storage step (two
 copies of the value that could drift) and how it interacts with `pre_set=`/`post_set=`'s
-exclusivity with `set=`, and a new `Quantity` field to maintain - consistent with `attr=` and
-`curves=`, both added and then removed earlier in this same review once an explicit form proved just
-as clear with nothing left to keep in sync. The path form above names the driver's attribute
-explicitly, keeps the storage step as it is, and resolves into `get`/`set` and the domain fields; it
-replaced `instr_get`/`instr_set`, which reached one attribute deep only (`getattr(plugin, attr)`) and
-so could not bind a quantity to a property of a sub-object such as a pymeasure channel.
+exclusivity with `set=`, and a new `Quantity` field to maintain. The path form above names the driver's
+attribute explicitly, keeps the storage step as it is, reaches the properties of a sub-object such as a
+pymeasure channel, and resolves into `get`/`set` and the domain fields.
 
 ## 6. Reading one channel
 
@@ -569,13 +566,13 @@ control with no settling lag needs no readback at all.
   first (`child.saveState()`) and rebuilt fresh on the GUI side (`param.insertChild(pos, state)`),
   never reusing the original object across the thread boundary.
 
-## 8. A crash this feature also fixes
+## 8. Starting a device thread: `gc.collect()` first
 
 A rare, reproducible native segfault (Linux/PySide6; not reproduced on Windows) when one device's
 `QThread.start()` happened to coincide with Python's cyclic GC collecting a `QTimer`/
 `DeviceThread` left over from an earlier, already-closed, unrelated device - exactly the race
 `QObject`'s own cross-thread-deletion warnings describe. Found by instrumenting `gc.callbacks`
-alongside a thread-count sampler, not by guessing. Fixed with one `gc.collect()` call in
+alongside a thread-count sampler, not by guessing. Avoided with one `gc.collect()` call in
 `DeviceRegistry._make_thread`, right before each new `QThread` starts, so a new thread's startup
 can never race a GC pass collecting a leftover from an old one. Verified with a dedicated stress
 test (10 runs per previously-crashing configuration, 0/10 after the fix, where the same

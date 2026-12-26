@@ -1,5 +1,5 @@
 """The Sequencer drives a Dashboard's devices as it drives legacy modules: a device's control is moved by a Move or a
-Scanner element, its measurement snapped by a Grab element, under the keys ``device/quantity`` (D2, design §7)"""
+Scanner element, its measurement snapped by a Grab element, under the keys ``device/quantity``"""
 from __future__ import annotations
 
 import numpy as np

@@ -8,7 +8,6 @@ from pathlib import Path
 
 
 from qtpy import QtWidgets, QtCore
-import time
 import numpy as np
 
 from collections import OrderedDict

@@ -160,9 +160,8 @@ class DeviceRegistry:
         bound and then given up on. Returning while it might still be running would leave its
         QObject/QTimer children affinitized to a thread nothing then confirms is dead: garbage
         collected at some later, unrelated moment, from whatever thread that GC pass happens to
-        run on - exactly what Qt's own cross-thread-deletion guards exist to catch (this used to
-        be handled by stashing the pair in a list "to keep it referenced", but that list dies
-        with this registry the moment the caller drops it, same problem one step removed). A
+        run on - exactly what Qt's own cross-thread-deletion guards exist to catch (keeping the pair
+        referenced in a list would not do: that list dies with this registry). A
         thread whose QThread has already stopped has no event loop left to run the close, so it
         is skipped.
 

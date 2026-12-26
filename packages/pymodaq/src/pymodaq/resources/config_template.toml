@@ -68,8 +68,7 @@ duration_units = [ "s", "min",]
 ramp_setting = [ "duration", "velocity",]
 
 [device_window]
-# Capabilities/DeviceWindow declarative device architecture (control_modules/devices/,
-# device_window.py) - distinct from the legacy actuator/viewer settings above.
+# The devices (plugins deriving from pymodaq.devices.Device), in the Dashboard and in a window of their own
 write_timeout_s = 10.0  # Controller: give up waiting for write_done/write_failed after this long
 read_timeout_s = 10.0  # Controller: give up waiting for a one-shot read() reply after this long
 grab_period_ms = 200.0  # DeviceWindow: default polling period of a grabbed channel

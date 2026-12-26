@@ -38,7 +38,6 @@ from pymodaq_gui.parameter import utils as putils
 from pymodaq_gui.utils.custom_app import CustomApp
 from pymodaq_gui.utils.enums import MenuToolbarNames
 from pymodaq_gui.config import get_set_layout_path
-from pymodaq_gui.utils.file_io import select_file
 from pymodaq_gui.utils.widgets.window import make_window
 from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel

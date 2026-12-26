@@ -25,8 +25,7 @@ automatically for every control, no plugin code needed (see FakeSpectrometer's d
 the last command sent, not a device reading: right here because this fake device applies both
 exactly and immediately.
 exposure also keeps a side effect (clamping averaging above 500 ms), as ``post_set='_clamp_averaging'``
-- the plugin method ``post_set`` calls instead of a hand-written ``write()`` - the "more automatic way
-to access a Controller attribute [...] or method call" Seb5g's review of PR #1289 asked for.
+- the plugin method ``post_set`` calls, instead of a hand-written ``write()``.
 Neither declares a ``readback=``: a control with no settling lag has nothing separate for a
 readback to report (the stage example has one that does). spectrum alone keeps a real read(): it's
 the channel that would share a batched read with others like it on a real instrument, so there's no
@@ -41,7 +40,7 @@ from pymodaq_gui.utils.shared_ui import SharedUI
 
 from pymodaq.devices import STORED, Device, control, measurement
 from pymodaq.control_modules.devices.gui.device_window import DeviceWindow
-from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
+from pymodaq.control_modules.devices.device_registry import DeviceKey
 
 
 class FakeSpectrometer(Device):

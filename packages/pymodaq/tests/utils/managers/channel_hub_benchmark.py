@@ -9,7 +9,7 @@ Two measures, for a scalar and a 2048x2048 image, with 0, 1 and 5 listeners:
 - *path*: a plugin's raw reading to its listeners. Before the hub, each listener converted the raw reading itself
   (``reading_to_data``); through the hub it is converted once and shared.
 
-Readings are shared by reference: nothing here copies an image. No threshold yet (design doc §7): the numbers are
+Readings are shared by reference: nothing here copies an image. No threshold yet: the numbers are
 reported, a budget is set once real ones are known.
 """
 from __future__ import annotations
@@ -18,8 +18,8 @@ import time
 
 import numpy as np
 
+from pymodaq.control_modules.devices.data_device import reading_to_data
 from pymodaq.utils.managers.modules.channel_hub import ChannelHub
-from pymodaq.utils.managers.modules.sources import reading_to_data
 
 REPEATS = {'scalar': 200_000, 'image 2048x2048': 2_000}
 

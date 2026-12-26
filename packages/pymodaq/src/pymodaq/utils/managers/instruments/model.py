@@ -541,9 +541,6 @@ class LegacyInstrument(Instrument):
     def initialized(self) -> bool:
         return bool(self.master.initialized_state)
 
-    def module_of(self, item: Item):
-        return self.modules[self.items.index(item)]
-
     def initialize(self, do_init: bool = True) -> None:
         if do_init:
             if self.initialized:

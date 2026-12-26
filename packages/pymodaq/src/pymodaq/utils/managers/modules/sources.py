@@ -42,9 +42,7 @@ from pymodaq_data.data import DataToExport
 
 from pymodaq.control_modules.enums import MoveType
 from pymodaq.control_modules.devices.capabilities import Quantity
-from pymodaq.control_modules.devices.data_device import (  # re-exported: these used to live here
-    DISCRETE_VALUES, SUPERSEDED, DataDevice, is_discrete, label_at, quantity_data, quantity_value, reading_to_data, scalar_of,
-    value_in_units)
+from pymodaq.control_modules.devices.data_device import SUPERSEDED, DataDevice
 from pymodaq.control_modules.thread_commands import ControlToHardwareMove, ControlToHardwareViewer
 from pymodaq.utils.data import DataActuator
 
@@ -54,8 +52,7 @@ if TYPE_CHECKING:
     from pymodaq.control_modules.devices.controller import Controller, Listener
     from pymodaq.utils.managers.modules.channel_hub import ChannelHub
 
-__all__ = ['DISCRETE_VALUES', 'DeviceSource', 'LegacyMoveSource', 'LegacyViewerSource', 'Source', 'is_discrete',
-           'label_at', 'quantity_data', 'quantity_value', 'reading_to_data', 'scalar_of', 'value_in_units']
+__all__ = ['DeviceSource', 'LegacyMoveSource', 'LegacyViewerSource', 'Source']
 
 logger = set_logger(get_module_name(__file__))
 
