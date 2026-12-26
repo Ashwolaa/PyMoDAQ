@@ -1,4 +1,4 @@
-"""The PID drives a Dashboard's device quantities as it drives legacy modules (D2, design §7): its loop reads its
+"""The PID drives a Dashboard's device quantities as it drives legacy modules: its loop reads its
 detectors and moves its actuators as the PID, claiming them while it runs: another owner refuses the start, a
 takeover or a failed step stops it"""
 from __future__ import annotations

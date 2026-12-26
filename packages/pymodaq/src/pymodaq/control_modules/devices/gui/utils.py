@@ -13,7 +13,7 @@ from pymodaq_gui.utils.styling import ThemeColor, create_color
 
 from pymodaq.control_modules.devices.capabilities import Access, Quantity, toolbar_widgets
 
-__all__ = ['caption_width', 'row_action_count']
+__all__ = ['caption_width']
 
 INSTRUMENT_TOOLBAR = 'instrument'
 
@@ -105,22 +105,6 @@ def _row_widgets(quantity: Quantity, quantities: dict[str, Quantity]) -> list[st
     if channel != quantity.name:
         widgets += [w for w in toolbar_widgets(quantities[channel]) if w not in widgets]
     return widgets
-
-
-def _action_count(widgets: list[str]) -> int:
-    """How many buttons a row adds for *widgets*: read and label share one slot."""
-    count = 1 if ('read' in widgets or 'label' in widgets) else 0
-    count += sum(1 for w in ('snap', 'grab', 'show_graph') if w in widgets)
-    not_a_button = {'value', 'selector', 'slider', 'toggle', 'show_controls', 'label',
-                    'read', 'snap', 'grab', 'show_graph', 'save', 'history'}
-    count += sum(1 for w in widgets if w not in not_a_button)  # stop, or any other declared action
-    return count
-
-
-def row_action_count(quantity: Quantity, quantities: dict[str, Quantity], merged: list[Quantity]) -> int:
-    """How many action buttons *quantity*'s row ends up with, to size its host: its own, its
-    readback's, and one per control merged into it."""
-    return _action_count(_row_widgets(quantity, quantities)) + len(merged)
 
 
 def _access_color(quantity: Quantity) -> str:

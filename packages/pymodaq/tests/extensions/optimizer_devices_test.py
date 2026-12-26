@@ -1,4 +1,4 @@
-"""The optimizers drive a Dashboard's device quantities as they drive legacy modules (D2, design §7): a run moves
+"""The optimizers drive a Dashboard's device quantities as they drive legacy modules: a run moves
 its actuators and reads its detectors as the Optimizer, claiming them while it runs: another owner refuses the start,
 a takeover or a failed step pauses it"""
 from __future__ import annotations

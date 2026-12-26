@@ -473,7 +473,7 @@ class TestStepRun:
 
 from pymodaq.utils.managers.modules.modules_manager import NO_ANSWER
 from pymodaq.utils.managers.modules.runs import FeedbackRun
-from pymodaq.utils.managers.modules.sources import SUPERSEDED
+from pymodaq.control_modules.devices.data_device import SUPERSEDED
 
 
 class HoldingManager(AnsweringManager):

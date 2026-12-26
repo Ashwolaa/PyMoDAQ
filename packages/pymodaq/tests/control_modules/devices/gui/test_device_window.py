@@ -6,7 +6,7 @@ import pytest
 from pymodaq_data.data import DataRaw
 from qtpy import QtWidgets
 
-from qtpy.QtCore import Property, Qt, Signal
+from qtpy.QtCore import Property, Signal
 
 from pymodaq.control_modules.devices import controller
 from pymodaq.control_modules.devices.capabilities import STORED, Action, control, measurement
