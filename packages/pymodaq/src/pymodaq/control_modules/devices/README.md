@@ -629,11 +629,8 @@ fake_stage = "pymodaq_plugins_mock.devices.stage:FakeStage"
 - A quantity whose shape or values are known only once the hardware is open has no path yet: the place for one is
   the `Controller` replacing the quantity and emitting `quantity_updated(name)`, as for a setting's new range.
 - Nothing here has run against real hardware yet; `pymodaq_plugins_mock`-backed plugins only.
-- This file lives here, next to the code it describes, deliberately - the design is still moving
-  through review. Once it settles and merges, the plugin-authoring parts of it (declaring
-  quantities, `setting=`, wrapping an existing SDK object) belong in the Sphinx docs too
-  (`docs/src/developer_folder/`, alongside `plugins.rst`), where third-party plugin authors would
-  actually find them; nothing there covers this yet.
+- The page for plugin authors is `docs/src/developer_folder/device_plugins.rst` (its code is run by
+  `tests/utils/device_plugin_doc_test.py`). This file is for who changes the devices package.
 
 # Part 2: the GUI (`gui/`)
 

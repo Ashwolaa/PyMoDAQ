@@ -11,6 +11,8 @@ to be added to PyMoDAQ
 
     * **Classes to add a given instrument**: allows a given instrument to be added programmatically
       in a :ref:`control_modules` graphical interface
+    * **Device classes** located in a `devices` folder: describe a whole instrument, all it sets and measures, in one
+      class (experimental, see :ref:`device_plugins`)
     * **Instrument drivers** located in a `hardware` folder: contains scripts/classes to ease communication
       with the instrument. Could be third party packages such as Pymeasure
     * **PID models** located in a `models` folder: scripts and classes defining the behaviour of a given PID loop
@@ -44,6 +46,7 @@ features section.
    :caption: Contents:
 
    /developer_folder/instrument_plugins
+   /developer_folder/device_plugins
    /developer_folder/plugin_workflow
    /developer_folder/plugin_cookbook
    /developer_folder/extension_plugins
