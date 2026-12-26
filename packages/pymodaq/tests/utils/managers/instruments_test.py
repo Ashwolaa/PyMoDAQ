@@ -153,10 +153,25 @@ def test_a_device_opens_and_closes_through_its_thread(stage, qtbot):
     stage.initialize(True)
     qtbot.waitUntil(lambda: stage.initialized, timeout=2000)
     closing = []
-    stage.about_to_close.connect(lambda: closing.append(stage.controller.connected))
+    stage.controller.about_to_close.connect(lambda: closing.append(stage.controller.connected))
     stage.initialize(False)
     assert closing == [True]  # told while still open: the host stops what it acquires first
     qtbot.waitUntil(lambda: not stage.initialized, timeout=2000)
+
+
+def test_an_opening_that_failed_shows_whoever_asked_for_it(stage, qtbot, monkeypatch):
+    def unplugged(self, settings):
+        raise ConnectionError('unplugged')
+
+    monkeypatch.setattr(Stage, 'open', unplugged)
+    stage.controller.open_device()  # not through the instrument: a bar's Ini., a script
+    qtbot.waitUntil(lambda: stage.status == Status.ERROR, timeout=2000)
+
+    monkeypatch.undo()
+    stage.controller.open_device()
+    qtbot.waitUntil(lambda: stage.status == Status.IDLE, timeout=2000)
+    stage.controller.close_device()
+    qtbot.waitUntil(lambda: stage.status == Status.OFF, timeout=2000)
 
 
 def test_its_settings_are_the_hosts_to_show(stage):

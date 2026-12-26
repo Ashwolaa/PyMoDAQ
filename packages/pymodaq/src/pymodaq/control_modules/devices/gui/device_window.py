@@ -182,7 +182,7 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
         after letting go of the one shown: its views and settings are closed."""
         self.release()
         self._device_name = self._name_of(plugin_class)
-        self._key = key if key is not None else DeviceKey(hardware_class=plugin_class, controller_id=0)
+        self._key = key if key is not None else DeviceKey(plugin_class, 0)
         self.controller = self._registry.attach(self._key, plugin_class, params_state)
         self._attached = True
         self.setWindowTitle(plugin_class.__name__)
@@ -253,7 +253,7 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
         # Built before the rows: its status handler is then connected first (Qt calls slots in
         # connection order), so a row's own message on reconnect is not overwritten with 'open: ...'.
         self.instrument = InstrumentBar(self.controller, self.title, parent=self)
-        self.instrument.about_to_close.connect(self._uncheck_grabs)
+        self.controller.about_to_close.connect(self._uncheck_grabs)
 
     @property
     def _quantities(self) -> dict[str, Quantity]:
@@ -486,6 +486,7 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
         self.settings_panel.close()
         self.settings_dock.setVisible(False)
         self.controller.device_status.disconnect(self._on_device_status)
+        self.controller.about_to_close.disconnect(self._uncheck_grabs)  # it may outlive this window's use of it
         self._registry.detach(self._key)
         for row in self._rows.values():
             row.toolbar.deleteLater()

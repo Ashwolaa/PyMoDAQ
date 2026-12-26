@@ -128,6 +128,32 @@ class TestOpen:
         qtbot.waitUntil(lambda: ctrl.connected, timeout=2000)
         assert Serial.opened_with == [('COM1', 1), ('COM1', 5)]
 
+    def test_everyone_is_told_before_it_closes(self, registry):
+        key, ctrl = attach(registry)
+        ctrl.thread.ini_hardware()
+        told = []
+        ctrl.about_to_close.connect(lambda: told.append(ctrl.connected))
+        ctrl.close_device()
+        assert told == [True]
+
+    def test_an_opening_that_failed_is_remembered_until_the_next(self, registry, qtbot, monkeypatch):
+        def unplugged(self, settings):
+            raise ConnectionError('unplugged')
+
+        key, ctrl = attach(registry, Serial)
+        assert not ctrl.open_failed
+        at_status = []
+        ctrl.device_status.connect(lambda *_: at_status.append(ctrl.open_failed))
+        with monkeypatch.context() as patch:
+            patch.setattr(Serial, 'open', unplugged)
+            ctrl.open_device()
+            qtbot.waitUntil(lambda: ctrl.open_failed, timeout=2000)
+        ctrl.open_device()
+        qtbot.waitUntil(lambda: ctrl.connected, timeout=2000)
+        ctrl.close_device()
+        qtbot.waitUntil(lambda: not ctrl.connected, timeout=2000)
+        assert at_status == [True, False, False]  # known when the status comes; a closing is no failure
+
 
 class TestWrite:
 

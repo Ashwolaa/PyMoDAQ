@@ -220,7 +220,7 @@ class DeviceHost(QObject):
         device = _Device(instrument)
         self._devices[instrument] = device
         self._connect_bar(device, device.bar)
-        device.connect(instrument.about_to_close, lambda device=device: self._uncheck_grabs(device))
+        device.connect(instrument.controller.about_to_close, lambda device=device: self._uncheck_grabs(device))
         instrument.settings_requested = lambda show, device=device: self._show_settings(device, show)
         device.connect(instrument.settings_shown_changed, device.bar.set_settings_checked)
         for head in instrument.row_heads:
@@ -253,7 +253,6 @@ class DeviceHost(QObject):
             device.settings_panel = None
 
     def _connect_bar(self, device: _Device, bar: InstrumentBar) -> None:
-        bar.about_to_close.connect(lambda device=device: self._uncheck_grabs(device))
         bar.settings_toggled.connect(device.instrument.show_settings)
         bar.set_settings_checked(device.instrument.settings_shown)
         self._add_rows_button(device, bar)

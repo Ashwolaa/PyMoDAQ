@@ -31,10 +31,9 @@ class DeviceKey:
     Parameters
     ----------
     hardware_class :
-        The plugin's ``hardware_class`` if it declares one (several plugins can drive the same
-        hardware), otherwise the plugin class itself.
+        The plugin class.
     controller_id :
-        User-assigned integer that tells apart two devices of the same hardware class.
+        User-assigned integer that tells apart two devices of the same class.
     """
 
     hardware_class: type

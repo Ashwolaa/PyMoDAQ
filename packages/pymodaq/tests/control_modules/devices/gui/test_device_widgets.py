@@ -80,7 +80,7 @@ class TestInstrumentBar:
         bar, ctrl = bar
         ctrl.thread.ini_hardware()
         seen = []
-        bar.about_to_close.connect(lambda: seen.append(ctrl.connected))
+        ctrl.about_to_close.connect(lambda: seen.append(ctrl.connected))
         bar.close_device()
         assert seen == [True]  # still open when the host is told
 
