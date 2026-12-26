@@ -141,7 +141,7 @@ class DeviceRegistry:
         ``gc.collect()`` runs first, deliberately: starting a QThread while Python's cyclic GC
         happens to sweep a leftover, thread-affinitized QTimer/QThread from some earlier, unrelated
         device - its own cleanup already correct, just not yet collected - was found to crash
-        (reproduced on Linux/PySide6; see the hardware README, section 8). Collecting first, on this
+        (reproduced on Linux/PySide6; see the README, section 8). Collecting first, on this
         thread, before a new one starts, keeps that collection from ever racing a thread's startup.
         """
         gc.collect()

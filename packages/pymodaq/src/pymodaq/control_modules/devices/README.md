@@ -1,6 +1,7 @@
 # Devices: declarations, the device thread, the Controller and the GUI
 
-Plugin authors import the declarations from `pymodaq.devices` (`control`, `measurement`...); the code lives here.
+Plugin authors import from `pymodaq.devices` (`Device`, `control`, `measurement`...); the code lives here. What a
+plugin must define is stated once, in the docstring of `Device` (section 2).
 
 **Part 1 (sections 1 to 10):** `capabilities.py`, `subscription.py`, `device_thread.py`,
 `device_registry.py`, `controller.py` and `data_device.py` - declaring a device's channels, and the
@@ -205,7 +206,7 @@ mechanism picks **at most one** of:
 
 | Dispatch | What `request_write` does | Plugin needs |
 |---|---|---|
-| nothing declared, plugin has no `write()` | nothing beyond storage - the "just an attribute" case | nothing |
+| nothing declared, plugin has no `write()` | nothing beyond storage - the "just an attribute" case | `get=STORED`, saying the plugin uses the value itself: refused otherwise |
 | nothing declared, plugin defines `write(name, value)` | `plugin.write(channel, value)` | one `write()` handling every control name it's given |
 | `set=callable` | `set(plugin, value)` instead of `write()` | the callable |
 | `set='_method_name'` | sugar for `lambda plugin, value: plugin._method_name(value)` | that one-arg method |
@@ -315,7 +316,7 @@ make `plugin.trigger = value` run *that* object's own property logic? **No** - a
 missing feature, but structurally, for a reason worth understanding before reaching for it:
 
 `Quantity` is itself a full data descriptor -
-`__get__`/`__set__` (`capabilities.py:291-308`) - and `__set__` does nothing but
+`__get__`/`__set__` (`capabilities.py`) - and `__set__` does nothing but
 `instance.__dict__[self.name] = value`: plain storage, no device access at all. Writing
 `trigger = control(...)` in a plugin's class body makes `plugin.trigger` resolve to *this*
 descriptor from then on, for every instance of that class. If the plugin also happens to inherit
@@ -323,7 +324,7 @@ from a pymeasure `Instrument` subclass that already defines `trigger` as pymeasu
 command-sending property, the plugin's own declaration **replaces** that name in the MRO - it
 doesn't layer PyMoDAQ's metadata on top of pymeasure's descriptor, it shadows it outright, the same
 rule `Capabilities.from_device` relies on deliberately for a subclass overriding its *own* parent's
-quantities (`capabilities.py:688`). Pymeasure's real `trigger` logic for that attribute name
+quantities. Pymeasure's real `trigger` logic for that attribute name
 simply stops being reachable on that class. Separately, and independently of any name collision:
 with no `set=`/`write()` declared, `request_write` only ever reaches the unconditional storage step
 above - "store it as a plain attribute," never "do whatever some other descriptor would have done
@@ -897,7 +898,7 @@ Two paths land in the same tree, deliberately asymmetric so neither loops back i
   happened to register it was closed).
 - **The plugin changing its own settings** (inside `commit_settings` itself, or anywhere else)
   fires the thread's own tree's real `sigTreeStateChanged` (not blocked) -> forwarded as
-  `settings_changed` ('value'/'limits'/'options'/'childAdded', see the other README) ->
+  `settings_changed` ('value'/'limits'/'options'/'childAdded', section 7) ->
   `Controller._on_device_settings_changed` applies it to `controller.settings` with a re-entrancy
   flag set around the call.
 
@@ -921,14 +922,10 @@ so its toolbar display, any open graph and any poll subscriber all stay live too
 - Settings persistence: in the Dashboard, the loaded experiment keeps a device's connection
   settings (states keep the rest). A standalone `DeviceWindow` saves nothing: `make_plugin_settings`
   can load a saved state in, but nothing writes one back out on close.
-- Instance capabilities a plugin reports only after `open()` reach `Controller` but are only
-  stored, never acted on here - no live-refresh path for a new quantity appearing, or an existing
-  one's `units`/`shape`/values changing after `open()`.
-- Nothing here has run against real hardware yet; `pymodaq_plugins_mock`-backed plugins only.
 
 ## See also
 
-- `examples/device_window_minimal_example.py`, `device_window_example.py` (spectrometer),
+- `packages/pymodaq/examples/`: `device_window_minimal_example.py`, `device_window_example.py` (spectrometer),
   `device_window_stage_example.py`, `device_window_catalog_example.py`, and the companion
-  `examples/capabilities_read_write_catalog.md` indexing every `get=`/`set=`/`pre_set=`/
+  `capabilities_read_write_catalog.md` indexing every `get=`/`set=`/`pre_set=`/
   `post_set=`/`readback=` combination to the example row that demonstrates it.

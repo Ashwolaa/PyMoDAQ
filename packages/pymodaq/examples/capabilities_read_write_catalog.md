@@ -35,7 +35,7 @@ A write to a control is never *only* "however the value reaches the device" - th
 
 | Dispatch | What happens | Plugin needs | Shown in |
 |---|---|---|---|
-| nothing, plugin defines no `write()` | nothing - the value is just stored (see below) | nothing: the "just an attribute" case | `trigger` (spectrometer) |
+| nothing, plugin defines no `write()` | nothing - the value is just stored (see below) | `get=STORED`, saying the plugin uses the value itself: refused otherwise | `trigger` (spectrometer) |
 | nothing, plugin defines `write(name, value)` | `plugin.write(channel, value)` is called | one `write()` handling every control name it's given | `target` (minimal) |
 | `set=callable` | `set(plugin, value)` instead of `write()` | the callable | `_axis_controls`'s `set_target`/`set_enabled` (stage) |
 | `set='_method_name'` | sugar for `lambda plugin, value: plugin._method_name(value)` | that one-arg method | `calibration_offset` (catalog) |
@@ -79,7 +79,7 @@ Mutually exclusive with `get=`/`set=`/`pre_set=`/`post_set=` on the same quantit
 left for any of those to do once `setting=` already answers both directions. A toolbar write, a
 Settings-dock edit, or the plugin changing the entry internally (`operating_mode`'s own
 `discover_calibrate_mode` action, in the catalog example) all keep the toolbar and the dock in sync
-with each other, through whichever of the three actually happened - see `hardware/README.md`,
+with each other, through whichever of the three actually happened - see `devices/README.md`,
 "`setting=`," for the full read/write/sync story, and `control_modules/devices/README.md` (section 19)
 for the dock side.
 
@@ -94,7 +94,7 @@ distinctly-named methods or reuses the quantity's own name:
 | Driver's own API | Approach | How | Shown in |
 |---|---|---|---|
 | Distinctly-named methods (`get_x()`/`set_x()`) | **Inherit** the driver; reference its methods directly - no wrapper at all | `get=MyDriver.get_x, set=MyDriver.set_x` | `aux_relay` (catalog) - `_RelayDriver.get_relay`/`.set_relay` |
-| Same-named property (pymeasure's own `control()`/`measurement()`) | Inherit; reach into the property's `fget`/`fset`, declared under a *different* PyMoDAQ-facing name | `get=MyDriver.x.fget, set=MyDriver.x.fset` | not in any example yet - worked through in `hardware/README.md` |
+| Same-named property (pymeasure's own `control()`/`measurement()`) | Inherit; reach into the property's `fget`/`fset`, declared under a *different* PyMoDAQ-facing name | `get=MyDriver.x.fget, set=MyDriver.x.fset` | not in any example yet - worked through in `devices/README.md` |
 | Any API, held as `self.controller` instead of inherited (several composed instruments, or not tying the plugin's own lifecycle to the driver's) | **Compose**; name the driver once with `controller = instrument(MyDriver)`, then its methods | `get=controller.get_x, set=controller.set_x` | `beam_shutter` (catalog) - `_ShutterDriver.get_shutter`/`.set_shutter` |
 | A property of the composed driver or of one of its sub-objects (a pymeasure channel) | **Compose**; give the property as the first argument: it reads and writes, and a pymeasure property also gives its values, range and docs | `control(controller.output_1.setpoint, units='K')` | `tests/control_modules/devices/test_instrument_paths.py`; `devices/README.md`, section 5 |
 
@@ -103,7 +103,7 @@ The same-name case can only ever be inherited, never redeclared under the identi
 that name again on the subclass *replaces* whatever it meant on the driver, rather than layering
 PyMoDAQ's metadata on top of it. Picking a different PyMoDAQ-facing name (`trigger_source`, not
 pymeasure's own `trigger`) is what avoids the collision, not a different mechanism. Full reasoning
-and worked examples: `hardware/README.md`, "Wrapping an existing instrument object."
+and worked examples: `devices/README.md`, "Wrapping an existing instrument object."
 
 `instrument(MyDriver)` is typed as returning a `MyDriver`, so an IDE completes `controller.` in the
 class body and `self.controller.` in the methods. The path is checked against the classes when the class
@@ -173,5 +173,5 @@ composed - is an orthogonal choice on top of any row above: it only changes what
 point at, never which row applies.
 
 See `control_modules/devices/README.md` (section 13, "Writing a value, and settling") for where this sits
-inside the full request_write → store → settle sequence, and `hardware/README.md` ("Wrapping an
+inside the full request_write → store → settle sequence, and `devices/README.md` ("Wrapping an
 existing instrument object") for the inherit-vs-compose reasoning in full.

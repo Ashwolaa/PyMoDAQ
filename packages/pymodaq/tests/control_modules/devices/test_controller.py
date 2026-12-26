@@ -36,7 +36,7 @@ class Spectrometer(Device):
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         return _Reading(names)
 
     def write(self, name, value):
@@ -99,7 +99,7 @@ class Serial(Device):
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         return None
 
 
@@ -289,7 +289,7 @@ class TestReadTimeout:
     def test_a_real_read_failure_is_relayed(self, registry, qtbot):
         key, ctrl = attach(registry)
         ctrl.thread.ini_hardware()
-        ctrl.thread._plugin.read = lambda names=None, fresh=True: (_ for _ in ()).throw(RuntimeError('bus error'))
+        ctrl.thread._plugin.read = lambda names: (_ for _ in ()).throw(RuntimeError('bus error'))
         with qtbot.waitSignal(ctrl.read_failed, timeout=2000) as blocker:
             ctrl.read('exposure', lambda data: None)
         assert blocker.args == ['exposure', 'bus error']
@@ -320,7 +320,7 @@ class SettlingStage(Spectrometer):
         if name == 'z':
             self.target = value
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         return _Values({name: np.array([self.position]) if name == 'z_readback' else np.arange(4.0) + 1
                         for name in names})
 
@@ -414,7 +414,7 @@ class TestSettle:
             z = control(units='mm', lo=0, hi=50, epsilon=0.5, readback=True, settle_timeout=0.5)
             reads = 0
 
-            def read(self, names=None, fresh=True):
+            def read(self, names):
                 type(self).reads += 1
                 time.sleep(0.1)  # ten settle polls
                 return super().read(names)
@@ -430,7 +430,7 @@ class TestSettle:
         class FlakyStage(SettlingStage):
             fails = 2
 
-            def read(self, names=None, fresh=True):
+            def read(self, names):
                 if FlakyStage.fails:
                     FlakyStage.fails -= 1
                     raise RuntimeError('no answer')
@@ -530,7 +530,7 @@ class SlowAndFast(Spectrometer):
     image = measurement(units='counts', shape=(4,), timeout=0.5)
     slow = control(units='mm', lo=0, hi=50, timeout=0.5)
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         return _Values({name: np.arange(4.0) + 1 for name in names})
 
 
@@ -965,9 +965,9 @@ class TwoChannels(Spectrometer):
         super().__init__()
         self.read_calls = []
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         self.read_calls.append(list(names))
-        return super().read(names, fresh)
+        return super().read(names)
 
 
 class TestReadStep:

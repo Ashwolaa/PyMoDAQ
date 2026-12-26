@@ -1127,8 +1127,8 @@ def apply_write(plugin: Any, caps: Capabilities, name: str, value: Any, settings
     changing its own setting), then ``commit_settings(param)`` runs if the plugin defines it. The
     confirmed value is the ``Parameter``'s own afterwards (e.g. an ``'int'`` entry truncates a float).
 
-    A *name* that is not a declared control (e.g. one only in the instance's own capabilities)
-    gets the same treatment as a control without hooks: ``write()`` if defined, then storage.
+    A *name* that is not a declared control gets the same treatment as a control without hooks:
+    ``write()`` if defined, then storage.
     """
     control = caps.control(name)
     if control is not None and control.setting:

@@ -50,7 +50,7 @@ class MockPlugin(Device):
     def close(self) -> None:
         self.close_called = True
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         self.query_calls.append(names)
         if self._query_raises:
             raise self._query_raises
@@ -603,7 +603,7 @@ class TestSubscriptions:
                 extractions.append(name)
                 return super().get_data_from_name(name)
 
-        plugin.read = lambda names=None, fresh=True: _CountingDTE(names)
+        plugin.read = lambda names: _CountingDTE(names)
         subs = [Subscription('ch', 100.0), Subscription('ch', 100.0), Subscription('ch', 100.0)]
         for sub in subs:
             sub.data_ready.connect(lambda data, is_temp, stamp: None)
@@ -639,7 +639,7 @@ class TestUpdateSettings:
         class _PluginNoCommit(Device):
             def open(self, settings): pass
             def close(self): pass
-            def read(self, names=None, fresh=True): return FAKE_DTE
+            def read(self, names): return FAKE_DTE
             def write(self, name, value): pass
 
         thread_obj, _ = make_initialised_thread(_PluginNoCommit())
@@ -800,7 +800,7 @@ class TestPeriods:
         thread_obj.ini_hardware()
         reads = []
 
-        def read(names=None, fresh=True):
+        def read(names):
             reads.append((tuple(names), time.monotonic()))
             return _StubDTE(names)
 
@@ -859,7 +859,7 @@ class TestPeriods:
         thread_obj, plugin = make_thread()
         thread_obj.ini_hardware()
         plugin._query_raises = RuntimeError('bus error')
-        plugin.read = lambda names=None, fresh=True: (_ for _ in ()).throw(RuntimeError('bus error'))
+        plugin.read = lambda names: (_ for _ in ()).throw(RuntimeError('bus error'))
         sub = Subscription('ch', 100.0)
         failed = Collector()
         thread_obj.read_failed.connect(failed)

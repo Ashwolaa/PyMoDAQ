@@ -179,7 +179,7 @@ class TestWhatReadAnswers:
 
     def test_a_read_still_taking_fresh_works(self, qtbot):
         class Older(Probe):
-            def read(self, names=None, fresh=True):
+            def read(self, names):
                 return super().read(names)
 
         registry, ctrl = attach(qtbot, Older)

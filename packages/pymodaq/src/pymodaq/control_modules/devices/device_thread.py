@@ -5,10 +5,9 @@ One ``DeviceThread`` lives in a dedicated ``QThread`` (see
 Requests from GUI subscribers arrive as queued slot calls, so the plugin is never
 called from two threads at once.
 
-Plugins use the new API: ``open(settings)``, ``close()``, ``read(names)``,
-``write(name, value)`` and optionally ``commit_settings(param)``.  Legacy
-``DAQ_Move_base`` / ``DAQ_Viewer_base`` plugins are handled by the existing modules
-and are not run in this thread.
+What a plugin defines, and when each method is called here, is stated by
+:class:`~pymodaq.control_modules.devices.device.Device`.  Legacy ``DAQ_Move_base`` /
+``DAQ_Viewer_base`` plugins are handled by the existing modules and are not run in this thread.
 
 Channels are named by the plugin's capabilities.  ``write_done`` carries the channel
 name; readings go to the subscriptions that asked for them.

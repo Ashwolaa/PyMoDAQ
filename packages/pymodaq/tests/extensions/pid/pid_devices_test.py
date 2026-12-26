@@ -45,7 +45,7 @@ class Stage(Device):
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         if Stage.failing and 'power' in names:
             raise RuntimeError('the power meter is unplugged')
         values = {'x_readback': Stage.position, 'power': 10 * Stage.position}
@@ -72,7 +72,7 @@ class SlowStage(Stage):
         SlowStage.moved_at = now
         SlowStage.position += float(np.clip(SlowStage.target - SlowStage.position, -step, step))
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         self.advance()
         values = {'x_readback': SlowStage.position, 'power': 10 * SlowStage.position}
         return _Reading({name: values[name] for name in names})

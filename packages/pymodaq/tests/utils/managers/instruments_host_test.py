@@ -43,7 +43,7 @@ class Stage(Device):
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         return _Reading(names)
 
     def write(self, name, value):
@@ -348,7 +348,7 @@ class Switch(Device):
     def write(self, name, value):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         return _Reading(names)
 
 

@@ -40,7 +40,7 @@ class Stage(Device):
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         if Stage.failing and 'power' in names:
             raise RuntimeError('the power meter is unplugged')
         values = {'x': self._x, 'x_readback': self._x, 'power': -(self._x - 6) ** 2}

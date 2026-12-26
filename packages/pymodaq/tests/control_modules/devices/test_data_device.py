@@ -35,7 +35,7 @@ class Filtered(Device):
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         values = {'x': self._x, 'x_readback': self._x, 'power': 2.5, 'filter': self._filter, 'label': 'abc'}
         return _Reading({name: values[name] for name in names})
 
@@ -71,7 +71,7 @@ class Moving(Filtered):
     x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01, stop=lambda plugin: None)
     at = 0.
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         return _Reading({name: Moving.at for name in names})
 
 
