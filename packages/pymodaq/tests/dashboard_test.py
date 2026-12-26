@@ -13,6 +13,7 @@ from pytest import fixture, raises
 from pymodaq.dashboard import create_load_dashboard
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import measurement
+from pymodaq.control_modules.devices.device import Device
 from qtpy import QtWidgets
 
 import qt_themes
@@ -129,7 +130,7 @@ class TestGeneral:
             shared_ui.quit_fun()  # quits the dashboard too, as its Quit action
 
 
-class Thermometer:
+class Thermometer(Device):
     """A device for the Instruments button: one measurement"""
     params: list = []
     temperature = measurement(units='K')

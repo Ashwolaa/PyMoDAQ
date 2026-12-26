@@ -22,10 +22,10 @@ instruments = false
 '''
 
 DEVICES_CODE = '''
-from pymodaq.control_modules.devices.capabilities import control, measurement
+from pymodaq.devices import Device, control, measurement
 
 
-class Stage:
+class Stage(Device):
     x = control(units='mm', lo=0, hi=10, readback=True)
 
     def open(self, settings):
@@ -34,19 +34,30 @@ class Stage:
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
-        return None
+    def read(self, names):
+        return {}
+
+    def write(self, name, value):
+        pass
 
 
-class Empty:
+class Empty(Device):
     pass
 
 
-class MisnamedGet:
+class Plain:
+    power = measurement(units='W')
+
+
+class OddUnits(Stage):
+    y = measurement(units='vlots')
+
+
+class MisnamedGet(Stage):
     power = measurement(units='W', get='no_such_method')
 
 
-class Clash:
+class Clash(Stage):
     stop = control(units='mm')  # a Controller method
 
 
@@ -87,6 +98,7 @@ def test_check_device_ok(project):
 
 @pytest.mark.parametrize('value, expected', [
     (f'{PACKAGE}.devices:Empty', 'declares no control() or measurement()'),
+    (f'{PACKAGE}.devices:Plain', 'derives from pymodaq.devices.Device'),
     (f'{PACKAGE}.devices:MisnamedGet', "get='no_such_method' is not a method of the class"),
     (f'{PACKAGE}.devices:Clash', 'clash with Controller attributes'),
     (f'{PACKAGE}.devices:Missing', 'defines no Missing'),
@@ -97,6 +109,13 @@ def test_check_device_problems(project, value, expected):
     result = checks.check_device(PACKAGE, 'stage', value)
     assert result.warnings == []
     assert len(result.problems) == 1 and expected in result.problems[0], result.problems
+
+
+def test_units_unknown_to_pint_are_a_finding_not_a_problem(project):
+    result = checks.check_device(PACKAGE, 'odd', f'{PACKAGE}.devices:OddUnits')
+    assert result.problems == []
+    [finding] = result.findings
+    assert (finding.code, finding.severity) == ('PMQ340', checks.Severity.WARNING) and 'vlots' in finding.message
 
 
 def device_results(report):

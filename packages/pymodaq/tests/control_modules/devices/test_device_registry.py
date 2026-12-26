@@ -10,6 +10,7 @@ import pytest
 from qtpy import QtCore
 
 from pymodaq.control_modules.devices import device_registry
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 from pymodaq.control_modules.devices.device_thread import DeviceThread
 
@@ -30,12 +31,16 @@ class FakeRegistry(DeviceRegistry):
         return FakeThread(plugin_class, params_state)
 
 
-class PluginA:
-    params: list = []
+class PluginA(Device):
+    def open(self, settings):
+        pass
+
+    def close(self):
+        pass
 
 
-class PluginB:
-    params: list = []
+class PluginB(PluginA):
+    pass
 
 
 def key_for(hardware_class=PluginA, controller_id=0):
@@ -46,9 +51,7 @@ def stub_plugin_class(on_close=None):
     """A minimal plugin for the real-QThread tests below: open/read/write are no-ops, close()
     calls *on_close* (if given) so a test can record when/where it ran. One shared stub instead
     of each test below writing its own near-identical class."""
-    class _Plugin:
-        params: list = []
-
+    class _Plugin(Device):
         def open(self, settings):
             pass
 
@@ -274,11 +277,11 @@ class TestDetachDoesNotHoldRegistryLock:
         code = textwrap.dedent("""
             from qtpy.QtCore import QCoreApplication, QMetaObject, Qt
             from pymodaq.control_modules.devices.device_registry import DeviceRegistry, DeviceKey
+            from pymodaq.devices import Device
 
             app = QCoreApplication([])
 
-            class Plugin:
-                params = []
+            class Plugin(Device):
                 queried = []
 
                 def open(self, settings):

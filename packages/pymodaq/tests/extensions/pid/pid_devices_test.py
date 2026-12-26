@@ -14,6 +14,7 @@ from pymodaq.control_modules.daq_viewer import DAQTypesEnum
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.controller import Owner
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.control_modules.thread_commands import ControlToHardwareMove
 from pymodaq.extensions.pid.pid_controller import DAQ_PID
 from pymodaq.extensions.pid.utils import PIDModelGeneric
@@ -29,7 +30,7 @@ class _Reading:
         return np.array([self._values[name]])
 
 
-class Stage:
+class Stage(Device):
     """power reads 10 * x; a read fails once *failing* is set. As a real stage, it answers where x is by its readback
     only, not for the control itself"""
     params: list = []

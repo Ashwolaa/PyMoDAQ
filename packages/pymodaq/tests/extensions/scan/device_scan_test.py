@@ -10,6 +10,7 @@ import pytest
 from pymodaq.control_modules.enums import DAQTypesEnum
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control, measurement
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.extensions.scan.daq_scan import DAQScan
 from pymodaq.utils.managers.experiment.devices import DeviceInfo
 from pymodaq.utils.plugin_testing import loaded_extension
@@ -26,7 +27,7 @@ class _Reading:
 TRANSMISSIONS = {'open': 1., 'red': 0.5, 'blue': 0.25}
 
 
-class ScanStage:
+class ScanStage(Device):
     """x settles at once on its readback; power reads 10 * x; a filter wheel (discrete) sets the transmission"""
     params: list = []
     x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01)

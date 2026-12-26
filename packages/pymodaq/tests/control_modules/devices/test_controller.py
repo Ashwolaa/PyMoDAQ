@@ -11,6 +11,7 @@ from pymodaq.control_modules.devices import controller as controller_module
 from pymodaq.control_modules.devices.capabilities import Action, Capabilities, control, measurement
 from pymodaq.control_modules.devices.controller import Controller, OutOfBounds, controller_class
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
+from pymodaq.control_modules.devices.device import Device
 
 
 class _Reading:
@@ -21,7 +22,7 @@ class _Reading:
         return self._arrays[name]
 
 
-class Spectrometer:
+class Spectrometer(Device):
     params: list = []
     spectrum = measurement(units='counts', shape=(4,))
     exposure = control(units='ms', lo=1, hi=1000, epsilon=0.1)
@@ -85,7 +86,7 @@ class TestDeviceState:
         assert ctrl.capabilities.controls[0].name == 'exposure'
 
 
-class Serial:
+class Serial(Device):
     """Opens on the port its settings hold"""
     params = [{'title': 'Port:', 'name': 'port', 'type': 'str', 'value': 'COM1'},
               {'title': 'Gain:', 'name': 'gain', 'type': 'int', 'value': 1}]

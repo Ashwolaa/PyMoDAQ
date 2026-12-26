@@ -17,6 +17,7 @@ from pymodaq.control_modules.devices.gui.device_window import (
 from pymodaq.control_modules.devices.gui.utils import _led_states
 from pymodaq_gui.plotting.data_viewers.base import ViewersEnum
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
+from pymodaq.control_modules.devices.device import Device
 
 
 def led_color(state: str) -> str:
@@ -44,7 +45,7 @@ class _ArrayReading:
         return self._arrays[name]
 
 
-class Camera:
+class Camera(Device):
     params: list = []
     temperature = measurement(units='K')
     status = measurement(values=['idle', 'running'])
@@ -138,7 +139,7 @@ class TestLayout:
         so it's the one that has to reject it, and it does so now, building the row, rather than
         later as an uncaught ViewerError deep inside a Qt paint callback the first time Show Graph
         is clicked."""
-        class HyperCam:
+        class HyperCam(Device):
             params: list = []
             cube = measurement(shape=(4, 4, 3), label='Cube')
 
@@ -1011,7 +1012,7 @@ class _Values:
 class TestNamedReadback:
 
     def test_a_named_readback_is_read_through_the_device(self, registry, qtbot):
-        class Stage:
+        class Stage(Device):
             params: list = []
             z = control(units='mm', lo=0, hi=10, readback='my_z_readback')
             my_z_readback = measurement(units='mm')

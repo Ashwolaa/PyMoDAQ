@@ -2,7 +2,7 @@
 
 A device declares its quantities as class attributes::
 
-    class SpectrometerCamera:
+    class SpectrometerCamera(Device):
         spectrum = measurement(units='counts', shape=(1024,))
         temperature = measurement(units='K')
         exposure = control(units='ms', lo=1, hi=1000, epsilon=0.1)
@@ -47,7 +47,7 @@ __all__ = [
     'STORED',
     'Action',
     'apply_write',
-    'check_device_class',
+    'declared_quantities',
     'store_pushed_readings',
     'measurement',
     'control',
@@ -1031,7 +1031,7 @@ class Capabilities:
         a subclass is resolved against itself, not against whichever class was collected first.
         """
         klass = device if isinstance(device, type) else type(device)
-        quantities = [q.copy() for q in _declared_quantities(klass).values()]
+        quantities = [q.copy() for q in declared_quantities(klass).values()]
         return cls(
             measurements=[q for q in quantities if q.access is Access.MEASUREMENT],
             controls=[q for q in quantities if q.access is Access.CONTROL],
@@ -1097,7 +1097,7 @@ def row_channels(head: Quantity, merged: list[Quantity]) -> list[str]:
         [quantity.name for quantity in merged]
 
 
-def _declared_quantities(klass: type) -> dict[str, Quantity]:
+def declared_quantities(klass: type) -> dict[str, Quantity]:
     """The ``Quantity`` declarations of *klass* and its base classes, by name, unresolved."""
     declared: dict[str, Quantity] = {}
     # __mro__ runs most-derived class first, object last; reversed() walks it base-to-derived
@@ -1108,36 +1108,6 @@ def _declared_quantities(klass: type) -> dict[str, Quantity]:
             if isinstance(value, Quantity):
                 declared[name] = value
     return declared
-
-
-def check_device_class(plugin_class: type) -> None:
-    """Raise a ``ValueError`` now for what would otherwise fail at the first read or write.
-
-    Checks that every method name given as a string to ``get=``/``set=``/``pre_set=``/``post_set=``
-    is a callable attribute of *plugin_class*, and that the plugin defines ``read()`` if a
-    measurement (an auto-created readback included) has no ``get=`` and is not ``push=True``, since
-    it is polled through ``read()``. ``write()``, ``open()`` and ``close()`` are not required here:
-    ``write()`` is optional by design, and a missing ``open()`` already fails the connection.
-
-    Signatures are not checked: ``inspect.signature`` fails on many driver methods (C extensions,
-    decorated or pymeasure ``fget`` methods).
-    """
-    problems = []
-    for name, quantity in _declared_quantities(plugin_class).items():
-        for keyword in ('get', 'set', 'pre_set', 'post_set'):
-            method = getattr(quantity, keyword)
-            if isinstance(method, str) and not callable(getattr(plugin_class, method, None)):
-                problems.append(f'{name}: {keyword}={method!r} is not a method of the class')
-        for action_name, action in quantity.actions.items():
-            if isinstance(action.callback, str) and not callable(getattr(plugin_class, action.callback, None)):
-                problems.append(f'{name}: action {action_name!r} callback {action.callback!r} is not a method '
-                                f'of the class')
-    caps = Capabilities.from_device(plugin_class)
-    polled = [q.name for q in caps.measurements if q.get is None and not q.push]
-    if polled and not callable(getattr(plugin_class, 'read', None)):
-        problems.append(f'{polled} have no get= and are not push=True, so they need a read() method')
-    if problems:
-        raise ValueError(f'{plugin_class.__name__}: ' + '; '.join(problems))
 
 
 def apply_write(plugin: Any, caps: Capabilities, name: str, value: Any, settings: Any = None) -> Any:

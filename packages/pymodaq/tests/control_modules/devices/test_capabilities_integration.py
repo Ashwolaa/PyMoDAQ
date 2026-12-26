@@ -13,6 +13,7 @@ import numpy as np
 from pymodaq.control_modules.devices.device_thread import DeviceThread
 from pymodaq.control_modules.devices.subscription import Subscription
 from pymodaq.control_modules.devices.capabilities import Capabilities, control, measurement
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.utils.data import DataActuator, DataFromPlugins, DataToExport
 
 
@@ -28,7 +29,7 @@ def one_shot(thread_obj, channel):
     return collector
 
 
-class MockSpectrometerWithAxis:
+class MockSpectrometerWithAxis(Device):
     """New-style plugin: one 'position' axis (Variable) + one 'spectrum'
     detector channel (Observable). The spectrum baseline tracks the axis
     position so a write-then-snap round trip is observable.

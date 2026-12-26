@@ -10,6 +10,7 @@ from pymodaq_gui.parameter import Parameter
 
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import measurement
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.utils.config import get_set_experiment_path
 from pymodaq.utils.managers.experiment.devices import DEVICE_GROUP
 from pymodaq.utils.managers.experiment.experiment_bar import ExperimentBar
@@ -21,7 +22,7 @@ SECOND = f'experiment_bar_test_second_{os.getpid()}'
 NEW = f'experiment_bar_test_new_{os.getpid()}'
 
 
-class Probe:
+class Probe(Device):
     params: list = []
     power = measurement(units='W')
     current = measurement(units='A')

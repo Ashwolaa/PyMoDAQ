@@ -3,6 +3,7 @@ import numpy as np
 from pymodaq.control_modules.devices.capabilities import Capabilities, measurement
 from pymodaq.control_modules.devices.device_thread import DeviceThread
 from pymodaq.control_modules.devices.subscription import Subscription
+from pymodaq.control_modules.devices.device import Device
 
 
 class _DTE:
@@ -13,7 +14,7 @@ class _DTE:
         return self._data[name]
 
 
-class PushingPlugin:
+class PushingPlugin(Device):
     pushed = measurement(units='', push=True)
     polled = measurement(units='')
     params: list = []

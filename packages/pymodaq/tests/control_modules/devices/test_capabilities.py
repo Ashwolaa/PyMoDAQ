@@ -12,7 +12,6 @@ from pymodaq.control_modules.devices.capabilities import (
     Quantity,
     STORED,
     apply_write,
-    check_device_class,
     store_pushed_readings,
     control,
     measurement,
@@ -1193,81 +1192,6 @@ class TestStorePushedReadings:
     def test_the_class_is_left_alone(self):
         store_pushed_readings(self.Sensor())
         assert not hasattr(self.Sensor, 'push_reading')
-
-
-class TestCheckDeviceClass:
-    """check_device_class catches at attach what would otherwise fail at the first read or write."""
-
-    def test_a_complete_plugin_passes(self):
-        class Device:
-            temperature = measurement(get='_read_temperature')
-            exposure = control(lo=1, hi=10, post_set='_after')
-
-            def _read_temperature(self):
-                return 300.0
-
-            def _after(self, value):
-                pass
-
-        check_device_class(Device)
-
-    def test_a_misnamed_method_is_reported_with_quantity_and_keyword(self):
-        class Device:
-            exposure = control(lo=1, hi=10, post_set='_aftr')
-
-            def _after(self, value):
-                pass
-
-        with pytest.raises(ValueError, match=r"Device: exposure: post_set='_aftr' is not a method"):
-            check_device_class(Device)
-
-    def test_a_misnamed_action_method_is_reported(self):
-        class Device:
-            position = control(lo=0, hi=1, stop='_stpo')
-
-            def _stop(self):
-                pass
-
-        with pytest.raises(ValueError, match=r"position: action 'stop' callback '_stpo' is not a method"):
-            check_device_class(Device)
-
-    def test_still_caught_after_from_device_resolved_the_strings(self):
-        class Device:
-            temperature = measurement(get='_missing')
-
-        Capabilities.from_device(Device)
-        with pytest.raises(ValueError, match="get='_missing'"):
-            check_device_class(Device)
-
-    def test_a_name_that_is_a_quantity_not_a_method_is_reported(self):
-        class Device:
-            gain = control(lo=0, hi=1)
-            exposure = control(lo=1, hi=10, set='gain')
-
-        with pytest.raises(ValueError, match="set='gain'"):
-            check_device_class(Device)
-
-    def test_a_polled_measurement_needs_read(self):
-        class Device:
-            temperature = measurement(units='K')
-
-        with pytest.raises(ValueError, match=r"\['temperature'\] .* need a read\(\) method"):
-            check_device_class(Device)
-
-    def test_a_laggy_auto_created_readback_needs_read(self):
-        class Device:
-            position = control(lo=0, hi=10, readback=True)
-
-        with pytest.raises(ValueError, match='position_readback'):
-            check_device_class(Device)
-
-    def test_get_or_push_measurements_and_write_only_controls_need_no_read(self):
-        class Device:
-            uptime = measurement(get=lambda plugin: 0.0)
-            frames = measurement(push=True)
-            trigger = control(values=['internal', 'external'])
-
-        check_device_class(Device)
 
 
 class TestFromDeviceLeavesTheClassAlone:

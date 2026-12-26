@@ -7,6 +7,7 @@ from pymodaq_gui.parameter import Parameter, ioxml
 
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import measurement
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.utils.config import get_set_experiment_path
 from pymodaq.utils.managers.experiment.devices import DEVICE_GROUP, devices_from_experiment
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
@@ -17,7 +18,7 @@ SECOND = f'experiment_loaded_test_second_{os.getpid()}'
 NAMED = f'experiment_loaded_test_named_{os.getpid()}'
 
 
-class Probe:
+class Probe(Device):
     params: list = []
     power = measurement(units='W')
     current = measurement(units='A')

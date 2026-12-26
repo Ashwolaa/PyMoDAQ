@@ -2,18 +2,19 @@ import pytest
 
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.controller import Controller, controller_class
+from pymodaq.control_modules.devices.device import Device
 
 
 def test_quantity_named_like_a_controller_attribute_is_rejected():
-    class Clashing:
-        read = measurement(units='V')
+    class Clashing(Device):
+        poll = measurement(units='V')
 
-    with pytest.raises(ValueError, match="'read'"):
+    with pytest.raises(ValueError, match="'poll'"):
         controller_class(Clashing)
 
 
 def test_quantity_named_like_an_instance_attribute_is_rejected():
-    class Clashing:
+    class Clashing(Device):
         settings = control(units='V')
 
     with pytest.raises(ValueError, match="'settings'"):
@@ -42,11 +43,17 @@ def test_a_name_clash_leaves_no_device_thread_behind():
     from pymodaq.control_modules.devices.capabilities import measurement
     from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 
-    class Device:
-        read = measurement()  # 'read' is a Controller method
+    class Clashing(Device):
+        poll = measurement(push=True)  # 'poll' is a Controller method
+
+        def open(self, settings):
+            pass
+
+        def close(self):
+            pass
 
     registry = DeviceRegistry()
-    key = DeviceKey(hardware_class=Device, controller_id=0)
+    key = DeviceKey(hardware_class=Clashing, controller_id=0)
     with pytest.raises(ValueError, match='clash'):
-        registry.attach(key, Device)
+        registry.attach(key, Clashing)
     assert not registry.is_known(key)

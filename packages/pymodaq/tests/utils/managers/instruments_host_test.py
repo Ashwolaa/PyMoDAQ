@@ -14,6 +14,7 @@ from pymodaq_gui.utils import DockArea
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.utils.managers.experiment.devices import DeviceInfo
 from pymodaq.utils.managers.instruments.host import DeviceHost
 from pymodaq.utils.managers.instruments.model import (
@@ -28,7 +29,7 @@ class _Reading:
         return self._arrays[name]
 
 
-class Stage:
+class Stage(Device):
     params = [{'title': 'Port:', 'name': 'port', 'type': 'str', 'value': 'COM1', 'connection': True},
               {'title': 'Speed:', 'name': 'speed', 'type': 'float', 'value': 10.0}]
     enable = control(values=['disabled', 'enabled'], merge_into='x')
@@ -335,13 +336,16 @@ def test_a_measurement_s_settings_have_no_bounds(host):
     assert 'bounds' not in [child.name() for child in device.quantity_settings['power'].tree.children()]
 
 
-class Switch:
+class Switch(Device):
     mode = control(values=['internal', 'external', 'burst'])
 
     def open(self, settings):
         pass
 
     def close(self):
+        pass
+
+    def write(self, name, value):
         pass
 
     def read(self, names=None, fresh=True):

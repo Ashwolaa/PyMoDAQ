@@ -4,7 +4,7 @@ A device that composes its driver (``self.controller = Driver(...)`` in ``open()
 class body with :func:`instrument`, then reaches the driver's properties and methods, those of its
 sub-objects included, as plain attribute access::
 
-    class LakeShore340:
+    class LakeShore340(Device):
         controller = instrument(LakeShore340Driver)
 
         setpoint = control(controller.output_1.setpoint, units='K')   # a property: read and written

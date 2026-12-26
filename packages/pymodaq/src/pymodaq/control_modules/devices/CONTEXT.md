@@ -8,7 +8,7 @@ device, run on its own thread and driven through a Controller, next to the legac
 ### Declaring
 
 **Device**:
-One physical instrument as PyMoDAQ opens and closes it, and the plugin class declaring it.
+One physical instrument as PyMoDAQ opens and closes it, and the plugin class declaring it, which derives from `Device`.
 _Avoid_: hardware, module (a module is a legacy DAQ_Move / DAQ_Viewer)
 
 **Quantity**:

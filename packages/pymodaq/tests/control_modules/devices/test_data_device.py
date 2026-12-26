@@ -8,6 +8,7 @@ from pymodaq.control_modules.devices import controller as controller_module
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.data_device import DISCRETE_VALUES, DataDevice
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.utils.data import DataActuator
 
 
@@ -19,7 +20,7 @@ class _Reading:
         return np.array([self._values[name]])
 
 
-class Filtered:
+class Filtered(Device):
     params: list = []
     filter = control(values=['open', 'red', 'blue'])
     x = control(units='mm', lo=0, hi=10, readback=True, epsilon=0.01)

@@ -9,10 +9,11 @@ import pytest
 
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.utils.data import DataRaw, DataToExport
 
 
-class Probe:
+class Probe(Device):
     params = [{'title': 'Exposure:', 'name': 'exposure', 'type': 'float', 'value': 10.0, 'limits': [1, 1000]}]
     temperature = measurement(units='K')
     gain = control(lo=0, hi=10)

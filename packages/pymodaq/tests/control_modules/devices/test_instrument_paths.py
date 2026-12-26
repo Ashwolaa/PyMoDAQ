@@ -5,8 +5,10 @@ import sys
 import numpy as np
 import pytest
 
+from pymodaq import devices
 from pymodaq.control_modules.devices.capabilities import (
-    Access, Capabilities, apply_write, check_device_class, control, measurement)
+    Access, Capabilities, apply_write, control, measurement)
+from pymodaq.control_modules.devices.declaration_check import check_device_class
 from pymodaq.control_modules.devices.instrument_paths import InstrumentPath, instrument
 
 
@@ -148,7 +150,7 @@ class Driver:
         self._label = value
 
 
-class Device:
+class Device(devices.Device):
     controller = instrument(Driver)
 
     heater_output = measurement(controller.output_1.output, units='%')
@@ -159,6 +161,9 @@ class Device:
 
     def open(self, settings=None):
         self.controller = Driver(**{'HTR?': '42.5', 'SETP?': '12.5', 'RANGE?': '2'})
+
+    def close(self):
+        pass
 
 
 def opened() -> Device:
@@ -478,7 +483,7 @@ class Meter:
         self.input_B = HeaterChannel({'HTR?': '2.5', 'SETP?': '20'}, [])
 
 
-class MeterDevice:
+class MeterDevice(devices.Device):
     controller = instrument(Meter)
     outputs = measurement([controller.input_A.output, controller.input_B.output], units='%')
     # a comprehension in a class body sees the class's names in its first for clause only
@@ -488,6 +493,9 @@ class MeterDevice:
 
     def open(self, settings=None):
         self.controller = Meter()
+
+    def close(self):
+        pass
 
 
 def opened_meter() -> MeterDevice:

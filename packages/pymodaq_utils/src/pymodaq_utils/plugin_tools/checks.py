@@ -437,22 +437,19 @@ def check_plugin_module(plugin_module: PluginModule) -> CheckResult:
 
 
 def check_device_class_declarations(klass: type) -> list[str]:
-    """Checks on a Capabilities device class: what PyMoDAQ would refuse when the device is opened"""
-    from pymodaq.control_modules.devices.capabilities import Capabilities, check_device_class
-    from pymodaq.control_modules.devices.controller import controller_class
-    try:
-        caps = Capabilities.from_device(klass)
-    except Exception as e:
-        return [f'{klass.__name__}: its declarations cannot be collected: {e!r}']
-    if not caps.controls and not caps.measurements:
+    """Checks on a Capabilities device class: what PyMoDAQ would refuse when its device is added"""
+    from pymodaq.control_modules.devices.capabilities import declared_quantities
+    from pymodaq.control_modules.devices.declaration_check import declaration_problems
+    if not declared_quantities(klass):
         return [f'{klass.__name__} declares no control() or measurement()']
-    problems = []
-    for check in (check_device_class, controller_class):  # what DeviceRegistry.attach runs before the thread
-        try:
-            check(klass)
-        except Exception as e:
-            problems.append(str(e) if isinstance(e, ValueError) else repr(e))
-    return problems
+    return [f'{klass.__name__}: {problem}' for problem in declaration_problems(klass)]
+
+
+def check_device_units(klass: type) -> list[Finding]:
+    """The units of a device class that pint does not know: it works, but nothing is converted from or to them"""
+    from pymodaq.control_modules.devices.declaration_check import declaration_warnings
+    return [Finding('PMQ340', Severity.WARNING, f'{klass.__name__}: {warning}', 'use units pint knows')
+            for warning in declaration_warnings(klass)]
 
 
 def check_device(package: str, name: str, value: str) -> CheckResult:
@@ -475,6 +472,7 @@ def check_device(package: str, name: str, value: str) -> CheckResult:
         result.problems.append(f'{value} is a {type(klass).__name__}, not a class')
     else:
         result.problems = check_device_class_declarations(klass)
+        result.findings.extend(check_device_units(klass))
     return result
 
 

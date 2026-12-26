@@ -7,6 +7,7 @@ import pytest
 from pymodaq.control_modules.devices.capabilities import Access, measurement, quantity_from_setting
 from pymodaq.control_modules.devices.controller import OutOfBounds, OwnershipError
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
+from pymodaq.control_modules.devices.device import Device
 
 
 class _Reading:
@@ -17,7 +18,7 @@ class _Reading:
         return self._arrays[name]
 
 
-class Camera:
+class Camera(Device):
     params = [
         {'title': 'Exposure:', 'name': 'exposure', 'type': 'float', 'value': 10.0, 'limits': [1, 1000],
          'suffix': 'ms'},

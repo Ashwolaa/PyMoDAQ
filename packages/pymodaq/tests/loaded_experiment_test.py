@@ -11,6 +11,7 @@ from pymodaq.dashboard import create_load_dashboard
 from pymodaq.utils.config import get_set_experiment_path
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control, measurement
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.utils.managers.experiment.devices import DeviceInfo, devices_from_experiment
 from pymodaq_gui.utils.layout import remove_docks_from_state
 from pymodaq_utils.config import GlobalConfig
@@ -181,7 +182,7 @@ def test_extension_opened_with_another_experiment_selected(qtbot, dashboard):
     assert names == [LOADED]
 
 
-class Thermometer:
+class Thermometer(Device):
     params: list = []
     temperature = measurement(units='K')
 
@@ -240,6 +241,9 @@ def test_a_device_added_shows_its_default_rows(qtbot, dashboard, monkeypatch):
     class Oven(Thermometer):
         setpoint = control(units='K', lo=0, hi=400)
         mode = control(values=['off', 'on'])
+
+        def write(self, name, value):
+            pass
 
     monkeypatch.setattr(discovery, 'get_device_names', lambda: ['oven'])
     monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'oven': Oven}[name])

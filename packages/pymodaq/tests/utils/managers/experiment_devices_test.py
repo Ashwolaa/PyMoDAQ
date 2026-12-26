@@ -5,13 +5,14 @@ from pymodaq_gui.parameter import Parameter, ioxml
 
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import Capabilities, control, measurement
+from pymodaq.control_modules.devices.device import Device
 from pymodaq.utils.managers.experiment import devices as devices_module
 from pymodaq.utils.managers.experiment.devices import (
     DEVICE_GROUP, DeviceInfo, default_in_use, device_entry, devices_from_experiment, ensure_device_group)
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
 
 
-class Stage:
+class Stage(Device):
     params = [{'title': 'Port:', 'name': 'port', 'type': 'str', 'value': 'COM1', 'connection': True},
               {'title': 'Speed:', 'name': 'speed', 'type': 'float', 'value': 10.0}]
 
