@@ -20,6 +20,8 @@ You will find below some information on the **how to** but comparison with exist
 
 .. note::
    You'll find in this documentation a detailed tutorial on :ref:`plugin_development`.
+   A whole instrument, all it sets and measures, can also be written as one class: see :ref:`device_plugins`
+   (experimental).
 
 __ https://github.com/PyMoDAQ/pymodaq_plugins_template
 
