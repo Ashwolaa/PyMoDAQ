@@ -167,6 +167,7 @@ class Controller(QObject):
     settings_update_requested = Signal(list, object, str)  # → thread.update_settings: (path, data, change)
     open_requested = Signal(object)            # → thread.open_with: the settings state to open with
     close_requested = Signal()                 # → thread.close_hardware
+    about_to_close = Signal()                  # someone closes it: every host stops what it acquires first
     device_status = Signal(bool, str)          # ← thread.hardware_status
     device_error = Signal(str)                 # ← thread.error: an operation failed, the device is still open
     written = Signal(str, object)              # ← thread.write_done: (name, value) after a write succeeded
@@ -194,6 +195,8 @@ class Controller(QObject):
         self.settings = settings
         self.thread = thread
         self._connected = False
+        self._opening = False  # an opening asked, its result not come yet
+        self._open_failed = False
         self._syncing_from_device = False  # True while applying a setting the plugin changed itself
         self._last_values: dict[str, object] = {}
         self._polled: dict[str, Subscription] = {}
@@ -254,6 +257,11 @@ class Controller(QObject):
     def connected(self) -> bool:
         return self._connected
 
+    @property
+    def open_failed(self) -> bool:
+        """Whether the last opening failed, whoever asked for it; until the next one"""
+        return self._open_failed
+
     def open_device(self) -> None:
         """Open the device on its device thread, with the settings as they are now in :attr:`settings`
 
@@ -261,11 +269,15 @@ class Controller(QObject):
         those made while it was open, which a closing would otherwise lose. The result comes as
         :attr:`device_status`.
         """
+        self._opening = True
         self.open_requested.emit({'children': self.settings.saveState(filter='user').get('children', {})})
 
     def close_device(self) -> None:
-        """Close the device on its device thread. The result comes as :attr:`device_status`; :meth:`close` is the
-        GUI side's own cleanup, when the device goes."""
+        """Close the device on its device thread, for everyone sharing it: :attr:`about_to_close` tells them first,
+        while it is still open. The result comes as :attr:`device_status`; :meth:`close` is the GUI side's own
+        cleanup, when the device goes."""
+        self._opening = False
+        self.about_to_close.emit()
         self.close_requested.emit()
 
     def _on_device_settings_changed(self, path: list, data: object, change: str) -> None:
@@ -395,6 +407,8 @@ class Controller(QObject):
 
     def _on_status(self, connected: bool, info: str) -> None:
         self._connected = connected
+        self._open_failed = self._opening and not connected
+        self._opening = False
         if not connected:
             self._polled.clear()  # the thread released these subscriptions when it closed the device
             self._poll_owners.clear()  # no poll_stopped: a window restarts its own grabs on reconnect

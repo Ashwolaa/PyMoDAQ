@@ -97,6 +97,10 @@ A plugin deriving from its instrument's driver too puts the driver first (`class
    `close()` is called as well, to release what was already opened, and `hardware_status(False, ...)`
    carries the error of `open()`. The quantities are the class's:
    the `Controller` owns them (see *One owner of the quantities* below).
+   Whoever opens or closes it (a bar's **Ini.**, the Instruments panel, a script) calls the `Controller`'s
+   `open_device()`/`close_device()`, the only path: `open_failed` says the last opening failed, and
+   `about_to_close` is emitted while the device is still open, for every host sharing it to uncheck its grabs. A
+   closing is for all of them: there is one connection. A device's key is its plugin class and its controller ID.
 3. `detach(key)` drops the ref-count; at zero, `_teardown` closes the controller, calls
    `close_hardware` on the device's own thread (a blocking queued call unless already on that
    thread), then asks the `QThread` to quit and waits for it **unconditionally** - never abandoning
@@ -643,8 +647,7 @@ only, so that another host - the Dashboard - can place the same pieces its own w
   status-line text) and `show_graph_toggled(channel, shown)` (the host places the view).
 - `QuantityViewer`: a `Viewer0D`/`1D`/`2D` subscribed to one quantity (see Views below).
 - `InstrumentBar`: the device's name, **Ini.**, **Settings**, **Snap all**, **Grab all** and status line as a
-  toolbar, plus its settings tree. **Ini.** opens/closes the device itself (`about_to_close` first, so a host can
-  uncheck its grabs); `settings_toggled` leaves showing the tree to the host; `show_message` is
+  toolbar, plus its settings tree. **Ini.** opens/closes the device through its `Controller`; `settings_toggled` leaves showing the tree to the host; `show_message` is
   how rows write to the status line. **Snap all** and **Grab all** stay hidden until the host gives the rows they
   act on (`set_collective_rows`); they trigger each row's own Snap/Read and Grab, as a compact dock's do.
 - `device_rows.py`, what both hosts (`DeviceWindow`, the Dashboard's `DeviceHost`) share: `AlignedRows` (rows

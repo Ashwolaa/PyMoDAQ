@@ -245,8 +245,7 @@ class DeviceInstrument(Instrument):
     """A Capabilities device, driven through its :class:`Controller` only
 
     Where its settings are shown is the host's to decide: :meth:`show_settings` calls
-    :attr:`settings_requested` (``callable(show: bool)``) when the host has set it. :attr:`about_to_close` fires
-    before the device is closed from here, so the host can stop what it acquires first.
+    :attr:`settings_requested` (``callable(show: bool)``) when the host has set it.
 
     Parameters
     ----------
@@ -261,8 +260,6 @@ class DeviceInstrument(Instrument):
         :meth:`InstrumentsModel.set_open_at_load`.
     """
 
-    about_to_close = Signal()
-
     has_own_dock = True
 
     def __init__(self, controller: Controller, title: str, controller_id: int = 0, open_at_load: bool = True,
@@ -274,8 +271,6 @@ class DeviceInstrument(Instrument):
         self.settings_shown = False
         self.settings_requested = None  # the host's callable(show: bool), see show_settings
         self._device_error = False
-        self._opening = False  # an opening asked, its result not come yet
-        self._open_failed = False  # the last opening failed
         self._failed: set[str] = set()
         # settings entries to make quantities once the device is open (the plugin adds them in open()): by name
         self.pending_setting_quantities: dict[str, str] = dict(pending_setting_quantities or {})
@@ -322,11 +317,9 @@ class DeviceInstrument(Instrument):
         return self.controller.connected
 
     def initialize(self, do_init: bool = True) -> None:
-        self._opening = do_init
         if do_init:
             self.controller.open_device()
         else:
-            self.about_to_close.emit()
             self.controller.close_device()
 
     def show_settings(self, show: bool = True) -> None:
@@ -407,13 +400,11 @@ class DeviceInstrument(Instrument):
         for item in self.items:
             self._refresh(item.name)
         if not self.controller.connected:
-            self._set_status(Status.ERROR if self._open_failed else Status.OFF)
+            self._set_status(Status.ERROR if self.controller.open_failed else Status.OFF)
         else:
             self._set_status(Status.ERROR if self._device_error else Status.IDLE)
 
     def _on_status(self, connected: bool, _info: str) -> None:
-        self._open_failed = self._opening and not connected  # shown until the next opening or closing
-        self._opening = False
         self._device_error = False
         self._failed.clear()
         self._refresh_all()

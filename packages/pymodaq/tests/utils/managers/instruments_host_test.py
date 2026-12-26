@@ -529,6 +529,24 @@ def test_closing_from_the_panel_stops_the_grabs(host, qtbot):
     assert not grab.isChecked()
 
 
+def test_closing_a_shared_device_unchecks_the_grabs_of_all_its_users(host, registry, qtbot):
+    host, model, common, area = host
+    key = DeviceKey(hardware_class=Stage, controller_id=0)
+    twin = DeviceInstrument(registry.attach(key, Stage), 'twin')
+    model.add(twin, in_use={'power'})
+    grabs = [host.device(title).rows['power'].get_action('power_grab') for title in ('stage', 'twin')]
+    for grab in grabs:
+        grab.trigger()
+    assert [grab.isChecked() for grab in grabs] == [True, True]
+
+    model.instrument('stage').initialize(False)
+
+    assert [grab.isChecked() for grab in grabs] == [False, False]
+    qtbot.waitUntil(lambda: not twin.initialized, timeout=2000)
+    twin.initialize(True)  # both resume, as a device's grabs do when it opens again
+    qtbot.waitUntil(lambda: [grab.isChecked() for grab in grabs] == [True, True], timeout=2000)
+
+
 def test_removing_the_device_removes_everything(host):
     host, model, common, area = host
     show_graph(host, 'power', 'power')

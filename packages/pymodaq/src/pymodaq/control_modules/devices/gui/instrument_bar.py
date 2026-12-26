@@ -27,9 +27,8 @@ class InstrumentBar(QObject, ActionManager):
 
     Driven by *controller* only: **Ini.** queues ``ini_hardware``/``close_hardware`` on its hardware
     thread, and the status line follows ``device_status``/``device_error``; :meth:`show_message`
-    lets the host (its rows) write to it too. :attr:`about_to_close` fires before the device is
-    closed from here, :attr:`settings_toggled` when **Settings** is clicked - showing the tree is
-    the host's job, :meth:`set_settings_checked` keeps the button in step when the host hides it.
+    lets the host (its rows) write to it too. :attr:`settings_toggled` fires when **Settings** is
+    clicked - showing the tree is the host's job, :meth:`set_settings_checked` keeps the button in step when the host hides it.
 
     **Snap all** and **Grab all** act on the rows the host shows under the bar, as a compact dock's do on its
     modules: hidden until the host gives them with :meth:`set_collective_rows`.
@@ -42,7 +41,6 @@ class InstrumentBar(QObject, ActionManager):
     """
 
     settings_toggled = Signal(bool)
-    about_to_close = Signal()
 
     def __init__(self, controller: Controller, title: str, parent: QObject | None = None) -> None:
         QObject.__init__(self, parent)
@@ -130,8 +128,7 @@ class InstrumentBar(QObject, ActionManager):
         self.controller.open_device()
 
     def close_device(self) -> None:
-        """Close the device on its device thread, after :attr:`about_to_close`."""
-        self.about_to_close.emit()
+        """Close the device on its device thread, everyone sharing it told first (``Controller.about_to_close``)"""
         self.controller.close_device()
 
     def _set_device_open(self, opened: bool) -> None:

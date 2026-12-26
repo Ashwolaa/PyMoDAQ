@@ -1266,8 +1266,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
                 continue
             try:
                 klass = load_device_class(info.device)
-                key = DeviceKey(hardware_class=getattr(klass, 'hardware_class', None) or klass,
-                                  controller_id=info.controller_id)
+                key = DeviceKey(klass, info.controller_id)
                 # the experiment gives the connection settings only: an older entry holds the others too
                 state = connection_state(getattr(klass, 'params', []), info.settings_state)
                 shared = DeviceRegistry.get().is_known(key)
