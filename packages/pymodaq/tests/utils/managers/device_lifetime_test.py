@@ -44,7 +44,7 @@ class SlowStage(Device):
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         values = {'x': SlowStage.position, 'x_readback': SlowStage.position}
         return _Reading({name: values[name] for name in names})
 

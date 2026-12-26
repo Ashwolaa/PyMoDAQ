@@ -26,12 +26,12 @@ import numpy as np
 from pymodaq_gui.qt_utils import mkQApp
 from pymodaq_gui.utils.shared_ui import SharedUI
 
-from pymodaq.devices import control, measurement
+from pymodaq.devices import Device, control, measurement
 from pymodaq.control_modules.devices.gui.device_window import DeviceWindow
 from pymodaq.control_modules.devices.device_registry import DeviceKey
 
 
-class FakeHeater:
+class FakeHeater(Device):
     """A single control and a single measurement: the smallest useful plugin.
 
     ``target`` is a control: the GUI writes to it, the plugin applies it in ``write()``.

@@ -33,7 +33,7 @@ class Probe(Device):
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         return None
 
 

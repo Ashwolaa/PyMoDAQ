@@ -41,7 +41,7 @@ import numpy as np
 from pymodaq_gui.qt_utils import mkQApp
 from pymodaq_gui.utils.shared_ui import SharedUI
 
-from pymodaq.devices import Capabilities, control, measurement
+from pymodaq.devices import Capabilities, Device, control, measurement
 from pymodaq.control_modules.devices.gui.device_window import DeviceWindow
 from pymodaq.control_modules.devices.device_registry import DeviceKey
 
@@ -75,7 +75,7 @@ def _axis_controls(axis, lo, hi, *, readback=True):
     return enable, target
 
 
-class FakeStage:
+class FakeStage(Device):
     """Three axes. Each target is a control whose readback, ``<axis>_readback``, is its position.
 
     Each target's ``set`` writes straight to ``_target``, and ``stop`` freezes it where the axis

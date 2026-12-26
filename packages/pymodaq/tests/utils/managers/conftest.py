@@ -38,7 +38,7 @@ class ChannelStage(Device):
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         ChannelStage.reads.append(sorted(names))
         values = {'x': self._x, 'x_readback': self._x, 'power': 2.5, 'temperature': 300., 'mode': self._mode}
         return _Reading({name: values[name] for name in names})

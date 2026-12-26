@@ -59,7 +59,7 @@ def stub_plugin_class(on_close=None):
             if on_close is not None:
                 on_close()
 
-        def read(self, names=None, fresh=True):
+        def read(self, names):
             return None
 
         def write(self, name, value):
@@ -290,7 +290,7 @@ class TestDetachDoesNotHoldRegistryLock:
                 def close(self):
                     Plugin.queried.append(registry.ref_count(key))
 
-                def read(self, names=None, fresh=True):
+                def read(self, names):
                     return None
 
                 def write(self, name, value):

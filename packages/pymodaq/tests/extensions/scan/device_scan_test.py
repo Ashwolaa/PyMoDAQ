@@ -42,7 +42,7 @@ class ScanStage(Device):
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         values = {'x': self._x, 'x_readback': self._x, 'power': 10 * self._x, 'filter': self._filter,
                   'transmission': TRANSMISSIONS[self._filter]}
         return _Reading({name: values[name] for name in names})

@@ -46,7 +46,7 @@ class Stage(Device):
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         values = {'x': self._x, 'x_readback': self._x, 'power': 10 * self._x}
         return _Reading({name: values[name] for name in names})
 
@@ -277,7 +277,7 @@ def test_a_threshold_condition_reads_a_device_measurement_as_the_run(sequencer_w
     controller = dashboard.devices[0].controller
     readings = []
 
-    def rising(self, names=None, fresh=True):
+    def rising(self, names):
         readings.append(controller.owner_of('power'))
         return _Reading({name: 10. * len(readings) for name in names})
     monkeypatch.setattr(Stage, 'read', rising)

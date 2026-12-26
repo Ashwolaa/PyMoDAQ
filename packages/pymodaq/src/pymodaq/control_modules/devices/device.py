@@ -29,11 +29,19 @@ class Device:
 
             def commit_settings(self, param):  # optional: a setting changed, *param* being its Parameter
 
-    All of them are called in the device's own thread, one at a time. Raising is how one says it failed: the message is
-    shown to the user.
+    PyMoDAQ makes the plugin, without arguments, each time the device opens. ``__init__`` and all these methods run in
+    the device's own thread, one at a time. Raising is how one says it failed: the message is shown to the user.
 
-    ``self.push_reading(name, reading)`` is given by PyMoDAQ before :meth:`open`: the plugin calls it, from any
-    thread, for each new reading of a ``push=True`` measurement.
+    - ``read`` gets the names to read, those wanted at the same time together, and answers with a dict of the reading of
+      each: a number, an array, a label for a discrete quantity, or data (``DataRaw``) with its own axes and units. A
+      ``DataToExport`` does too. A name left out is a failed read of that quantity only.
+    - ``write`` returning means the instrument was told, not that a move is over: a ``readback=`` says when it is.
+      The value is then kept as ``self.<name>``.
+    - ``commit_settings`` is called for each setting changed from outside (by the user, or by a write to a ``setting=``
+      control) and each button of the settings pressed; not for the changes the plugin makes itself, which the user
+      sees at once.
+    - ``self.push_reading(name, reading)`` is given by PyMoDAQ before :meth:`open`: the plugin calls it, from any
+      thread, for each new reading of a ``push=True`` measurement.
 
     ``read`` and ``write`` are not defined here, so that a plugin deriving from its instrument's driver too can be told
     from one that forgot them. What a class must define is checked when its device is added, and by ``check_plugin``

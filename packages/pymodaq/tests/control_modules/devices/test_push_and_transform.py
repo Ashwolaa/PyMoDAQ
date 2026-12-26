@@ -28,7 +28,7 @@ class PushingPlugin(Device):
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         self.read_names.append(list(names))
         return _DTE({name: np.array([1.0, 2.0]) for name in names})
 

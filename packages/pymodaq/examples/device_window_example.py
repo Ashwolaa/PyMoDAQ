@@ -39,12 +39,12 @@ import numpy as np
 from pymodaq_gui.qt_utils import mkQApp
 from pymodaq_gui.utils.shared_ui import SharedUI
 
-from pymodaq.devices import STORED, control, measurement
+from pymodaq.devices import STORED, Device, control, measurement
 from pymodaq.control_modules.devices.gui.device_window import DeviceWindow
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 
 
-class FakeSpectrometer:
+class FakeSpectrometer(Device):
     """A plugin with the new-style API: declarations, open/close and read.
 
     ``averaging`` is a plain plugin setting, not a declared channel: it only affects how the

@@ -165,10 +165,8 @@ def param_resolves_a_domain(params: list, name: str) -> bool:
 def quantity_backed_by(quantities: Iterable[Quantity], setting: str) -> Quantity | None:
     """The quantity among *quantities* whose ``setting=`` is *setting*, if any.
 
-    Takes the collection as an argument rather than reading off a fixed object: a plugin's
-    *instance* capabilities can replace ``Controller.capabilities`` wholesale after ``open()``,
-    while ``DeviceWindow``'s own rows stay built from whatever it was at construction - callers
-    pass whichever collection actually matches what they're resolving against.
+    Takes the collection as an argument: a device's quantities change (a settings entry made one),
+    so callers pass its current ones.
     """
     for quantity in quantities:
         if quantity.setting == setting:

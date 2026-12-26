@@ -52,7 +52,7 @@ class MockSpectrometerWithAxis(Device):
     def close(self) -> None:
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         names = list(names) if names else ['spectrum', 'position']
         self.query_calls.append(names)
         dte = DataToExport('mock_spectrometer')

@@ -61,7 +61,7 @@ class Camera(Device):
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         return _Reading(names)
 
     def write(self, name, value):
@@ -146,7 +146,7 @@ class TestLayout:
             def open(self, settings):
                 pass
 
-            def read(self, names, fresh):
+            def read(self, names):
                 raise NotImplementedError
 
             def close(self):
@@ -259,7 +259,7 @@ class TestViews:
         class Scope(Camera):
             spectrum = measurement(shape=(4,))
 
-            def read(self, names=None, fresh=True):
+            def read(self, names):
                 return _ArrayReading(names)
 
         widget = make_module(registry, qtbot, Scope, 21, initialize=True)
@@ -1024,7 +1024,7 @@ class TestNamedReadback:
             def close(self):
                 pass
 
-            def read(self, names=None, fresh=True):
+            def read(self, names):
                 return _Values({name: np.array([self.readings[name]]) for name in names})
 
             def write(self, name, value):
@@ -1054,7 +1054,7 @@ class SettlingStage(Camera):
         if name == 'z':
             self.target = value  # the device accepts the move at once; getting there takes longer
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         arrays = {}
         for name in names:
             arrays[name] = np.array([self._position]) if name == 'z_readback' else np.array([2.5])
@@ -1223,7 +1223,7 @@ class TestReadFailure:
         module.initialize()
         qtbot.waitUntil(lambda: module.controller.connected, timeout=2000)
         plugin = module.controller.thread._plugin
-        plugin.read = lambda names=None, fresh=True: (_ for _ in ()).throw(RuntimeError('bus error'))
+        plugin.read = lambda names: (_ for _ in ()).throw(RuntimeError('bus error'))
         module.get_action('temperature_read').trigger()
         qtbot.waitUntil(lambda: 'temperature' in module._failed, timeout=2000)
         assert module._led_color('temperature').name() == led_color('rejected')
@@ -1233,7 +1233,7 @@ class TestReadFailure:
         qtbot.waitUntil(lambda: module.controller.connected, timeout=2000)
         plugin = module.controller.thread._plugin
         good_read = plugin.read
-        plugin.read = lambda names=None, fresh=True: (_ for _ in ()).throw(RuntimeError('bus error'))
+        plugin.read = lambda names: (_ for _ in ()).throw(RuntimeError('bus error'))
         module.get_action('temperature_read').trigger()
         qtbot.waitUntil(lambda: 'temperature' in module._failed, timeout=2000)
         plugin.read = good_read

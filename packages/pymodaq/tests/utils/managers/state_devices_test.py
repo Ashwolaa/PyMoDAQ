@@ -42,7 +42,7 @@ class Stage(Device):
     def close(self):
         pass
 
-    def read(self, names=None, fresh=True):
+    def read(self, names):
         values = {**self.values, 'x_readback': self.values['x'], 'power': 1.}
         return _Reading({name: values[name] for name in names})
 
