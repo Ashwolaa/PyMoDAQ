@@ -147,6 +147,23 @@ class TestWrite:
                 moving.write('x', 1., lambda _: None, lambda _: None, relative=True)
             assert Filtered.writes[-1] == ('x', pytest.approx(expected))
 
+    def test_a_relative_write_can_start_from_the_measured_position(self, moving, qtbot):
+        """A PID's: its target stays one step ahead of a slow axis, whatever the steps before asked for"""
+        write(moving, qtbot, 'x', 0.)
+        for at in (0., .5, 1.):
+            Moving.at = at
+            done = []
+            moving.read_step(['x_readback'], lambda *answer: done.append(answer))
+            qtbot.waitUntil(lambda: bool(done), timeout=3000)
+            with qtbot.waitSignal(moving.controller.written, timeout=3000):
+                moving.write('x', 3., lambda _: None, lambda _: None, relative=True, from_reading=True)
+            assert Filtered.writes[-1] == ('x', pytest.approx(at + 3.))
+
+    def test_a_control_without_a_readback_starts_from_its_target_even_from_reading(self, device, qtbot):
+        write(device, qtbot, 'filter', 0)
+        write(device, qtbot, 'filter', 1, relative=True, from_reading=True)
+        assert Filtered.writes[-1] == ('filter', 'red')
+
     def test_a_relative_write_after_a_stop_starts_where_the_control_stopped(self, moving, qtbot):
         write(moving, qtbot, 'x', 0.)
         controller = moving.controller

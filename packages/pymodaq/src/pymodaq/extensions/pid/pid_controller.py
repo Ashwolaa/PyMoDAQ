@@ -611,10 +611,14 @@ class DAQ_PID(CustomExt):
             return False
         run.stopped.connect(self._on_run_stopped)
         self._run = run
-        # the outputs are relative moves: from where the actuators are (a device's control must have been read)
+        # the outputs are relative moves, from where the actuators are: read at each tick for those with a readback,
+        # once for the others
+        actuators = manager.selected_actuators_name
+        positions = manager.position_keys(actuators)
         self._feedback = FeedbackRun(run, manager.selected_detectors_name, self.pid_loop.sample_time,
                                      self.pid_loop.step,
-                                     read_first=manager.position_keys(manager.selected_actuators_name))
+                                     read_first=[key for key in positions if key in actuators],
+                                     readbacks=[key for key in positions if key not in actuators])
         self.pid_loop.feedback = self._feedback
         return True
 

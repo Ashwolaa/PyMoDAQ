@@ -3,6 +3,8 @@ detectors and moves its actuators as the PID, claiming them while it runs: anoth
 takeover or a failed step stops it"""
 from __future__ import annotations
 
+import time
+
 import numpy as np
 import pytest
 
@@ -52,6 +54,34 @@ class Stage:
         Stage.position = value
 
 
+class SlowStage(Stage):
+    """x moves at 2 mm/s towards its target"""
+    x = control(units='mm', lo=-10, hi=10, readback=True, epsilon=0.001)
+    power = measurement(units='W')
+    target = furthest = 1.
+    moved_at = 0.
+
+    def open(self, settings):
+        SlowStage.position = SlowStage.target = SlowStage.furthest = 1.
+        SlowStage.moved_at = time.monotonic()
+
+    def advance(self):
+        now = time.monotonic()
+        step = 2. * (now - SlowStage.moved_at)
+        SlowStage.moved_at = now
+        SlowStage.position += float(np.clip(SlowStage.target - SlowStage.position, -step, step))
+
+    def read(self, names=None, fresh=True):
+        self.advance()
+        values = {'x_readback': SlowStage.position, 'power': 10 * SlowStage.position}
+        return _Reading({name: values[name] for name in names})
+
+    def write(self, name, value):
+        self.advance()
+        SlowStage.target = value
+        SlowStage.furthest = max(SlowStage.furthest, value)
+
+
 class StageModel(PIDModelGeneric):
     """Keeps power at its setpoint by moving x"""
     params: list = []
@@ -62,6 +92,7 @@ class StageModel(PIDModelGeneric):
     detectors_name = ['stage/power']
 
     def convert_input(self, measurements: DataToExport) -> DataToExport:
+        assert measurements.get_full_names() == self.detectors_name or self.detectors_name == ['camera']
         return DataToExport('inputs', data=[DataCalculated('power', data=[measurements[0].data[0]])])
 
 
@@ -86,9 +117,10 @@ def use_model(pid: DAQ_PID, monkeypatch, model: type[PIDModelGeneric]):
 
 
 @pytest.fixture
-def pid_with_a_device(monkeypatch, qtbot):
+def pid_with_a_device(monkeypatch, qtbot, request):
     Stage.failing = False
-    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'pid_stage': Stage}[name])
+    stage_class = getattr(request, 'param', Stage)
+    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'pid_stage': stage_class}[name])
     with loaded_extension(DAQ_PID) as (dashboard, pid):
         [stage] = dashboard.load_devices([DeviceInfo(title='stage', device='pid_stage', controller_id=81,
                                                      do_init=True)])
@@ -129,6 +161,21 @@ def test_the_loop_keeps_a_device_measurement_at_its_setpoint_and_holds_its_chann
     pid.get_action('run').trigger()  # stop
     assert manager.owner_of('stage/x') is None and manager.owner_of('stage/power') is None
     assert status(pid) == ''
+
+
+@pytest.mark.parametrize('pid_with_a_device', [SlowStage], indirect=True)
+def test_an_actuator_slower_than_the_loop_is_not_sent_far_past_the_setpoint(pid_with_a_device, monkeypatch, qtbot):
+    """Each output starts from where x is, not from the previous target, which would run ahead of x"""
+    _dashboard, pid = pid_with_a_device
+    use_model(pid, monkeypatch, StageModel)
+
+    run(pid)
+
+    qtbot.waitUntil(lambda: SlowStage.position == pytest.approx(3., abs=0.05), timeout=20000)
+    qtbot.wait(500)
+    assert running(pid)
+    assert SlowStage.position == pytest.approx(3., abs=0.05)
+    assert SlowStage.furthest < 3.1
 
 
 def test_a_control_driven_by_another_owner_refuses_the_start(pid_with_a_device, monkeypatch, qtbot):
