@@ -649,10 +649,9 @@ def control(
     applies the value (if either does - see below), the device thread then always stores it as
     ``plugin.<name>`` too - live immediately, thanks to ``Quantity.__get__``/``__set__``, no
     ``__init__`` assignment needed, so ``plugin.position = 15`` then ``print(plugin.position)`` just
-    works. A control declaring none of ``set``/``pre_set``/``post_set`` and backed by no ``write()``
-    method needs nothing else at all: the value is stored and nothing more happens, the "just an
-    attribute" case. ``write()`` itself is only called when the plugin actually defines it; a plugin
-    with nothing left for it to do can simply not define it.
+    works. A control declaring none of ``set``/``pre_set``/``post_set``, in a plugin with no ``write()``,
+    says ``get=STORED``: the value is stored, for the plugin to use itself, and nothing more happens.
+    Without it the plugin is refused: the control would show as written with nothing sent.
 
     ``pre_set``/``post_set`` hook into that same write, for the common case that needs a little more
     than plain storage but not a whole ``set=``/``write()`` of its own: ``pre_set(plugin, value)`` runs
