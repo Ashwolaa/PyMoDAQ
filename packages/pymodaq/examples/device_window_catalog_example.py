@@ -101,7 +101,7 @@ from pymodaq_gui.qt_utils import mkQApp
 from pymodaq_gui.utils.shared_ui import SharedUI
 from qtpy.QtCore import QTimer
 
-from pymodaq.devices import STORED, control, instrument, measurement
+from pymodaq.devices import STORED, Device, control, instrument, measurement
 from pymodaq.control_modules.devices.gui.device_window import DeviceWindow
 from pymodaq.control_modules.devices.device_registry import DeviceKey
 
@@ -146,7 +146,7 @@ class _ShutterDriver:
         self._is_open = (value == 'open')
 
 
-class CatalogDevice(_RelayDriver):
+class CatalogDevice(_RelayDriver, Device):
     """One row per keyword combination - see the module docstring for what each one shows.
 
     ``_interlock_ok`` stands in for a real interlock relay's own status; fixed ``True`` here since
