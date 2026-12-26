@@ -142,6 +142,10 @@ def test_a_read_asks_each_source_once(manager, viewer, device_reads, qtbot):
     assert viewer.grabs == [4]  # one grab, with the module's own Naverage
 
 
+def test_where_an_actuator_is_is_read_from_its_readback(manager):
+    assert manager.position_keys(['stage/x', 'stage/mode', 'delay']) == ['stage/x_readback', 'stage/mode', 'delay']
+
+
 def test_an_empty_read_reads_nothing(manager, viewer, device_reads, qtbot):
     answer = Answer()
     manager.read([], answer)

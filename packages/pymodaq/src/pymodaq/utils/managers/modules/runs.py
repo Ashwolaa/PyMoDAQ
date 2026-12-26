@@ -39,9 +39,9 @@ from pymodaq.control_modules.devices.data_device import SUPERSEDED
 from pymodaq.utils.managers.modules.modules_manager import NO_ANSWER
 from pymodaq_utils.logger import get_module_name, set_logger
 
-if TYPE_CHECKING:
-    from pymodaq_data.data import DataToExport
+from pymodaq_data.data import DataToExport
 
+if TYPE_CHECKING:
     from pymodaq.utils.managers.modules.modules_manager import Claim, ModulesManager
 
 logger = set_logger(get_module_name(__file__))
@@ -398,8 +398,8 @@ class _Driver(QObject):
             self._fail(str(error))
             return _FAILED
 
-    def _write(self, positions: Positions, on_done: Callable[['DataToExport', dict], Any]) -> None:
-        self.run.write(positions, on_done, mode=getattr(positions, 'mode', 'abs'))
+    def _write(self, positions: Positions, on_done: Callable[['DataToExport', dict], Any], **kwargs) -> None:
+        self.run.write(positions, on_done, mode=getattr(positions, 'mode', 'abs'), **kwargs)
 
     def _got_all(self, missing: dict, what: str = 'data') -> bool:
         """Whether a read answered for every key; else the run stops"""
@@ -505,7 +505,9 @@ class FeedbackRun(_Driver):
 
     *next(readings)* gives the positions to write, or None to write nothing this tick. A tick whose previous read has
     not answered is skipped (counted in :attr:`skipped`), never queued. *read_first* keys are read once before the
-    first tick (a relative output needs the actuators' positions known).
+    first tick (a relative output needs the actuators' positions known). *readbacks* are read with the detectors at
+    every tick, for relative positions to start from where the actuators are, not from their targets, which a loop
+    faster than an actuator would send far ahead of it; *next* does not get them.
 
     A failed read, a refused write or a hook raising stops the run with the reason; a write still moving at the
     actuators' timeout, or replaced by the next tick's, is only logged. :meth:`pause` keeps reading and computing,
@@ -513,10 +515,13 @@ class FeedbackRun(_Driver):
     """
 
     def __init__(self, run: ChannelRun, detectors: Sequence[str], period_s: float,
-                 next: Callable[['DataToExport'], Optional[Positions]], read_first: Sequence[str] = ()) -> None:
+                 next: Callable[['DataToExport'], Optional[Positions]], read_first: Sequence[str] = (),
+                 readbacks: Sequence[str] = ()) -> None:
         super().__init__(run)
         self.detectors = list(detectors)
         self.read_first = list(read_first)
+        self.readbacks = [key for key in readbacks if key not in self.detectors]  # those not recorded anyway
+        self._from_reading = {'from_reading': True} if readbacks else {}
         self._next = next
         self.skipped = 0  # ticks skipped: the previous read had not answered
         self._reading = False
@@ -554,15 +559,18 @@ class FeedbackRun(_Driver):
             self.skipped += 1
             return
         self._reading = True
-        self.run.read(self.detectors, self._on_read)
+        self.run.read(self.detectors + self.readbacks, self._on_read)
 
     def _on_read(self, data: 'DataToExport', missing: dict) -> None:
         self._reading = False
         if not (self._live and self._got_all(missing)):
             return
+        if self.readbacks:
+            data = DataToExport(data.name, control_module='DAQ_Viewer',
+                                data=[dwa for dwa in data if dwa.get_full_name() not in self.readbacks])
         positions = self._compute(self._next, data)
         if positions is not None and positions is not _FAILED and not self.paused:
-            self._write(positions, self._on_written_lenient)
+            self._write(positions, self._on_written_lenient, **self._from_reading)
 
 
 class ReactiveRun(_Driver):

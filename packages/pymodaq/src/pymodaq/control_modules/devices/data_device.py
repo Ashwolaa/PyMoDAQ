@@ -144,7 +144,9 @@ class DataDevice:
         self.controller = controller
         self.title = title
         self._writes: dict[str, tuple[WriteDone, WriteFailed]] = {}  # the pending write of each control
-        self._settled: dict[str, float] = {}  # where each control's last write settled
+        self._at: dict[str, float] = {}  # each control's last target, then where it settled
+        controller.written.connect(self._on_written)
+        controller.action_done.connect(self._on_action_done)
         controller.settled.connect(self._on_settled)
         controller.write_failed.connect(self._on_write_failed)
 
@@ -179,25 +181,39 @@ class DataDevice:
         return position
 
     def current_value(self, name: str) -> Optional[float]:
-        """Where *name* is: where its last write settled, else its last reading (its readback's, if it has one and
-        it was read, else its own); None if none is known"""
-        if name in self._settled:
-            return self._settled[name]
-        quantity = self.quantity(name)
-        reading = self.controller.last_value(quantity.readback) if quantity.readback else None
-        return quantity_value(quantity, reading if reading is not None else self.controller.last_value(name))
+        """Where *name* is, or is going: where its last write settled, or its target while it moves; its last
+        reading (its readback's, if it has one and it was read, else its own) if it was not written, was stopped or
+        did not get there; None if none is known"""
+        if name in self._at:
+            return self._at[name]
+        measured = self.measured_value(name)
+        return measured if measured is not None else self.value_of(name, self.controller.last_value(name))
+
+    def measured_value(self, name: str) -> Optional[float]:
+        """Where the last reading of *name*'s readback says it is, even while it moves; None without a readback, or if
+        it was not read"""
+        readback = self.quantity(name).readback
+        reading = self.controller.last_value(readback) if readback else None
+        return self.value_of(name, reading) if reading is not None else None
 
     # ── Writes ──
 
-    def target(self, name: str, value: DataActuator | float, relative: bool = False) -> object:
+    def target(self, name: str, value: DataActuator | float, relative: bool = False,
+               from_reading: bool = False) -> object:
         """What writing *value* to *name* sends to the device: a number in its units, a discrete one's label.
+
+        A *relative* one starts from :meth:`current_value`: while the control moves, its target, so that steps add up.
+        With *from_reading*, it starts from :meth:`measured_value` if there is one: a feedback loop faster than the
+        control would otherwise send its target far ahead of it.
 
         Raises ValueError for an index outside a discrete control's values, or for a relative move from an unknown
         position."""
         quantity = self.quantity(name)
         target = value_in_units(value, '' if is_discrete(quantity) else quantity.units)
         if relative:
-            current = self.current_value(name)
+            current = self.measured_value(name) if from_reading else None
+            if current is None:
+                current = self.current_value(name)
             if current is None:
                 raise ValueError(f'{self.title}/{name}: no current value to move from, read it first')
             target += current
@@ -212,13 +228,13 @@ class DataDevice:
         self.controller.write(name, self.target(name, value, relative), owner=owner)
 
     def write(self, name: str, value: DataActuator | float, on_done: WriteDone, on_failed: WriteFailed,
-              relative: bool = False, owner: Optional[str] = None) -> None:
-        """Write *value* to the control *name*, then call *on_done* with its position once it settled, or
-        *on_failed* with a message. Never raises: a refused write calls *on_failed*. A newer write to the same control
+              relative: bool = False, owner: Optional[str] = None, from_reading: bool = False) -> None:
+        """Write *value* to the control *name* (see :meth:`target`), then call *on_done* with its position once it
+        settled, or *on_failed* with a message. Never raises: a refused write calls *on_failed*. A newer write to the same control
         fails the pending one; a write refused before reaching the device (an undeclared control, a value it can't
         take) leaves it pending."""
         try:
-            target = self.target(name, value, relative)
+            target = self.target(name, value, relative, from_reading)
         except ValueError as e:
             on_failed(str(e))
             return
@@ -232,15 +248,26 @@ class DataDevice:
             return
         self._writes[name] = (on_done, on_failed)
 
+    def _on_written(self, name: str, value: object) -> None:
+        target = self.value_of(name, value)
+        if target is not None:
+            self._at[name] = target
+
+    def _on_action_done(self, name: str, action_name: str, _result: object) -> None:
+        action = self.quantity(name).actions.get(action_name)
+        if action is not None and action.interrupts:
+            self._at.pop(name, None)  # stopped on its way
+
     def _on_settled(self, name: str, reading: object) -> None:
         value = self.value_of(name, reading)
         if value is not None:
-            self._settled[name] = value
+            self._at[name] = value
         pending = self._writes.pop(name, None)
         if pending is not None:
             pending[0](self.position(name, value if value is not None else 0.))
 
     def _on_write_failed(self, name: str, message: str) -> None:
+        self._at.pop(name, None)
         pending = self._writes.pop(name, None)
         if pending is not None:
             pending[1](message)
@@ -271,7 +298,9 @@ class DataDevice:
 
     def dispose(self, reason: str = 'the device was removed') -> None:
         """Stop following the controller; the writes still pending fail with *reason*"""
-        for signal, slot in ((self.controller.settled, self._on_settled),
+        for signal, slot in ((self.controller.written, self._on_written),
+                             (self.controller.action_done, self._on_action_done),
+                             (self.controller.settled, self._on_settled),
                              (self.controller.write_failed, self._on_write_failed)):
             try:
                 signal.disconnect(slot)

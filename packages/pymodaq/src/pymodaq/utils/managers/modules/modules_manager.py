@@ -704,6 +704,11 @@ class ModulesManager(QObject, ParameterManager):
             grouped.setdefault(source, []).append(name)
         return grouped, unknown
 
+    def position_keys(self, keys: Sequence[str]) -> list[str]:
+        """The channels to :meth:`read` to know where the actuators *keys* are: its readback for a device's control
+        that has one (its plugin may not answer for the control itself), the actuator's own key otherwise"""
+        return [source.position_key(name) for source, name in map(self.source_of, keys)]
+
     def read(self, keys: Sequence[str], on_done: Callable[[DataToExport, dict], Any],
              owner: Optional[str] = None, timeout_s: Optional[float] = None, check_do_override: bool = True,
              policy: str = 'next', naverage: Optional[int] = None, grab_kwargs: Optional[dict] = None) -> int:
@@ -789,7 +794,7 @@ class ModulesManager(QObject, ParameterManager):
 
     def write(self, positions: DataToExport, on_done: Callable[[DataToExport, dict], Any],
               mode: Union[MoveType, str] = MoveType.ABS, owner: Optional[str] = None,
-              timeout_s: Optional[float] = None) -> int:
+              timeout_s: Optional[float] = None, from_reading: bool = False) -> int:
         """Write each position of *positions* to the control named by its ``name`` (its key). Returns the
         request's token.
 
@@ -797,6 +802,9 @@ class ModulesManager(QObject, ParameterManager):
         ``move_done_signal`` for a ``DAQ_Move`` - or failed: *positions* holds where each one ended, *failed* maps
         each key that did not get there to why (refused, failed, or not in time: *timeout_s*, by default the
         actuators' timeout: :data:`NO_ANSWER`).
+
+        With *from_reading*, a relative position starts from the last reading of the control's readback, if it has one,
+        rather than from its target (see :meth:`~pymodaq.control_modules.devices.data_device.DataDevice.target`).
         """
         request = self._start_request(on_done, DataToExport('write', control_module='DAQ_Move'),
                                       timeout_s if timeout_s is not None else self.actuator_timeout)
@@ -814,7 +822,7 @@ class ModulesManager(QObject, ParameterManager):
             def failed(message: str, key=key, token=request.token) -> None:
                 self._on_write(token, key, message=message)
             try:
-                source.write(name, dact, done, failed, mode=MoveType(mode), owner=owner)
+                source.write(name, dact, done, failed, mode=MoveType(mode), owner=owner, from_reading=from_reading)
             except Exception as e:  # a source raising is a failed write, not one escaping mid-group
                 self._on_write(request.token, key, message=str(e))
         self._finish_if_done(request)

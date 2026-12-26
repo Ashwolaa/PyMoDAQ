@@ -212,6 +212,7 @@ class Controller(QObject):
         self._epsilon_overrides: dict[str, float] = {}  # set_epsilon's, by name: over the declared ones
         self._bounds: dict[str, tuple | list] = {}  # set_bounds's, by name: narrow the declared range
         self._settle_timers: dict[str, QTimer] = {}
+        self._settle_reads: set[str] = set()  # the readbacks a settle watch asked for, not answered yet
         self._owners: dict[str, str] = {}  # a claimed quantity's trigger owner, see claim()
         self._poll_owners: dict[str, str | None] = {}  # who started each poll in _polled (None: no owner)
         self._listeners: dict[str, list[Listener]] = {}
@@ -245,6 +246,7 @@ class Controller(QObject):
         thread.action_failed.connect(self.action_failed)
         thread.read_failed.connect(self.read_failed)
         thread.read_failed.connect(self._stop_read_timeout)
+        self.read_failed.connect(self._on_settle_read_failed)  # refused, timed out or closed: ask again
         thread.settings_changed.connect(self._on_device_settings_changed)
 
     @property
@@ -765,10 +767,19 @@ class Controller(QObject):
             self._end_settle_watch(name)
             self.write_failed.emit(name, f'did not settle within {seconds:g} s')
             return
-        if self._connected:  # on behalf of whoever wrote: never refused as someone else's read
-            self._read(self._quantity_named(name).readback, functools.partial(self._on_settle_reading, name))
+        readback = self._quantity_named(name).readback
+        # One read at a time: a readback slower than the polls would queue them on the device thread, and what
+        # comes next (a stop, a write, another read) would wait for them all.
+        if self._connected and readback not in self._settle_reads:
+            self._settle_reads.add(readback)
+            # on behalf of whoever wrote: never refused as someone else's read
+            self._read(readback, functools.partial(self._on_settle_reading, name, readback))
 
-    def _on_settle_reading(self, name: str, data: object) -> None:
+    def _on_settle_read_failed(self, name: str, _message: str) -> None:
+        self._settle_reads.discard(name)
+
+    def _on_settle_reading(self, name: str, readback: str, data: object) -> None:
+        self._settle_reads.discard(readback)
         if name not in self._settle_timers:
             return  # a newer write, a stop or a disconnect ended this watch: a late reply changes nothing
         values = np.asarray(data).ravel()

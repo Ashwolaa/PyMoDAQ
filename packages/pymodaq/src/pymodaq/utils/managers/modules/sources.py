@@ -86,13 +86,18 @@ class Source(QObject):
     def key(self, name: str) -> str:
         raise NotImplementedError
 
+    def position_key(self, name: str) -> str:
+        """The key of the channel telling where the actuator *name* is: its own"""
+        return self.key(name)
+
     def read_step(self, names: list[str], on_done: ReadDone, owner: Optional[str] = None) -> None:
         """Read *names* once, together; *on_done(readings, missing)* is called exactly once"""
         raise NotImplementedError
 
     def write(self, name: str, value: DataActuator, on_done: WriteDone, on_failed: WriteFailed,
-              mode: MoveType = MoveType.ABS, owner: Optional[str] = None) -> None:
-        """Write the control *name*; *on_done(position)* once done, or *on_failed(message)*, exactly once"""
+              mode: MoveType = MoveType.ABS, owner: Optional[str] = None, from_reading: bool = False) -> None:
+        """Write the control *name*; *on_done(position)* once done, or *on_failed(message)*, exactly once.
+        *from_reading*: a relative one starts from the last reading of the control's readback, if it has one"""
         raise NotImplementedError(f'{self.title}: {name} cannot be written')
 
     def start_acquisition(self, name: str, period_ms: float, owner: Optional[str] = None) -> None:
@@ -168,6 +173,10 @@ class DeviceSource(Source):
     def key(self, name: str) -> str:
         return f'{self.title}/{name}'
 
+    def position_key(self, name: str) -> str:
+        """A control's readback, if it has one"""
+        return self.key(self.quantity(name).readback or name)
+
     def quantity(self, name: str) -> Quantity:
         return self.device.quantity(name)
 
@@ -175,9 +184,10 @@ class DeviceSource(Source):
         self.device.read_step(names, on_done, owner=owner)
 
     def write(self, name: str, value: DataActuator, on_done: WriteDone, on_failed: WriteFailed,
-              mode: MoveType = MoveType.ABS, owner: Optional[str] = None) -> None:
+              mode: MoveType = MoveType.ABS, owner: Optional[str] = None, from_reading: bool = False) -> None:
         """A discrete control is written by index into its ``values``: its label goes to the device"""
-        self.device.write(name, value, on_done, on_failed, relative=mode == MoveType.REL, owner=owner)
+        self.device.write(name, value, on_done, on_failed, relative=mode == MoveType.REL, owner=owner,
+                          from_reading=from_reading)
 
     def start_acquisition(self, name: str, period_ms: float, owner: Optional[str] = None) -> None:
         """The quantity's poll, started by *owner*: it ends with *owner*'s claim too (see ``Controller.release``)"""
@@ -264,7 +274,8 @@ class LegacyMoveSource(_LegacySource):
         on_done({name: self.module.current_value for name in names}, {})
 
     def write(self, name: str, value: DataActuator, on_done: WriteDone, on_failed: WriteFailed,
-              mode: MoveType = MoveType.ABS, owner: Optional[str] = None) -> None:
+              mode: MoveType = MoveType.ABS, owner: Optional[str] = None, from_reading: bool = False) -> None:
+        """A relative move starts from where the plugin takes it from, whatever *from_reading*"""
         if self._pending is not None:
             self._pending[1](SUPERSEDED)
         self._pending = (on_done, on_failed)
