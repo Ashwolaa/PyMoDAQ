@@ -8,14 +8,14 @@ ActuatorCompactDock  – actuator-specific alignment/actions
 DetectorCompactDock  – detector-specific alignment/actions
 """
 
-from dataclasses import dataclass, field
-from typing import Optional, Tuple, Union, TYPE_CHECKING
+from dataclasses import dataclass
+from typing import Callable, Optional, Tuple, Union, TYPE_CHECKING
 from qtpy import QtWidgets, QtCore
 from qtpy.QtCore import Qt, Signal
 from pymodaq_gui.utils import Dock, DockArea
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
-from pymodaq_gui.qt_utils import toolbar_style_signaller
+from pymodaq_gui.qt_utils import follow_toolbar_style, toolbar_style_signaller
 from pymodaq_gui.utils.styling import create_icon
 from pymodaq_gui.utils.widgets.collapsible_widget import CollapsibleWidget
 from pymodaq_gui.utils.widgets.label import ElidedLabel
@@ -115,8 +115,16 @@ LOCKABLE_ACTIONS = frozenset({
 class _RowData:
     toolbar: QtWidgets.QWidget
     module: object = None   # DAQ_Move | DAQ_Viewer | None
-    align: dict = field(default_factory=dict)  # {group_name: widget}, for a row that is not a module's
+    align: Optional[Callable[[], dict]] = None  # returns {group_name: widget}, for a row that is not a module's
     collective: object = None  # a row that is not a module's, reached by the collective actions and the lock
+
+
+def _columns_getter(align: Union[dict, Callable[[], dict], None]) -> Optional[Callable[[], dict]]:
+    """What returns the widgets of a row to line up, from the *align* of :meth:`CompactDockManager.add_widget`"""
+    if callable(align) or not align:
+        return align or None
+    columns = dict(align)
+    return lambda: columns
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -171,6 +179,7 @@ class CompactDockManager(QtCore.QObject, ActionManager):
 
         # ── Control toolbar (collective actions, pinned to the collapsible panel)
         self.control_toolbar = QtWidgets.QToolBar("Controls")
+        follow_toolbar_style(self.control_toolbar)
         self.control_toolbar.setFloatable(False)
         self.control_toolbar.setMovable(False)
 
@@ -281,7 +290,7 @@ class CompactDockManager(QtCore.QObject, ActionManager):
 
     def add_widget(self, widget: QtWidgets.QWidget,
                    create_toolbar: bool = True,
-                   module=None, align: Optional[dict] = None, collective=None):
+                   module=None, align: Union[dict, Callable[[], dict], None] = None, collective=None):
         """Add a row to the compact dock.
 
         Parameters
@@ -297,7 +306,8 @@ class CompactDockManager(QtCore.QObject, ActionManager):
             :attr:`modules`).  The base class never calls methods on it.
         align:
             For a row that is not a module's: ``{group_name: widget}``, lined up with the modules' widgets of
-            the same group (``'name'``...) by a subclass that aligns its rows.
+            the same group (``'name'``...) by a subclass that aligns its rows; or a callable returning it, for a row
+            whose widgets change (see :meth:`ModuleCompactDock.update_alignment`).
         collective:
             For a row that is not a module's: an object with ``collective_action(name) -> QAction | None`` (its
             action for the dock's action *name* on all rows: ``'snap'``, ``'grab'``...) and
@@ -315,11 +325,11 @@ class CompactDockManager(QtCore.QObject, ActionManager):
             self.main_window.addToolBarBreak(self.toolbar_area)
         self.main_window.addToolBar(self.toolbar_area, toolbar)
 
-        self._rows[widget] = _RowData(toolbar=toolbar, module=module, align=dict(align or {}),
+        self._rows[widget] = _RowData(toolbar=toolbar, module=module, align=_columns_getter(align),
                                       collective=collective)
 
     def replace_widget(self, old: QtWidgets.QWidget, new: QtWidgets.QToolBar, module=None,
-                       align: Optional[dict] = None, collective=None) -> None:
+                       align: Union[dict, Callable[[], dict], None] = None, collective=None) -> None:
         """Put the toolbar *new* in place of the row *old*, where it is in the dock (the arguments as for
         :meth:`add_widget`, *new* being a toolbar)"""
         row = self._rows[old]
@@ -329,7 +339,7 @@ class CompactDockManager(QtCore.QObject, ActionManager):
         if old is not row.toolbar:
             row.toolbar.deleteLater()
         self._rows = {(new if widget is old else widget):
-                      (_RowData(toolbar=new, module=module, align=dict(align or {}), collective=collective)
+                      (_RowData(toolbar=new, module=module, align=_columns_getter(align), collective=collective)
                        if widget is old else data)
                       for widget, data in self._rows.items()}
         new.show()
@@ -523,7 +533,7 @@ class ModuleCompactDock(CompactDockManager):
         return is_empty
 
     def add_widget(self, widget: QtWidgets.QWidget, create_toolbar: bool = True, module=None,
-                   align: Optional[dict] = None, collective=None):
+                   align: Union[dict, Callable[[], dict], None] = None, collective=None):
         super().add_widget(widget, create_toolbar=create_toolbar, module=module, align=align,
                            collective=collective)
         if align:
@@ -532,7 +542,7 @@ class ModuleCompactDock(CompactDockManager):
             collective.set_locked(True)
 
     def replace_widget(self, old: QtWidgets.QWidget, new: QtWidgets.QToolBar, module=None,
-                       align: Optional[dict] = None, collective=None) -> None:
+                       align: Union[dict, Callable[[], dict], None] = None, collective=None) -> None:
         previous = self._rows[old]
         super().replace_widget(old, new, module=module, align=align, collective=collective)
         self._update_alignment()
@@ -544,7 +554,7 @@ class ModuleCompactDock(CompactDockManager):
     def remove_widget(self, widget: QtWidgets.QWidget) -> bool:
         row = self._rows.get(widget)
         is_empty = super().remove_widget(widget)
-        if row is not None and row.align:
+        if row is not None and row.align is not None:
             self._update_alignment()
         if row is not None and row.collective is not None:
             row.collective.set_locked(False)  # the lock is this dock's
@@ -566,7 +576,7 @@ class ModuleCompactDock(CompactDockManager):
     def _aligned_rows(self) -> list[dict]:
         """For each row, its widget in each column"""
         return [*(self._get_module_align_widgets(module) for module in self.modules),
-                *(row.align for row in self._rows.values() if row.align)]
+                *(row.align() for row in self._rows.values() if row.align is not None)]
 
     @QtCore.Slot()
     def _update_alignment(self):

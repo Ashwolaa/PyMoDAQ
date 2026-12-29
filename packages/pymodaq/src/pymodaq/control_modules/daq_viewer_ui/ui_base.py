@@ -235,12 +235,12 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
     def _fill_source_menu(self) -> None:
         menu = self.source_button.menu()
         menu.clear()
-        selector = self.get_action('selector').widget
-        change = menu.addMenu(self.selector.add_menu)
-        change.setText(f'Detector: {selector.text()}')
-        change.setEnabled(selector.isEnabled())  # not while it is initialized
-        menu.addSeparator()
         ini = self.get_action('ini_detector')
+        change = menu.addMenu(self.selector.add_menu)
+        change.setText(f'Detector: {self.selector.add_widget.text()}')
+        # not while it is initialized or locked. The selector does not tell: Qt disables it as it is hidden
+        change.setEnabled(ini.isEnabled() and not ini.isChecked() and not self.detector_init)
+        menu.addSeparator()
         entry = menu.addAction(ini.icon(), 'Close the detector' if ini.isChecked() else 'Initialize the detector')
         entry.setEnabled(ini.isEnabled())
         entry.triggered.connect(lambda *_: ini.trigger())

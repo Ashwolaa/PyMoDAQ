@@ -93,12 +93,18 @@ class ROIManager(DashboardMixin, ManagerBase):
     def do_things_after_experiment_set(self, experiment_name: str, show_dashboard: Optional[bool] = True):
         super().do_things_after_experiment_set(experiment_name, show_dashboard)
         self.update_viewer_list_from_dashboard()
-
-        if experiment_name not in self.entries:
-            self.create_entry(experiment_name, bypass_dialog=True)
-        self.update_entry(experiment_name)
+        self.follow_experiment(experiment_name)
         if GlobalConfig()('pymodaq', 'viewer', 'restore_rois'):
             self.execute_entry(experiment_name)
+
+    def follow_experiment(self, experiment_name: str) -> None:
+        """Select the ROIs of an experiment, saving the current ones for it if it has none; the viewers are left as
+        they are"""
+        if not self.entry_path_from_name(experiment_name).is_file():
+            self.create_entry(experiment_name, bypass_dialog=True)
+        elif experiment_name not in self.entries_sync.value['items']:  # copied with the experiment
+            self.entries_sync.append_to_list('items', experiment_name)
+        self.update_entry(experiment_name)
 
     def setup_menus_and_toolbars(self, menubar: QtWidgets.QMenuBar = None):
         self.add_toolbar('management', 'Management',

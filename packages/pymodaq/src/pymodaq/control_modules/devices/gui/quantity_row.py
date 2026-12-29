@@ -17,6 +17,7 @@ from pymodaq_utils.config import GlobalConfig
 from pymodaq_gui.managers.action_manager import ActionManager, ActionModeButton
 from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
 from pymodaq_gui.parameter.utils import get_param_from_name
+from pymodaq_gui.qt_utils import follow_toolbar_style
 from pymodaq_gui.utils.styling import ThemeColor, create_color, create_font
 from pymodaq_gui.utils.widget_sync import SyncMode, ValueSync, make_property_getter, make_property_setter
 from pymodaq_gui.utils.widgets.label import ElidedLabel
@@ -87,6 +88,7 @@ class QuantityRow(QObject, ActionManager):
                  key: str = '') -> None:
         QObject.__init__(self, parent)
         bar = QtWidgets.QToolBar(quantity.name)
+        follow_toolbar_style(bar)
         ActionManager.__init__(self, toolbar=bar)  # the row's toolbar is ActionManager's own `toolbar`
         self.reference_toolbar(quantity.name, bar)
         self.controller = controller
@@ -117,6 +119,8 @@ class QuantityRow(QObject, ActionManager):
         self.failed: set[str] = set()  # writes the plugin rejected, or that never settled
         self.reading: set[str] = set()  # one-shot reads in flight
         self.grabbing: set[str] = set()  # channels whose Grab is checked
+        self._hidden: set[str] = set()  # the parts not shown, see set_part_shown
+        self._readback_columns: dict[str, tuple] = {}  # what a readback shows in a column, and the blank replacing it
         self.used_slots: set[str] = set()  # the fixed slots ('display', 'value', 'slider') this row fills
         self._domain_widgets: dict[str, tuple[QtWidgets.QWidget, str]] = {}  # each control's: (widget, kind)
         self._fill_toolbar(quantity)
@@ -145,7 +149,37 @@ class QuantityRow(QObject, ActionManager):
         for slot in SLOTS:
             name = f'{self.name}_{slot}_slot'
             if self.has_action(name):
-                self.set_action_visible(name, slot in slots)
+                self.set_action_visible(name, slot in slots and slot not in self.used_slots)
+
+    def _part_actions(self, channel: str) -> list[str]:
+        """What the row shows of *channel*, a part of it: the readback's display, Read, Grab and Show Graph, or the
+        button of a control merged into it"""
+        names = [f'{channel}_{suffix}' for suffix in ('read', 'grab', 'show_graph', 'merged')]
+        if channel == self._channel:
+            names.append(f'{self.name}_display')
+        return [name for name in names if self.has_action(name)]
+
+    def set_part_shown(self, channel: str, shown: bool) -> None:
+        """Show or hide a part of the row: its readback, or a control merged into it. Hidden, its acquisition stops
+        and its graph closes; a move still reads the readback to know when it is there. The host then lines its rows
+        up again (:attr:`used_slots` changes)."""
+        if channel == self.name or channel not in self.channels:
+            raise KeyError(f'{channel!r} is not a part of the row {self.name!r}')
+        if not shown:
+            if channel in self.grabbing:
+                self._set_grab_checked(channel, False)
+                self._set_grabbing(channel, False)
+            if self.has_action(f'{channel}_show_graph') and self.is_action_checked(f'{channel}_show_graph'):
+                self.set_graph_checked(channel, False)
+                self.show_graph_toggled.emit(channel, False)
+        for name in self._part_actions(channel):
+            self.set_action_visible(name, shown)
+        self._hidden = self._hidden - {channel} if shown else self._hidden | {channel}
+        if channel == self._channel:
+            (self.used_slots.add if shown else self.used_slots.discard)('display')
+            for column, (widget, blank) in self._readback_columns.items():
+                self._columns[column] = widget if shown else blank
+                self.set_action_visible(f'{self.name}_{column}_slot', not shown)
 
     def set_module_look(self, on: bool) -> None:
         """Name the row as a legacy module names its own (*on*), among which a host can place it: the modules'
@@ -173,7 +207,7 @@ class QuantityRow(QObject, ActionManager):
         """This row's action for the dock's action *name* on all its rows (see :data:`COLLECTIVE_ACTIONS`), on
         the channel it displays; None if it has none"""
         suffix = COLLECTIVE_ACTIONS.get(name)
-        if suffix is None or not self.has_action(f'{self._channel}_{suffix}'):
+        if suffix is None or self._channel in self._hidden or not self.has_action(f'{self._channel}_{suffix}'):
             return None
         return self.get_action(f'{self._channel}_{suffix}')
 
@@ -293,6 +327,9 @@ class QuantityRow(QObject, ActionManager):
         if has_display:
             self._add_display(channel)
             self.used_slots.add('display')
+            if not is_measurement:  # what stands for the readback's display while it is hidden
+                self._add_placeholder('display', DISPLAY_WIDTH)
+                self.set_action_visible(f'{row}_display_slot', False)
         else:
             self._add_placeholder('display', DISPLAY_WIDTH)
         if 'value' in widgets or 'toggle' in widgets or 'selector' in widgets:
@@ -337,6 +374,9 @@ class QuantityRow(QObject, ActionManager):
             self._columns['graph'] = self._button_of(f'{channel}_show_graph')
         else:
             self._add_blank('graph')
+        if quantity.readback:  # it can be hidden, see set_part_shown
+            for column in ('acquire', 'graph'):
+                self._add_stand_in(column)
         bar.addSeparator()
         self.extras = ToolbarExtras(bar)
         for action_name in buttons:
@@ -354,6 +394,17 @@ class QuantityRow(QObject, ActionManager):
         cell = BlankCell()
         self.add_widget(f'{self.name}_{column}_slot', cell, toolbar=self.name)
         self._columns[column] = cell
+
+    def _add_stand_in(self, column: str) -> None:
+        """A blank for *column*, shown only while the readback, which has something there, is hidden: what comes after
+        stays lined up"""
+        if f'{self.name}_{column}_slot' in self.actions_names:
+            return  # nothing of the readback there
+        widget = self._columns[column]
+        self._add_blank(column)
+        self._readback_columns[column] = (widget, self._columns[column])
+        self._columns[column] = widget
+        self.set_action_visible(f'{self.name}_{column}_slot', False)
 
     def _add_placeholder(self, slot: str, width: int) -> None:
         """An empty column, so that a row without this slot keeps the others aligned."""
