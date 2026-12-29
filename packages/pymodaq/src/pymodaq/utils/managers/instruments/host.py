@@ -29,7 +29,7 @@ from qtpy.QtCore import QObject, Signal
 
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 from pymodaq_gui.utils import Dock, DockArea
-from pymodaq_gui.utils.styling import create_icon
+from pymodaq_gui.utils.styling import ThemeColor, create_icon
 from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
 from pymodaq_utils.config import GlobalConfig
 from pymodaq_utils.logger import get_module_name, set_logger
@@ -320,7 +320,7 @@ class DeviceHost(QObject):
         row = QuantityRow(device.instrument.controller, device.quantities[head],
                           device.merged_into(head), grab_period_ms=self.grab_period_ms, parent=self,
                           caption=self.model.row_name(device.key(head)),
-                          source=f'{title} / {quantity_label(device.quantities[head])}')
+                          source=f'{title} / {quantity_label(device.quantities[head])}', key=device.key(head))
         row.set_grab_period(self.model.quantity_setting(device.key(head), 'wait_time'))
         row.settings_toggled.connect(lambda shown, device=device, head=head:
                                      self._show_quantity_settings(device, head, shown))
@@ -329,11 +329,12 @@ class DeviceHost(QObject):
         row.message.connect(lambda text, title=title: self.message.emit(f'{title}: {text}'))
         row.show_graph_toggled.connect(lambda channel, shown, device=device, head=head:
                                        self._on_show_graph(device, head, channel, shown))
-        # the source button's arrow: the quantities of the same device and role this row can show instead
         row.set_source_menu(lambda menu, device=device, head=head: self._fill_source_menu(device, head, menu))
         return row
 
     def _fill_source_menu(self, device: _Device, head: str, menu: QtWidgets.QMenu) -> None:
+        """The arrow of a row's source button: the quantities of the same device and role it can show instead,
+        opening or closing its device, removing the row"""
         menu.clear()
         role = quantity_role(device.quantities[head])
         for other in device.instrument.row_heads:
@@ -349,6 +350,14 @@ class DeviceHost(QObject):
             if other != head and not used:
                 action.triggered.connect(lambda _checked=False, old=device.key(head), new=key:
                                          self.model.switch_row(old, new))
+        menu.addSeparator()
+        instrument = device.instrument
+        is_open = instrument.initialized
+        menu.addAction(create_icon('cable', ThemeColor.RED if is_open else ThemeColor.GREEN),
+                       f'{"Close" if is_open else "Open"} {instrument.title}').triggered.connect(
+            lambda *_: instrument.initialize(not is_open))
+        menu.addAction(create_icon('remove', ThemeColor.BLUE), 'Remove this row').triggered.connect(
+            lambda *_, key=device.key(head): self.model.set_in_use(key, False))
 
     # ── A quantity's settings ────────────────────────────────────────────────
 

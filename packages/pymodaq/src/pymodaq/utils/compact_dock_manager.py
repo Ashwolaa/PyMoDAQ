@@ -14,9 +14,14 @@ from qtpy import QtWidgets, QtCore
 from qtpy.QtCore import Qt, Signal
 from pymodaq_gui.utils import Dock, DockArea
 from pymodaq_gui.managers.action_manager import ActionManager
+from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
+from pymodaq_gui.qt_utils import toolbar_style_signaller
 from pymodaq_gui.utils.styling import create_icon
 from pymodaq_gui.utils.widgets.collapsible_widget import CollapsibleWidget
+from pymodaq_gui.utils.widgets.label import ElidedLabel
+from pymodaq_gui.utils.widgets.toolbar_columns import line_up
 from pymodaq_gui.plotting.utils.plot_utils import get_dock_layout_menu
+from pymodaq.control_modules.row_preferences import remember_acquisition_mode
 
 try:
     from pymodaq_utils.config import GlobalConfig as _PymConfig
@@ -85,6 +90,14 @@ def _save_panel_position(position: str) -> None:
         _pymodaq_config['pymodaq', 'compact_dock', 'control_panel_position'] = position
     except Exception:
         pass
+
+
+def _name_min_chars() -> int:
+    """How short the names of the rows may get, in characters"""
+    try:
+        return max(int(_pymodaq_config('pymodaq', 'compact_dock', 'name_min_chars')), 1)
+    except Exception:  # no configuration, or edited by hand
+        return 12
 
 
 # Action names that should be disabled while the dock-level lock is active.
@@ -487,8 +500,14 @@ class ModuleCompactDock(CompactDockManager):
     def __init__(self, title: str, dockarea: DockArea,
                  orientation: Qt.Orientation = Qt.Orientation.Vertical,
                  layout_config_path: Union[Tuple[str, ...], None] = None):
+        self._followed_extras: list[ToolbarExtras] = []
         super().__init__(title, dockarea, orientation, layout_config_path=layout_config_path)
         self.lock_changed.connect(self._apply_lock)
+        self._realign_timer = QtCore.QTimer(self, singleShot=True, interval=0)
+        # the buttons get their text, or lose it: lined up again once they all did
+        self._realign_timer.timeout.connect(self._update_alignment)
+        toolbar_style_signaller.style_changed.connect(self._realign_later)
+        self.main_window.installEventFilter(self)
 
     # ── Public API ────────────────────────────────────────────────────────────
 
@@ -544,27 +563,76 @@ class ModuleCompactDock(CompactDockManager):
         """Line the rows up again: one of their aligned widgets changed (a row's name)"""
         self._update_alignment()
 
-    def _update_alignment(self):
-        """Set a common fixed width for each alignment group across all rows."""
-        groups: dict[str, list[QtWidgets.QWidget]] = {}
-        for module in self.modules:
-            for name, widget in self._get_module_align_widgets(module).items():
-                groups.setdefault(name, []).append(widget)
-        for row in self._rows.values():
-            for name, widget in row.align.items():
-                groups.setdefault(name, []).append(widget)
+    def _aligned_rows(self) -> list[dict]:
+        """For each row, its widget in each column"""
+        return [*(self._get_module_align_widgets(module) for module in self.modules),
+                *(row.align for row in self._rows.values() if row.align)]
 
-        for widgets in groups.values():
-            if not widgets:
-                continue
-            for w in widgets:
-                w.setMinimumWidth(0)
-                w.setMaximumWidth(16777215)
-            max_width = max(w.sizeHint().width() for w in widgets)
-            for w in widgets:
-                w.setFixedWidth(max_width)
+    @QtCore.Slot()
+    def _update_alignment(self):
+        """Give each column a common width across all rows, then make the rows fit the dock."""
+        line_up(self._aligned_rows())
+        for extras in self._extras_of_rows().values():
+            if not any(extras is known for known in self._followed_extras):
+                self._followed_extras.append(extras)
+                extras.layout_changed.connect(self._realign_later)
+        self._fit_rows()
+
+    @QtCore.Slot()
+    def _realign_later(self, *_) -> None:
+        self._realign_timer.start()
+
+    # ── Narrow dock ───────────────────────────────────────────────────────────
+
+    def eventFilter(self, watched: QtCore.QObject, event: QtCore.QEvent) -> bool:
+        if (event.type() == QtCore.QEvent.Type.Resize and watched is self.main_window
+                and event.size().width() != event.oldSize().width()):
+            self._fit_rows()
+        return super().eventFilter(watched, event)
+
+    def _extras_of_rows(self) -> dict[QtWidgets.QToolBar, ToolbarExtras]:
+        """The extras of the rows having some, by their toolbar"""
+        extras = {}
+        for row in self._rows.values():
+            owner = row.module.ui if row.module is not None else row.collective
+            if isinstance(getattr(owner, 'extras', None), ToolbarExtras):
+                extras[row.toolbar] = owner.extras
+        return extras
+
+    @staticmethod
+    def _width_needed(toolbar: QtWidgets.QToolBar, extras: Optional[ToolbarExtras] = None) -> int:
+        """The width showing the whole row, all its pinned extras included"""
+        toolbar.layout().invalidate()  # not done by its widgets while it is not shown
+        return toolbar.sizeHint().width() + (extras.folded_width() if extras is not None else 0)
+
+    def _fit_rows(self) -> None:
+        """When the dock is too narrow for its rows, shorten their names, all by as much; then, if that is not enough,
+        put the pinned extras of a row too long in its menu. The rest of the row stays in place."""
+        if self.orientation != Qt.Orientation.Vertical or not self._rows:
+            return  # each row is a column of its own
+        available = self.main_window.width()
+        extras = self._extras_of_rows()
+        names = [row['name'] for row in self._aligned_rows() if isinstance(row.get('name'), ElidedLabel)]
+        if names:
+            width = max(name.sizeHint().width() for name in names)
+            shortest = max(name.width_for(_name_min_chars()) for name in names)
+            for name in names:
+                name.setFixedWidth(width)
+            longest = max(self._width_needed(row.toolbar, extras.get(row.toolbar)) for row in self._rows.values())
+            width = max(min(width, width + available - longest), shortest)
+            for name in names:
+                name.setFixedWidth(width)
+        for toolbar, row_extras in extras.items():
+            row_extras.fold(self._width_needed(toolbar, row_extras) - available)
 
     # ── Collective action helper ───────────────────────────────────────────────
+
+    def _actions_of_rows(self, action_name: str) -> list:
+        """The action *action_name* of each row that has one"""
+        actions = [module.ui.get_action(action_name) for module in self.modules if module.ui.has_action(action_name)]
+        actions += [row.collective.collective_action(action_name) for row in self._rows.values()
+                    if row.collective is not None]
+        return [action for action in actions if action is not None]
 
     def _apply_to_modules(self, action_name: str, checked: bool = None):
         """Trigger *action_name* on every module that exposes it.
@@ -579,12 +647,7 @@ class ModuleCompactDock(CompactDockManager):
             slot is always called with the correct value.
             Pass ``None`` for non-checkable (one-shot) actions.
         """
-        actions = [module.ui.get_action(action_name) for module in self.modules if module.ui.has_action(action_name)]
-        actions += [row.collective.collective_action(action_name) for row in self._rows.values()
-                    if row.collective is not None]
-        for action in actions:
-            if action is None:
-                continue
+        for action in self._actions_of_rows(action_name):
             if checked is None:
                 action.trigger()
             elif action.isChecked() != checked:
@@ -645,30 +708,56 @@ class ActuatorCompactDock(ModuleCompactDock):
 
 
 class DetectorCompactDock(ModuleCompactDock):
-    """Compact dock specialised for DAQ_Viewer (detector) modules."""
+    """Compact dock specialised for DAQ_Viewer (detector) modules.
+
+    Its Snap and Grab, one button, act on all its rows. The button shows Grab as running as soon as a row grabs, so a
+    click then stops them all."""
+
+    def __init__(self, *args, **kwargs):
+        self._followed_grabs: list = []
+        super().__init__(*args, **kwargs)
+
+    def add_module(self, module):
+        module.ui.set_module_look(True)
+        super().add_module(module)
 
     def _get_module_align_widgets(self, module) -> dict:
-        widgets = {}
-        ui = module.ui
-        if ui.has_action('name'):
-            widgets['name'] = ui.get_action('name').widget
-        if ui.has_action('selector'):
-            widgets['selector'] = ui.get_action('selector').widget
-        return widgets
+        return module.ui.alignment
+
+    def _update_alignment(self):
+        super()._update_alignment()
+        self._follow_grabs()  # the rows are not the same
+
+    def _follow_grabs(self) -> None:
+        for action in self._actions_of_rows('grab'):
+            if not any(action is known for known in self._followed_grabs):
+                self._followed_grabs.append(action)
+                action.toggled.connect(self._show_running)
+        self._show_running()
+
+    @QtCore.Slot()
+    def _show_running(self, *_) -> None:
+        self.set_action_checked('grab', any(action.isChecked() for action in self._actions_of_rows('grab')))
+
+    def _grab_all(self, grab: bool) -> None:
+        self._apply_to_modules('grab', grab)
+        self._show_running()  # a closed detector did not start
 
     def _create_actions(self):
         super()._create_actions()
         self.control_toolbar.addSeparator()
         self.add_action('snap', 'Snap', icon_name='looks_one',
-                        toolbar=self.control_toolbar,
+                        auto_toolbar=False,
                         tip='Snap all detectors')
         self.connect_action('snap', lambda: self._apply_to_modules('snap'))
 
         self.add_action('grab', 'Grab', icon_name='repeat',
-                        checkable=True, toolbar=self.control_toolbar,
-                        tip='Toggle grab on all detectors',
+                        checkable=True, auto_toolbar=False,
+                        tip='Grab all detectors; while one is grabbing, stop them all',
                         icon_checked='repeat_on', icon_checked_color='green')
-        self.connect_action('grab', lambda checked: self._apply_to_modules('grab', checked))
+        self.connect_action('grab', lambda checked: self._grab_all(checked))
+        self.acquisition_button = self.add_action_modes(('snap', 'grab'), toolbar=self.control_toolbar)
+        remember_acquisition_mode(self.acquisition_button, _pymodaq_config, self.dock.name())
 
         self.add_action('show_graphs', 'Show', icon_name='bid_landscape',
                         checkable=True, toolbar=self.control_toolbar,

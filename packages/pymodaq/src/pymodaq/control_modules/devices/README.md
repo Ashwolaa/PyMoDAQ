@@ -638,7 +638,8 @@ only, so that another host - the Dashboard - can place the same pieces its own w
   into it - as a `QToolBar` with its own actions (`ActionManager`), status LED and
   pending/failed/reading/grabbing state. It reacts to the `Controller`'s signals for its own
   channels only and has its own action names, so rows of several devices declaring the same
-  quantity name can share a host. What is the host's to decide goes out as signals: `message` (a
+  quantity name can share a host. Every row has the same columns in the same order, blank where it has nothing
+  to show (`alignment`, `BlankCell`, `line_up`), then its `extras` (see section 11). What is the host's to decide goes out as signals: `message` (a
   status-line text) and `show_graph_toggled(channel, shown)` (the host places the view).
 - `QuantityViewer`: a `Viewer0D`/`1D`/`2D` subscribed to one quantity (see Views below).
 - `InstrumentBar`: the device's name, **Ini.**, **Settings**, **Snap all**, **Grab all** and status line as a
@@ -674,8 +675,8 @@ Dashboard's device docks have no selector: devices are chosen in the experiment.
 +------------------------------------------------------------+------------+----------+
 | device dock                                                | view docks | Settings |
 | [device v] [Ini.] [Settings] [Snap all] [Grab all]  status | (one per   | (shown   |
-| SPECTRUM    o [tune] display   [Snap] [Grab] [Show Graph]  |  Show      |  on      |
-| TEMPERATURE o [tune] display   [Read] [Grab] [Show Graph]  |  Graph)    |  demand) |
+| SPECTRUM    o [tune] display   [Grab v] [Show Graph]       |  Show      |  on      |
+| TEMPERATURE o [tune] display   [Grab v] [Show Graph]       |  Graph)    |  demand) |
 | EXPOSURE    o [tune]           [spinbox]                   |            |          |
 | TRIGGER     o [tune]           [selector]                  |            |          |
 +------------------------------------------------------------+------------+----------+
@@ -691,10 +692,20 @@ All docks of a `pymodaq_gui` `DockArea`: moved, stacked and resized as in the Da
   its epsilon, in the control's units), a display (for a measurement or a control's own
   readback: a single value; an array or a reading of several channels shows nothing, as a DAQ_Viewer's toolbar,
   its shape in the tooltip), a value widget (spinbox/selector/toggle, picked by `representations.py` from the quantity's
-  access/domain), any declared actions, and **Show Graph** if it has one. Built once, from the **class-level**
+  access/domain), Stop (any `interrupts=True` action), **Read**/**Snap** and **Grab** as one button (a click repeats
+  the last one picked in its dropdown, and stops a running grab), and **Show Graph** if it has one. Then come its
+  extras, the other declared actions and the merged controls: each has a button on the row while it is pinned, and an
+  entry in the `⋯` menu, where the user pins and unpins it (`Action.pinned` is the default). In the Dashboard the
+  mode of the button and the pins are kept in the user's configuration, per row. Built once, from the **class-level**
   declared `Capabilities` (`_build_channels`, in `__init__`; `Capabilities.rows()` decides which quantities get a
   row) - before the device is even opened, and disabled (each row's own actions, but its name, LED and settings)
   until it actually connects, so a click can never silently reach a device thread that's not running yet.
+- **Among legacy modules** (the Dashboard's Detectors and Actuators docks, `set_module_look`): a row is named as a
+  module is, and has a **source** button, whose menu switches the row to another quantity, opens or closes the device
+  and removes the row. A measurement's is the icon of its kind (`Quantity.icon`, else a number, a curve, an image, a
+  state), its device and quantity in the tooltip. A measurement has no display there: a discrete one shows its last
+  value after its name, the last value of a scalar is in the tooltip of Show Graph. In a dock too narrow, the names are
+  shortened first (down to `[compact_dock] name_min_chars`), then the pinned extras go in the `⋯` menu.
 - **Settings**: the device's settings and each row's own, each a panel in the Settings dock or floating (config
   `settings_as_popup`), as a control module's settings are. A row's timeout set here goes back to its default when
   the window is released (the controller may be shared).

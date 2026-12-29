@@ -8,7 +8,8 @@ import qt_themes
 from pymodaq_gui.managers.action_manager import QAction
 from pymodaq_gui.utils.custom_app import CustomApp
 from pymodaq_gui.utils import Dock
-from pymodaq_gui.utils.widgets import LabelWithFont, MultistateLED, StatusPalette, Status
+from pymodaq_gui.utils.widgets import MultistateLED, StatusPalette, Status
+from pymodaq_gui.utils.widgets.label import ElidedLabelWithFont
 from pymodaq_gui.utils.styling import create_font, create_icon, ThemeColor
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
@@ -20,6 +21,7 @@ from pymodaq.control_modules.thread_commands import UiToMainSaving
 
 
 if TYPE_CHECKING:
+    from pymodaq_gui.managers.action_group import ActionGroupButton
     from pymodaq.control_modules.utils import ControlModule
 
 config = Config()
@@ -100,8 +102,8 @@ class ControlModuleUI(CustomApp):
             The toolbar to add the widget to. If None, uses default toolbar.
 
         """
-        self.add_widget('name', LabelWithFont(f'{self.title}', font_name="Tahoma",
-                                                font_size=14, isbold=True, isitalic=True),
+        self.add_widget('name', ElidedLabelWithFont(f'{self.title}', font_name="Tahoma",
+                                                    font_size=14, isbold=True, isitalic=True),
                         toolbar=toolbar)
 
     def set_init_color(self, color: QtGui.QColor):
@@ -199,13 +201,13 @@ class ControlModuleUI(CustomApp):
                         toolbar=toolbar)
 
     def _setup_saving_actions(self, toolbar: QtWidgets.QToolBar = None,
-                              extra_actions: Iterable[dict] = ()) -> None:
+                              extra_actions: Iterable[dict] = ()) -> 'ActionGroupButton':
         """Add the Continuous Save toolbar group.
 
         The button face toggles continuous saving; its dropdown holds ``extra_actions``
-        (add_action specs, e.g. a one-shot save) followed by New file / Browse file.
+        (add_action specs, e.g. a one-shot save) followed by New file / Browse file. Returns the button.
         """
-        self.add_action_group(
+        return self.add_action_group(
             'continuous_save', 'Continuous Save', 'save', checkable=True,
             tip=self.CONTINUOUS_SAVE_TIP, icon_checked_color=ThemeColor.GREEN,
             toolbar=toolbar,

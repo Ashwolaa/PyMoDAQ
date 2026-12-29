@@ -222,6 +222,33 @@ class TestQuantityRow:
         assert temperature.collective_action('show_graphs') is temperature.get_action('temperature_show_graph')
         assert temperature.collective_action('move_abs') is None
 
+    def test_read_and_grab_share_one_button(self, ctrl, qtbot):
+        temperature = make_row(ctrl, 'temperature')
+        button = temperature.acquisition_button
+        button.set_mode('snap')
+        temperature.get_action('temperature_grab').trigger()
+        assert button.defaultAction() is temperature.get_action('temperature_grab')  # what is running
+        button.click()
+        assert not temperature.grabbing
+        assert button.defaultAction() is temperature.get_action('temperature_read')
+
+    def test_every_row_has_the_same_columns(self, ctrl):
+        """The ones it does not use are blank"""
+        temperature, gain = (QuantityRow(ctrl, ctrl.quantity(name), source=name) for name in ('temperature', 'gain'))
+        assert set(temperature.alignment) == {'name', 'source', 'connect', 'settings', 'acquire', 'graph'}
+        assert set(gain.alignment) == {'name', 'selector', 'connect', 'settings', 'stop', 'acquire', 'graph'}
+        assert gain.acquisition_button is None and gain.alignment['acquire'].sizeHint().width() == 0
+
+    def test_among_modules_a_measurement_shows_its_value_in_a_tooltip(self, ctrl, qtbot):
+        temperature = QuantityRow(ctrl, ctrl.quantity('temperature'), source='sensor / temperature')
+        temperature.set_module_look(True)
+        assert not temperature.get_action('temperature_display').action.isVisible()
+        temperature.get_action('temperature_read').trigger()
+        graph = temperature.get_action('temperature_show_graph')
+        qtbot.waitUntil(lambda: 'Last value: 2.5 K' in graph.toolTip(), timeout=2000)
+        temperature.set_module_look(False)
+        assert temperature.get_action('temperature_display').action.isVisible()
+
     def test_its_source_button_works_while_the_device_is_closed(self, registry, qtbot):
         """Shown among legacy modules only; it leads to where the row comes from, so it is never disabled"""
         ctrl = registry.attach(DeviceKey(hardware_class=Sensor, controller_id=3), Sensor)

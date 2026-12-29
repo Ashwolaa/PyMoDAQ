@@ -162,8 +162,9 @@ def test_the_source_arrow_switches_the_row_in_place(host):
     device = host.device('stage')
     menu = device.rows['gain'].source_button.menu()
     menu.aboutToShow.emit()
-    entries = {action.text(): action for action in menu.actions()}
-    assert set(entries) == {'X   (used by stage X)', 'Gain'}  # same role only; a used one names its row
+    entries = {action.text(): action for action in menu.actions() if not action.isSeparator()}
+    assert list(entries)[2:] == ['Close stage' if device.instrument.initialized else 'Open stage', 'Remove this row']
+    assert set(list(entries)[:2]) == {'X   (used by stage X)', 'Gain'}  # same role only; a used one names its row
     assert entries['Gain'].isChecked() and not entries['X   (used by stage X)'].isEnabled()
     model.set_in_use('stage/x', False)
     menu.aboutToShow.emit()
@@ -171,6 +172,22 @@ def test_the_source_arrow_switches_the_row_in_place(host):
     x.trigger()
     assert set(device.rows) == {'x', 'power'} and common.rows[Role.CONTROL] == [device.rows['x'].toolbar]
     assert device.rows['x'].caption_label.text() == 'Delay'  # the row kept its name
+
+
+def test_the_source_menu_removes_the_row_and_closes_its_device(host, qtbot):
+    host, model, common, area = host
+    device = host.device('stage')
+    qtbot.waitUntil(lambda: device.instrument.initialized, timeout=3000)
+    menu = device.rows['x'].source_button.menu()
+
+    def pick(text):
+        menu.aboutToShow.emit()
+        next(action for action in menu.actions() if action.text() == text).trigger()
+
+    pick('Close stage')
+    qtbot.waitUntil(lambda: not device.instrument.initialized, timeout=3000)
+    pick('Remove this row')
+    assert 'x' not in device.rows and not model.is_in_use('stage/x')
 
 
 def test_a_switched_row_keeps_its_place_among_others(host, registry):

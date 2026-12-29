@@ -12,6 +12,7 @@ from pymodaq_gui.utils.status_palette import Status, StatusPalette
 from pymodaq_gui.utils.styling import ThemeColor, create_color
 
 from pymodaq.control_modules.devices.capabilities import Access, Quantity, toolbar_widgets
+from pymodaq.control_modules.enums import KindIconNames
 
 __all__ = ['caption_width']
 
@@ -105,6 +106,15 @@ def _row_widgets(quantity: Quantity, quantities: dict[str, Quantity]) -> list[st
     if channel != quantity.name:
         widgets += [w for w in toolbar_widgets(quantities[channel]) if w not in widgets]
     return widgets
+
+
+def _kind_icon(quantity: Quantity) -> str:
+    """The icon standing for *quantity*: its own when declared, else its kind's"""
+    if quantity.icon:
+        return quantity.icon
+    if quantity.values:
+        return KindIconNames.STATE
+    return KindIconNames.from_dim(quantity.dim.name.replace('Data', '')[0])
 
 
 def _access_color(quantity: Quantity) -> str:

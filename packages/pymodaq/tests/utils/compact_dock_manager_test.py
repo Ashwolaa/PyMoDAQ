@@ -3,6 +3,9 @@
 from unittest.mock import MagicMock, patch, PropertyMock
 import pytest
 from qtpy import QtWidgets
+
+from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
+from pymodaq_gui.utils.widgets.label import ElidedLabel
 from qtpy.QtCore import Qt
 
 from pymodaq_gui.utils import DockArea
@@ -710,6 +713,49 @@ class TestDetectorCompactDock:
         mgr.add_module(module)
         mgr.get_action('snap').trigger()
         actions['snap'].trigger.assert_called()
+
+    def test_grab_shows_that_a_row_is_grabbing_and_stops_it(self, qtbot):
+        mgr = make_manager(qtbot, cls=DetectorCompactDock)
+        rows = []
+        for name in ('one', 'two'):
+            toolbar = QtWidgets.QToolBar()
+            grab = toolbar.addAction(name)
+            grab.setCheckable(True)
+            row = MagicMock()
+            row.collective_action.side_effect = lambda action, grab=grab: grab if action == 'grab' else None
+            mgr.add_widget(toolbar, create_toolbar=False, align={'name': QtWidgets.QLabel(name)}, collective=row)
+            rows.append(grab)
+        rows[1].trigger()
+        assert mgr.is_action_checked('grab')  # one is enough
+        mgr.acquisition_button.click()
+        assert not any(grab.isChecked() for grab in rows) and not mgr.is_action_checked('grab')
+        mgr.get_action('grab').trigger()
+        assert all(grab.isChecked() for grab in rows)
+
+    def test_a_narrow_dock_shortens_the_names_then_folds_the_extras(self, qtbot):
+        mgr = make_manager(qtbot, cls=DetectorCompactDock)
+        toolbar, name = QtWidgets.QToolBar(), ElidedLabel('a name that is much longer than twelve characters')
+        toolbar.addWidget(name)
+        row = MagicMock(extras=ToolbarExtras(toolbar))
+        row.collective_action.return_value = None
+        action = toolbar.addAction('An extra')
+        toolbar.removeAction(action)
+        row.extras.add_action('extra', action)
+        mgr.add_widget(toolbar, create_toolbar=False, align={'name': name}, collective=row)
+
+        def fit(width):
+            mgr.main_window.width = lambda: width  # what the layout would give it
+            mgr._fit_rows()
+
+        fit(5000)
+        full = toolbar.sizeHint().width()
+        assert not name.is_elided() and row.extras.is_shown('extra')
+        fit(full - 20)
+        assert name.maximumWidth() == name.sizeHint().width() - 20 and row.extras.is_shown('extra')
+        fit(10)
+        assert name.maximumWidth() == name.width_for(12) and not row.extras.is_shown('extra')
+        fit(5000)
+        assert name.maximumWidth() == name.sizeHint().width() and row.extras.is_shown('extra')
 
     def test_grab_triggers_apply_to_modules(self, qtbot):
         mgr = make_manager(qtbot, cls=DetectorCompactDock)

@@ -35,6 +35,9 @@ default_acquisition = ['grab', 'snap']  # what the acquisition button of a viewe
 restore_rois = false  # apply the ROI Manager entry of an experiment (re-create its viewers' ROIs) when it is loaded
 compact_dock_layout = ['vertical', 'horizontal']  # row stacking of the consolidated detectors dock (current choice first); also changeable live from that dock's right-click menu
 
+[compact_dock]
+name_min_chars = 12  # in the consolidated docks, the names of the rows are shortened down to this many characters when the window is too narrow
+
 [scan]
 show_popups = true
 default = "Scan2D"

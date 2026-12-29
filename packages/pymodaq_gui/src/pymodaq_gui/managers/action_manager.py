@@ -861,7 +861,7 @@ class ActionManager:
             button.add_to_toolbar(toolbar_obj)
         return button
 
-    def add_action_modes(self, short_names: IterableType[str],
+    def add_action_modes(self, short_names: Union[IterableType[str], dict[str, str]],
                          toolbar: Union[str, QtWidgets.QToolBar, None] = None) -> ActionModeButton:
         """Show several registered actions as one toolbar button that remembers the last one picked
 
@@ -872,8 +872,9 @@ class ActionManager:
 
         Parameters
         ----------
-        short_names: iterable of str
-            the short names of the actions, see :meth:`add_action`
+        short_names: iterable of str, or dict
+            the short names of the actions, see :meth:`add_action`. A dict gives each mode a name of its own,
+            ``{mode: short_name}``, instead of the short name
         toolbar: str or QToolBar or None
             the toolbar the button is added to (defaults to the default toolbar)
 
@@ -884,7 +885,9 @@ class ActionManager:
         >>> self.add_action_modes(('snap', 'grab'))
         """
         toolbar_obj = self._resolve_toolbar(toolbar, auto=True)
-        modes = {short_name: self.get_action(short_name) for short_name in short_names}
+        if not isinstance(short_names, dict):
+            short_names = {short_name: short_name for short_name in short_names}
+        modes = {mode: self.get_action(short_name) for mode, short_name in short_names.items()}
         button = ActionModeButton(modes, parent=toolbar_obj)
         for action in modes.values():
             if action.parent() is None:  # as in addaction: an unparented action would keep the UI alive

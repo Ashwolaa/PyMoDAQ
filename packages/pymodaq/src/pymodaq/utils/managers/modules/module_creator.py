@@ -389,10 +389,10 @@ class ModuleCreator:
             pass
         detector.do_init_hardware_signal.connect(
             lambda do_init: self.dashboard.modules_manager.on_hardware_initialization(do_init, detector))
-        detector.ui.add_action('remove', 'RemoveDetector', 'remove',
-                               icon_color=ThemeColor.BLUE,
-                               toolbar=detector.ui.toolbar, )
+        detector.ui.add_action('remove', 'Remove this detector', 'remove', icon_color=ThemeColor.BLUE,
+                               auto_toolbar=False)  # in the menu of its source button
         detector.ui.connect_action('remove', lambda: self.remove_by_user(detector))
+        detector.ui.source_clicked.connect(lambda: self.dashboard.show_source(detector.title))
         detector.instrument_changed.connect(lambda: self._plugin_changed(detector))
         return detector
 

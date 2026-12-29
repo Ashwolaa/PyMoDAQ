@@ -12,6 +12,7 @@ from qtpy.QtCore import QObject, Signal
 from pymodaq_gui.parameter import Parameter, ParameterTree
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 from pymodaq_gui.utils import Dock
+from pymodaq_gui.utils.widgets.toolbar_columns import line_up
 from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
 from pymodaq_utils.config import GlobalConfig
 from pymodaq_utils.logger import get_module_name, set_logger
@@ -23,6 +24,8 @@ from pymodaq.control_modules.devices.gui.quantity_row import QuantityRow
 from pymodaq.control_modules.devices.gui.utils import caption_width
 
 __all__ = ['AlignedRows', 'DeviceRows', 'QuantitySettings', 'settings_panel']
+
+ACTION_COLUMNS = ('stop', 'acquire', 'graph')  # see QuantityRow.alignment
 
 config = GlobalConfig()
 logger = set_logger(get_module_name(__file__))
@@ -66,6 +69,8 @@ class AlignedRows:
             if self.names:
                 row.set_name_width(width)
             row.show_slots(used)
+        if self.names:  # otherwise the dock showing them lines them up, with the modules' own rows
+            line_up([{column: row.alignment.get(column) for column in ACTION_COLUMNS} for row in self.rows])
 
 
 class DeviceRows(AlignedRows):
