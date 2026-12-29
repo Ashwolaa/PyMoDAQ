@@ -34,6 +34,7 @@ from qtpy import QtCore, QtGui, QtWidgets
 
 from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.parameter import Parameter
+from pymodaq_gui.qt_utils import follow_toolbar_style
 from pymodaq_gui.utils.status_palette import Status
 from pymodaq_gui.utils.styling import ThemeColor, create_color, create_icon
 from pymodaq_utils.config import GlobalConfig
@@ -126,7 +127,7 @@ class InstrumentsPanel(ParameterManager):
         self.close_all_action.setToolTip('Close every instrument')
         self.add_action = self.toolbar.addAction(create_icon('add'), 'Add…')
         self.add_action.setToolTip('Add a device, an actuator or a detector to the experiment')
-        self.toolbar.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        follow_toolbar_style(self.toolbar)
 
         self.widget = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(self.widget)

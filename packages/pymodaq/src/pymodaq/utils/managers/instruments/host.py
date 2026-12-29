@@ -28,6 +28,7 @@ from qtpy import QtWidgets
 from qtpy.QtCore import QObject, Signal
 
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
+from pymodaq_gui.qt_utils import follow_toolbar_style
 from pymodaq_gui.utils import Dock, DockArea
 from pymodaq_gui.utils.styling import create_icon
 from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
@@ -262,7 +263,8 @@ class DeviceHost(QObject):
         """A + button after Settings: its menu shows or hides each row of the device, as the panel's ticks do"""
         button = QtWidgets.QToolButton()
         button.setIcon(create_icon('add'))
-        button.setText('+')
+        button.setText('Rows')
+        follow_toolbar_style(button)
         button.setToolTip('Show or hide rows of this device')
         button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QtWidgets.QMenu(button)

@@ -24,6 +24,7 @@ from __future__ import annotations
 from qtpy import QtCore, QtGui, QtWidgets
 
 from pymodaq_gui.managers.manager_base import ManagerActions
+from pymodaq_gui.qt_utils import follow_toolbar_style
 from pymodaq_gui.utils.styling import create_icon
 
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
@@ -59,6 +60,7 @@ class ExperimentBar(QtCore.QObject):
             return manager.get_action(name).icon()
 
         self.toolbar = QtWidgets.QToolBar('Experiment')
+        follow_toolbar_style(self.toolbar)
         self.loaded_label = QtWidgets.QLabel()
         self.loaded_label.setToolTip('The experiment loaded in the Dashboard (* : unsaved changes)')
         font = self.loaded_label.font()
@@ -70,6 +72,7 @@ class ExperimentBar(QtCore.QObject):
         self.save_copy_action = QtGui.QAction(icon(ManagerActions.SAVE_COPY_AS), 'Save a copy as...', self.toolbar)
         self.save_button = QtWidgets.QToolButton()
         self.save_button.setDefaultAction(self.save_action)
+        follow_toolbar_style(self.save_button)
         self.save_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         save_menu = QtWidgets.QMenu(self.save_button)
         save_menu.addActions([self.save_as_action, self.save_copy_action])
@@ -77,6 +80,7 @@ class ExperimentBar(QtCore.QObject):
         self.save_button.setMenu(save_menu)
         self.toolbar.addWidget(self.save_button)
         self.reload_action = self.toolbar.addAction(create_icon('restart_alt'), 'Reload in the Dashboard')
+        self.reload_action.setIconText('Reload')
         self.reload_action.setToolTip('Load the loaded experiment again, from its file')
         self.toolbar.addSeparator()
 
@@ -90,6 +94,7 @@ class ExperimentBar(QtCore.QObject):
         self.load_closed_action.setToolTip('Load the selected experiment, its instruments left closed')
         self.load_button = QtWidgets.QToolButton()
         self.load_button.setDefaultAction(self.load_action)
+        follow_toolbar_style(self.load_button)
         self.load_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         load_menu = QtWidgets.QMenu(self.load_button)
         load_menu.addAction(self.load_closed_action)
