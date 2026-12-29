@@ -173,6 +173,45 @@ def test_the_source_arrow_switches_the_row_in_place(host):
     assert device.rows['x'].caption_label.text() == 'Delay'  # the row kept its name
 
 
+def test_a_part_of_a_row_is_hidden_from_its_toolbar(host, registry, qtbot):
+    host, model, common, area = host
+    controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=1), Stage)
+    model.add(DeviceInstrument(controller, 'other'), in_use={'x'}, hidden_parts={'enable'})
+    row, other = host.device('stage').rows['x'], host.device('other').rows['x']
+
+    def shown(row, *names):
+        return [row.get_action(name).action.isVisible() if hasattr(row.get_action(name), 'action')
+                else row.get_action(name).isVisible() for name in names]
+    readback = ('x_display', 'x_readback_read', 'x_readback_grab')
+    assert shown(other, 'enable_merged') == [False] and shown(row, 'enable_merged') == [True]  # as it was added
+
+    row.get_action('x_readback_grab').trigger()
+    show_graph(host, 'x', 'x_readback')
+    assert row.controller.is_polled('x_readback') and 'stage/x_readback' in common.viewers
+    model.set_part_shown('stage/x_readback', False)
+    assert shown(row, *readback) == [False] * 3
+    assert 'stage/x_readback' not in common.viewers and not row.grabbing  # nothing goes on out of sight
+    assert row.collective_action('grab') is None  # nor from the dock's button for all its rows
+    assert shown(row, 'x_display_slot') == [True]  # blank: the other row has a display there
+    model.set_part_shown('other/x_readback', False)
+    assert shown(row, 'x_display_slot') == [False]  # no row has one
+
+    model.set_part_shown('stage/x_readback', True)
+    assert shown(row, *readback) == [True] * 3 and shown(row, 'x_display_slot') == [False]
+    model.set_part_shown('stage/enable', False)
+    model.set_in_use('stage/x', False)
+    model.set_in_use('stage/x', True)  # another row
+    assert shown(host.device('stage').rows['x'], 'enable_merged') == [False]
+
+
+def test_a_move_settles_on_a_readback_that_is_hidden(host, qtbot):
+    host, model, common, area = host
+    model.set_part_shown('stage/x_readback', False)
+    controller = host.device('stage').instrument.controller
+    with qtbot.waitSignal(controller.settled, timeout=5000):
+        controller.write('x', 1.0)
+
+
 def test_a_switched_row_keeps_its_place_among_others(host, registry):
     host, model, common, area = host
     controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=2), Stage)

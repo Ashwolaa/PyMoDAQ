@@ -12,9 +12,11 @@ Each instrument is a group, collapsed until opened. Its title line holds the but
 Under it, a device's **Details**, what its experiment says of it: its controller ID, whether it opens at load, and
 its **connection settings** (see :mod:`~pymodaq.control_modules.devices.connection`), editable while it is closed and
 read-only while it is open, since they apply at opening; an edit is the device's settings', written back to the
-experiment by the Dashboard. Then its rows, one per toolbar, each with a show action checked while its toolbar is shown, its readback
-and the controls merged into it under it; or a legacy controller's Details (what its experiment says of each module, read-only) and its modules, each
-with its status LED. **Open all** /
+experiment by the Dashboard. Then its rows, one per toolbar, each with a show action checked while its toolbar is
+shown, and under it its readback and the controls merged into it, each with a show action too: whether the toolbar
+holds it. Or a legacy controller's Details (what its experiment says of each module, read-only) and its modules, each
+with its status LED. The columns **Type**, **Values** and **Unit** say what each quantity is (:data:`COLUMNS`); a
+right-click on the header shows or hides them, for every experiment (kept in the preferences). **Open all** /
 **Close all** open or close every instrument; **Add…** asks the host to add one (see :attr:`InstrumentsPanel.on_add`),
 and so does a right-click on empty space. A right-click on an instrument's title line offers Add…, a legacy Master's
 **Add Slave of**, Open or Close, and Remove. The tree only reads the model and asks it for changes. The search box
@@ -28,12 +30,13 @@ from __future__ import annotations
 from functools import partial
 from typing import Callable
 
-from qtpy import QtCore, QtWidgets
+from qtpy import QtCore, QtGui, QtWidgets
 
 from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.utils.status_palette import Status
-from pymodaq_gui.utils.styling import ThemeColor, create_icon
+from pymodaq_gui.utils.styling import ThemeColor, create_color, create_icon
+from pymodaq_utils.config import GlobalConfig
 
 from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.utils.managers.instruments.model import (
@@ -46,6 +49,12 @@ STATUSES = [Status.OFF, Status.IDLE, Status.RUNNING, Status.ERROR]
 TAKE_OVER = 'take_over:'  # + a quantity's name: the context-menu entry taking its launching over
 DETAILS = 'details'
 ROW_NAME = 'row_name'  # a device row's Name line
+COLUMNS = {'Type': 2, 'Values': 3, 'Unit': 4}  # after the tree's own Parameter and Value: what a quantity is
+HIDDEN_COLUMNS = ('pymodaq', 'experiment_dock', 'hidden_columns')  # in the preferences
+LONGEST_TEXT = 28  # shown in a column; its tooltip has it whole (a long list of allowed values)
+KIND_COLORS = {'control': ThemeColor.MAGENTA, 'actuator': ThemeColor.MAGENTA}  # as the rows' names; blue otherwise
+
+config = GlobalConfig()
 
 
 def _what_is_launched(label: str, role: Role) -> str:
@@ -128,12 +137,25 @@ class InstrumentsPanel(ParameterManager):
         self.close_all_action.triggered.connect(model.close_all)
         self.add_action.triggered.connect(lambda: self._add(None))
         self.tree.viewport().installEventFilter(self._context_filter)
+        self.tree.setColumnCount(2 + len(COLUMNS))
+        self.tree.setHeaderLabels(['Parameter', 'Value', *COLUMNS])
+        header = self.tree.header()
+        header.setToolTip('Right-click to choose the columns')
+        # as wide as what they hold: a narrow dock scrolls, no name nor button is squeezed
+        for column in range(self.tree.columnCount()):
+            header.setSectionResizeMode(column, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        header.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
+        header.customContextMenuRequested.connect(self._on_header_menu_requested)
+        for name in config.get(HIDDEN_COLUMNS, []):  # not in the preferences of an older version
+            if name in COLUMNS:
+                self.tree.setColumnHidden(COLUMNS[name], True)
 
         self._following = [(model.instrument_added, self._on_instrument_added),
                            (model.instrument_removed, self._rebuild),
                            (model.instrument_changed, self._update_instrument),
                            (model.item_changed, self._update_item),
                            (model.in_use_changed, self._update_tick),
+                           (model.part_shown_changed, self._update_tick),
                            (model.placement_changed, self._update_placements),
                            (model.row_name_changed, self._update_row_name),
                            (model.quantities_changed, self._rebuild)]
@@ -206,6 +228,11 @@ class InstrumentsPanel(ParameterManager):
                 self.settings.clearChildren()
                 self.settings.addChildren(children)
             self._index_params(self.settings)
+            for key in self._items:
+                self._describe(self.model.item(key))
+            for line in self.settings.items:  # the hidden root: no taller for the columns added
+                for column in COLUMNS.values():
+                    line.setSizeHint(column, QtCore.QSize(1, 1))
         finally:
             self._updating = False
         if self._current_filter_text:
@@ -285,8 +312,15 @@ class InstrumentsPanel(ParameterManager):
                               'row_name_of': item.key,
                               'tip': 'The name of the row, unique among all rows: empty for its default one'}] +
                             [{'title': _owned(other.label, other.owner), 'name': self._param_name(other),
-                              'type': 'str', 'value': 'in this row', 'readonly': True, 'item_key': other.key,
-                              'plain_title': other.label} for other in others]}
+                              'type': SHOW_TOGGLE_TYPE, 'value': self.model.is_part_shown(other.key), 'part': True,
+                              'item_key': other.key, 'plain_title': other.label,
+                              'tip': self._part_tip(other)} for other in others]}
+
+    @staticmethod
+    def _part_tip(item: Item) -> str:
+        if item.instrument.describe(item.name).kind == 'readback':
+            return f'{item.key}: show it in this toolbar, with its Read, Grab and Show Graph'
+        return f'{item.key}: show it in this toolbar'
 
     def _row_title(self, item: Item) -> str:
         """A device row's line: its quantity, after the name given to the row if any"""
@@ -361,10 +395,47 @@ class InstrumentsPanel(ParameterManager):
             if param.value() != detail.value:
                 self._quietly(lambda param=param, value=detail.value: param.setValue(value))
 
+    def _describe(self, item: Item) -> None:
+        """Say what *item* is, in the columns of its line"""
+        description = item.instrument.describe(item.name)
+        color = create_color(KIND_COLORS.get(description.kind, ThemeColor.BLUE))
+        texts = {'Type': description.kind, 'Values': description.values, 'Unit': description.units}
+        for line in self._items[item.key].items:
+            try:
+                if line.treeWidget() is not self.tree:
+                    continue
+            except RuntimeError:  # a line of a former tree
+                continue
+            for name, column in COLUMNS.items():
+                text = texts[name]
+                line.setText(column, text if len(text) <= LONGEST_TEXT else f'{text[:LONGEST_TEXT - 1]}…')
+                line.setToolTip(column, '\n'.join(text for text in (texts[name], description.docs) if text))
+            line.setForeground(COLUMNS['Type'], QtGui.QBrush(color))
+
+    def _on_header_menu_requested(self, pos: QtCore.QPoint) -> None:
+        self.columns_menu().exec(self.tree.header().mapToGlobal(pos))
+
+    def columns_menu(self) -> QtWidgets.QMenu:
+        """The right-click menu of the header: the columns saying what a quantity is, each shown or hidden"""
+        menu = QtWidgets.QMenu(self.tree)
+        for name, column in COLUMNS.items():
+            action = menu.addAction(name)
+            action.setCheckable(True)
+            action.setChecked(not self.tree.isColumnHidden(column))
+            action.toggled.connect(partial(self.set_column_shown, name))
+        return menu
+
+    def set_column_shown(self, name: str, shown: bool) -> None:
+        """Show or hide the column *name* (one of :data:`COLUMNS`), here and the next times"""
+        self.tree.setColumnHidden(COLUMNS[name], not shown)
+        config[HIDDEN_COLUMNS] = [other for other, column in COLUMNS.items() if self.tree.isColumnHidden(column)]
+        config.save()
+
     def _update_item(self, item: Item) -> None:
         param = self._items.get(item.key)
         if param is None:
             return
+        self._describe(item)  # its range or unit may have changed
         if param.type() == 'led':
             self._quietly(lambda: param.setValue(item.status))
         else:
@@ -443,7 +514,10 @@ class InstrumentsPanel(ParameterManager):
             return
         key = param.opts.get('item_key')
         if key is not None and param.type() == SHOW_TOGGLE_TYPE:
-            self.model.set_in_use(key, param.value())
+            if param.opts.get('part', False):
+                self.model.set_part_shown(key, param.value())
+            else:
+                self.model.set_in_use(key, param.value())
         elif 'detail_path' in param.opts:  # one of an instrument's Details: its own to take
             instrument = self._instrument_holding(param)
             if instrument is not None:

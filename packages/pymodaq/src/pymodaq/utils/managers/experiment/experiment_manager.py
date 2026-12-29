@@ -727,6 +727,27 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         if entry is not None:
             set_row_name_in_entry(entry, head, name)
 
+    def set_device_part_shown(self, key: str, label: str, shown: bool):
+        """Write whether a part of a device's row is shown in the loaded experiment, as unsaved changes
+
+        Parameters
+        ----------
+        key : str
+            ``'device/quantity'``, the key of the quantity shown in another one's row
+        label : str
+            Its label
+        shown : bool
+            Whether it is
+        """
+        from pymodaq.utils.managers.experiment.devices import set_part_hidden_in_entry
+        from pymodaq.utils.managers.instruments.model import split_key
+        if self._loaded is None:
+            return
+        title, name = split_key(key)
+        entry = device_entry_of(self._loaded, title)
+        if entry is not None:
+            set_part_hidden_in_entry(entry, name, label, hidden=not shown)
+
     def set_device_quantity_setting(self, key: str, name: str, value):
         """Write a setting of a device row's quantity in the loaded experiment, as unsaved changes
 

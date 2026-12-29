@@ -235,6 +235,30 @@ def test_a_device_added_or_removed_is_written_in_the_loaded_experiment(qtbot, da
     assert dashboard.devices == []
 
 
+def test_a_part_hidden_in_a_row_is_kept_in_the_experiment(qtbot, dashboard, monkeypatch):
+    class Oven(Thermometer):
+        setpoint = control(units='K', lo=0, hi=400, readback=True)
+
+        def write(self, name, value):
+            pass
+
+    monkeypatch.setattr(discovery, 'get_device_names', lambda: ['oven'])
+    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'oven': Oven}[name])
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('oven')
+    manager.save_loaded()
+    dashboard.instruments_panel.item_param('oven/setpoint_readback').setValue(False)  # its eye
+    assert manager.has_unsaved_loaded()
+    manager.save_loaded()
+
+    load(qtbot, dashboard, LOADED)
+    assert not dashboard.instruments_model.is_part_shown('oven/setpoint_readback')
+    assert dashboard.instruments_panel.item_param('oven/setpoint_readback').value() is False
+    dashboard.instruments_model.set_part_shown('oven/setpoint_readback', True)
+    assert manager.has_unsaved_loaded()
+
+
 def test_a_device_added_shows_its_default_rows(qtbot, dashboard, monkeypatch):
     """Every measurement and continuous control, not the discrete controls: as an entry added in the Experiment
     Manager's window"""

@@ -201,6 +201,7 @@ class DeviceHost(QObject):
         model.instrument_removed.connect(self._on_instrument_removed)
         model.in_use_changed.connect(self._on_in_use_changed)
         model.quantities_changed.connect(self._on_quantities_changed)
+        model.part_shown_changed.connect(self._on_part_shown_changed)
         model.placement_changed.connect(self._on_placement_changed)
         model.row_name_changed.connect(self._on_row_name_changed)
         model.row_switched.connect(self._on_row_switched)
@@ -322,6 +323,9 @@ class DeviceHost(QObject):
                           caption=self.model.row_name(device.key(head)),
                           source=f'{title} / {quantity_label(device.quantities[head])}')
         row.set_grab_period(self.model.quantity_setting(device.key(head), 'wait_time'))
+        for part in row.channels[1:]:
+            if not self.model.is_part_shown(device.key(part)):
+                row.set_part_shown(part, False)
         row.settings_toggled.connect(lambda shown, device=device, head=head:
                                      self._show_quantity_settings(device, head, shown))
         row.source_clicked.connect(lambda key=device.key(head): self.source_clicked.emit(key))
@@ -332,6 +336,19 @@ class DeviceHost(QObject):
         # the source button's arrow: the quantities of the same device and role this row can show instead
         row.set_source_menu(lambda menu, device=device, head=head: self._fill_source_menu(device, head, menu))
         return row
+
+    def _on_part_shown_changed(self, key: str, shown: bool) -> None:
+        device = self._devices.get(self.model.item(key).instrument)
+        if device is None:
+            return
+        part = split_key(key)[1]
+        head = device.instrument.row_of(part)
+        row = device.rows.get(head)
+        if row is None:
+            return  # applied when the row is made
+        row.set_part_shown(part, shown)
+        rows = device.rows_block if device.placed[head] == Placement.DEVICE else self._common_rows[quantity_role(row)]
+        rows.realign()
 
     def _fill_source_menu(self, device: _Device, head: str, menu: QtWidgets.QMenu) -> None:
         menu.clear()
