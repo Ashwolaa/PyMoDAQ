@@ -198,6 +198,22 @@ def test_nothing_is_saved_over_the_loaded_one(bar, manager):
     assert len(bar.told) == 3 and manager.entry == SECOND
 
 
+def test_another_name_of_the_loaded_one_s_file_is_refused_too(bar, manager):
+    """'Foo' for 'foo' where the file system ignores the case (Windows)"""
+    manager.entry_path_from_name(NEW).symlink_to(manager.entry_path_from_name(FIRST))
+    load(manager, FIRST)
+    manager.tell = bar.told.append
+    before = manager.entry_path_from_name(FIRST).read_bytes()
+    bar.selector.setCurrentText(SECOND)
+    assert manager.save_as(NEW, bypass_dialog=True) is False
+    assert manager.entry_path_from_name(FIRST).read_bytes() == before and len(bar.told) == 1
+
+    bar.selector.setCurrentText(FIRST)
+    init_of(manager.loaded).setValue(False)
+    assert manager.save_as(NEW, bypass_dialog=True)  # the loaded one itself: a save
+    assert manager.loaded_name == FIRST and not manager.has_unsaved_loaded()
+
+
 def test_a_name_taken_is_refused(bar, manager):
     load(manager, FIRST)
     manager.ask_name = lambda: SECOND

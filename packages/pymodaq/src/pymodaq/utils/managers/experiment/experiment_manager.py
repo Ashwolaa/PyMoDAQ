@@ -233,7 +233,8 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             xml_elt.remove(devices)
         ioxml.element_to_xml_file(xml_elt, entry_path)
         if (settings is self._loaded and self._loaded_name is not None
-                and Path(entry_path) == self.entry_path_from_name(self._loaded_name)):
+                and Path(entry_path).parent == self.get_entry_folder()
+                and self._is_loaded_name(Path(entry_path).stem)):
             self._saved = Path(entry_path).read_bytes()  # saved from the window too: the same tree
             self.loaded_changed.emit()
 
@@ -471,6 +472,10 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         """Whether the selected experiment is the loaded one"""
         return self._loaded is not None and self.entry == self._loaded_name
 
+    def _is_loaded_name(self, name: str) -> bool:
+        """Whether *name* is the loaded experiment's, or names its file ('foo' for 'Foo' on Windows)"""
+        return self._loaded is not None and self._loaded_name is not None and self._is_same_file(name, self._loaded_name)
+
     def has_unsaved_shown(self) -> bool:
         """Whether the experiment shown in the window was edited there and not saved (not the loaded one, whose changes
         are the Dashboard's: see :meth:`has_unsaved_loaded`)"""
@@ -531,8 +536,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
 
     def save_check(self, entry: str = None, bypass_dialog=False) -> bool:
         """As the base class, but no other experiment is saved over the loaded one"""
-        if (entry is not None and self._loaded is not None and entry == self._loaded_name
-                and self._settings is not self._loaded):
+        if entry is not None and self._settings is not self._loaded and self._is_loaded_name(entry):
             self.tell(f'{entry} is loaded in the Dashboard: choose another name')
             return False
         return super().save_check(entry, bypass_dialog=bypass_dialog)
@@ -554,7 +558,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
     def delete_entry(self, entry: str = None, bypass_dialog=False):
         """As the base class, but never the loaded experiment"""
         name = self.entry if entry is None else entry
-        if self._loaded is not None and name == self._loaded_name:
+        if self._is_loaded_name(name):
             self.tell(f'{name} is loaded in the Dashboard: load another one before deleting it')
             return
         super().delete_entry(entry, bypass_dialog=bypass_dialog)
@@ -946,20 +950,41 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         self.deleted_entry.connect(self.remove_experiment_related_files)
 
     def set_related_files(self, entry: str, source: str | None) -> None:
-        self.remove_experiment_related_files(entry)
-        if source is not None:
+        if source is None:
+            self.remove_experiment_related_files(entry)
+            return
+        try:
             self.copy_experiment_related_files(source, entry)
+        except OSError as error:
+            logger.exception(f'What goes with the experiment {source} (states, ROIs...) could not be copied for '
+                             f'{entry}: {error}')
 
     @staticmethod
     def copy_experiment_related_files(source: str, target: str):
         """Copy the entries of the other managers (and the dock layout) attached to the experiment *source* for the
-        experiment *target*"""
-        for folder in (get_set_state_path, get_set_overshoot_path):
-            shutil.copytree(folder(source), folder(target), dirs_exist_ok=True)
-        for folder, extension in ((get_set_roi_manager_path(), '.rois'), (get_set_layout_path(), '.dock'),
-                                  (get_set_remote_path(), '')):
-            if (file := folder.joinpath(source + extension)).is_file():
-                shutil.copy2(file, folder.joinpath(target + extension))
+        experiment *target*, in place of its own
+
+        All is copied aside first: when it fails, *target* keeps what it had.
+        """
+        with tempfile.TemporaryDirectory() as aside:
+            folders = []
+            for index, folder in enumerate((get_set_state_path, get_set_overshoot_path)):
+                copy = Path(aside).joinpath(str(index))
+                shutil.copytree(folder(source), copy)
+                folders.append((copy, folder))
+            files = []
+            for folder, extension in ((get_set_roi_manager_path(), '.rois'), (get_set_layout_path(), '.dock'),
+                                      (get_set_remote_path(), '')):
+                if (file := folder.joinpath(source + extension)).is_file():
+                    copy = Path(aside).joinpath(f'file{extension}')
+                    shutil.copy2(file, copy)
+                    files.append((copy, folder.joinpath(target + extension)))
+
+            ExperimentManager.remove_experiment_related_files(target)
+            for copy, folder in folders:
+                shutil.copytree(copy, folder(target), dirs_exist_ok=True)
+            for copy, file in files:
+                shutil.copy2(copy, file)
 
     @staticmethod
     def remove_experiment_related_files(experiment_name: str):
