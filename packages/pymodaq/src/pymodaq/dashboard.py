@@ -271,6 +271,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
             group.add_entry(key, action, f'experiment_{key}')
         self.set_action_group_submenu('show_instruments', 'load', self.experiment_bar.load_list_menu)
         self.experiment_manager.loaded_changed.connect(self.show_loaded_experiment)
+        self.experiment_manager.loaded_renamed.connect(self._loaded_experiment_renamed)
         self.show_loaded_experiment()
         self.state_manager = StateManager(dashboard=self)
         # the Experiment dock shows, edits and loads the experiment: the Experiment Manager window (in the Launcher)
@@ -673,6 +674,12 @@ class DashBoard(CustomApp, LECOComponentMixin):
         text = self.experiment_bar.loaded_label.text()
         self.get_action('show_instruments').setText(text)
         self.mainwindow.setWindowTitle(f'PyMoDAQ Dashboard: {text}')
+
+    def _loaded_experiment_renamed(self, _former: str, name: str) -> None:
+        """The loaded experiment was saved under another name: what is stored by experiment follows. Not
+        :meth:`do_things_after_experiment_set`, which applies its state again: it could move actuators."""
+        self.title = name
+        self.roi_manager.follow_experiment(name)
 
     def _place_notes_dock(self):
         """Put the Notes back on the far left of the dock area, if they are open (the docks were just moved)"""

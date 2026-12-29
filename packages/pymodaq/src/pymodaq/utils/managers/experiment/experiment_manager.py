@@ -144,6 +144,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
     """
 
     loaded_changed = QtCore.Signal()  # the loaded experiment was replaced, changed or saved
+    loaded_renamed = QtCore.Signal(str, str)  # (former name, new one): saved under another name, nothing reloaded
     selected_changed = QtCore.Signal()  # another experiment was selected, or the selected one edited in the window
 
     # class defaults: the base class's __init__ already selects an entry (see _update_entry)
@@ -278,6 +279,8 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         if settings is not None:
             ensure_device_group(settings)
             settings.sigTreeStateChanged.connect(self._emit_loaded_changed)
+            if self.is_loaded_selected and self._settings is not settings:  # selected again while it was loading
+                self.settings = settings  # one tree, not a second one read from its file
         self.loaded_changed.emit()
 
     def set_settings(self, settings) -> None:
@@ -526,11 +529,27 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         if self._shown_entry is None:  # no name given: the selected one is shown again, not the new empty tree
             self.update_entry(shown)
 
-    def copy_entry(self, entry: str = None, bypass_dialog=False):
-        shown, self._shown_entry = self._shown_entry, None  # its edits go in the copy: not lost, nothing to ask
-        super().copy_entry(entry, bypass_dialog=bypass_dialog)
-        if self._shown_entry is None:
-            self._shown_entry = shown
+    def save_check(self, entry: str = None, bypass_dialog=False) -> bool:
+        """As the base class, but no other experiment is saved over the loaded one"""
+        if (entry is not None and self._loaded is not None and entry == self._loaded_name
+                and self._settings is not self._loaded):
+            self.tell(f'{entry} is loaded in the Dashboard: choose another name')
+            return False
+        return super().save_check(entry, bypass_dialog=bypass_dialog)
+
+    def _add_entry(self, entry: str, source: str | None, select: bool) -> None:
+        """As the base class. The loaded experiment saved as *entry* is that one from now on: the Dashboard keeps its
+        instruments as they are, under the new name (see :attr:`loaded_renamed`)"""
+        renamed = select and source is not None and self._loaded is not None and self._settings is self._loaded
+        if renamed:
+            self._loaded_name = self._applied_entry_name = entry
+            self._saved = self.entry_path_from_name(entry).read_bytes()
+        elif select:
+            self._shown_entry = None  # its edits are in the new one: not lost, nothing to ask
+        super()._add_entry(entry, source, select)
+        if renamed:
+            self.loaded_changed.emit()
+            self.loaded_renamed.emit(source, entry)
 
     def delete_entry(self, entry: str = None, bypass_dialog=False):
         """As the base class, but never the loaded experiment"""

@@ -8,7 +8,7 @@ import qt_themes
 import pymodaq.dashboard as dashboard_module
 import pymodaq.utils.managers.experiment.experiment_manager as experiment_manager_module
 from pymodaq.dashboard import create_load_dashboard
-from pymodaq.utils.config import get_set_experiment_path
+from pymodaq.utils.config import get_set_experiment_path, get_set_state_path
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.device import Device
@@ -447,6 +447,28 @@ def test_quitting_asks_about_unsaved_changes(qtbot, dashboard, thermometer, answ
     assert dashboard.quit_fun() is False
     assert asked == [(LOADED, 'quitting')]
     answer('discard')  # the fixture's teardown quits
+
+
+def test_the_loaded_experiment_saved_as_another_keeps_the_dashboard_as_it_is(qtbot, dashboard, thermometer,
+                                                                             monkeypatch):
+    manager, new = dashboard.experiment_manager, f'{LOADED}_as'
+    load(qtbot, dashboard, LOADED)
+    get_set_state_path(LOADED).joinpath('mine.state').write_bytes(
+        get_set_state_path(LOADED).joinpath('default.state').read_bytes())
+    modules = list(dashboard.modules_manager.modules_all)
+    applied = []
+    monkeypatch.setattr(dashboard.state_manager, 'execute_entry', lambda *args, **kwargs: applied.append(args))
+    try:
+        assert manager.save_as(new, bypass_dialog=True)
+        qtbot.wait(200)
+        assert applied == []  # its state is not applied again: it could move actuators
+        assert dashboard.loaded_name == new and dashboard.modules_manager.modules_all == modules
+        assert new in dashboard.mainwindow.windowTitle()
+        assert dashboard.state_manager.experiment_filename == new and 'mine' in dashboard.state_manager.entries
+        assert dashboard.roi_manager.entry == new
+    finally:
+        manager.entry_path_from_name(new).unlink(missing_ok=True)
+        manager.remove_experiment_related_files(new)
 
 
 def test_quitting_asks_about_an_experiment_edited_in_the_window(qtbot, dashboard, thermometer, answer):
