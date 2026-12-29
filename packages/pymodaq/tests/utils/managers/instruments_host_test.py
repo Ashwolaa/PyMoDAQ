@@ -886,6 +886,24 @@ def test_legacy_modules_appear_in_the_panel(dashboard, qtbot):
                                  group_legacy_modules(dashboard.modules_manager.modules_all)}
 
 
+@pytest.mark.parametrize('kind', ['move', 'viewer'])
+def test_the_ini_of_a_legacy_module_follows_it_opened_and_closed(dashboard, qtbot, kind):
+    """The panel's Ini. button shows whether the module is open: a DAQ_Viewer closed from the panel left it checked"""
+    dashboard.experiment_manager.execute_entry()  # the default experiment's legacy modules
+    qtbot.waitUntil(lambda: dashboard.experiment_manager.entry_applied, timeout=20000)
+    role = Role.CONTROL if kind == 'move' else Role.MEASUREMENT
+    instrument = next(instrument for instrument in dashboard.instruments_model.legacy
+                      if instrument.items[0].role == role)
+    instrument.initialize(False)
+    qtbot.waitUntil(lambda: not instrument.initialized, timeout=5000)
+    group = dashboard.instruments_panel.instrument_param(instrument)
+    for opened in (True, False, True):
+        instrument.initialize(opened)
+        qtbot.waitUntil(lambda: instrument.initialized == opened, timeout=5000)
+        qtbot.wait(100)  # what the module announces next
+        assert group.opts['initialized'] == opened
+
+
 def test_the_dashboard_tools_skip_device_quantities(dashboard, qtbot):
     """The ROI and state managers walk every module of the Dashboard: a device's quantities have neither viewers
     nor settings of their own, they are left out until those tools are ported"""
