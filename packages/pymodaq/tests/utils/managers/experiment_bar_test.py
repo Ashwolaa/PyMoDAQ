@@ -15,6 +15,8 @@ from pymodaq.utils.config import get_set_experiment_path
 from pymodaq.utils.managers.experiment.devices import DEVICE_GROUP
 from pymodaq.utils.managers.experiment.experiment_bar import ExperimentBar
 from pymodaq.utils.managers.experiment.experiment_manager import EntryState, ExperimentManager
+from pymodaq.utils.managers.experiment.experiment_preview import experiment_summary
+from pymodaq.utils.managers.modules.utils import ModuleType
 
 # one name per process: test workers running in parallel share the experiment folder
 FIRST = f'experiment_bar_test_first_{os.getpid()}'
@@ -243,3 +245,100 @@ def test_the_load_list_loads_the_one_chosen_and_selects_it(bar, manager):
     next(action for action in menu.actions() if action.text() == SECOND).trigger()
     assert manager.entry == SECOND
     assert manager.executed == [(manager.entry_path_from_name(SECOND), {})]
+
+
+# ── What the selected experiment would load, and its edition ─────────────────
+
+def lines_of(preview):
+    """The texts of the preview's lines, a device's rows after it"""
+    lines = []
+    for index in range(preview.tree.topLevelItemCount()):
+        item = preview.tree.topLevelItem(index)
+        lines.append([item.text(column) for column in range(4)])
+        lines += [item.child(row).text(0) for row in range(item.childCount())]
+    return lines
+
+
+def test_the_selected_experiment_shows_what_it_would_load(bar, manager):
+    assert not bar.preview.isHidden()
+    assert lines_of(bar.preview) == [['probe_00', 'probe', '0', 'opened'], 'Rows: Power, Current']
+    bar.selector.setCurrentText(SECOND)
+    assert 'is empty' in bar.preview.heading.text() and lines_of(bar.preview) == []
+
+
+def test_the_loaded_experiment_has_no_preview(bar, manager):
+    load(manager, FIRST)
+    assert bar.preview.isHidden()
+    bar.selector.setCurrentText(SECOND)
+    assert not bar.preview.isHidden() and SECOND in bar.preview.heading.text()
+    bar.selector.setCurrentText(FIRST)
+    assert bar.preview.isHidden()
+
+
+def test_the_preview_follows_an_edit_in_the_window(bar, manager):
+    [entry] = manager.settings.child(DEVICE_GROUP).children()
+    entry.child('quantities', 'power').setValue(False)
+    entry.child('info', 'init').setValue(False)
+    assert lines_of(bar.preview) == [['probe_00', 'probe', '0', 'left closed'], 'Rows: Current']
+
+
+def test_a_plugin_not_installed_is_told(bar, manager, monkeypatch):
+    monkeypatch.setattr(discovery, 'get_device_names', lambda: [])
+    bar.refresh()
+    assert lines_of(bar.preview)[0][3] == 'plugin not installed'
+    assert '1 with a problem' in bar.preview.heading.text()
+
+
+def test_legacy_modules_a_master_then_its_slaves(manager):
+    settings = manager._empty_experiment()
+    for name, status, number in (('Theta', 'Slave', 7), ('Other', 'Master', 3), ('Xaxis', 'Master', 7),
+                                 ('Lost', 'Slave', 9)):
+        settings.child(ModuleType.Actuator.value).addNew(('Mock', 'Mock'))
+        entry = settings.child(ModuleType.Actuator.value).children()[-1]
+        entry.child('name').setValue(name)
+        entry.child('controller', 'controller_status').setValue(status)
+        entry.child('controller', 'controller_ID').setValue(number)
+    entry.child('info', 'type').setValue('Gone')
+    summary = experiment_summary(settings)
+    assert [(module.title, module.slave, module.master) for module in summary] == [
+        ('Other', False, None), ('Xaxis', False, None), ('Theta', True, 'Xaxis'), ('Lost', True, None)]
+    assert [module.problem for module in summary] == ['', '', '', 'plugin not installed']
+    assert summary[0].plugin == 'DAQ_Move / Mock'
+
+
+def test_an_entry_that_cannot_be_read_is_listed(manager):
+    settings = manager._empty_experiment()
+    settings.child(ModuleType.Detector.value).addChild({'title': 'Broken', 'name': 'det00', 'type': 'group'})
+    [broken] = experiment_summary(settings)
+    assert (broken.title, broken.problem) == ('Broken', 'cannot be read')
+
+
+def test_edit_opens_the_window_on_the_selected_one_not_loaded(bar, manager):
+    bar.edit_action.trigger()
+    assert manager.mainwindow.isVisible() and manager.settings_tree.isEnabled()
+    load(manager, FIRST)  # edited in the dock from now on
+    assert not bar.edit_action.isEnabled() and not manager.settings_tree.isEnabled()
+    bar.selector.setCurrentText(SECOND)
+    assert bar.edit_action.isEnabled() and manager.settings_tree.isEnabled()
+
+
+@pytest.mark.parametrize('answer, loaded, in_file', [('save', True, False), ('discard', True, True),
+                                                     ('cancel', False, True)])
+def test_loading_an_experiment_edited_in_the_window_asks_first(manager, monkeypatch, answer, loaded, in_file):
+    """Its file is what is loaded: the edits not saved were lost without a word"""
+    del manager.execute_entry  # the real one
+    asked, executed = [], []
+    monkeypatch.setattr(manager, 'ask_unsaved_loaded', lambda name, action: asked.append(name) or answer)
+    monkeypatch.setattr(manager, 'can_execute_entry', lambda: True)
+    monkeypatch.setattr(manager, '_execute_entry', lambda path, **kwargs: executed.append(kwargs['asked']) or True)
+    path = manager.entry_path_from_name(FIRST)
+
+    manager.settings.child(DEVICE_GROUP).children()[0].child('info', 'init').setValue(False)
+    manager.execute_entry(path)
+    assert asked == [FIRST]
+    assert executed == ([True] if loaded else [])  # one question, not two
+    assert manager.create_parameter(path).child(DEVICE_GROUP).children()[0]['info', 'init'] == in_file
+
+    if loaded:
+        manager.execute_entry(path)  # nothing edited since: no question
+        assert asked == [FIRST]

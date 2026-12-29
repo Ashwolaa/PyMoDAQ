@@ -7,8 +7,12 @@ Two experiments, kept apart:
   (from its file);
 - the **selected** one, in the selector: the experiment manager's own selection (the same as in its window).
   Selecting changes nothing until **Load**, whose arrow offers **Load without opening** (its instruments left
-  closed). Its menu: **New** (an empty experiment, selected), **Copy** (of the selected one) and **Delete** (the
-  selected one, never the loaded one).
+  closed). Its menu: **New** (an empty experiment, selected), **Edit** (the selected one, in the manager's window),
+  **Copy** (of the selected one) and **Delete** (the selected one, never the loaded one). While it is not the loaded
+  one, :attr:`ExperimentBar.preview` shows what it would load.
+
+Each experiment is edited in one place: the loaded one in the dock (the window shows it, its tree disabled), any
+other in the window.
 
 The buttons meaning the same as in the manager's window look the same (Load is its Execute). The lists are
 painted by the manager (see :meth:`ExperimentManager.entry_state`). A loading asks about unsaved changes first (see
@@ -22,6 +26,7 @@ from pymodaq_gui.managers.manager_base import ManagerActions
 from pymodaq_gui.utils.styling import create_icon
 
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
+from pymodaq.utils.managers.experiment.experiment_preview import ExperimentPreview
 
 __all__ = ['ExperimentBar']
 
@@ -38,7 +43,8 @@ def _tell(text: str) -> None:
 
 
 class ExperimentBar(QtCore.QObject):
-    """The loaded experiment and the selected one, as a toolbar (:attr:`toolbar`) for the Experiment dock
+    """The loaded experiment and the selected one, as a toolbar (:attr:`toolbar`) for the Experiment dock, and what the
+    selected one would load (:attr:`preview`)
 
     Parameters
     ----------
@@ -87,12 +93,13 @@ class ExperimentBar(QtCore.QObject):
 
         self.menu = QtWidgets.QMenu(self.toolbar)
         self.new_action = self.menu.addAction(icon(ManagerActions.NEW), 'New...')
+        self.edit_action = self.menu.addAction(icon(ManagerActions.OPEN), 'Edit...')
         self.copy_action = self.menu.addAction(icon(ManagerActions.COPY), 'Copy...')
         self.delete_action = self.menu.addAction(icon(ManagerActions.DELETE), 'Delete')
         menu_button = QtWidgets.QToolButton()
         menu_button.setText('More')
         menu_button.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextOnly)
-        menu_button.setToolTip('New, Copy or Delete an experiment')
+        menu_button.setToolTip('New, Edit, Copy or Delete an experiment')
         menu_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
         menu_button.setMenu(self.menu)
         self.toolbar.addWidget(menu_button)
@@ -102,15 +109,20 @@ class ExperimentBar(QtCore.QObject):
         self.load_list_menu.setIcon(icon(ManagerActions.EXECUTE))
         self.load_list_menu.aboutToShow.connect(self._fill_load_list)
 
+        self.preview = ExperimentPreview()
+
         self.save_action.triggered.connect(lambda: manager.save_loaded())
         self.load_action.triggered.connect(lambda: manager.execute_entry(manager.entry_path_from_name(manager.entry)))
         self.load_closed_action.triggered.connect(lambda: manager.execute_entry(
             manager.entry_path_from_name(manager.entry), open_instruments=False))
         self.reload_action.triggered.connect(self._reload)
         self.new_action.triggered.connect(lambda: self._make(manager.create_entry))
+        self.edit_action.triggered.connect(lambda: manager.force_show(True))
         self.copy_action.triggered.connect(lambda: self._make(manager.copy_entry))
         self.delete_action.triggered.connect(self._delete)
         manager.loaded_changed.connect(self.refresh)
+        manager.selected_changed.connect(self._refresh_selected)
+        manager.updated_entry.connect(self._refresh_selected)
         self.refresh()
 
     def refresh(self, *_args) -> None:
@@ -125,6 +137,19 @@ class ExperimentBar(QtCore.QObject):
         self.loaded_label.setText(text)
         self.save_action.setEnabled(manager.has_unsaved_loaded())
         self.reload_action.setEnabled(manager.loaded_name is not None)
+        self._refresh_selected()
+
+    def _refresh_selected(self, *_args) -> None:
+        """Show what the selected experiment would load, unless it is the loaded one: the dock shows that one"""
+        manager = self.manager
+        loaded = manager.is_loaded_selected
+        self.edit_action.setEnabled(not loaded)
+        manager.settings_tree.setEnabled(not loaded)
+        manager.settings_tree.setToolTip('Loaded in the Dashboard: edit it in its Experiment dock' if loaded else '')
+        shown = not loaded and manager.settings is not None
+        if shown:
+            self.preview.show_experiment(manager.entry, manager.settings)
+        self.preview.setVisible(shown)
 
     def _fill_load_list(self) -> None:
         self.load_list_menu.clear()

@@ -262,7 +262,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         layout = self.instruments_panel.widget.layout()
         layout.insertWidget(0, self._dock_heading('Experiment'))
         layout.insertWidget(1, self.experiment_bar.toolbar)
-        layout.insertWidget(2, self._dock_heading('Instruments'))
+        layout.insertWidget(2, self.experiment_bar.preview)
+        layout.insertWidget(3, self._dock_heading('Instruments'))
         # the Experiment button's arrow: the experiment's own actions (adding is the dock's)
         group = self.get_action_group('show_instruments')
         for key, action in (('save', self.experiment_bar.save_action), ('reload', self.experiment_bar.reload_action),

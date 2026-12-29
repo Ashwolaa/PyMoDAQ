@@ -140,6 +140,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
     """
 
     loaded_changed = QtCore.Signal()  # the loaded experiment was replaced, changed or saved
+    selected_changed = QtCore.Signal()  # another experiment was selected, or the selected one edited in the window
 
     # class defaults: the base class's __init__ already selects an entry (see _update_entry)
     _loaded: Parameter | None = None
@@ -278,13 +279,17 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         self._set_settings(settings)
         if self._watched is not None:
             try:
-                self._watched.sigTreeStateChanged.disconnect(self._paint_entries)
+                self._watched.sigTreeStateChanged.disconnect(self._on_selected_edited)
             except (TypeError, RuntimeError):
                 pass
         self._watched = self._settings if self._settings is not self._loaded else None
         if self._watched is not None:  # the loaded one is painted through loaded_changed
-            self._watched.sigTreeStateChanged.connect(self._paint_entries)
+            self._watched.sigTreeStateChanged.connect(self._on_selected_edited)
+        self._on_selected_edited()
+
+    def _on_selected_edited(self, *_args) -> None:
         self._paint_entries()
+        self.selected_changed.emit()
 
     def _set_settings(self, settings) -> None:
         if settings is None or settings is not self._loaded:
@@ -451,6 +456,30 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             self.entries_sync.append_to_list('items', name)
             self.update_action_list()
         return True
+
+    @property
+    def is_loaded_selected(self) -> bool:
+        """Whether the selected experiment is the loaded one"""
+        return self._loaded is not None and self.entry == self._loaded_name
+
+    def has_unsaved_selected(self) -> bool:
+        """Whether the selected experiment, not the loaded one, was edited in the window and not saved"""
+        return (not self.is_loaded_selected and self._settings is not None and self.entry_filepath.is_file()
+                and self.entry_state(self.entry) is not None)
+
+    def _settle_unsaved_selected(self, entry_path: Path, interactive: bool) -> str:
+        """The unsaved edits of the experiment about to be loaded, which reads its file: asked as for the loaded one
+        (see :meth:`settle_unsaved_loaded`, and its answers)"""
+        if Path(entry_path) != self.entry_filepath or not self.has_unsaved_selected():
+            return 'none'
+        if not interactive:
+            logger.warning(f'The unsaved edits of the experiment {self.entry} were discarded (loading it)')
+            return 'discarded'
+        answer = self.ask_unsaved_loaded(self.entry, 'loading it')
+        if answer == 'save':
+            self.save_entries(self.entry_filepath)
+            return 'saved'
+        return 'discarded' if answer == 'discard' else 'cancel'
 
     def settle_unsaved_loaded(self, action: str, interactive: bool = True) -> str:
         """What to do with the unsaved changes of the loaded experiment before *action* (a loading, quitting)
@@ -776,10 +805,13 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         settled = self.settle_unsaved_loaded(f'loading {Path(entry_path).stem}', interactive=interactive)
         if settled == 'cancel':
             return
+        edited = self._settle_unsaved_selected(entry_path, interactive) if reload else 'none'
+        if edited == 'cancel':
+            return
         self._reading_file = reload
         try:
             super()._execute_from_path(entry_path, reload, interactive=interactive,
-                                       asked=settled in ('saved', 'discarded') and interactive, **kwargs)
+                                       asked=(settled, edited) != ('none', 'none') and interactive, **kwargs)
         finally:
             self._reading_file = False
 
