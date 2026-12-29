@@ -534,26 +534,27 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         if self._shown_entry is None:  # no name given: the selected one is shown again, not the new empty tree
             self.update_entry(shown)
 
-    def save_check(self, entry: str = None, bypass_dialog=False) -> bool:
+    def _confirm_overwrite(self, entry_path: Path, bypass_dialog: bool) -> bool:
         """As the base class, but no other experiment is saved over the loaded one"""
-        if entry is not None and self._settings is not self._loaded and self._is_loaded_name(entry):
-            self.tell(f'{entry} is loaded in the Dashboard: choose another name')
+        if self._settings is not self._loaded and self._is_loaded_name(entry_path.stem):
+            self.tell(f'{entry_path.stem} is loaded in the Dashboard: choose another name')
             return False
-        return super().save_check(entry, bypass_dialog=bypass_dialog)
+        return super()._confirm_overwrite(entry_path, bypass_dialog)
 
-    def _add_entry(self, entry: str, source: str | None, select: bool) -> None:
+    def _add_entry(self, entry: str, select: bool) -> None:
         """As the base class. The loaded experiment saved as *entry* is that one from now on: the Dashboard keeps its
         instruments as they are, under the new name (see :attr:`loaded_renamed`)"""
-        renamed = select and source is not None and self._loaded is not None and self._settings is self._loaded
+        renamed = select and self._loaded is not None and self._settings is self._loaded  # not a new one: another tree
+        former = self._loaded_name
         if renamed:
             self._loaded_name = self._applied_entry_name = entry
             self._saved = self.entry_path_from_name(entry).read_bytes()
         elif select:
             self._shown_entry = None  # its edits are in the new one: not lost, nothing to ask
-        super()._add_entry(entry, source, select)
+        super()._add_entry(entry, select)
         if renamed:
             self.loaded_changed.emit()
-            self.loaded_renamed.emit(source, entry)
+            self.loaded_renamed.emit(former, entry)
 
     def delete_entry(self, entry: str = None, bypass_dialog=False):
         """As the base class, but never the loaded experiment"""
