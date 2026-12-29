@@ -108,6 +108,33 @@ class Detail:
     options: dict = field(default_factory=dict)  # limits, min, max, suffix...: as the parameter takes them
 
 
+@dataclass(frozen=True)
+class Description:
+    """What an item is, in words: the panel's columns"""
+
+    kind: str  # 'control', 'measurement', 'readback', or a legacy module's 'actuator', 'detector'
+    values: str = ''  # its range, its allowed values or the shape of its data
+    units: str = ''
+    docs: str = ''
+
+
+def _values_text(quantity) -> str:
+    """The allowed values of a quantity, its range, or the shape of its data"""
+    if quantity.values:
+        return ', '.join(str(value) for value in quantity.values)
+    if quantity.lo is not None and quantity.hi is not None:
+        return f'{quantity.lo:g} to {quantity.hi:g}'
+    if quantity.lo is not None:
+        return f'from {quantity.lo:g}'
+    if quantity.hi is not None:
+        return f'up to {quantity.hi:g}'
+    if tuple(quantity.shape) == (1,):
+        return ''
+    sizes = [str(size) if size is not None else '?' for size in quantity.shape]
+    points = f'{sizes[0]} points' if len(sizes) == 1 else ' × '.join(sizes)
+    return f'{len(sizes)}D' if set(sizes) == {'?'} else f'{len(sizes)}D, {points}'
+
+
 @dataclass(eq=False)
 class Item:
     """One child of an instrument: a quantity of a device, or a module of a legacy controller"""
@@ -169,6 +196,13 @@ class Instrument(QObject):
         """The quantity heading the row *name* is shown in: its own, its control's for a readback, its target's
         for a merged control"""
         return self._row_of[name]
+
+    def describe(self, name: str) -> Description:
+        """What the item *name* is: its role at least"""
+        return Description('control' if self.item_named(name).role == Role.CONTROL else 'measurement')
+
+    def item_named(self, name: str) -> Item:
+        return next(item for item in self.items if item.name == name)
 
     def in_a_row(self, name: str) -> bool:
         return name in self._row_of
@@ -276,6 +310,7 @@ class DeviceInstrument(Instrument):
         self.pending_setting_quantities: dict[str, str] = dict(pending_setting_quantities or {})
         self._build_items()
         self._connect(controller.quantities_changed, self._on_quantities_changed)
+        self._connect(controller.quantity_updated, self._on_quantity_updated)
 
         self._connect(controller.device_status, self._on_status)
         self._connect(controller.device_error, self._on_device_error)
@@ -300,6 +335,18 @@ class DeviceInstrument(Instrument):
                            label=quantity_label(quantity), role=quantity_role(quantity), instrument=self,
                            tickable=quantity.name in self._channels)
                       for quantity in caps.quantities]
+
+    def describe(self, name: str) -> Description:
+        quantity = self.controller.quantity(name)
+        if quantity.access is not Access.MEASUREMENT:
+            kind = 'control'
+        else:  # shown in another one's row: the readback of its control
+            kind = 'measurement' if self._row_of.get(name, name) == name else 'readback'
+        return Description(kind, _values_text(quantity), str(quantity.units), quantity.docs)
+
+    def _on_quantity_updated(self, name: str) -> None:
+        """The setting backing it got another range or unit"""
+        self.item_changed.emit(self.item(quantity_key(self.title, name)))
 
     def _on_quantities_changed(self, _added: list, _removed: list) -> None:
         """A settings entry made a quantity, or no longer (see Controller.add_setting_quantity): its rows and items
@@ -492,6 +539,9 @@ class LegacyInstrument(Instrument):
 
     accepts_slaves = True
 
+    def describe(self, name: str) -> Description:
+        return Description('actuator' if self.item_named(name).role == Role.CONTROL else 'detector')
+
     @property
     def master(self):
         return self.modules[0]
@@ -639,6 +689,7 @@ class InstrumentsModel(QObject):
     placement_changed = Signal(str, str)  # (row key, Placement)
     row_name_changed = Signal(str, str)  # (row key, its name as given: '' for its default one)
     legacy_detail_changed = Signal(str, object, object)  # (module title, path in its entry, value): see set_legacy_detail
+    part_shown_changed = Signal(str, bool)  # (quantity key, shown): a part of a row, see set_part_shown
     quantity_setting_changed = Signal(str, str, object)  # (row key, setting, value set: None for its default)
     row_switched = Signal(str, str)  # (old row key, new row key): a row now shows another quantity, see switch_row
     open_at_load_changed = Signal(str, bool)  # (device title, open at load)
@@ -649,6 +700,7 @@ class InstrumentsModel(QObject):
         self.instruments: list[Instrument] = []
         self._in_use: dict[str, bool] = {}
         self._placement: dict[str, Placement] = {}
+        self._hidden_parts: set[str] = set()  # the keys of the parts of rows not shown (see set_part_shown)
         self._names: dict[str, str] = {}  # the names given to device rows, by row key (see set_row_name)
         self._quantity_settings: dict[str, dict[str, object]] = {}  # the settings set, by row key, then by name
         self._status_slots: dict[Instrument, Callable[[], None]] = {}  # undone on remove
@@ -686,11 +738,13 @@ class InstrumentsModel(QObject):
         return title in [instrument.title for instrument in self.instruments]
 
     def add(self, instrument: Instrument, in_use: Iterable[str] = (), names: dict[str, str] | None = None,
-            quantity_settings: dict[str, dict[str, object]] | None = None) -> Instrument:
+            quantity_settings: dict[str, dict[str, object]] | None = None,
+            hidden_parts: Iterable[str] = ()) -> Instrument:
         """Add *instrument*; for a device, *in_use* holds the names of its rows in use (others are ignored),
         *names* the names given to its rows, by the quantity heading each (see :meth:`set_row_name`; one already
         taken is dropped, with a warning), and *quantity_settings* their settings set, by the same (see
-        :meth:`set_quantity_setting`; an unknown one is dropped, with a warning)"""
+        :meth:`set_quantity_setting`; an unknown one is dropped, with a warning). *hidden_parts* names the quantities
+        not shown in the row holding them (see :meth:`set_part_shown`; others are ignored)"""
         if self.has_title(instrument.title):
             raise ValueError(f'An instrument is already titled {instrument.title!r}')
         self.instruments.append(instrument)
@@ -701,6 +755,8 @@ class InstrumentsModel(QObject):
                     self._in_use[item.key] = item.name in in_use
             for head in instrument.row_heads:
                 self._placement[quantity_key(instrument.title, head)] = Placement.COMMON
+            self._hidden_parts |= {quantity_key(instrument.title, name) for name in hidden_parts
+                                   if self._is_part(instrument, name)}
             for head, name in (names or {}).items():
                 key = quantity_key(instrument.title, head)
                 if key not in self._placement or not name:
@@ -741,6 +797,7 @@ class InstrumentsModel(QObject):
             self._placement.pop(item.key, None)
             self._names.pop(item.key, None)
             self._quantity_settings.pop(item.key, None)
+            self._hidden_parts.discard(item.key)
         self.instrument_removed.emit(instrument)
         instrument.status_changed.disconnect(self._status_slots.pop(instrument))
         instrument.quantities_changed.disconnect(self._quantities_slots.pop(instrument))
@@ -803,6 +860,7 @@ class InstrumentsModel(QObject):
         for key in removed_keys:
             for state in (self._in_use, self._placement, self._names, self._quantity_settings):
                 state.pop(key, None)
+            self._hidden_parts.discard(key)
         for key in added_keys:
             self.set_in_use(key, True)
 
@@ -814,6 +872,32 @@ class InstrumentsModel(QObject):
         if self._in_use.get(key) != used:
             self._in_use[key] = used
             self.in_use_changed.emit(key, used)
+
+    # ── Parts of a row ───────────────────────────────────────────────────────
+
+    @staticmethod
+    def _is_part(instrument: Instrument, name: str) -> bool:
+        """Whether *name* is shown in another quantity's row: a readback, a merged control"""
+        return instrument.in_a_row(name) and instrument.row_of(name) != name
+
+    def is_part_shown(self, key: str) -> bool:
+        """Whether a part of a row is shown in it, whenever the row is"""
+        return key not in self._hidden_parts
+
+    def set_part_shown(self, key: str, shown: bool) -> None:
+        """Show or hide in its row a quantity which is a part of it: a readback, a control merged into it
+
+        Raises
+        ------
+        ValueError
+            if *key* heads a row (see :meth:`set_in_use`) or is a legacy module
+        """
+        item = self.item(key)
+        if not self._is_part(item.instrument, item.name):
+            raise ValueError(f'{key} is not a part of another one\'s row')
+        if self.is_part_shown(key) != shown:
+            (self._hidden_parts.discard if shown else self._hidden_parts.add)(key)
+            self.part_shown_changed.emit(key, shown)
 
     def set_open_at_load(self, device: DeviceInstrument, value: bool) -> None:
         """Whether *device* opens when its experiment loads: for the experiment, at the next load"""

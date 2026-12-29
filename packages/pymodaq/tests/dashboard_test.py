@@ -215,13 +215,33 @@ class TestInstrumentsButton:
         dashboard.get_action('show_instruments').trigger()
         assert dock.container().stack.currentWidget() is dock
 
+    def test_the_toolbar_style_reaches_the_bars_of_the_docks(self, dashboard):
+        from qtpy.QtCore import Qt
+        from pymodaq_gui.qt_utils import get_toolbar_button_style, toolbar_style_signaller
+        device = dashboard.add_device('thermometer')
+        built = dashboard.device_host.device(device.title)
+        bar = dashboard.experiment_bar
+        targets = [row.toolbar for row in built.rows.values()] + [
+            built.bar.toolbar, built.bar.rows_button, dashboard.instruments_panel.toolbar, bar.toolbar, bar.save_button,
+            bar.load_button, dashboard.compact_detector_manager.control_toolbar]
+        assert built.rows
+        configured = get_toolbar_button_style()
+        assert [target.toolButtonStyle() for target in targets] == [configured] * len(targets)
+        try:
+            for style in (Qt.ToolButtonStyle.ToolButtonTextUnderIcon, Qt.ToolButtonStyle.ToolButtonIconOnly):
+                toolbar_style_signaller.style_changed.emit(style)
+                assert all(target.toolButtonStyle() == style for target in targets)
+        finally:
+            toolbar_style_signaller.style_changed.emit(configured)
+
     def test_the_dock_names_its_two_bars(self, dashboard):
         layout = dashboard.instruments_panel.widget.layout()
         widgets = [layout.itemAt(index).widget() for index in range(layout.count())]
         labels = [widget.text() for widget in widgets if isinstance(widget, QtWidgets.QLabel)]
         assert labels == ['Experiment', 'Instruments']
         assert widgets.index(dashboard.experiment_bar.toolbar) == 1
-        assert widgets.index(dashboard.instruments_panel.toolbar) == 3
+        assert widgets.index(dashboard.experiment_bar.preview) == 2  # what the selected experiment would load
+        assert widgets.index(dashboard.instruments_panel.toolbar) == 4
 
     def test_the_catalog_lists_devices_legacy_plugins_and_masters(self, dashboard):
         from pymodaq.utils.managers.instruments.add_dialog import Kind

@@ -7,13 +7,14 @@ from weakref import ref
 
 import numpy as np
 from qtpy import QtWidgets
-from qtpy.QtCore import QObject, QSignalBlocker, Qt, Signal
+from qtpy.QtCore import QObject, QSignalBlocker, Qt, Signal, Slot
 from qtpy.QtGui import QColor
 
 from pymodaq_data.data import DataWithAxes
 
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.parameter.utils import get_param_from_name
+from pymodaq_gui.qt_utils import follow_toolbar_style, toolbar_style_signaller
 from pymodaq_gui.utils.styling import ThemeColor, create_color, create_font, create_icon
 from pymodaq_gui.utils.widget_sync import SyncMode, ValueSync, make_property_getter, make_property_setter
 from pymodaq_gui.utils.widgets.multistate_led import MultistateLED
@@ -34,6 +35,25 @@ COLLECTIVE_ACTIONS = {'snap': 'read', 'grab': 'grab', 'refresh_value': 'grab',
                       'show_graph': 'show_graph', 'show_graphs': 'show_graph'}
 LED_SIZE = 12  # among its device's rows
 LEGACY_LED_SIZE = 20  # among legacy modules: their LED's size (MultistateLED's default)
+
+class _IniSlot(QtWidgets.QWidget):
+    """A blank as wide as the Ini. button of a legacy module, in the toolbar style"""
+
+    def __init__(self, detector: bool, icon_size) -> None:
+        super().__init__()
+        self._button = QtWidgets.QToolButton(self)  # never shown: only its width is used
+        self._button.setIconSize(icon_size)
+        self._button.setIcon(create_icon(ActionIconNames.INI))
+        self._button.setText('Ini. Detector' if detector else 'Ini. Actuator')
+        self._button.hide()
+        follow_toolbar_style(self._button)
+        toolbar_style_signaller.style_changed.connect(self._fit)
+        self._fit()
+
+    @Slot(Qt.ToolButtonStyle)
+    def _fit(self, *_args) -> None:
+        self.setFixedWidth(self._button.sizeHint().width())
+
 
 class QuantityRow(QObject, ActionManager):
     """One row of a device, as a toolbar (:attr:`toolbar`) the host places wherever it wants.
@@ -69,6 +89,7 @@ class QuantityRow(QObject, ActionManager):
                  parent: QObject | None = None, caption: str | None = None, source: str | None = None) -> None:
         QObject.__init__(self, parent)
         bar = QtWidgets.QToolBar(quantity.name)
+        follow_toolbar_style(bar)
         ActionManager.__init__(self, toolbar=bar)  # the row's toolbar is ActionManager's own `toolbar`
         self.reference_toolbar(quantity.name, bar)
         self.controller = controller
@@ -96,6 +117,7 @@ class QuantityRow(QObject, ActionManager):
         self.failed: set[str] = set()  # writes the plugin rejected, or that never settled
         self.reading: set[str] = set()  # one-shot reads in flight
         self.grabbing: set[str] = set()  # channels whose Grab is checked
+        self._hidden: set[str] = set()  # the parts not shown, see set_part_shown
         self.used_slots: set[str] = set()  # the fixed slots ('display', 'value', 'slider') this row fills
         self._domain_widgets: dict[str, tuple[QtWidgets.QWidget, str]] = {}  # each control's: (widget, kind)
         self._fill_toolbar(quantity)
@@ -121,7 +143,34 @@ class QuantityRow(QObject, ActionManager):
         for slot in SLOTS:
             name = f'{self.name}_{slot}_slot'
             if self.has_action(name):
-                self.set_action_visible(name, slot in slots)
+                self.set_action_visible(name, slot in slots and slot not in self.used_slots)
+
+    def _part_actions(self, channel: str) -> list[str]:
+        """What the row shows of *channel*, a part of it: the readback's display, Read, Grab and Show Graph, or the
+        button of a control merged into it"""
+        names = [f'{channel}_{suffix}' for suffix in ('read', 'grab', 'show_graph', 'merged')]
+        if channel == self._channel:
+            names.append(f'{self.name}_display')
+        return [name for name in names if self.has_action(name)]
+
+    def set_part_shown(self, channel: str, shown: bool) -> None:
+        """Show or hide a part of the row: its readback, or a control merged into it. Hidden, its acquisition stops
+        and its graph closes; a move still reads the readback to know when it is there. The host then lines its rows
+        up again (:attr:`used_slots` changes)."""
+        if channel == self.name or channel not in self.channels:
+            raise KeyError(f'{channel!r} is not a part of the row {self.name!r}')
+        if not shown:
+            if channel in self.grabbing:
+                self._set_grab_checked(channel, False)
+                self._set_grabbing(channel, False)
+            if self.has_action(f'{channel}_show_graph') and self.is_action_checked(f'{channel}_show_graph'):
+                self.set_graph_checked(channel, False)
+                self.show_graph_toggled.emit(channel, False)
+        for name in self._part_actions(channel):
+            self.set_action_visible(name, shown)
+        self._hidden = self._hidden - {channel} if shown else self._hidden | {channel}
+        if channel == self._channel:
+            (self.used_slots.add if shown else self.used_slots.discard)('display')
 
     def set_module_look(self, on: bool) -> None:
         """Name the row as a legacy module names its own (*on*), among which a host can place it: the modules'
@@ -145,7 +194,7 @@ class QuantityRow(QObject, ActionManager):
         """This row's action for the dock's action *name* on all its rows (see :data:`COLLECTIVE_ACTIONS`), on
         the channel it displays; None if it has none"""
         suffix = COLLECTIVE_ACTIONS.get(name)
-        if suffix is None or not self.has_action(f'{self._channel}_{suffix}'):
+        if suffix is None or self._channel in self._hidden or not self.has_action(f'{self._channel}_{suffix}'):
             return None
         return self.get_action(f'{self._channel}_{suffix}')
 
@@ -248,12 +297,7 @@ class QuantityRow(QObject, ActionManager):
             self.add_widget(f'{row}_source', button, toolbar=row)
             # where a legacy row has its Ini. and Settings buttons: blank, so the columns after them line up
             # (a device row's Ini. is in the Instruments panel; its settings gear comes with the quantity settings)
-            tool = QtWidgets.QToolButton()
-            tool.setIconSize(self.toolbar.iconSize())
-            tool.setIcon(create_icon('settings'))
-            spacer = QtWidgets.QWidget()
-            spacer.setFixedWidth(tool.sizeHint().width())
-            self.add_widget(f'{row}_ini_slot', spacer, toolbar=row)
+            self.add_widget(f'{row}_ini_slot', _IniSlot(is_measurement, self.toolbar.iconSize()), toolbar=row)
             for slot in ('source', 'ini_slot'):
                 self.set_action_visible(f'{row}_{slot}', False)  # in the module look only
         # its quantity's settings (wait time, timeout), not the device's (its instrument bar's gear, or the Instruments
@@ -270,6 +314,9 @@ class QuantityRow(QObject, ActionManager):
         if has_display:
             self._add_display(channel)
             self.used_slots.add('display')
+            if not is_measurement:  # what stands for the readback's display while it is hidden
+                self._add_placeholder('display', DISPLAY_WIDTH)
+                self.set_action_visible(f'{row}_display_slot', False)
         else:
             self._add_placeholder('display', DISPLAY_WIDTH)
         bar.addSeparator()
