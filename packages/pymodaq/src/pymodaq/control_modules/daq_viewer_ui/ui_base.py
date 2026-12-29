@@ -210,6 +210,7 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
             ])
         self.extras.add_group('background', background_button, pinned=False, show_when_checked=True)
         remember_pins(self.extras, self.config, self.title)
+        self._fit_toolbar()
 
     MODULE_KIND = 'detector'
 

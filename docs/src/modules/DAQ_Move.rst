@@ -201,7 +201,7 @@ In the Dashboard
 The actuators of the Dashboard are the rows of one dock, lined up in columns. There, each row starts with an icon, which
 stands for the list of instrument plugins: its menu changes the plugin, initializes the actuator or removes it from the
 Dashboard. When the dock is too narrow, the names are shortened, then the pinned extras go in the ``⋯`` menu (the
-second value the last), then the values get narrower;
+second value the last), then the values get narrower, as in the window of a DAQ_Move on its own. In the dock,
 |stop| always stays visible. The lock of the dock disables everything acting on its actuators, except |stop|.
 
 Binary User Interface

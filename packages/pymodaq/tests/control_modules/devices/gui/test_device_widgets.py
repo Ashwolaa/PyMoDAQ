@@ -278,17 +278,23 @@ class TestQuantityRow:
         assert temperature.get_action('temperature_display').action.isVisible()
 
     def test_its_source_button_works_while_the_device_is_closed(self, registry, qtbot):
-        """Shown among legacy modules only; it leads to where the row comes from, so it is never disabled"""
+        """It leads to where the row comes from, so it is never disabled"""
         ctrl = registry.attach(DeviceKey(hardware_class=Sensor, controller_id=3), Sensor)
         row = QuantityRow(ctrl, ctrl.quantity('gain'), source='sensor / gain')
-        assert not row.get_action('gain_source').action.isVisible()  # its compact look: among its device's rows
-        row.set_module_look(True)
-        assert row.get_action('gain_source').action.isVisible() and row.source_button.text() == 'sensor / gain'
+        for among_modules in (False, True):
+            row.set_module_look(among_modules)
+            assert row.get_action('gain_source').action.isVisible() and row.source_button.text() == 'sensor / gain'
         assert row.source_button.isEnabled() and row.caption_label.isEnabled()
         clicked = []
         row.source_clicked.connect(lambda: clicked.append(True))
         row.source_button.click()
         assert clicked == [True]
+
+    def test_without_a_source_its_kind_is_an_icon_only(self, ctrl):
+        row = make_row(ctrl, 'gain')
+        assert row.source_button is None
+        assert row.alignment['source'] is row.get_action('gain_kind').widget
+        assert not row.alignment['source'].pixmap().isNull()
 
     def test_it_shows_a_reading_someone_else_made(self, ctrl, qtbot):
         """Not only its own Read and Grab: another window's read, an extension's step"""

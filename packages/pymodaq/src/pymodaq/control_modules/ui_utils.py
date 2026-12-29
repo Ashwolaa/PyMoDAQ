@@ -17,6 +17,7 @@ from pymodaq_utils.enums import StrEnum
 from pymodaq_utils.utils import ThreadCommand
 from pymodaq_utils.config import GlobalConfig as Config
 
+from pymodaq.control_modules.row_fitting import Row, RowFitter
 from pymodaq.control_modules.thread_commands import UiToMainSaving
 
 
@@ -70,6 +71,7 @@ class ControlModuleUI(CustomApp):
         self._locked = False
         self._locked_states: dict[str, bool] = {}
         self.status_led: MultistateLED = None
+        self._fitter: RowFitter = None  # see _fit_toolbar
 
         self._settings_widget = WidgetWithLabelTitle(self.title, closable=True, attachable=True,
                                                      expand_subwidget=True)
@@ -141,6 +143,8 @@ class ControlModuleUI(CustomApp):
         """The source button stands for the selected instrument: an icon, its name as tooltip"""
         self.source_button.setIcon(self._source_icon())
         self.source_button.setToolTip(f'{self._source_name()}\nShow it in the Experiment dock')
+        if self._fitter is not None:
+            self._fitter.align_later()  # the selector is not as wide
 
     def _fill_source_menu(self) -> None:
         menu = self.source_button.menu()
@@ -159,8 +163,19 @@ class ControlModuleUI(CustomApp):
     def set_module_look(self, on: bool) -> None:
         """Among the rows of a compact dock (*on*), the instrument is chosen in the menu of an icon, the source button,
         instead of with the selector showing its full name"""
+        if self._fitter is not None:
+            self._fitter.set_active(not on)  # the dock fits it, with its other rows
         self._source_place.setVisible(on)
         self.set_action_visible(self._selector_name, not on)
+
+    def _fit_toolbar(self) -> None:
+        """Make the toolbar of a module on its own fit its width, as a row of a dock does (see
+        :func:`~pymodaq.control_modules.row_fitting.fit_rows`): to be called once it has its actions, by a UI having
+        ``alignment`` and ``extras``"""
+        toolbar = self.toolbar
+        self._fitter = RowFitter(
+            toolbar, lambda: [Row(toolbar, self.alignment, self.extras)], set_minimum=False,
+            can_fit=lambda: toolbar.orientation() == QtCore.Qt.Orientation.Horizontal and not toolbar.isFloating())
 
     def lock_panel(self, locked: bool) -> None:
         """The lock of the dock showing the module: disable what is not on its toolbar and acts on the instrument, except

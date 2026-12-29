@@ -55,8 +55,12 @@ class ElidedLabel(QtWidgets.QLabel):
         return max(metrics.horizontalAdvance(self.STATE_SEPARATOR + state) for state in [self._state, *self._states])
 
     def sizeHint(self) -> QtCore.QSize:
+        self.ensurePolished()  # a style sheet may change the font
         hint = super().sizeHint()
-        hint.setWidth(hint.width() + self._state_width())
+        # not that of QLabel, never less than the minimum width it had, even one it no longer has
+        margins = self.contentsMargins()
+        hint.setWidth(self.fontMetrics().horizontalAdvance(self.text()) + margins.left() + margins.right()
+                      + 2 * self.margin() + self._state_width())
         return hint
 
     def width_for(self, n_chars: int) -> int:
@@ -65,7 +69,7 @@ class ElidedLabel(QtWidgets.QLabel):
         return min(width, self.sizeHint().width())
 
     def is_elided(self) -> bool:
-        return self.contentsRect().width() < self.sizeHint().width()
+        return self.width() < self.sizeHint().width()
 
     def paintEvent(self, event: QtGui.QPaintEvent) -> None:
         if self._state is None and not self.is_elided():

@@ -686,7 +686,7 @@ class TestActuatorCompactDock:
 
         def fit(width):
             mgr.main_window.width = lambda: width  # what the layout would give it
-            mgr._fit_rows()
+            mgr._fitter.fit()
 
         fit(5000)
         full = toolbar.sizeHint().width()
@@ -716,7 +716,7 @@ class TestActuatorCompactDock:
 
         def fit(width):
             mgr.main_window.width = lambda: width  # what the layout would give it
-            mgr._fit_rows()
+            mgr._fitter.fit()
 
         fit(5000)
         full = rows[0].extras.toolbar.sizeHint().width()
@@ -815,7 +815,7 @@ class TestDetectorCompactDock:
 
         def fit(width):
             mgr.main_window.width = lambda: width  # what the layout would give it
-            mgr._fit_rows()
+            mgr._fitter.fit()
 
         fit(5000)
         full = toolbar.sizeHint().width()

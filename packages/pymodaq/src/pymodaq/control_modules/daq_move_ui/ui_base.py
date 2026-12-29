@@ -318,6 +318,7 @@ class DAQMoveUI(ControlModuleUI):
         self.extras.add_group('save', self._setup_saving_actions(toolbar=toolbar), show_when_checked=True)
         remember_pins(self.extras, self.config, self.title)
         self.add_widget('status', self.statusbar, toolbar=toolbar)
+        self._fit_toolbar()
 
     @staticmethod
     def _in_a_row(*widgets: QtWidgets.QWidget) -> QtWidgets.QWidget:

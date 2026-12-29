@@ -196,7 +196,7 @@ class DeviceHost(QObject):
         self.grab_period_ms = grab_period_ms
         self._devices: dict[DeviceInstrument, _Device] = {}
         # the rows in each common dock, their columns lined up; the dock lines their names up with the modules'
-        self._common_rows: dict[Role, AlignedRows] = {role: AlignedRows(names=False) for role in Role}
+        self._common_rows: dict[Role, AlignedRows] = {role: AlignedRows() for role in Role}
         model.instrument_added.connect(self._on_instrument_added)
         model.instrument_removed.connect(self._on_instrument_removed)
         model.in_use_changed.connect(self._on_in_use_changed)

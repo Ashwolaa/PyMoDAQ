@@ -200,16 +200,16 @@ def test_a_switched_row_keeps_its_place_among_others(host, registry):
     assert rows[1] is before[1] and rows[0] is host.device('stage').rows['gain'].toolbar
 
 
-def test_a_common_row_s_source_button_names_its_key(host):
+def test_a_row_s_source_button_names_its_key(host):
     host, model, common, area = host
     keys = []
     host.source_clicked.connect(keys.append)
     row = host.device('stage').rows['x']
-    assert row.get_action('x_source').action.isVisible()  # among legacy modules
-    row.source_button.click()
-    assert keys == ['stage/x']
-    model.set_placement('stage/x', Placement.DEVICE)
-    assert not row.get_action('x_source').action.isVisible()  # under its device's header: no source to show
+    for placement in (Placement.COMMON, Placement.DEVICE):  # among legacy modules, or under its device's header
+        model.set_placement('stage/x', placement)
+        assert row.get_action('x_source').action.isVisible()
+        row.source_button.click()
+    assert keys == ['stage/x', 'stage/x']
 
 
 def test_a_row_s_gear_shows_its_quantity_s_settings_and_its_wait_time_drives_its_grab(host, qtbot):

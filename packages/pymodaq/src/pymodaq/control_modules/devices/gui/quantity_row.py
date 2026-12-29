@@ -55,12 +55,13 @@ class QuantityRow(QObject, ActionManager):
     A row is a measurement, or a control together with its readback (shown in the same row: its
     display and its read/grab actions read the readback) and the binary controls merged into it
     (``merge_into``, each a checkable action). Its channels are :attr:`channels`. Its columns are the same
-    for every row, in the same order, from the most to the least needed while the device is used: its **source** (among
-    legacy modules), name, status LED, settings, Stop, acquisition (Snap and Grab as one button,
-    :attr:`acquisition_button`), display, value widget, slider, Show Graph. A column the row does not use is blank, so a host can line its rows up (*name_width*, :attr:`alignment`). What only some
-    quantities have, the declared actions and the merged controls, is in :attr:`extras`: pinned on the
-    row or in its ``⋯`` menu, as the user prefers. *caption* replaces the name slot's text: a host showing the
-    rows of several devices together names the device too.
+    for every row, in the same order, from the most to the least needed while the device is used: the icon of its
+    kind of quantity, name, status LED, settings, Stop, acquisition (Snap and Grab as one button,
+    :attr:`acquisition_button`), display, value widget, slider, Show Graph. A column the row does not use is blank,
+    so a host can line its rows up (:attr:`alignment`). What only some quantities have, the declared actions and the
+    merged controls, is in :attr:`extras`: pinned on the row or in its ``⋯`` menu, as the user prefers. *key*, if
+    given, is what the user's choices for this row are saved under. *caption* replaces the name slot's text: a host
+    showing the rows of several devices together names the device too.
 
     It talks to its device through *controller* only and reacts to the controller's signals for its
     own channels only, so any number of rows - of any number of devices - can live in one host. Its
@@ -73,10 +74,9 @@ class QuantityRow(QObject, ActionManager):
     *key* names the row in the user's configuration, which keeps the last acquisition mode and the pins they
     chose for it; without one, nothing is kept.
 
-    *source*, for a row shown among legacy modules (see :meth:`set_module_look`): what its **source** button
-    stands for (its device and quantity), shown in the module look only: the icon of its kind of quantity, for a
-    measurement, *source* being its tooltip. A click on it goes out as
-    :attr:`source_clicked`: the host shows where the row comes from. The name, the LED and the source button stay
+    *source*, if given, is where the row comes from (its device and quantity): the icon is then a button, the
+    **source** button, with *source* as its tooltip and a menu for the host to fill (:meth:`set_source_menu`). A click
+    on it goes out as :attr:`source_clicked`: the host shows where the row comes from. The name, the LED and the source button stay
     enabled while the device is closed; the rest of the row is disabled until it opens.
     """
 
@@ -86,9 +86,8 @@ class QuantityRow(QObject, ActionManager):
     settings_toggled = Signal(bool)         # its gear: the host shows or hides the quantity's settings
 
     def __init__(self, controller: Controller, quantity: Quantity, merged: list[Quantity] | None = None,
-                 name_width: int = 0, grab_period_ms: float = 200.0,
-                 parent: QObject | None = None, caption: str | None = None, source: str | None = None,
-                 key: str = '') -> None:
+                 grab_period_ms: float = 200.0, parent: QObject | None = None, caption: str | None = None,
+                 source: str | None = None, key: str = '') -> None:
         QObject.__init__(self, parent)
         bar = QtWidgets.QToolBar(quantity.name)
         ActionManager.__init__(self, toolbar=bar)  # the row's toolbar is ActionManager's own `toolbar`
@@ -97,7 +96,6 @@ class QuantityRow(QObject, ActionManager):
         self.name = quantity.name
         self.access = quantity.access  # a control's row or a measurement's: fixed, as the quantity's access is
         self._merged = list(merged or [])
-        self._name_width = name_width
         self._caption = caption  # the text of the name slot; by default the quantity's own caption
         self._source = source
         self.source_button: QtWidgets.QToolButton | None = None
@@ -158,8 +156,7 @@ class QuantityRow(QObject, ActionManager):
         self._module_look = on
         self.led.set_size(LEGACY_LED_SIZE if on else LED_SIZE)
         if self.source_button is not None:
-            for slot in ('source', 'ini_slot'):
-                self.set_action_visible(f'{self.name}_{slot}', on)
+            self.set_action_visible(f'{self.name}_ini_slot', on)
         if self.access is Access.CONTROL:
             for column in EXTRA_COLUMNS:  # of a DAQ_Move
                 self.set_action_visible(f'{self.name}_{column}_slot', on)
@@ -195,7 +192,7 @@ class QuantityRow(QObject, ActionManager):
         """Enable what can be clicked while the device is open and the row unlocked: all but the name, LED and
         source button, which stay enabled (nothing else is safe to click before the device opens); the lock
         leaves enabled what only shows, and Stop"""
-        always = {f'{self.name}_{slot}' for slot in ('name', 'led', 'source', 'settings')}  # set while closed, too
+        always = {f'{self.name}_{slot}' for slot in ('name', 'led', 'source', 'kind', 'settings')}  # set while closed, too
         unlocked = {f'{self.name}_display', *self._stops, *(f'{channel}_show_graph' for channel in self.channels)}
         for name in self.actions_names:
             if name not in always:
@@ -236,11 +233,6 @@ class QuantityRow(QObject, ActionManager):
         """The quantity *name* as it is now: its controller owns it (one following its setting is replaced)"""
         return self.controller.quantity(name)
 
-    def set_name_width(self, width: int) -> None:
-        """Resize the name slot: the host keeps its rows aligned as it adds and removes some"""
-        self._name_width = width
-        self.caption_label.setFixedWidth(width)
-
     def detach(self) -> None:
         """Stop sending anything to the device: its host let go of it (a widget can still emit after)."""
         self._attached = False
@@ -261,20 +253,28 @@ class QuantityRow(QObject, ActionManager):
 
         label = ElidedLabel(self._caption or _caption(quantity))  # shown; the name stays the identifier
         self._name_color = _access_color(quantity)
+        label.setContentsMargins(0, 0, 6, 0)  # before the LED
         self.caption_label = label
         self._refresh_name_color()
-        label.setFixedWidth(self._name_width)
         kind = 'measurement: read from the device' if is_measurement else 'control: set on the device'
         label.setToolTip(f'{row} ({kind})')
+        icon = _kind_icon(quantity)
         if self._source is not None:  # first: what the row is
             button = QtWidgets.QToolButton()
-            button.setIcon(_kind_icon(quantity))
+            button.setIcon(icon)
             button.setText(self._source)
             button.setToolTip(f'{self._source}\nShow it in the Experiment dock')
             button.clicked.connect(self.source_clicked)
             self.source_button = button
             self.add_widget(f'{row}_source', button, toolbar=row)
             self._columns['source'] = button
+        else:
+            image = QtWidgets.QLabel()
+            image.setPixmap(icon.pixmap(self.toolbar.iconSize()))
+            image.setToolTip(label.toolTip())
+            image.setContentsMargins(2, 0, 2, 0)
+            self.add_widget(f'{row}_kind', image, toolbar=row)
+            self._columns['source'] = image
         self.add_widget(f'{row}_name', label, toolbar=row)
         self.led = MultistateLED(states=_led_states(), size=LED_SIZE, readonly=True)  # the row status: see led_state
         self.add_widget(f'{row}_led', self.led, toolbar=row)  # after the name, as on a legacy module's row
@@ -283,8 +283,7 @@ class QuantityRow(QObject, ActionManager):
             ini_slot = BlankCell()
             self.add_widget(f'{row}_ini_slot', ini_slot, toolbar=row)
             self._columns['connect'] = ini_slot
-            for slot in ('source', 'ini_slot'):
-                self.set_action_visible(f'{row}_{slot}', False)  # in the module look only
+            self.set_action_visible(f'{row}_ini_slot', False)  # in the module look only
         # its quantity's settings (wait time, timeout), not the device's (its instrument bar's gear, or the Instruments
         # panel): an icon of its own, so the two are not taken one for the other
         self.add_action(f'{row}_settings', 'Settings', 'tune',
