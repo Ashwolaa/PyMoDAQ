@@ -131,6 +131,10 @@ def _ask_unsaved_loaded(name: str | None, action: str) -> str:
     return {buttons.Save: 'save', buttons.Discard: 'discard'}.get(answer, 'cancel')
 
 
+def _tell(text: str) -> None:
+    QtWidgets.QMessageBox.information(None, 'Experiment', text)
+
+
 class ExperimentManager(DashboardMixin, ManagerBase):
     """The experiments: the one selected in its list, shown in its window, and the one loaded in the Dashboard
 
@@ -152,6 +156,8 @@ class ExperimentManager(DashboardMixin, ManagerBase):
     # callable(name, action) -> 'save', 'discard' or 'cancel', replaceable (tests)
     ask_unsaved_loaded = staticmethod(_ask_unsaved_loaded)
     _open_instruments = True  # False for a loading without opening the instruments
+    _shown_entry: str | None = None  # the experiment whose tree is shown: the selected one, once it is read
+    tell = staticmethod(_tell)  # callable(text), replaceable (tests)
     _painted: list | None = None  # the lists synced to this manager, painted after the experiments' states
     _watched: Parameter | None = None  # the selected tree, not the loaded one: its edits are painted
 
@@ -462,24 +468,77 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         """Whether the selected experiment is the loaded one"""
         return self._loaded is not None and self.entry == self._loaded_name
 
-    def has_unsaved_selected(self) -> bool:
-        """Whether the selected experiment, not the loaded one, was edited in the window and not saved"""
-        return (not self.is_loaded_selected and self._settings is not None and self.entry_filepath.is_file()
-                and self.entry_state(self.entry) is not None)
+    def has_unsaved_shown(self) -> bool:
+        """Whether the experiment shown in the window was edited there and not saved (not the loaded one, whose changes
+        are the Dashboard's: see :meth:`has_unsaved_loaded`)"""
+        name = self._shown_entry
+        if name is None or self._settings is None or self._settings is self._loaded:
+            return False
+        saved = self._file_as_written(name)
+        return saved is not None and self._as_written(self._settings) != saved
 
-    def _settle_unsaved_selected(self, entry_path: Path, interactive: bool) -> str:
-        """The unsaved edits of the experiment about to be loaded, which reads its file: asked as for the loaded one
-        (see :meth:`settle_unsaved_loaded`, and its answers)"""
-        if Path(entry_path) != self.entry_filepath or not self.has_unsaved_selected():
+    def settle_unsaved_shown(self, action: str, interactive: bool = True) -> str:
+        """What to do with the edits not saved of the experiment shown in the window, before *action* drops them: asked
+        as for the loaded one (see :meth:`settle_unsaved_loaded`, and its answers)"""
+        if not self.has_unsaved_shown():
             return 'none'
+        name = self._shown_entry
         if not interactive:
-            logger.warning(f'The unsaved edits of the experiment {self.entry} were discarded (loading it)')
+            logger.warning(f'The unsaved changes of the experiment {name} were discarded ({action})')
             return 'discarded'
-        answer = self.ask_unsaved_loaded(self.entry, 'loading it')
+        answer = self.ask_unsaved_loaded(name, action)
         if answer == 'save':
-            self.save_entries(self.entry_filepath)
+            self.save_entries(self.entry_path_from_name(name))
             return 'saved'
         return 'discarded' if answer == 'discard' else 'cancel'
+
+    def update_entry(self, entry: Union[str, Path] = None, **kwargs):
+        """As the base class; leaving an experiment edited in the window asks about its unsaved changes first, and a
+        Cancel stays on it. A loading asked already (see :meth:`_execute_from_path`)."""
+        name = Path(entry).stem if isinstance(entry, Path) else (entry or self.entry)
+        if (not self._updating_entry and not self._reading_file and name != self._shown_entry
+                and self.settle_unsaved_shown(f'selecting {name}') == 'cancel'):
+            self._updating_entry = True  # the selection goes back, the tree shown stays
+            try:
+                self.entry = self._shown_entry
+            finally:
+                self._updating_entry = False
+            # the list just used ignores the synchronisation until its own change is done
+            QtCore.QTimer.singleShot(0, self._show_selected_in_lists)
+            return
+        super().update_entry(entry, **kwargs)
+
+    def _show_selected_in_lists(self) -> None:
+        """Every list on the selected experiment, after a selection that was cancelled"""
+        for combo in list(self._painted or []):
+            try:
+                with QtCore.QSignalBlocker(combo):
+                    combo.setCurrentText(self.entry)
+                self._paint_current(combo)
+            except RuntimeError:  # its widget is gone
+                self._painted.remove(combo)
+
+    def create_entry(self, entry: str = None, bypass_dialog=False):
+        if self.settle_unsaved_shown('making a new one') == 'cancel':
+            return
+        shown, self._shown_entry = self._shown_entry, None  # settled; its tree is replaced by the new one's
+        super().create_entry(entry, bypass_dialog=bypass_dialog)
+        if self._shown_entry is None:  # no name given: the selected one is shown again, not the new empty tree
+            self.update_entry(shown)
+
+    def copy_entry(self, entry: str = None, bypass_dialog=False):
+        shown, self._shown_entry = self._shown_entry, None  # its edits go in the copy: not lost, nothing to ask
+        super().copy_entry(entry, bypass_dialog=bypass_dialog)
+        if self._shown_entry is None:
+            self._shown_entry = shown
+
+    def delete_entry(self, entry: str = None, bypass_dialog=False):
+        """As the base class, but never the loaded experiment"""
+        name = self.entry if entry is None else entry
+        if self._loaded is not None and name == self._loaded_name:
+            self.tell(f'{name} is loaded in the Dashboard: load another one before deleting it')
+            return
+        super().delete_entry(entry, bypass_dialog=bypass_dialog)
 
     def settle_unsaved_loaded(self, action: str, interactive: bool = True) -> str:
         """What to do with the unsaved changes of the loaded experiment before *action* (a loading, quitting)
@@ -805,7 +864,8 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         settled = self.settle_unsaved_loaded(f'loading {Path(entry_path).stem}', interactive=interactive)
         if settled == 'cancel':
             return
-        edited = self._settle_unsaved_selected(entry_path, interactive) if reload else 'none'
+        # then the one edited in the window, this one or another: reading the file replaces its tree
+        edited = self.settle_unsaved_shown(f'loading {Path(entry_path).stem}', interactive) if reload else 'none'
         if edited == 'cancel':
             return
         self._reading_file = reload
@@ -836,6 +896,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         else:
 
             self.settings = self._empty_experiment()
+        self._shown_entry = entry.stem
 
     def setup_actions(self):
         #  nothing more than the base actions from the base class

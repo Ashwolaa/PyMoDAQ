@@ -449,6 +449,17 @@ def test_quitting_asks_about_unsaved_changes(qtbot, dashboard, thermometer, answ
     answer('discard')  # the fixture's teardown quits
 
 
+def test_quitting_asks_about_an_experiment_edited_in_the_window(qtbot, dashboard, thermometer, answer):
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    manager.entry = OTHER
+    manager.settings.child('device').addNew('thermometer')
+    asked = answer('cancel')
+    assert dashboard.quit_fun() is False
+    assert asked == [(OTHER, 'quitting')]
+    answer('discard')  # the fixture's teardown quits
+
+
 def test_the_details_write_in_the_loaded_experiment(qtbot, dashboard, thermometer):
     manager = dashboard.experiment_manager
     load(qtbot, dashboard, LOADED)

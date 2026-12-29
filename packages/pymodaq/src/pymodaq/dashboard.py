@@ -386,8 +386,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
                 self._leco_commands_signal.emit(ThreadCommand(LECODashboardCommands.APPLIED_EXPERIMENT_DONE, False))
             else:
                 self._scripted_experiment_load = True
-                self.experiment_manager.entry = experiment
-                self.experiment_manager.execute_entry(self.experiment_manager.entry_filepath, interactive=False)
+                self.experiment_manager.execute_entry(  # selects it too, without a question
+                    self.experiment_manager.entry_path_from_name(experiment), interactive=False)
 
     def add_status(self, txt):
         """
@@ -705,8 +705,11 @@ class DashBoard(CustomApp, LECOComponentMixin):
         --------
         quit_fun
         """
-        if self.experiment_manager is not None and self.experiment_manager.settle_unsaved_loaded('quitting') == 'cancel':
-            return False
+        if self.experiment_manager is not None:  # the loaded experiment, then one edited in the manager's window
+            if self.experiment_manager.settle_unsaved_loaded('quitting') == 'cancel':
+                return False
+            if self.experiment_manager.settle_unsaved_shown('quitting') == 'cancel':
+                return False
         try:
             for extension in list(self.extensions.values()):  # a list as quitting unregisters the extension
                 if hasattr(extension, "quit_fun"):

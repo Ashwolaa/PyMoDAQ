@@ -342,3 +342,106 @@ def test_loading_an_experiment_edited_in_the_window_asks_first(manager, monkeypa
     if loaded:
         manager.execute_entry(path)  # nothing edited since: no question
         assert asked == [FIRST]
+
+
+# ── Unsaved edits of the window: never dropped without a question ────────────
+
+@pytest.fixture
+def edited(bar, manager, monkeypatch):
+    """The manager with FIRST edited in the window, not saved; ``answer`` is given to each question, kept in
+    ``asked``"""
+    manager.asked, manager.answer = [], 'cancel'
+    monkeypatch.setattr(manager, 'ask_unsaved_loaded',
+                        lambda name, action: manager.asked.append((name, action)) or manager.answer)
+    init_of(manager.settings).setValue(False)
+    assert manager.has_unsaved_shown()
+    return manager
+
+
+def init_of(settings):
+    return settings.child(DEVICE_GROUP).children()[0].child('info', 'init')
+
+
+def in_file(manager, name=FIRST):
+    return init_of(manager.create_parameter(manager.entry_path_from_name(name))).value()
+
+
+def test_selecting_another_one_can_be_cancelled(edited, bar, qtbot):
+    bar.selector.setCurrentText(SECOND)
+    qtbot.waitUntil(lambda: bar.selector.currentText() == FIRST, timeout=1000)
+    assert edited.asked == [(FIRST, f'selecting {SECOND}')]
+    assert edited.entry == FIRST and bar.selector.currentText() == FIRST
+    assert edited.get_action_list().currentText() == FIRST  # the window's list too
+    assert init_of(edited.settings).value() is False and in_file(edited) is True  # the edits are still there
+
+    bar.selector.setCurrentText(SECOND)  # asked again, not stuck
+    assert len(edited.asked) == 2
+
+
+@pytest.mark.parametrize('answer, kept', [('save', True), ('discard', False)])
+def test_selecting_another_one_saves_or_discards(edited, bar, answer, kept):
+    edited.answer = answer
+    bar.selector.setCurrentText(SECOND)
+    assert edited.entry == SECOND and bar.selector.currentText() == SECOND
+    assert in_file(edited) is not kept  # 'init' was edited to False
+    bar.selector.setCurrentText(FIRST)
+    assert init_of(edited.settings).value() is not kept
+    assert len(edited.asked) == 1  # nothing edited since
+
+
+def test_loading_another_one_asks_too(edited):
+    del edited.execute_entry  # the real one
+    edited.can_execute_entry = lambda: True
+    executed = []
+    edited._execute_entry = lambda path, **kwargs: executed.append(path.stem) or True
+    edited.execute_entry(edited.entry_path_from_name(SECOND))
+    assert executed == [] and edited.entry == FIRST and len(edited.asked) == 1
+    edited.answer = 'discard'
+    edited.execute_entry(edited.entry_path_from_name(SECOND))
+    assert executed == [SECOND] and edited.entry == SECOND and len(edited.asked) == 2
+
+
+def test_a_script_loading_one_is_not_asked(edited):
+    del edited.execute_entry
+    edited.can_execute_entry = lambda: True
+    edited._execute_entry = lambda path, **kwargs: True
+    edited.execute_entry(edited.entry_path_from_name(SECOND), interactive=False)
+    assert edited.asked == [] and edited.entry == SECOND
+
+
+def test_a_new_one_asks_and_never_writes_over_the_one_edited(edited):
+    edited.create_entry(NEW, bypass_dialog=True)
+    assert NEW not in edited.entries and init_of(edited.settings).value() is False
+    edited.answer = 'save'
+    edited.create_entry(NEW, bypass_dialog=True)
+    assert edited.entry == NEW and len(edited.asked) == 2
+    assert in_file(edited) is False  # FIRST saved with its edits, not emptied
+
+
+def test_a_new_one_without_a_name_shows_the_selected_one_again(manager, monkeypatch):
+    from qtpy import QtWidgets
+    monkeypatch.setattr(QtWidgets.QInputDialog, 'getText', lambda *args, **kwargs: ('', False))
+    manager.create_entry()
+    assert manager.entry == FIRST and len(manager.settings.child(DEVICE_GROUP).children()) == 1
+
+
+def test_a_copy_takes_the_edits_without_a_question(edited):
+    edited.copy_entry(NEW, bypass_dialog=True)
+    assert edited.asked == [] and edited.entry == NEW
+    assert in_file(edited, NEW) is False and in_file(edited) is True
+
+
+def test_the_loaded_one_is_not_deleted_from_the_window(manager):
+    told = []
+    manager.tell = told.append
+    load(manager, FIRST)
+    manager.delete_entry(bypass_dialog=True)
+    assert manager.entry_path_from_name(FIRST).is_file() and FIRST in manager.entries
+    assert len(told) == 1 and 'is loaded' in told[0]
+
+
+def test_the_window_says_why_the_loaded_one_is_not_edited_there(bar, manager):
+    load(manager, FIRST)
+    assert 'is loaded in the Dashboard' in manager.mainwindow.statusBar().currentMessage()
+    bar.selector.setCurrentText(SECOND)
+    assert manager.mainwindow.statusBar().currentMessage() == ''

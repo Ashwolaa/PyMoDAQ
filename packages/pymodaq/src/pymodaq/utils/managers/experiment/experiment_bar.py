@@ -38,10 +38,6 @@ def _confirm_delete(name: str) -> bool:
     return answer == QtWidgets.QMessageBox.StandardButton.Yes
 
 
-def _tell(text: str) -> None:
-    QtWidgets.QMessageBox.information(None, 'Experiment', text)
-
-
 class ExperimentBar(QtCore.QObject):
     """The loaded experiment and the selected one, as a toolbar (:attr:`toolbar`) for the Experiment dock, and what the
     selected one would load (:attr:`preview`)
@@ -56,7 +52,7 @@ class ExperimentBar(QtCore.QObject):
         super().__init__(parent)
         self.manager = manager
         self.confirm_delete = _confirm_delete  # callable(name) -> bool, replaceable (tests)
-        self.tell = _tell  # callable(text), replaceable (tests)
+        self.tell = manager.tell  # callable(text), replaceable (tests)
 
         def icon(name: ManagerActions):  # the window's button for the same thing
             return manager.get_action(name).icon()
@@ -145,7 +141,8 @@ class ExperimentBar(QtCore.QObject):
         loaded = manager.is_loaded_selected
         self.edit_action.setEnabled(not loaded)
         manager.settings_tree.setEnabled(not loaded)
-        manager.settings_tree.setToolTip('Loaded in the Dashboard: edit it in its Experiment dock' if loaded else '')
+        manager.mainwindow.statusBar().showMessage(
+            f'{manager.entry} is loaded in the Dashboard: edit it in its Experiment dock' if loaded else '')
         shown = not loaded and manager.settings is not None
         if shown:
             self.preview.show_experiment(manager.entry, manager.settings)
