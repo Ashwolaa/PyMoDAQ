@@ -1,6 +1,7 @@
 from pymodaq.utils.managers.modules import ModuleType
 from pymodaq.utils.managers.modules.loader import ModuleLoader, PluginInfo
 from pymodaq_utils.enums import StrEnum, enum_checker
+import weakref
 from functools import partial
 from typing import TYPE_CHECKING, Callable
 
@@ -392,9 +393,15 @@ class ModuleCreator:
         detector.ui.add_action('remove', 'Remove this detector', 'remove', icon_color=ThemeColor.BLUE,
                                auto_toolbar=False)  # in the menu of its source button
         detector.ui.connect_action('remove', lambda: self.remove_by_user(detector))
-        detector.ui.source_clicked.connect(lambda: self.dashboard.show_source(detector.title))
+        self._show_source_on_click(detector)
         detector.instrument_changed.connect(lambda: self._plugin_changed(detector))
         return detector
+
+    def _show_source_on_click(self, module: DAQ_Move | DAQ_Viewer) -> None:
+        """The source button of *module* shows where it comes from. The slot holds the Dashboard and the module weakly:
+        PySide6 hides what a slot holds from the garbage collector, so a quit Dashboard would never be freed"""
+        dashboard, module_ref = weakref.ref(self.dashboard), weakref.ref(module)
+        module.ui.source_clicked.connect(lambda: dashboard().show_source(module_ref().title))
 
     def set_detector_type(self, detector: DAQ_Viewer,
                           daq_type: DAQTypesEnum, class_name: str):
