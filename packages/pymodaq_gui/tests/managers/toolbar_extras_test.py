@@ -4,7 +4,7 @@ from qtpy import QtWidgets
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
 from pymodaq_gui.utils.widgets.label import ElidedLabel, ElidedLabelWithFont
-from pymodaq_gui.utils.widgets.toolbar_columns import (BlankCell, line_up, set_column_width, shrink_column,
+from pymodaq_gui.utils.widgets.toolbar_columns import (BlankCell, line_up, release, set_column_width, shrink_column,
                                                            spare_width)
 
 
@@ -173,3 +173,36 @@ def test_a_label_keeps_room_for_its_states(qtbot):
     assert label.sizeHint().width() == width > alone and label.text() == 'Motion'
     label.set_state(None)
     assert label.sizeHint().width() == alone
+
+
+def test_default_pins_are_over_the_authors_and_under_the_toolbars_own(qtbot):
+    _, extras = make_extras(qtbot)
+    extras.set_default_pins({'a': False, 'b': True})
+    assert on_toolbar(extras) == ['b'] and extras.is_pinned_by_author('a') and extras.own_pins() == {}
+    extras.set_pinned('a', True)
+    extras.set_default_pins({'a': False})
+    assert on_toolbar(extras) == ['a'] and extras.own_pins() == {'a': True}
+    with qtbot.waitSignal(extras.pins_reset):
+        extras.reset_pins()
+    assert on_toolbar(extras) == [] and extras.own_pins() == {}
+
+
+def test_the_menu_offers_to_customize_the_layout_where_it_can_be(qtbot):
+    _, extras = make_extras(qtbot)
+    extras._fill_menu()
+    assert 'Customize layout…' not in [entry.text() for entry in extras.menu.actions()]
+    opened = []
+    extras.customize = lambda: opened.append(True)
+    extras._fill_menu()
+    next(entry for entry in extras.menu.actions() if entry.text() == 'Customize layout…').trigger()
+    assert opened == [True]
+
+
+def test_a_hidden_column_has_no_width_until_released(qtbot):
+    texts = [QtWidgets.QLabel('short'), QtWidgets.QLabel('a longer text')]
+    for text in texts:
+        qtbot.addWidget(text)
+    line_up([{'name': text} for text in texts], hidden={'name'})
+    assert [text.maximumWidth() for text in texts] == [0, 0]
+    release(texts)
+    assert all(text.maximumWidth() > text.sizeHint().width() and text.minimumWidth() == 0 for text in texts)

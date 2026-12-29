@@ -1,11 +1,11 @@
 """Lining up the widgets of several toolbars stacked on each other, as the columns of a table"""
 from __future__ import annotations
 
-from typing import Iterable, Mapping, Optional
+from typing import Collection, Iterable, Mapping, Optional
 
 from qtpy import QtCore, QtWidgets
 
-__all__ = ['BlankCell', 'line_up', 'set_column_width', 'shrink_column', 'spare_width']
+__all__ = ['BlankCell', 'line_up', 'release', 'set_column_width', 'shrink_column', 'spare_width']
 
 MAX_WIDTH = 16777215  # Qt's QWIDGETSIZE_MAX: no limit
 COLUMN_WIDTH, COLUMN_MINIMUM = 'column_width', 'column_minimum'  # the Qt properties set_column_width sets
@@ -36,7 +36,15 @@ def _wanted_width(widget: QtWidgets.QWidget) -> int:
     return widget.sizeHint().width() if width is None else int(width)
 
 
-def line_up(rows: Iterable[Mapping[str, Optional[QtWidgets.QWidget]]]) -> None:
+def release(widgets: Iterable[Optional[QtWidgets.QWidget]]) -> None:
+    """Let widgets lined up earlier have the width they want"""
+    for widget in widgets:
+        if widget is not None:
+            widget.setMinimumWidth(0)
+            widget.setMaximumWidth(MAX_WIDTH)
+
+
+def line_up(rows: Iterable[Mapping[str, Optional[QtWidgets.QWidget]]], hidden: Collection[str] = ()) -> None:
     """Give the widgets of each column the same width, the one of the widest
 
     A column where every row has a :class:`BlankCell` takes no room.
@@ -45,17 +53,18 @@ def line_up(rows: Iterable[Mapping[str, Optional[QtWidgets.QWidget]]]) -> None:
     ----------
     rows: iterable of dict
         for each row, its widget in each column, by the name of the column; None for no widget
+    hidden: collection of str
+        the columns the user does not want: without any width. Their widgets are not hidden, as whether they are visible
+        is for their row to say; :func:`release` gives them their width back
     """
     columns: dict[str, list[QtWidgets.QWidget]] = {}
     for row in rows:
         for name, widget in row.items():
             if widget is not None:
                 columns.setdefault(name, []).append(widget)
-    for widgets in columns.values():
-        for widget in widgets:
-            widget.setMinimumWidth(0)
-            widget.setMaximumWidth(MAX_WIDTH)
-        width = max(_wanted_width(widget) for widget in widgets)
+    for name, widgets in columns.items():
+        release(widgets)
+        width = 0 if name in hidden else max(_wanted_width(widget) for widget in widgets)
         for widget in widgets:
             widget.setFixedWidth(width)
 

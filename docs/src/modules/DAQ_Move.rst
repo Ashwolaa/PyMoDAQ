@@ -202,6 +202,13 @@ instrument plugins: its menu changes the plugin, initializes the actuator or rem
 is too narrow, the names are shortened, then the pinned extras go in the ``⋯`` menu, then the values get narrower;
 |stop| always stays visible. The lock of the dock disables everything acting on its actuators, except |stop|.
 
+*Customize layout…*, at the end of the ``⋯`` menu of a row and in the control panel of the dock, opens a window choosing
+what the rows show: the extras pinned on all rows of a kind (all DAQ_Move, or a given quantity of a type of device) and
+the columns of the dock. The names and |stop| cannot be hidden. The dock shows each change at once; *Cancel* puts it back
+as it was. An actuator on which you pinned or unpinned something yourself, from its own ``⋯`` menu, keeps it: the window
+lists it, with a button to have it follow the others again. The Detectors dock has the same window. The layout is saved in
+your configuration, not in the experiment.
+
 Binary User Interface
 +++++++++++++++++++++
 

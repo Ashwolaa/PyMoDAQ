@@ -31,7 +31,7 @@ from pymodaq.control_modules.devices.gui.representations import (
 from pymodaq.control_modules.devices.gui.utils import (
     CAPTION_LETTER_SPACING, DISPLAY_WIDTH, SLIDER_STEPS, SLIDER_WIDTH, SLOTS, VALUE_WIDTH, _access_color, _caption,
     _format, _kind_icon, _shape_text, _led_states, _range_of, _row_widgets, _viewer_type)
-from pymodaq.control_modules.row_preferences import remember_acquisition_mode, remember_pins
+from pymodaq.control_modules.row_preferences import RowKind, remember_acquisition_mode, remember_pins
 
 __all__ = ['QuantityRow']
 
@@ -70,7 +70,8 @@ class QuantityRow(QObject, ActionManager):
     view is closed some other way.
 
     *key* names the row in the user's configuration, which keeps the last acquisition mode and the pins they
-    chose for it; without one, nothing is kept.
+    chose for it; without one, nothing is kept. The pins they chose for all rows of its quantity in devices of the same
+    class (:attr:`row_kind`) apply in any case.
 
     *source*, for a row shown among legacy modules (see :meth:`set_module_look`): what its **source** button
     stands for (its device and quantity), shown in the module look only: the icon of its kind of quantity, for a
@@ -125,7 +126,9 @@ class QuantityRow(QObject, ActionManager):
         self._fill_toolbar(quantity)
         if self.acquisition_button is not None:
             remember_acquisition_mode(self.acquisition_button, config, key)
-        remember_pins(self.extras, config, key)
+        device_class = controller.thread.device_class.__name__
+        self.row_kind = RowKind(f'{device_class}/{quantity.name}', f'{device_class} / {quantity.label}')
+        remember_pins(self.extras, config, key, self.row_kind)
         # Closed from construction: a click while closed would reach the device thread's silent
         # no-op for a closed device, with no feedback at all - _on_status enables the row on connect.
         self._enable(controller.connected)

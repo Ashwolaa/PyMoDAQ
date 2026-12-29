@@ -696,7 +696,8 @@ All docks of a `pymodaq_gui` `DockArea`: moved, stacked and resized as in the Da
   the last one picked in its dropdown, and stops a running grab), and **Show Graph** if it has one. Then come its
   extras, the other declared actions and the merged controls: each has a button on the row while it is pinned, and an
   entry in the `⋯` menu, where the user pins and unpins it (`Action.pinned` is the default). In the Dashboard the
-  mode of the button and the pins are kept in the user's configuration, per row. Built once, from the **class-level**
+  mode of the button and the pins are kept in the user's configuration, per row; a row the user did not pin anything on
+  follows the pins they set for its kind, the same quantity of the same device class (`row_kind`). Built once, from the **class-level**
   declared `Capabilities` (`_build_channels`, in `__init__`; `Capabilities.rows()` decides which quantities get a
   row) - before the device is even opened, and disabled (each row's own actions, but its name, LED and settings)
   until it actually connects, so a click can never silently reach a device thread that's not running yet.
@@ -708,7 +709,8 @@ All docks of a `pymodaq_gui` `DockArea`: moved, stacked and resized as in the Da
   value after its name, the last value of a scalar is in the tooltip of Show Graph. In a dock too narrow, the names are
   shortened first (down to `[compact_dock] name_min_chars`), then the pinned extras go in the `⋯` menu, then the values
   get narrower; the dock is never narrower than what is left, so Stop stays visible. Its columns are those of a legacy
-  module's row (`alignment`, on both), blank where a row has nothing. The dock's lock disables what acts on the device,
+  module's row (`alignment`, on both), blank where a row has nothing; *Customize layout…* hides some of them and pins the
+  extras for all rows of a kind (`utils/dock_layout_window.py`). The dock's lock disables what acts on the device,
   except Stop.
 - **Settings**: the device's settings and each row's own, each a panel in the Settings dock or floating (config
   `settings_as_popup`), as a control module's settings are. A row's timeout set here goes back to its default when

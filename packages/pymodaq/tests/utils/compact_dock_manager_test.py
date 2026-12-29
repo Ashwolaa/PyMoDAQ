@@ -2,7 +2,7 @@
 """Tests for pymodaq.utils.compact_dock_manager."""
 from unittest.mock import MagicMock, patch, PropertyMock
 import pytest
-from qtpy import QtWidgets
+from qtpy import QtGui, QtWidgets
 
 from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
 from pymodaq_gui.utils.widgets.label import ElidedLabel
@@ -10,6 +10,7 @@ from pymodaq_gui.utils.widgets.toolbar_columns import set_column_width
 from qtpy.QtCore import Qt
 
 from pymodaq_gui.utils import DockArea
+from pymodaq.control_modules.row_preferences import RowKind, hidden_columns, kind_pins, remember_pins
 from pymodaq.utils.compact_dock_manager import (
     CompactDockManager,
     ModuleCompactDock,
@@ -801,3 +802,108 @@ class TestDetectorCompactDock:
         mgr.add_module(module)
         mgr.get_action('grab').trigger()
         actions['grab'].trigger.assert_called()
+
+
+class DictConfig(dict):
+    """What the rows use of the configuration, not saved"""
+    def __call__(self, *path):
+        entry = self
+        for name in path:
+            entry = entry[name]
+        return entry
+
+    def __setitem__(self, path, value):
+        entry = self
+        for name in path[:-1]:
+            entry = entry.setdefault(name, {})
+        entry.update({path[-1]: value})
+
+
+class TestCustomizeLayout:
+    KIND = RowKind('Mock', 'Mock')
+
+    @pytest.fixture
+    def config(self, monkeypatch):
+        config = DictConfig()
+        monkeypatch.setattr('pymodaq.utils.compact_dock_manager._pymodaq_config', config)
+        return config
+
+    def add_row(self, mgr, config, name):
+        """A row with a name, settings, Stop, and an extra pinned by default"""
+        toolbar = QtWidgets.QToolBar()
+        align = {column: QtWidgets.QLabel(text) for column, text in
+                 (('name', name), ('settings', 'Settings'), ('stop', 'Stop'))}
+        for widget in align.values():
+            toolbar.addWidget(widget)
+        row = MagicMock(extras=ToolbarExtras(toolbar), row_kind=self.KIND, caption_label=align['name'])
+        row.collective_action.return_value = None
+        row.extras.add_action('extra', QtGui.QAction('An extra', toolbar))
+        remember_pins(row.extras, config, name, self.KIND)
+        mgr.add_widget(toolbar, create_toolbar=False, align=align, collective=row)
+        return row.extras, align
+
+    def test_the_dock_shows_the_changes_and_keeps_them_once_accepted(self, qtbot, config):
+        mgr = make_manager(qtbot, cls=ActuatorCompactDock)
+        (one, align), (two, _) = self.add_row(mgr, config, 'one'), self.add_row(mgr, config, 'two')
+        window = mgr.customize_layout()
+        window._extra_boxes['extra'].click()
+        window._column_boxes['settings'].click()
+        assert not one.is_pinned('extra') and not two.is_pinned('extra')
+        assert align['settings'].maximumWidth() == 0 and align['stop'].maximumWidth() > 0
+        assert not window._column_boxes['stop'].isEnabled()
+        assert kind_pins(config, 'Mock') == {} and hidden_columns(config, 'actuators') == set()  # not yet
+        window.accept()
+        assert kind_pins(config, 'Mock') == {'extra': False}
+        assert hidden_columns(config, 'actuators') == {'settings'}
+        three, _ = self.add_row(mgr, config, 'three')
+        assert not three.is_pinned('extra')
+        assert make_manager(qtbot, cls=ActuatorCompactDock).hidden_columns == {'settings'}
+        assert make_manager(qtbot, cls=DetectorCompactDock).hidden_columns == set()
+
+    def test_cancel_puts_everything_back(self, qtbot, config):
+        mgr = make_manager(qtbot, cls=ActuatorCompactDock)
+        (one, align), (two, _) = self.add_row(mgr, config, 'one'), self.add_row(mgr, config, 'two')
+        two.set_pinned('extra', False)
+        window = mgr.customize_layout()
+        window._reset_buttons['two'].click()
+        assert two.is_pinned('extra')
+        window._extra_boxes['extra'].click()
+        window._column_boxes['settings'].click()
+        window.reject()
+        assert one.is_pinned('extra') and not two.is_pinned('extra')
+        assert align['settings'].maximumWidth() > 0
+        assert kind_pins(config, 'Mock') == {} and hidden_columns(config, 'actuators') == set()
+
+    def test_a_row_with_its_own_pins_keeps_them_until_reset(self, qtbot, config):
+        mgr = make_manager(qtbot, cls=ActuatorCompactDock)
+        (one, _), (two, _) = self.add_row(mgr, config, 'one'), self.add_row(mgr, config, 'two')
+        two.set_pinned('extra', True)
+        window = mgr.customize_layout()
+        assert list(window._reset_buttons) == ['two']
+        window._extra_boxes['extra'].click()
+        assert not one.is_pinned('extra') and two.is_pinned('extra')
+        window._reset_buttons['two'].click()
+        assert not two.is_pinned('extra') and not window._reset_buttons
+        window.accept()
+        assert config('pymodaq', 'compact_dock', 'pinned', 'two') == {}
+
+    def test_it_opens_at_the_kind_of_the_row(self, qtbot, config):
+        mgr = make_manager(qtbot, cls=ActuatorCompactDock)
+        self.add_row(mgr, config, 'one')
+        self.KIND = RowKind('Other', 'Other')
+        extras, _ = self.add_row(mgr, config, 'two')
+        extras.customize()
+        window = mgr._layout_window
+        assert window.kind == 'Other' and list(window._extra_boxes) == ['extra']
+        extras_of_the_first = mgr.layout_rows()[0].extras
+        extras_of_the_first.customize()
+        assert mgr._layout_window is window and window.kind == 'Mock'  # the same window
+        window.reject()
+
+    def test_a_row_taken_out_of_the_dock_has_all_its_columns(self, qtbot, config):
+        mgr = make_manager(qtbot, cls=ActuatorCompactDock)
+        extras, align = self.add_row(mgr, config, 'one')
+        mgr.set_hidden_columns({'settings', 'stop'})
+        assert mgr.hidden_columns == {'settings'} and align['settings'].maximumWidth() == 0
+        mgr.remove_widget(extras.toolbar)
+        assert align['settings'].maximumWidth() > 0 and extras.customize is None

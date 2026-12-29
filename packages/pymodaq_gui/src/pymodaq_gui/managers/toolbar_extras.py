@@ -6,7 +6,7 @@ The fixed part of a toolbar keeps the same buttons at the same place; what is op
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Callable, Optional
 
 from qtpy import QtCore, QtGui, QtWidgets
 
@@ -65,17 +65,22 @@ class ToolbarExtras(QtCore.QObject):
     -------
     pin_changed: (key: str, pinned: bool)
         the user pinned or unpinned an extra
+    pins_reset:
+        the pins the user chose for this toolbar are forgotten
     layout_changed:
         the toolbar shows other extras than before: its width changed
     """
     pin_changed = QtCore.Signal(str, bool)
+    pins_reset = QtCore.Signal()
     layout_changed = QtCore.Signal()
 
     def __init__(self, toolbar: QtWidgets.QToolBar) -> None:
         super().__init__(toolbar)
         self.toolbar = toolbar
         self._extras: dict[str, _Extra] = {}
-        self._chosen: dict[str, bool] = {}  # the user's pins, over the default ones
+        self._chosen: dict[str, bool] = {}  # the user's pins for this toolbar, over the default ones
+        self._defaults: dict[str, bool] = {}  # the user's pins for all toolbars of this kind, over the author's
+        self.customize: Optional[Callable[[], None]] = None  # opens the window setting the layout, if there is one
         self._folded: set[str] = set()  # pinned, but in the menu only for want of room: see fold
         self.more_button = ToolButtonIcon(parent=toolbar)
         self.more_button.setText('⋯')
@@ -165,7 +170,30 @@ class ToolbarExtras(QtCore.QObject):
     # ── Pins ─────────────────────────────────────────────────────────────────
 
     def is_pinned(self, key: str) -> bool:
-        return self._chosen.get(key, self._extras[key].pinned)
+        return self._chosen.get(key, self._defaults.get(key, self._extras[key].pinned))
+
+    def is_pinned_by_author(self, key: str) -> bool:
+        """What :meth:`is_pinned` is until the user chooses anything"""
+        return self._extras[key].pinned
+
+    def get_action(self, key: str) -> QtGui.QAction:
+        """The action of an extra: its text and its icon tell what it is"""
+        return self._extras[key].action
+
+    def set_default_pins(self, pins: dict[str, bool]) -> None:
+        """Pin or unpin the extras in *pins* where the user has not chosen otherwise for this very toolbar; the others
+        are as their author wants"""
+        self._defaults = {key: bool(pinned) for key, pinned in pins.items()}
+        self._refresh()
+
+    def own_pins(self) -> dict[str, bool]:
+        """The pins the user chose for this toolbar only"""
+        return dict(self._chosen)
+
+    def reset_pins(self) -> None:
+        """Forget the pins the user chose for this toolbar only"""
+        self.restore_pins({})
+        self.pins_reset.emit()
 
     def is_shown(self, key: str) -> bool:
         """True if the toolbar shows it"""
@@ -264,6 +292,9 @@ class ToolbarExtras(QtCore.QObject):
                 for name in group.keys():
                     self.menu.addAction(group.get_entry(name))
                 self.menu.addSeparator()
+        if self.customize is not None:
+            self.menu.addSeparator()
+            self.menu.addAction('Customize layout…').triggered.connect(lambda *_: self.customize())
 
     def _menu_row(self, key: str, extra: _Extra) -> QtWidgets.QWidget:
         row = QtWidgets.QWidget(self.menu)

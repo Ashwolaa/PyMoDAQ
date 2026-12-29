@@ -19,10 +19,11 @@ from pymodaq_gui.qt_utils import toolbar_style_signaller
 from pymodaq_gui.utils.styling import create_icon
 from pymodaq_gui.utils.widgets.collapsible_widget import CollapsibleWidget
 from pymodaq_gui.utils.widgets.label import ElidedLabel
-from pymodaq_gui.utils.widgets.toolbar_columns import line_up, shrink_column, spare_width
+from pymodaq_gui.utils.widgets.toolbar_columns import BlankCell, line_up, release, shrink_column, spare_width
 from pymodaq_gui.plotting.utils.plot_utils import get_dock_layout_menu
 from pymodaq.control_modules.enums import ActionIconNames
-from pymodaq.control_modules.row_preferences import remember_acquisition_mode
+from pymodaq.control_modules.row_preferences import hidden_columns, remember_acquisition_mode
+from pymodaq.utils.dock_layout_window import FIXED_COLUMNS, DockLayoutWindow, LayoutRow
 
 try:
     from pymodaq_utils.config import GlobalConfig as _PymConfig
@@ -507,6 +508,7 @@ class ModuleCompactDock(CompactDockManager):
                  orientation: Qt.Orientation = Qt.Orientation.Vertical,
                  layout_config_path: Union[Tuple[str, ...], None] = None):
         self._followed_extras: list[ToolbarExtras] = []
+        self.hidden_columns: set[str] = set()  # without any width, see set_hidden_columns
         super().__init__(title, dockarea, orientation, layout_config_path=layout_config_path)
         self.lock_changed.connect(self._apply_lock)
         self._realign_timer = QtCore.QTimer(self, singleShot=True, interval=0)
@@ -525,6 +527,7 @@ class ModuleCompactDock(CompactDockManager):
     def remove_module(self, module) -> bool:
         """Remove a module row.  Returns True when the dock is now empty."""
         is_empty = super().remove_widget(module.ui.toolbar)
+        self._let_go(module.ui, self._get_module_align_widgets(module))
         self._update_alignment()
         return is_empty
 
@@ -541,6 +544,7 @@ class ModuleCompactDock(CompactDockManager):
                        align: Optional[dict] = None, collective=None) -> None:
         previous = self._rows[old]
         super().replace_widget(old, new, module=module, align=align, collective=collective)
+        self._let_go(previous.collective, previous.align)
         self._update_alignment()
         if previous.collective is not None:
             previous.collective.set_locked(False)
@@ -550,11 +554,20 @@ class ModuleCompactDock(CompactDockManager):
     def remove_widget(self, widget: QtWidgets.QWidget) -> bool:
         row = self._rows.get(widget)
         is_empty = super().remove_widget(widget)
+        if row is not None:
+            self._let_go(row.collective, row.align)
         if row is not None and row.align:
             self._update_alignment()
         if row is not None and row.collective is not None:
             row.collective.set_locked(False)  # the lock is this dock's
         return is_empty
+
+    @staticmethod
+    def _let_go(owner, align: dict) -> None:
+        """A row is not in this dock anymore, but may be shown elsewhere: with all its columns"""
+        release(align.values())
+        if isinstance(getattr(owner, 'extras', None), ToolbarExtras):
+            owner.extras.customize = None
 
     # ── Alignment hook ────────────────────────────────────────────────────────
 
@@ -577,7 +590,7 @@ class ModuleCompactDock(CompactDockManager):
     @QtCore.Slot()
     def _update_alignment(self):
         """Give each column a common width across all rows, then make the rows fit the dock."""
-        line_up(self._aligned_rows())
+        line_up(self._aligned_rows(), self.hidden_columns)
         for extras in self._extras_of_rows().values():
             if not any(extras is known for known in self._followed_extras):
                 self._followed_extras.append(extras)
@@ -622,8 +635,8 @@ class ModuleCompactDock(CompactDockManager):
         extras = self._extras_of_rows()
         rows = self._aligned_rows()
         columns = {column: [row[column] for row in rows if row.get(column) is not None]
-                   for column in SHRINKING_COLUMNS}
-        line_up([{column: row.get(column) for column in SHRINKING_COLUMNS} for row in rows])
+                   for column in SHRINKING_COLUMNS if column not in self.hidden_columns}
+        line_up([{column: row.get(column) for column in columns} for row in rows])
         names = [row['name'] for row in rows if isinstance(row.get('name'), ElidedLabel)]
         width = max((name.sizeHint().width() for name in names), default=0)
         shortest = min(max((name.width_for(_name_min_chars()) for name in names), default=0), width)
@@ -709,9 +722,16 @@ class _InstrumentsDock(ModuleCompactDock):
     GRAB = 'grab'
     KIND = 'modules'
 
+    rows_changed = Signal()  # there are other rows, or they have other extras
+    rows_updated = Signal()  # lined up again, for instance after an extra was pinned
+
     def __init__(self, *args, **kwargs):
         self._followed_grabs: list = []
+        self._known_rows: list = []
+        self._layout_window: Optional[DockLayoutWindow] = None
         super().__init__(*args, **kwargs)
+        if _pymodaq_config is not None:
+            self.hidden_columns = hidden_columns(_pymodaq_config, self.KIND) - FIXED_COLUMNS
 
     def add_module(self, module):
         module.ui.set_module_look(True)
@@ -723,6 +743,61 @@ class _InstrumentsDock(ModuleCompactDock):
     def _update_alignment(self):
         super()._update_alignment()
         self._follow_grabs()  # the rows are not the same
+        rows = []
+        for toolbar, extras in self._extras_of_rows().items():
+            rows.append((toolbar, extras.keys()))
+            extras.customize = lambda extras=extras: self.customize_layout(self._kind_of(extras))
+        if rows != self._known_rows:
+            self._known_rows = rows
+            self.rows_changed.emit()
+        else:
+            self.rows_updated.emit()
+
+    # ── Layout, see DockLayoutWindow ──────────────────────────────────────────
+
+    def layout_rows(self) -> list[LayoutRow]:
+        """The rows, with what can be pinned on them"""
+        rows = []
+        for row in self._rows.values():
+            owner = row.module.ui if row.module is not None else row.collective
+            if isinstance(getattr(owner, 'extras', None), ToolbarExtras):
+                name = row.module.title if row.module is not None else owner.caption_label.text()
+                rows.append(LayoutRow(name, owner.row_kind, owner.extras))
+        return rows
+
+    def _kind_of(self, extras: ToolbarExtras) -> str:
+        return next((row.kind.name for row in self.layout_rows() if row.extras is extras), '')
+
+    def used_columns(self) -> set[str]:
+        """The columns at least one row has something in"""
+        return {name for row in self._aligned_rows() for name, widget in row.items()
+                if widget is not None and not isinstance(widget, BlankCell)}
+
+    def set_hidden_columns(self, hidden: set[str]) -> None:
+        """Hide these columns on all rows, and show the others; not saved"""
+        self.hidden_columns = set(hidden) - FIXED_COLUMNS
+        self._update_alignment()
+
+    def customize_layout(self, kind: str = '') -> DockLayoutWindow:
+        """Open the window setting what the rows show, at the rows of *kind* (the name of a ``RowKind``)"""
+        if self._layout_window is None:
+            self._layout_window = DockLayoutWindow(self, _pymodaq_config, kind, parent=self.main_window)
+            self._layout_window.finished.connect(self._layout_window_closed)
+            self._layout_window.show()
+        else:
+            self._layout_window.select_kind(kind)
+            self._layout_window.raise_()
+            self._layout_window.activateWindow()
+        return self._layout_window
+
+    @QtCore.Slot(int)
+    def _layout_window_closed(self, *_) -> None:
+        self._layout_window = None
+
+    def close(self):
+        if self._layout_window is not None:
+            self._layout_window.reject()
+        super().close()
 
     def _follow_grabs(self) -> None:
         for action in self._actions_of_rows(self.GRAB):
@@ -755,6 +830,9 @@ class _InstrumentsDock(ModuleCompactDock):
         self.acquisition_button = self.add_action_modes({'snap': self.SNAP, 'grab': self.GRAB},
                                                         toolbar=self.control_toolbar)
         remember_acquisition_mode(self.acquisition_button, _pymodaq_config, self.dock.name())
+        self.add_action('customize', 'Customize layout…', icon_name='visibility', toolbar=self.control_toolbar,
+                        tip=f'Choose the columns of the {self.KIND} and what is pinned on their rows')
+        self.connect_action('customize', lambda *_: self.customize_layout())
 
 
 class ActuatorCompactDock(_InstrumentsDock):

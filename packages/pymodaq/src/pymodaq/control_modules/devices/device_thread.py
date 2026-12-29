@@ -146,6 +146,11 @@ class DeviceThread(QObject):
         self._index(self._declared)
         self._push_requested.connect(self._on_push_requested)
 
+    @property
+    def device_class(self) -> type:
+        """The plugin's class"""
+        return self._plugin_class
+
     def _index(self, caps: Capabilities) -> None:
         """What the thread looks up by channel name, from *caps*: the declared quantities, plus the settings
         the user made quantities (:meth:`set_extra_quantities`)."""

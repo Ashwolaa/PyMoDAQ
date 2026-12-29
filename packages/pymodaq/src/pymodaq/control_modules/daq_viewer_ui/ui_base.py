@@ -20,7 +20,7 @@ from pymodaq.control_modules.ui_utils import ControlModuleUI
 from pymodaq_gui.utils import DockArea, Dock
 from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
-from pymodaq.control_modules.row_preferences import remember_acquisition_mode, remember_pins
+from pymodaq.control_modules.row_preferences import RowKind, remember_acquisition_mode, remember_pins
 from pymodaq.control_modules.instruments import DET_TYPES
 from pymodaq_gui.plotting.data_viewers.viewer import ViewerFactory, ViewerDispatcher
 from pymodaq_gui.plotting.data_viewers import ViewersEnum
@@ -209,9 +209,10 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
                  'tip': 'Take a snapshot a set it as background'},
             ])
         self.extras.add_group('background', background_button, pinned=False, show_when_checked=True)
-        remember_pins(self.extras, self.config, self.title)
+        remember_pins(self.extras, self.config, self.title, self.row_kind)
 
     MODULE_KIND = 'detector'
+    row_kind = RowKind('DAQ_Viewer', 'DAQ_Viewer')
 
     def _source_icon(self) -> QtGui.QIcon:
         return kind_icon(Kind.from_dim(self.selector.selected_module.daq_type.name.replace('DAQ', '')[0]))

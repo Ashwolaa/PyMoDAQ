@@ -33,7 +33,7 @@ from pymodaq_gui.utils.styling import ThemeColor
 from pymodaq.control_modules.daq_move_ui.actuator_selector import ActuatorSelector
 from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.control_modules.kind_icons import Kind, kind_icon
-from pymodaq.control_modules.row_preferences import remember_acquisition_mode, remember_pins
+from pymodaq.control_modules.row_preferences import RowKind, remember_acquisition_mode, remember_pins
 config = Config()
 
 RELATIVE_SHORTCUTS = ("Ctrl+E", "Ctrl+Shift+E")  # move by plus, by minus the increment
@@ -75,6 +75,7 @@ class DAQMoveUI(ControlModuleUI):
 
     is_compact = False
     MODULE_KIND = 'actuator'
+    row_kind = RowKind('DAQ_Move', 'DAQ_Move')
 
     def __init__(self, app, parent: Union[DockArea, QtWidgets.QWidget],
                  title="DAQ_Move",
@@ -312,7 +313,7 @@ class DAQMoveUI(ControlModuleUI):
                         checkable=True, auto_toolbar=False)
         self.extras.add_action('controls', self.get_action('show_controls'))
         self.extras.add_group('save', self._setup_saving_actions(toolbar=toolbar), show_when_checked=True)
-        remember_pins(self.extras, self.config, self.title)
+        remember_pins(self.extras, self.config, self.title, self.row_kind)
         self.add_widget('status', self.statusbar, toolbar=toolbar)
 
     @staticmethod
