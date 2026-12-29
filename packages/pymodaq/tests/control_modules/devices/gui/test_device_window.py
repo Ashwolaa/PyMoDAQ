@@ -829,6 +829,9 @@ class TestSlider:
         assert plugin.written == [('x', 10.0)]
 
     def test_a_slider_has_a_channel_row_with_the_same_columns(self, stage):
+        area = stage.rows_block.widget
+        area.width = lambda: 5000  # what the layout would give it: enough not to narrow the slider
+        stage.rows_block.realign()
         assert stage._sliders['x'].width() == SLIDER_WIDTH
 
     def test_a_degenerate_range_does_not_divide_by_zero(self, registry, qtbot):

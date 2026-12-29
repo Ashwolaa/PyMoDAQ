@@ -12,6 +12,7 @@ from pymodaq_utils.config import GlobalConfig
 
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.parameter.utils import clear_parameter_tree
+from pymodaq_gui.qt_utils import follow_toolbar_style
 from pymodaq_gui.utils.styling import ThemeColor
 
 from pymodaq.control_modules.enums import ActionIconNames
@@ -52,6 +53,7 @@ class InstrumentBar(QObject, ActionManager):
     def __init__(self, controller: Controller, title: str, parent: QObject | None = None) -> None:
         QObject.__init__(self, parent)
         bar = QtWidgets.QToolBar('Instrument')
+        follow_toolbar_style(bar)
         ActionManager.__init__(self, toolbar=bar)
         self.reference_toolbar(INSTRUMENT_TOOLBAR, bar)
         self.controller = controller
@@ -91,6 +93,7 @@ class InstrumentBar(QObject, ActionManager):
         self.add_widget('status', self.status_label, toolbar=INSTRUMENT_TOOLBAR)
 
         self._settings_tree: ParameterTree | None = None
+        self._followed: dict = {}  # the Grab followed for each row, see follow_row
         self._connection_hidden = False  # hide_connection_settings was called: applied when the tree is made
 
         controller.device_status.connect(self._on_status)
@@ -205,17 +208,22 @@ class InstrumentBar(QObject, ActionManager):
         self._show_running()  # one another owner reads did not start, or goes on
 
     def follow_row(self, row) -> None:
-        """Show whether *row*, one of those Grab all acts on, is grabbing"""
-        action = row.collective_action('grab')
+        """Show whether *row*, one of those Grab all acts on, is grabbing. Called again when a part of the row is hidden
+        or shown: it has no Grab while its readback is hidden"""
+        action, followed = row.collective_action('grab'), self._followed.pop(row, None)
+        if followed is not None and followed is not action:
+            followed.toggled.disconnect(self._show_running)
         if action is not None:
-            action.toggled.connect(self._show_running)
+            if followed is not action:
+                action.toggled.connect(self._show_running)
+            self._followed[row] = action
         self._show_running()
 
     def unfollow_row(self, row) -> None:
         """*row* is no longer one of those Grab all acts on"""
-        action = row.collective_action('grab')
-        if action is not None:
-            action.toggled.disconnect(self._show_running)
+        followed = self._followed.pop(row, None)
+        if followed is not None:
+            followed.toggled.disconnect(self._show_running)
         self._show_running()
 
     @QtCore.Slot()

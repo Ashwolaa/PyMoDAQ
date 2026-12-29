@@ -233,6 +233,8 @@ def test_its_toolbar_fits_its_width_on_its_own_only(ini_daq_viewer_ui, qtbot):
     daq_viewer.set_module_look(True)
     fit(10)
     assert extras.is_shown('save')
+    window.removeToolBar(toolbar)
+    toolbar.setParent(None)  # not deleted with the window: the settings of the module, closed after it, use its actions
 
 
 def test_background_subtraction_shows_on_the_toolbar_while_on(ini_daq_viewer_ui):

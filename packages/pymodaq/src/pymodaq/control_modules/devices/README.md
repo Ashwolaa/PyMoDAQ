@@ -941,6 +941,14 @@ so its toolbar display, any open graph and any poll subscriber all stay live too
   settings (states keep the rest). A standalone `DeviceWindow` saves nothing: `make_plugin_settings`
   can load a saved state in, but nothing writes one back out on close.
 
+### In the Dashboard's Experiment dock
+
+The tree of the dock has a line per quantity. Its **Type** column says whether it is a control, a measurement or the
+readback of a control, **Values** its range, its allowed values or the shape of its data, and **Unit** its unit. A
+right-click on the header shows or hides these columns. The eye of a row shows its toolbar; the eye of a readback or
+of a merged control, under the row, says whether that toolbar holds it. It is saved in the experiment
+(`hidden_parts`). A move still settles on a hidden readback.
+
 ## See also
 
 - `packages/pymodaq/examples/`: `device_window_minimal_example.py`, `device_window_example.py` (spectrometer),

@@ -20,6 +20,8 @@ declared through the ``pymodaq.devices`` entry points (see
 - ``setting_quantities``: the settings entries the user made quantities of the device (right-click in its settings
   tree), by name: ``control`` or ``measurement``; each has its line in ``quantities``. An older entry without it loads
   with none.
+- ``hidden_parts``: the quantities not shown in the row holding them (a readback, a merged control), by name, ticked
+  while hidden. Only the ones once hidden are there; an older entry without it shows them all.
 - ``row_names``: the name given to each row, by the quantity heading it; empty for its default name (its
   device's title, then its quantity's label). Unique among all rows, legacy modules included. An older entry
   without it loads with default names.
@@ -44,6 +46,7 @@ logger = set_logger(get_module_name(__file__))
 DEVICE_GROUP = ModuleType.Device.value
 DEVICE_GROUP_PARAM = {'title': 'Devices:', 'name': DEVICE_GROUP, 'type': 'groupdevice'}
 ROW_NAMES = 'row_names'  # the group of the names given to a device's rows, in its entry
+HIDDEN_PARTS = 'hidden_parts'  # the group of the quantities not shown in the row holding them, in its entry
 QUANTITY_SETTINGS = 'quantity_settings'  # the group of the settings set for a device's quantities, in its entry
 SETTING_QUANTITIES = 'setting_quantities'  # the group of the settings entries the user made quantities, in its entry
 QUANTITY_SETTING_PARAMS = {  # how each setting is written in an entry
@@ -67,6 +70,7 @@ class DeviceInfo:
     names: dict[str, str] = field(default_factory=dict)  # the names given to rows, by the quantity heading each
     quantity_settings: dict[str, dict[str, object]] = field(default_factory=dict)  # by heading quantity, then name
     setting_quantities: dict[str, str] = field(default_factory=dict)  # settings entries made quantities: 'control'...
+    hidden_parts: set[str] = field(default_factory=set)  # the quantities not shown in the row holding them
 
 
 def row_heads(capabilities) -> list:
@@ -208,6 +212,28 @@ def set_row_name_in_entry(entry: Parameter, head: str, name: str) -> None:
         group.addChild(row_name_param(label, head, name))
 
 
+def _hidden_parts_of(entry: Parameter) -> set[str]:
+    """The quantities of a device *entry* not shown in their row: none in an entry saved before"""
+    if HIDDEN_PARTS not in [child.name() for child in entry.children()]:
+        return set()
+    return {part.name() for part in entry.child(HIDDEN_PARTS).children() if part.value()}
+
+
+def set_part_hidden_in_entry(entry: Parameter, name: str, label: str, hidden: bool) -> None:
+    """Write whether the quantity *name* is hidden in its row in a device *entry*; one shown is taken out"""
+    if HIDDEN_PARTS not in [child.name() for child in entry.children()]:
+        if not hidden:
+            return
+        entry.addChild({'title': 'Hidden in their row:', 'name': HIDDEN_PARTS, 'type': 'group', 'expanded': False})
+    group = entry.child(HIDDEN_PARTS)
+    if name in [child.name() for child in group.children()]:
+        group.removeChild(group.child(name))
+    if hidden:
+        group.addChild({'title': label, 'name': name, 'type': 'bool', 'value': True})
+    elif not group.children():
+        entry.removeChild(group)  # as before anything was hidden: not an unsaved change
+
+
 def _quantity_settings_of(entry: Parameter) -> dict[str, dict[str, object]]:
     """The settings set for the quantities of a device *entry*: none in an entry saved before"""
     if QUANTITY_SETTINGS not in [child.name() for child in entry.children()]:
@@ -303,5 +329,6 @@ def devices_from_experiment(settings: Parameter) -> list[DeviceInfo]:
             names={row.name(): row.value() for row in _row_names_of(child) if row.value()},
             quantity_settings=_quantity_settings_of(child),
             setting_quantities=_setting_quantities_of(child),
+            hidden_parts=_hidden_parts_of(child),
         ))
     return devices

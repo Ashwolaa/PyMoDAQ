@@ -89,6 +89,11 @@ class DeviceRows(AlignedRows):
         super()._align()
         self._fitter.align()
 
+    def realign(self) -> None:
+        super().realign()
+        for row in self.rows:
+            self.bar.follow_row(row)  # a part of it may have been hidden or shown
+
     def add(self, row: QuantityRow) -> None:
         self.layout.addWidget(row.toolbar)
         row.toolbar.show()

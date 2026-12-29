@@ -28,6 +28,7 @@ from qtpy import QtWidgets
 from qtpy.QtCore import QObject, Signal
 
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
+from pymodaq_gui.qt_utils import follow_toolbar_style
 from pymodaq_gui.utils import Dock, DockArea
 from pymodaq_gui.utils.styling import ThemeColor, create_icon
 from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
@@ -201,6 +202,7 @@ class DeviceHost(QObject):
         model.instrument_removed.connect(self._on_instrument_removed)
         model.in_use_changed.connect(self._on_in_use_changed)
         model.quantities_changed.connect(self._on_quantities_changed)
+        model.part_shown_changed.connect(self._on_part_shown_changed)
         model.placement_changed.connect(self._on_placement_changed)
         model.row_name_changed.connect(self._on_row_name_changed)
         model.row_switched.connect(self._on_row_switched)
@@ -261,7 +263,8 @@ class DeviceHost(QObject):
         """A + button after Settings: its menu shows or hides each row of the device, as the panel's ticks do"""
         button = QtWidgets.QToolButton()
         button.setIcon(create_icon('add'))
-        button.setText('+')
+        button.setText('Rows')
+        follow_toolbar_style(button)
         button.setToolTip('Show or hide rows of this device')
         button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QtWidgets.QMenu(button)
@@ -322,6 +325,9 @@ class DeviceHost(QObject):
                           caption=self.model.row_name(device.key(head)),
                           source=f'{title} / {quantity_label(device.quantities[head])}', key=device.key(head))
         row.set_grab_period(self.model.quantity_setting(device.key(head), 'wait_time'))
+        for part in row.channels[1:]:
+            if not self.model.is_part_shown(device.key(part)):
+                row.set_part_shown(part, False)
         row.settings_toggled.connect(lambda shown, device=device, head=head:
                                      self._show_quantity_settings(device, head, shown))
         row.source_clicked.connect(lambda key=device.key(head): self.source_clicked.emit(key))
@@ -331,6 +337,22 @@ class DeviceHost(QObject):
                                        self._on_show_graph(device, head, channel, shown))
         row.set_source_menu(lambda menu, device=device, head=head: self._fill_source_menu(device, head, menu))
         return row
+
+    def _on_part_shown_changed(self, key: str, shown: bool) -> None:
+        device = self._devices.get(self.model.item(key).instrument)
+        if device is None:
+            return
+        part = split_key(key)[1]
+        head = device.instrument.row_of(part)
+        row = device.rows.get(head)
+        if row is None:
+            return  # applied when the row is made
+        row.set_part_shown(part, shown)
+        if device.placed[head] == Placement.DEVICE:
+            device.rows_block.realign()
+        else:
+            self._common_rows[quantity_role(row)].realign()
+            self.common.update_alignment(quantity_role(row))
 
     def _fill_source_menu(self, device: _Device, head: str, menu: QtWidgets.QMenu) -> None:
         """The arrow of a row's source button: the quantities of the same device and role it can show instead,
@@ -614,7 +636,7 @@ class DashboardCommonDocks:
 
     def add_row(self, role: Role, row: QuantityRow) -> None:
         self.dashboard.compact_manager(role == Role.CONTROL).add_widget(
-            row.toolbar, create_toolbar=False, align=row.alignment,
+            row.toolbar, create_toolbar=False, align=lambda: row.alignment,
             collective=row)
 
     def remove_row(self, role: Role, row: QuantityRow) -> None:
@@ -628,7 +650,7 @@ class DashboardCommonDocks:
 
     def replace_row(self, role: Role, old: QuantityRow, new: QuantityRow) -> None:
         self.dashboard.compact_manager(role == Role.CONTROL).replace_widget(
-            old.toolbar, new.toolbar, align=new.alignment,
+            old.toolbar, new.toolbar, align=lambda: new.alignment,
             collective=new)
 
     def add_viewer(self, name: str, title: str, widget: QtWidgets.QWidget) -> None:

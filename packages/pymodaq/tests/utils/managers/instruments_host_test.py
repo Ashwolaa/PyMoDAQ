@@ -190,6 +190,71 @@ def test_the_source_menu_removes_the_row_and_closes_its_device(host, qtbot):
     assert 'x' not in device.rows and not model.is_in_use('stage/x')
 
 
+def test_a_part_of_a_row_is_hidden_from_its_toolbar(host, registry, qtbot):
+    host, model, common, area = host
+    controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=1), Stage)
+    model.add(DeviceInstrument(controller, 'other'), in_use={'x'}, hidden_parts={'enable'})
+    row, other = host.device('stage').rows['x'], host.device('other').rows['x']
+
+    def shown(row, *names):
+        return [row.get_action(name).action.isVisible() if hasattr(row.get_action(name), 'action')
+                else row.get_action(name).isVisible() for name in names]
+    readback = ('x_display', 'x_readback_read', 'x_readback_grab')
+    assert shown(other, 'enable_merged') == [False] and shown(row, 'enable_merged') == [True]  # as it was added
+
+    row.get_action('x_readback_grab').trigger()
+    show_graph(host, 'x', 'x_readback')
+    assert row.controller.is_polled('x_readback') and 'stage/x_readback' in common.viewers
+    model.set_part_shown('stage/x_readback', False)
+    assert shown(row, *readback) == [False] * 3
+    assert 'stage/x_readback' not in common.viewers and not row.grabbing  # nothing goes on out of sight
+    assert row.collective_action('grab') is None  # nor from the dock's button for all its rows
+    assert shown(row, 'x_display_slot') == [True]  # blank: the other row has a display there
+    blanks = [row.get_action(f'x_{column}_slot').widget for column in ('acquire', 'graph')]
+    assert shown(row, 'x_acquire_slot', 'x_graph_slot') == [True] * 2  # so what comes after stays lined up
+    assert [row.alignment[column] for column in ('acquire', 'graph')] == blanks
+    model.set_part_shown('other/x_readback', False)
+    assert shown(row, 'x_display_slot') == [True]  # a DAQ_Move of the dock may have one
+
+    model.set_part_shown('stage/x_readback', True)
+    assert shown(row, *readback) == [True] * 3 and shown(row, 'x_display_slot') == [False]
+    assert shown(row, 'x_acquire_slot', 'x_graph_slot') == [False] * 2
+    assert row.alignment['acquire'] is row.acquisition_button
+    model.set_part_shown('stage/enable', False)
+    model.set_in_use('stage/x', False)
+    model.set_in_use('stage/x', True)  # another row
+    assert shown(host.device('stage').rows['x'], 'enable_merged') == [False]
+
+
+def test_grab_all_follows_a_row_whose_readback_is_hidden_then_shown(registry, qtbot):
+    area, model, common = DockArea(), InstrumentsModel(), FakeCommonDocks()
+    qtbot.addWidget(area)
+    host = DeviceHost(model, common, area)
+    controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=3), Stage)
+    controller.thread.ini_hardware()
+    stage = DeviceInstrument(controller, 'stage')
+    model.add(stage, in_use={'x', 'power'}, hidden_parts={'x_readback'})
+    model.set_device_placement(stage, Placement.DEVICE)
+    device = host.device('stage')
+    grab_all, grab = device.rows_block.bar.get_action('grab_all'), device.rows['x'].get_action('x_readback_grab')
+    model.set_part_shown('stage/x_readback', True)
+    grab.trigger()
+    assert grab_all.isChecked()
+    model.set_part_shown('stage/x_readback', False)
+    assert not grab.isChecked() and not grab_all.isChecked()
+    model.set_in_use('stage/x', False)
+    assert 'x' not in device.rows
+    model.remove(stage)
+
+
+def test_a_move_settles_on_a_readback_that_is_hidden(host, qtbot):
+    host, model, common, area = host
+    model.set_part_shown('stage/x_readback', False)
+    controller = host.device('stage').instrument.controller
+    with qtbot.waitSignal(controller.settled, timeout=5000):
+        controller.write('x', 1.0)
+
+
 def test_a_switched_row_keeps_its_place_among_others(host, registry):
     host, model, common, area = host
     controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=2), Stage)
