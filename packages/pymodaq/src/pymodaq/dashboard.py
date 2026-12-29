@@ -87,7 +87,8 @@ extensions = get_extensions()
 
 
 DEVICE_PLACEMENT_KEY = 'device_placement'  # in a layout file: {row key: 'common' or 'device'}
-INSTRUMENTS_DOCK_SIZE = (300, 300)
+INSTRUMENTS_DOCK_SIZE = (600, 300)  # wide enough for the columns of its tree
+INSTRUMENTS_DOCK_SHARE = 1 / 3  # of the width of the window at most: the toolbars and viewers need the rest
 
 
 class ManagerEnums(BaseEnum):
@@ -262,7 +263,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         layout = self.instruments_panel.widget.layout()
         layout.insertWidget(0, self._dock_heading('Experiment'))
         layout.insertWidget(1, self.experiment_bar.toolbar)
-        layout.insertWidget(2, self._dock_heading('Instruments'))
+        layout.insertWidget(2, self.experiment_bar.preview)
+        layout.insertWidget(3, self._dock_heading('Instruments'))
         # the Experiment button's arrow: the experiment's own actions (adding is the dock's)
         group = self.get_action_group('show_instruments')
         for key, action in (('save', self.experiment_bar.save_action), ('reload', self.experiment_bar.reload_action),
@@ -270,6 +272,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
             group.add_entry(key, action, f'experiment_{key}')
         self.set_action_group_submenu('show_instruments', 'load', self.experiment_bar.load_list_menu)
         self.experiment_manager.loaded_changed.connect(self.show_loaded_experiment)
+        self.experiment_manager.loaded_renamed.connect(self._loaded_experiment_renamed)
         self.show_loaded_experiment()
         self.state_manager = StateManager(dashboard=self)
         # the Experiment dock shows, edits and loads the experiment: the Experiment Manager window (in the Launcher)
@@ -336,6 +339,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         try:
             if self.experiment_layout_file.is_file():
                 self.load_layout_state(self.experiment_layout_file)
+            else:
+                self._place_instruments_dock()
         except Exception as e:
             logger.exception(f'The layout of the experiment could not be loaded: {e}')
 
@@ -385,8 +390,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
                 self._leco_commands_signal.emit(ThreadCommand(LECODashboardCommands.APPLIED_EXPERIMENT_DONE, False))
             else:
                 self._scripted_experiment_load = True
-                self.experiment_manager.entry = experiment
-                self.experiment_manager.execute_entry(self.experiment_manager.entry_filepath, interactive=False)
+                self.experiment_manager.execute_entry(  # selects it too, without a question
+                    self.experiment_manager.entry_path_from_name(experiment), interactive=False)
 
     def add_status(self, txt):
         """
@@ -673,6 +678,30 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.get_action('show_instruments').setText(text)
         self.mainwindow.setWindowTitle(f'PyMoDAQ Dashboard: {text}')
 
+    def _loaded_experiment_renamed(self, _former: str, name: str) -> None:
+        """The loaded experiment was saved under another name: what is stored by experiment follows. Not
+        :meth:`do_things_after_experiment_set`, which applies its state again: it could move actuators."""
+        self.title = name
+        self.roi_manager.follow_experiment(name)
+
+    def _place_instruments_dock(self) -> None:
+        """The Experiment dock in a column of its own on the left, over the whole height and wide enough for its tree:
+        the default layout. The docks of the modules go at the top and the bottom of the area: added after it, they
+        left it a flat strip between them."""
+        shown = not self.instruments_dock.isHidden()
+        self.dockarea.moveDock(self.instruments_dock, 'left', None)
+        self.instruments_dock.setVisible(shown)
+        splitter = self.instruments_dock.container()
+        sizes = splitter.sizes() if isinstance(splitter, QtWidgets.QSplitter) else []
+        if len(sizes) > 1:
+            index = splitter.indexOf(self.instruments_dock)
+            total = splitter.width()
+            width = int(min(INSTRUMENTS_DOCK_SIZE[0], INSTRUMENTS_DOCK_SHARE * total))
+            others = (sum(sizes) - sizes[index]) or 1
+            splitter.setSizes([width if place == index else int(size * (total - width) / others)
+                               for place, size in enumerate(sizes)])
+        self._place_notes_dock()
+
     def _place_notes_dock(self):
         """Put the Notes back on the far left of the dock area, if they are open (the docks were just moved)"""
         manager = NotesManager.existing()
@@ -704,8 +733,11 @@ class DashBoard(CustomApp, LECOComponentMixin):
         --------
         quit_fun
         """
-        if self.experiment_manager is not None and self.experiment_manager.settle_unsaved_loaded('quitting') == 'cancel':
-            return False
+        if self.experiment_manager is not None:  # the loaded experiment, then one edited in the manager's window
+            if self.experiment_manager.settle_unsaved_loaded('quitting') == 'cancel':
+                return False
+            if self.experiment_manager.settle_unsaved_shown('quitting') == 'cancel':
+                return False
         try:
             for extension in list(self.extensions.values()):  # a list as quitting unregisters the extension
                 if hasattr(extension, "quit_fun"):
@@ -845,10 +877,14 @@ class DashBoard(CustomApp, LECOComponentMixin):
                     self.compact_actuator_manager.show('bottom', self.compact_detector_manager.dock)
                 else:
                     self.compact_actuator_manager.show('top')
+                    if self.loaded_name is None:  # a loading places it once done, or its layout does
+                        self._place_instruments_dock()
             return self.compact_actuator_manager
         if self.compact_detector_manager is None:
             self.create_compact_detector_manager()
             self.compact_detector_manager.show('top')
+            if self.loaded_name is None:  # a loading places it once done, or its layout does
+                self._place_instruments_dock()
         return self.compact_detector_manager
 
     def remove_from_compact_manager(self, actuators: bool, toolbar: QtWidgets.QToolBar):
@@ -918,6 +954,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
                 layout_config_path=('pymodaq', 'viewer', 'compact_dock_layout'),
             )
             self.compact_detector_manager.show("top")
+            if self.loaded_name is None:  # a loading places it once done, or its layout does
+                self._place_instruments_dock()
 
         # Create individual detector dock
         self.docks_viewer.append(Dock(detector.title, size=(350, 350)))
@@ -1288,7 +1326,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self._write_back_connection(info.title, controller)
             self.instruments_model.add(instrument, in_use=info.in_use & names,  # the title is free: checked above
                                        names={head: name for head, name in info.names.items() if head in names},
-                                       quantity_settings=info.quantity_settings)
+                                       quantity_settings=info.quantity_settings, hidden_parts=info.hidden_parts)
             self._quantity_modules[info.title] = quantity_modules(controller, info.title)
             self.modules_manager.add_modules(self._quantity_modules[info.title])
             if info.do_init and open_devices:
@@ -1447,6 +1485,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.instruments_model.row_name_changed.connect(self._device_row_name_changed)
         self.instruments_model.legacy_detail_changed.connect(self._legacy_detail_changed)
         self.instruments_model.quantity_setting_changed.connect(self._quantity_setting_changed)
+        self.instruments_model.part_shown_changed.connect(self._device_part_shown_changed)
         self.instruments_model.quantities_changed.connect(self._device_quantities_changed)
         self.instruments_model.open_at_load_changed.connect(self._device_open_at_load_changed)
 
@@ -1503,6 +1542,10 @@ class DashBoard(CustomApp, LECOComponentMixin):
     def _legacy_detail_changed(self, title: str, path: tuple, value) -> None:
         if self.experiment_manager is not None:
             self.experiment_manager.set_legacy_detail(title, path, value)
+
+    def _device_part_shown_changed(self, key: str, shown: bool) -> None:
+        if self.experiment_manager is not None:
+            self.experiment_manager.set_device_part_shown(key, self.instruments_model.item(key).label, shown)
 
     def _device_row_name_changed(self, key: str, name: str) -> None:
         if self.experiment_manager is not None:

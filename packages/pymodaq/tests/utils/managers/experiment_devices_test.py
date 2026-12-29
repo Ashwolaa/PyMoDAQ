@@ -103,6 +103,23 @@ def test_quantity_settings_are_written_in_the_entry_only_when_set(stage_installe
     assert devices_from_experiment(settings)[0].quantity_settings == {}
 
 
+def test_a_part_hidden_is_kept_through_an_xml_round_trip(stage_installed, tmp_path):
+    from pymodaq.utils.managers.experiment.devices import set_part_hidden_in_entry
+    settings = experiment()
+    settings.child(DEVICE_GROUP).addNew('stage')
+    entry = settings.child(DEVICE_GROUP).children()[0]
+    before = ioxml.parameter_to_xml_string(settings)
+    set_part_hidden_in_entry(entry, 'x_readback', 'X readback', hidden=False)  # shown already: nothing to write
+    assert ioxml.parameter_to_xml_string(settings) == before
+    set_part_hidden_in_entry(entry, 'x_readback', 'X readback', hidden=True)
+    path = tmp_path / 'hidden.xml'
+    ioxml.parameter_to_xml_file(settings, path)
+    loaded = Parameter.create(**ioxml.xml_file_to_parameter_dict(path))
+    assert devices_from_experiment(loaded)[0].hidden_parts == {'x_readback'}
+    set_part_hidden_in_entry(entry, 'x_readback', 'X readback', hidden=False)
+    assert ioxml.parameter_to_xml_string(settings) == before  # not an unsaved change any more
+
+
 def test_a_timeout_is_kept_through_an_xml_round_trip(stage_installed, tmp_path):
     from pymodaq.utils.managers.experiment.devices import set_quantity_setting_in_entry
     settings = experiment()

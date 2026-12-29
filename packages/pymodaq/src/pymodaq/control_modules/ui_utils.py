@@ -145,11 +145,12 @@ class ControlModuleUI(CustomApp):
     def _fill_source_menu(self) -> None:
         menu = self.source_button.menu()
         menu.clear()
+        ini = self.init_action
         change = menu.addMenu(self._source_menu())
         change.setText(f'{self.MODULE_KIND.capitalize()}: {self._source_name()}')
-        change.setEnabled(self.get_action(self._selector_name).widget.isEnabled())  # not while it is initialized
+        # not while it is initialized or locked. The selector does not tell: Qt disables it as it is hidden
+        change.setEnabled(ini.isEnabled() and not ini.isChecked() and not self._ini_state)
         menu.addSeparator()
-        ini = self.init_action
         entry = menu.addAction(ini.icon(), f'{"Close" if ini.isChecked() else "Initialize"} the {self.MODULE_KIND}')
         entry.setEnabled(ini.isEnabled())
         entry.triggered.connect(lambda *_: ini.trigger())
