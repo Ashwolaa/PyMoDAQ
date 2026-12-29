@@ -8,7 +8,7 @@ import qt_themes
 import pymodaq.dashboard as dashboard_module
 import pymodaq.utils.managers.experiment.experiment_manager as experiment_manager_module
 from pymodaq.dashboard import create_load_dashboard
-from pymodaq.utils.config import get_set_experiment_path
+from pymodaq.utils.config import get_set_experiment_path, get_set_state_path
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.device import Device
@@ -235,6 +235,46 @@ def test_a_device_added_or_removed_is_written_in_the_loaded_experiment(qtbot, da
     assert dashboard.devices == []
 
 
+def test_the_experiment_dock_is_a_column_on_the_left_unless_a_layout_says_otherwise(qtbot, dashboard):
+    dashboard.mainwindow.resize(1600, 900)
+    load(qtbot, dashboard, LOADED)
+    dock = dashboard.instruments_dock
+    layout = arrangement(dashboard)
+    assert layout[0] == 'horizontal' and layout[1][0] == dock.name()  # it was a strip under the toolbars
+    qtbot.waitUntil(lambda: dock.width() > 500, timeout=3000)
+    assert dock.width() < dashboard.dockarea.width() / 2
+
+    dashboard.dockarea.moveDock(dock, 'bottom', None)
+    moved = arrangement(dashboard)
+    dashboard.save_layout_state(dashboard.experiment_layout_file)
+    load(qtbot, dashboard, LOADED)
+    assert arrangement(dashboard) == moved  # the user's own is kept
+
+
+def test_a_part_hidden_in_a_row_is_kept_in_the_experiment(qtbot, dashboard, monkeypatch):
+    class Oven(Thermometer):
+        setpoint = control(units='K', lo=0, hi=400, readback=True)
+
+        def write(self, name, value):
+            pass
+
+    monkeypatch.setattr(discovery, 'get_device_names', lambda: ['oven'])
+    monkeypatch.setattr(discovery, 'load_device_class', lambda name: {'oven': Oven}[name])
+    manager = dashboard.experiment_manager
+    load(qtbot, dashboard, LOADED)
+    dashboard.add_device('oven')
+    manager.save_loaded()
+    dashboard.instruments_panel.item_param('oven/setpoint_readback').setValue(False)  # its eye
+    assert manager.has_unsaved_loaded()
+    manager.save_loaded()
+
+    load(qtbot, dashboard, LOADED)
+    assert not dashboard.instruments_model.is_part_shown('oven/setpoint_readback')
+    assert dashboard.instruments_panel.item_param('oven/setpoint_readback').value() is False
+    dashboard.instruments_model.set_part_shown('oven/setpoint_readback', True)
+    assert manager.has_unsaved_loaded()
+
+
 def test_a_device_added_shows_its_default_rows(qtbot, dashboard, monkeypatch):
     """Every measurement and continuous control, not the discrete controls: as an entry added in the Experiment
     Manager's window"""
@@ -447,6 +487,28 @@ def test_quitting_asks_about_unsaved_changes(qtbot, dashboard, thermometer, answ
     assert dashboard.quit_fun() is False
     assert asked == [(LOADED, 'quitting')]
     answer('discard')  # the fixture's teardown quits
+
+
+def test_the_loaded_experiment_saved_as_another_keeps_the_dashboard_as_it_is(qtbot, dashboard, thermometer,
+                                                                             monkeypatch):
+    manager, new = dashboard.experiment_manager, f'{LOADED}_as'
+    load(qtbot, dashboard, LOADED)
+    get_set_state_path(LOADED).joinpath('mine.state').write_bytes(
+        get_set_state_path(LOADED).joinpath('default.state').read_bytes())
+    modules = list(dashboard.modules_manager.modules_all)
+    applied = []
+    monkeypatch.setattr(dashboard.state_manager, 'execute_entry', lambda *args, **kwargs: applied.append(args))
+    try:
+        assert manager.save_as(new, bypass_dialog=True)
+        qtbot.wait(200)
+        assert applied == []  # its state is not applied again: it could move actuators
+        assert dashboard.loaded_name == new and dashboard.modules_manager.modules_all == modules
+        assert new in dashboard.mainwindow.windowTitle()
+        assert dashboard.state_manager.experiment_filename == new and 'mine' in dashboard.state_manager.entries
+        assert dashboard.roi_manager.entry == new
+    finally:
+        manager.entry_path_from_name(new).unlink(missing_ok=True)
+        manager.remove_experiment_related_files(new)
 
 
 def test_quitting_asks_about_an_experiment_edited_in_the_window(qtbot, dashboard, thermometer, answer):

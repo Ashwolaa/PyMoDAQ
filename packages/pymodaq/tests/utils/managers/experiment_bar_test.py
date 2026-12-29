@@ -135,17 +135,90 @@ def test_new_makes_an_empty_experiment_and_selects_it(bar, manager):
     assert manager.loaded_name == FIRST and manager.executed == []  # loaded only when asked
 
 
-def test_copy_copies_the_selected_one(bar, manager):
+def test_save_a_copy_of_the_loaded_one_stays_on_it(bar, manager):
+    load(manager, FIRST)
     manager.ask_name = lambda: NEW
-    bar.copy_action.trigger()
-    assert NEW in manager.entries
+    bar.save_copy_action.trigger()
     assert manager.entry_path_from_name(NEW).read_bytes() == manager.entry_path_from_name(FIRST).read_bytes()
+    assert NEW in manager.entries and (manager.loaded_name, manager.entry) == (FIRST, FIRST)
+
+
+@pytest.mark.parametrize('where', ['dock', 'window'])
+def test_save_the_loaded_one_as_another_goes_on_with_it(bar, manager, where):
+    load(manager, FIRST)
+    renamed = []
+    manager.loaded_renamed.connect(lambda *names: renamed.append(names))
+    tree = manager.loaded
+    init_of(tree).setValue(False)
+    if where == 'dock':
+        manager.ask_name = lambda: NEW
+        bar.save_as_action.trigger()
+    else:
+        manager.save_as(NEW)
+    assert manager.loaded is tree and manager.settings is tree  # the same instruments, nothing read again
+    assert (manager.loaded_name, manager.entry, manager.applied_entry_name) == (NEW, NEW, NEW)
+    assert bar.loaded_label.text() == NEW and not manager.has_unsaved_loaded()
+    assert in_file(manager, NEW) is False and in_file(manager, FIRST) is True  # the former one as it was saved
+    assert renamed == [(FIRST, NEW)]
+
+
+def test_the_save_actions_are_greyed_while_another_one_is_selected(bar, manager):
+    saves = (bar.save_action, bar.save_as_action, bar.save_copy_action)
+    assert not any(action.isEnabled() for action in saves)
+    assert all('No experiment is loaded' in action.toolTip() for action in saves)
+    load(manager, FIRST)
+    assert [action.isEnabled() for action in saves] == [False, True, True]  # nothing to save
+    assert 'no unsaved changes' in bar.save_action.toolTip()
+    init_of(manager.loaded).setValue(False)
+    assert all(action.isEnabled() and FIRST in action.toolTip() for action in saves)
+    bar.selector.setCurrentText(SECOND)
+    assert not any(action.isEnabled() for action in saves)
+    assert all(f'select {FIRST} to save it' in action.toolTip() for action in saves)
+    bar.selector.setCurrentText(FIRST)
+    assert all(action.isEnabled() for action in saves)
+
+
+def test_an_experiment_without_a_name_can_always_be_saved(bar, manager):
+    manager._start_unnamed()
+    assert bar.save_action.isEnabled() and bar.save_as_action.isEnabled() and not bar.save_copy_action.isEnabled()
+    manager.ask_name = lambda: NEW
+    bar.save_as_action.trigger()
+    assert manager.loaded_name == NEW
+
+
+def test_nothing_is_saved_over_the_loaded_one(bar, manager):
+    load(manager, FIRST)
+    before = manager.entry_path_from_name(FIRST).read_bytes()
+    manager.tell = bar.told.append
+    bar.selector.setCurrentText(SECOND)
+    assert manager.save_as(FIRST, bypass_dialog=True) is False
+    assert manager.save_copy_as(FIRST, bypass_dialog=True) is False
+    manager.create_entry(FIRST, bypass_dialog=True)
+    assert manager.entry_path_from_name(FIRST).read_bytes() == before
+    assert len(bar.told) == 3 and manager.entry == SECOND
+
+
+def test_another_name_of_the_loaded_one_s_file_is_refused_too(bar, manager):
+    """'Foo' for 'foo' where the file system ignores the case (Windows)"""
+    manager.entry_path_from_name(NEW).symlink_to(manager.entry_path_from_name(FIRST))
+    load(manager, FIRST)
+    manager.tell = bar.told.append
+    before = manager.entry_path_from_name(FIRST).read_bytes()
+    bar.selector.setCurrentText(SECOND)
+    assert manager.save_as(NEW, bypass_dialog=True) is False
+    assert manager.entry_path_from_name(FIRST).read_bytes() == before and len(bar.told) == 1
+
+    bar.selector.setCurrentText(FIRST)
+    init_of(manager.loaded).setValue(False)
+    assert manager.save_as(NEW, bypass_dialog=True)  # the loaded one itself: a save
+    assert manager.loaded_name == FIRST and not manager.has_unsaved_loaded()
 
 
 def test_a_name_taken_is_refused(bar, manager):
+    load(manager, FIRST)
     manager.ask_name = lambda: SECOND
     before = manager.entry_path_from_name(SECOND).read_bytes()
-    bar.copy_action.trigger()
+    bar.save_as_action.trigger()
     bar.new_action.trigger()
     assert manager.entry_path_from_name(SECOND).read_bytes() == before
     assert len(bar.told) == 2 and SECOND in bar.told[0]
@@ -172,7 +245,7 @@ def test_the_loaded_one_is_not_deleted(bar, manager):
 
 
 def test_the_buttons_look_like_the_window_s(bar, manager):
-    for action, name in ((bar.new_action, ManagerActions.NEW), (bar.copy_action, ManagerActions.COPY),
+    for action, name in ((bar.new_action, ManagerActions.NEW), (bar.save_as_action, ManagerActions.SAVE_AS),
                          (bar.delete_action, ManagerActions.DELETE), (bar.save_action, ManagerActions.SAVE),
                          (bar.load_action, ManagerActions.EXECUTE)):
         assert action.icon().cacheKey() == manager.get_action(name).icon().cacheKey(), action.text()
@@ -425,8 +498,14 @@ def test_a_new_one_without_a_name_shows_the_selected_one_again(manager, monkeypa
     assert manager.entry == FIRST and len(manager.settings.child(DEVICE_GROUP).children()) == 1
 
 
-def test_a_copy_takes_the_edits_without_a_question(edited):
-    edited.copy_entry(NEW, bypass_dialog=True)
+def test_a_copy_leaves_the_edits_where_they_are(edited):
+    edited.save_copy_as(NEW, bypass_dialog=True)
+    assert edited.asked == [] and edited.entry == FIRST and edited.has_unsaved_shown()
+    assert in_file(edited, NEW) is False and in_file(edited) is True
+
+
+def test_save_as_takes_the_edits_without_a_question(edited):
+    edited.save_as(NEW, bypass_dialog=True)
     assert edited.asked == [] and edited.entry == NEW
     assert in_file(edited, NEW) is False and in_file(edited) is True
 

@@ -96,6 +96,7 @@ class QuantityRow(QObject, ActionManager):
         self.failed: set[str] = set()  # writes the plugin rejected, or that never settled
         self.reading: set[str] = set()  # one-shot reads in flight
         self.grabbing: set[str] = set()  # channels whose Grab is checked
+        self._hidden: set[str] = set()  # the parts not shown, see set_part_shown
         self.used_slots: set[str] = set()  # the fixed slots ('display', 'value', 'slider') this row fills
         self._domain_widgets: dict[str, tuple[QtWidgets.QWidget, str]] = {}  # each control's: (widget, kind)
         self._fill_toolbar(quantity)
@@ -121,7 +122,34 @@ class QuantityRow(QObject, ActionManager):
         for slot in SLOTS:
             name = f'{self.name}_{slot}_slot'
             if self.has_action(name):
-                self.set_action_visible(name, slot in slots)
+                self.set_action_visible(name, slot in slots and slot not in self.used_slots)
+
+    def _part_actions(self, channel: str) -> list[str]:
+        """What the row shows of *channel*, a part of it: the readback's display, Read, Grab and Show Graph, or the
+        button of a control merged into it"""
+        names = [f'{channel}_{suffix}' for suffix in ('read', 'grab', 'show_graph', 'merged')]
+        if channel == self._channel:
+            names.append(f'{self.name}_display')
+        return [name for name in names if self.has_action(name)]
+
+    def set_part_shown(self, channel: str, shown: bool) -> None:
+        """Show or hide a part of the row: its readback, or a control merged into it. Hidden, its acquisition stops
+        and its graph closes; a move still reads the readback to know when it is there. The host then lines its rows
+        up again (:attr:`used_slots` changes)."""
+        if channel == self.name or channel not in self.channels:
+            raise KeyError(f'{channel!r} is not a part of the row {self.name!r}')
+        if not shown:
+            if channel in self.grabbing:
+                self._set_grab_checked(channel, False)
+                self._set_grabbing(channel, False)
+            if self.has_action(f'{channel}_show_graph') and self.is_action_checked(f'{channel}_show_graph'):
+                self.set_graph_checked(channel, False)
+                self.show_graph_toggled.emit(channel, False)
+        for name in self._part_actions(channel):
+            self.set_action_visible(name, shown)
+        self._hidden = self._hidden - {channel} if shown else self._hidden | {channel}
+        if channel == self._channel:
+            (self.used_slots.add if shown else self.used_slots.discard)('display')
 
     def set_module_look(self, on: bool) -> None:
         """Name the row as a legacy module names its own (*on*), among which a host can place it: the modules'
@@ -145,7 +173,7 @@ class QuantityRow(QObject, ActionManager):
         """This row's action for the dock's action *name* on all its rows (see :data:`COLLECTIVE_ACTIONS`), on
         the channel it displays; None if it has none"""
         suffix = COLLECTIVE_ACTIONS.get(name)
-        if suffix is None or not self.has_action(f'{self._channel}_{suffix}'):
+        if suffix is None or self._channel in self._hidden or not self.has_action(f'{self._channel}_{suffix}'):
             return None
         return self.get_action(f'{self._channel}_{suffix}')
 
@@ -270,6 +298,9 @@ class QuantityRow(QObject, ActionManager):
         if has_display:
             self._add_display(channel)
             self.used_slots.add('display')
+            if not is_measurement:  # what stands for the readback's display while it is hidden
+                self._add_placeholder('display', DISPLAY_WIDTH)
+                self.set_action_visible(f'{row}_display_slot', False)
         else:
             self._add_placeholder('display', DISPLAY_WIDTH)
         bar.addSeparator()

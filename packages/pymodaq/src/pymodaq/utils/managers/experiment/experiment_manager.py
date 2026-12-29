@@ -1,4 +1,5 @@
-from typing import Union, TYPE_CHECKING
+from contextlib import contextmanager
+from typing import Iterable, Iterator, Union, TYPE_CHECKING
 
 from pymodaq.control_modules.enums import DAQTypesEnum
 
@@ -135,6 +136,56 @@ def _tell(text: str) -> None:
     QtWidgets.QMessageBox.information(None, 'Experiment', text)
 
 
+def _remove(path: Path) -> None:
+    if path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
+
+
+@contextmanager
+def replaced_by_copies(pairs: Iterable[tuple[Path, Path]]) -> Iterator[None]:
+    """All or nothing: the second path of each pair (a file or a folder) replaced by a copy of the first, or removed if
+    the first does not exist
+
+    The former ones are given back if a copy, a replacement or what is done in the context fails. Meanwhile they wait
+    in a folder made for this beside them, so that only names change; if one cannot be given back, it is left there, and
+    the log says where.
+    """
+    steps: list[tuple[Path, Path]] = []  # (path, the folder where its replacement and the former one wait)
+    placed: list[Path] = []
+    done = False
+    try:
+        for origin, path in pairs:
+            if origin.exists() and path.exists() and origin.samefile(path):
+                continue  # 'foo' and 'Foo' where the file system ignores the case: its own copy
+            waiting = Path(tempfile.mkdtemp(prefix=f'.replacing_{path.name}_', dir=path.parent))
+            steps.append((path, waiting))
+            if origin.exists():
+                (shutil.copytree if origin.is_dir() else shutil.copy2)(origin, waiting.joinpath('new'))
+        for path, waiting in steps:  # nothing was touched so far
+            if path.exists():
+                path.rename(waiting.joinpath('former'))
+            if waiting.joinpath('new').exists():
+                waiting.joinpath('new').rename(path)
+                placed.append(path)
+        yield
+        done = True
+    finally:
+        for path, waiting in steps:
+            former = waiting.joinpath('former')
+            if not done:
+                try:
+                    if path in placed:  # aside, not removed: what cannot be removed does not stop the former one
+                        path.rename(waiting.joinpath('new'))
+                    if former.exists() or former.is_symlink():  # a relative link points nowhere from there
+                        former.rename(path)
+                except OSError:
+                    logger.exception(f'{path} could not be given back: it is in {former}')
+                    continue
+            _remove(waiting)
+
+
 class ExperimentManager(DashboardMixin, ManagerBase):
     """The experiments: the one selected in its list, shown in its window, and the one loaded in the Dashboard
 
@@ -144,6 +195,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
     """
 
     loaded_changed = QtCore.Signal()  # the loaded experiment was replaced, changed or saved
+    loaded_renamed = QtCore.Signal(str, str)  # (former name, new one): saved under another name, nothing reloaded
     selected_changed = QtCore.Signal()  # another experiment was selected, or the selected one edited in the window
 
     # class defaults: the base class's __init__ already selects an entry (see _update_entry)
@@ -232,7 +284,8 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             xml_elt.remove(devices)
         ioxml.element_to_xml_file(xml_elt, entry_path)
         if (settings is self._loaded and self._loaded_name is not None
-                and Path(entry_path) == self.entry_path_from_name(self._loaded_name)):
+                and Path(entry_path).parent == self.get_entry_folder()
+                and self._is_loaded_name(Path(entry_path).stem)):
             self._saved = Path(entry_path).read_bytes()  # saved from the window too: the same tree
             self.loaded_changed.emit()
 
@@ -278,6 +331,8 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         if settings is not None:
             ensure_device_group(settings)
             settings.sigTreeStateChanged.connect(self._emit_loaded_changed)
+            if self.is_loaded_selected and self._settings is not settings:  # selected again while it was loading
+                self.settings = settings  # one tree, not a second one read from its file
         self.loaded_changed.emit()
 
     def set_settings(self, settings) -> None:
@@ -468,6 +523,10 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         """Whether the selected experiment is the loaded one"""
         return self._loaded is not None and self.entry == self._loaded_name
 
+    def _is_loaded_name(self, name: str) -> bool:
+        """Whether *name* is the loaded experiment's, or names its file ('foo' for 'Foo' on Windows)"""
+        return self._loaded is not None and self._loaded_name is not None and self._is_same_file(name, self._loaded_name)
+
     def has_unsaved_shown(self) -> bool:
         """Whether the experiment shown in the window was edited there and not saved (not the loaded one, whose changes
         are the Dashboard's: see :meth:`has_unsaved_loaded`)"""
@@ -526,16 +585,32 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         if self._shown_entry is None:  # no name given: the selected one is shown again, not the new empty tree
             self.update_entry(shown)
 
-    def copy_entry(self, entry: str = None, bypass_dialog=False):
-        shown, self._shown_entry = self._shown_entry, None  # its edits go in the copy: not lost, nothing to ask
-        super().copy_entry(entry, bypass_dialog=bypass_dialog)
-        if self._shown_entry is None:
-            self._shown_entry = shown
+    def _confirm_overwrite(self, entry_path: Path, bypass_dialog: bool) -> bool:
+        """As the base class, but no other experiment is saved over the loaded one"""
+        if self._settings is not self._loaded and self._is_loaded_name(entry_path.stem):
+            self.tell(f'{entry_path.stem} is loaded in the Dashboard: choose another name')
+            return False
+        return super()._confirm_overwrite(entry_path, bypass_dialog)
+
+    def _add_entry(self, entry: str, select: bool) -> None:
+        """As the base class. The loaded experiment saved as *entry* is that one from now on: the Dashboard keeps its
+        instruments as they are, under the new name (see :attr:`loaded_renamed`)"""
+        renamed = select and self._loaded is not None and self._settings is self._loaded  # not a new one: another tree
+        former = self._loaded_name
+        if renamed:
+            self._loaded_name = self._applied_entry_name = entry
+            self._saved = self.entry_path_from_name(entry).read_bytes()
+        elif select:
+            self._shown_entry = None  # its edits are in the new one: not lost, nothing to ask
+        super()._add_entry(entry, select)
+        if renamed:
+            self.loaded_changed.emit()
+            self.loaded_renamed.emit(former, entry)
 
     def delete_entry(self, entry: str = None, bypass_dialog=False):
         """As the base class, but never the loaded experiment"""
         name = self.entry if entry is None else entry
-        if self._loaded is not None and name == self._loaded_name:
+        if self._is_loaded_name(name):
             self.tell(f'{name} is loaded in the Dashboard: load another one before deleting it')
             return
         super().delete_entry(entry, bypass_dialog=bypass_dialog)
@@ -707,6 +782,27 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         entry = device_entry_of(self._loaded, title)
         if entry is not None:
             set_row_name_in_entry(entry, head, name)
+
+    def set_device_part_shown(self, key: str, label: str, shown: bool):
+        """Write whether a part of a device's row is shown in the loaded experiment, as unsaved changes
+
+        Parameters
+        ----------
+        key : str
+            ``'device/quantity'``, the key of the quantity shown in another one's row
+        label : str
+            Its label
+        shown : bool
+            Whether it is
+        """
+        from pymodaq.utils.managers.experiment.devices import set_part_hidden_in_entry
+        from pymodaq.utils.managers.instruments.model import split_key
+        if self._loaded is None:
+            return
+        title, name = split_key(key)
+        entry = device_entry_of(self._loaded, title)
+        if entry is not None:
+            set_part_hidden_in_entry(entry, name, label, hidden=not shown)
 
     def set_device_quantity_setting(self, key: str, name: str, value):
         """Write a setting of a device row's quantity in the loaded experiment, as unsaved changes
@@ -903,17 +999,28 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         pass
 
     def connect_things(self):
-        self.new_entry.connect(self.remove_experiment_related_files)
         self.deleted_entry.connect(self.remove_experiment_related_files)
+
+    def clear_related_files(self, entry: str) -> None:
+        self.remove_experiment_related_files(entry)
+
+    def related_files_copied(self, entry: str, source: str):
+        return replaced_by_copies(zip(self._related_paths(source), self._related_paths(entry)))
+
+    @staticmethod
+    def _related_paths(experiment_name: str) -> list[Path]:
+        """The folders and files of the other managers (and the dock layout) attached to an experiment, existing or
+        not"""
+        return [get_set_state_path().joinpath(experiment_name), get_set_overshoot_path().joinpath(experiment_name),
+                get_set_roi_manager_path().joinpath(f'{experiment_name}.rois'),
+                get_set_layout_path().joinpath(f'{experiment_name}.dock'),
+                get_set_remote_path().joinpath(experiment_name)]
 
     @staticmethod
     def remove_experiment_related_files(experiment_name: str):
         """Remove the entries of the other managers (and the dock layout) attached to an experiment"""
-        for folder in (get_set_state_path(experiment_name), get_set_overshoot_path(experiment_name)):
-            shutil.rmtree(folder, ignore_errors=True)
-        get_set_roi_manager_path().joinpath(f'{experiment_name}.rois').unlink(missing_ok=True)
-        get_set_layout_path().joinpath(f'{experiment_name}.dock').unlink(missing_ok=True)
-        get_set_remote_path().joinpath(experiment_name).unlink(missing_ok=True)
+        for path in ExperimentManager._related_paths(experiment_name):
+            _remove(path)
 
     @staticmethod
     def remove_preset_related_files(preset_name: str):

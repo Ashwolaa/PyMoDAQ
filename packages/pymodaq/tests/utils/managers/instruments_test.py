@@ -11,10 +11,12 @@ from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 from pymodaq.control_modules.devices.device import Device
 from pymodaq.utils.managers.instruments import model as model_module
+from pymodaq.utils.managers.instruments import panel as panel_module
 from pymodaq.utils.managers.instruments.model import (
-    TAKE_OVER_OWNER, DeviceInstrument, InstrumentsModel, LegacyInstrument, Placement, Role, group_legacy_modules)
+    TAKE_OVER_OWNER, Description, DeviceInstrument, InstrumentsModel, LegacyInstrument, Placement, Role,
+    group_legacy_modules)
 from pymodaq.utils.managers.instruments.panel import TAKE_OVER, InstrumentsPanel
-from pymodaq.utils.managers.instruments.panel_items import INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE
+from pymodaq.utils.managers.instruments.panel_items import INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE, STATUS_LED_TYPE
 
 
 class _Reading:
@@ -341,7 +343,7 @@ def test_by_device_an_instrument_is_a_collapsed_group(panel):
     assert not stage.opts['expanded'] and stage.type() == INSTRUMENT_TYPE
     assert stage.opts['status'] == Status.OFF and not stage.opts['initialized'] and not stage.opts['settings_shown']
     assert panel.item_param('stage/x').value() and panel.item_param('stage/x').type() == SHOW_TOGGLE_TYPE
-    assert panel.item_param('cam').type() == 'led'  # a legacy module: its status, no tick
+    assert panel.item_param('cam').type() == STATUS_LED_TYPE  # a legacy module: its status, no tick
 
 
 def test_a_tick_from_the_model_shows_in_the_tree(panel):
@@ -834,3 +836,123 @@ def test_the_right_click_menu_is_the_tree_s_on_empty_space_and_title_lines_only(
     row = panel.item_param('stage/x')
     [row_item] = row.items
     assert panel.menu_at(tree.visualItemRect(row_item).center()) is None  # a row keeps its own menu
+
+
+# ── What each quantity is, and the parts of a row ────────────────────────────
+
+@pytest.fixture
+def columns_kept_in_memory(monkeypatch):
+    """The columns chosen are not written in the preferences"""
+    saved = []
+    monkeypatch.setattr(type(panel_module.config), 'save', lambda self: saved.append(True))
+    before = panel_module.config.get(panel_module.HIDDEN_COLUMNS, [])
+    yield saved
+    panel_module.config[panel_module.HIDDEN_COLUMNS] = before
+
+
+def line_of(panel, key):
+    [line] = [line for line in panel.item_param(key).items if line.treeWidget() is panel.tree]
+    return [line.text(column) for column in panel_module.COLUMNS.values()]
+
+
+class Described(Device):
+    params: list = []
+    spectrum = measurement(units='counts', shape=(256,), docs='Counts by pixel')
+    image = measurement(shape=(32, 64))
+    trace = measurement(shape=(None,))
+    state = measurement(values=['idle', 'running'])
+    gain = control(lo=1)
+    mode = control(values=[f'mode number {number}' for number in range(10)])
+
+    def open(self, settings):
+        pass
+
+    def close(self):
+        pass
+
+    def read(self, names):
+        return _Reading(names)
+
+    def write(self, name, value):
+        pass
+
+
+def test_a_device_describes_its_quantities(registry, stage):
+    assert [stage.describe(name) for name in ('x', 'x_readback', 'enable', 'power')] == [
+        Description('control', '0 to 10', 'mm'), Description('readback', '', 'mm'),
+        Description('control', 'disabled, enabled', ''), Description('measurement', '', 'W')]
+    controller = registry.attach(DeviceKey(hardware_class=Described, controller_id=0), Described)
+    device = DeviceInstrument(controller, 'described')
+    assert {name: device.describe(name).values for name in ('spectrum', 'image', 'trace', 'state', 'gain')} == {
+        'spectrum': '1D, 256 points', 'image': '2D, 32 × 64', 'trace': '1D', 'state': 'idle, running',
+        'gain': 'from 1'}
+    assert device.describe('spectrum').docs == 'Counts by pixel'
+
+
+def test_the_panel_says_what_each_line_is(qtbot, registry, stage, columns_kept_in_memory):
+    model = InstrumentsModel()
+    model.add(stage, in_use={'x'})
+    model.add(DeviceInstrument(registry.attach(DeviceKey(hardware_class=Described, controller_id=0), Described), 'd'))
+    model.add(LegacyInstrument([FakeModule('move', id=7), FakeModule('cam', master=False, id=7, actuator=False)]))
+    panel = InstrumentsPanel(model)
+    qtbot.addWidget(panel.widget)
+    assert line_of(panel, 'stage/x') == ['control', '0 to 10', 'mm']
+    assert line_of(panel, 'stage/x_readback') == ['readback', '', 'mm']
+    assert line_of(panel, 'move')[0] == 'actuator' and line_of(panel, 'cam')[0] == 'detector'
+    [line] = panel.item_param('d/mode').items
+    column = panel_module.COLUMNS['Values']
+    assert line.text(column).endswith('…') and 'mode number 9' in line.toolTip(column)
+    panel.stop_following()
+
+
+def test_a_legacy_module_s_line_shows_its_status(qtbot):
+    move = FakeModule('move')
+    model = InstrumentsModel()
+    model.add(LegacyInstrument([move]))
+    panel = InstrumentsPanel(model)
+    qtbot.addWidget(panel.widget)
+    [line] = panel.item_param('move').items
+    for state, status in (('idle', Status.IDLE), ('busy', Status.RUNNING), ('error', Status.ERROR),
+                          ('uninitialized', Status.OFF)):
+        move.ui.status_led.set_state(state)
+        assert line.widget.get_state() == status
+        assert line.widget.isEnabled()  # painted grey otherwise, whatever its state
+    panel.stop_following()
+
+
+def test_a_column_hidden_stays_so_the_next_time(qtbot, stage, columns_kept_in_memory):
+    model = InstrumentsModel()
+    model.add(stage)
+    panel = InstrumentsPanel(model)
+    qtbot.addWidget(panel.widget)
+    actions = {action.text(): action for action in panel.columns_menu().actions()}
+    assert list(actions) == ['Type', 'Values', 'Unit'] and all(action.isChecked() for action in actions.values())
+    actions['Values'].setChecked(False)
+    assert panel.tree.isColumnHidden(panel_module.COLUMNS['Values']) and columns_kept_in_memory
+
+    another = InstrumentsPanel(model)
+    qtbot.addWidget(another.widget)
+    assert [another.tree.isColumnHidden(column) for column in panel_module.COLUMNS.values()] == [False, True, False]
+    for shown in (panel, another):
+        shown.stop_following()
+
+
+def test_a_part_of_a_row_is_shown_or_hidden_from_its_line(qtbot, stage):
+    model = InstrumentsModel()
+    model.add(stage, in_use={'x'}, hidden_parts={'enable', 'power', 'unknown'})
+    assert not model.is_part_shown('stage/enable') and model.is_part_shown('stage/x_readback')
+    assert model.is_part_shown('stage/power')  # a row of its own: ignored
+    panel = InstrumentsPanel(model)
+    qtbot.addWidget(panel.widget)
+    changes = []
+    model.part_shown_changed.connect(lambda *change: changes.append(change))
+    assert panel.item_param('stage/enable').value() is False
+    panel.item_param('stage/enable').setValue(True)
+    panel.item_param('stage/x_readback').setValue(False)
+    assert changes == [('stage/enable', True), ('stage/x_readback', False)]
+    model.set_part_shown('stage/x_readback', True)
+    assert panel.item_param('stage/x_readback').value() is True
+    assert model.is_in_use('stage/x')  # its row is not concerned
+    with pytest.raises(ValueError, match='not a part'):
+        model.set_part_shown('stage/x', False)
+    panel.stop_following()
