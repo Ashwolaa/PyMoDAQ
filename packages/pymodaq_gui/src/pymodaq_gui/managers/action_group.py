@@ -330,3 +330,111 @@ class ActionGroupButton(ToolButtonIcon):
             self.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         else:
             self.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.DelayedPopup)
+
+
+class _PickMenu(QtWidgets.QMenu):
+    """Tells which entry the user picked, with the mouse or the keyboard
+
+    ``QMenu.triggered`` cannot: it is also emitted when an action of the menu is triggered from elsewhere.
+    """
+    picked = QtCore.Signal(QtGui.QAction)
+
+    def __init__(self, parent: Optional[QtWidgets.QWidget] = None) -> None:
+        super().__init__(parent)
+        self._user_event = False
+        self.triggered.connect(self._on_triggered)
+
+    @QtCore.Slot(QtGui.QAction)
+    def _on_triggered(self, action: QtGui.QAction) -> None:
+        if self._user_event:
+            self.picked.emit(action)
+
+    def mouseReleaseEvent(self, event: QtGui.QMouseEvent) -> None:
+        self._user_event = True
+        try:
+            super().mouseReleaseEvent(event)
+        finally:
+            self._user_event = False
+
+    def keyPressEvent(self, event: QtGui.QKeyEvent) -> None:
+        self._user_event = True
+        try:
+            super().keyPressEvent(event)
+        finally:
+            self._user_event = False
+
+
+class ActionModeButton(ToolButtonIcon):
+    """A toolbar button standing for several actions, its *modes*, one of them being triggered by a click
+
+    The dropdown lists the modes: picking one triggers it and makes it the *mode* of the button, i.e. what the next
+    clicks trigger. Only a pick in the dropdown (or :meth:`set_mode`) changes the mode.
+
+    While a checkable mode is checked, by the user or by code, the button shows it whatever its mode, so that a click
+    always stops what is running. It then shows its mode again.
+
+    Created by :meth:`ActionManager.add_action_modes`.
+
+    Signals
+    -------
+    mode_changed: (short_name: str)
+        the mode of the button changed
+    """
+    mode_changed = QtCore.Signal(str)
+
+    def __init__(self, modes: dict[str, QAction], parent: Optional[QtWidgets.QWidget] = None) -> None:
+        super().__init__(parent=parent, follow_toolbar_style=True)
+        if len(modes) == 0:
+            raise ValueError('At least one action is needed')
+        self._modes = dict(modes)
+        self._mode = next(iter(self._modes))
+        self._toolbar_action: Optional[QtQAction] = None
+
+        menu = _PickMenu(self)
+        for action in self._modes.values():
+            menu.addAction(action)
+            action.toggled.connect(self._refresh)
+            action.visibleChanged.connect(self._refresh)
+        menu.picked.connect(self._on_picked)
+        self.setMenu(menu)
+        self.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self._refresh()
+
+    @property
+    def mode(self) -> str:
+        """The short name of the action a click triggers when nothing is running"""
+        return self._mode
+
+    def set_mode(self, short_name: str) -> None:
+        """Change what a click triggers, without triggering it"""
+        if short_name not in self._modes:
+            raise KeyError(f'{short_name} is not one of the modes: {list(self._modes)}')
+        if short_name != self._mode:
+            self._mode = short_name
+            self._refresh()
+            self.mode_changed.emit(short_name)
+
+    def add_to_toolbar(self, toolbar: QtWidgets.QToolBar) -> None:
+        """Add the button to *toolbar*, shown while at least one of its modes is visible"""
+        self._toolbar_action = toolbar.addWidget(self)
+        self._refresh()
+
+    @QtCore.Slot(QtGui.QAction)
+    def _on_picked(self, picked: QtGui.QAction) -> None:
+        for short_name, action in self._modes.items():
+            if action is picked or action == picked:
+                self.set_mode(short_name)
+
+    @QtCore.Slot()
+    def _refresh(self) -> None:
+        """Show the running mode, else the mode of the button, else the first visible one"""
+        try:
+            visible = [action for action in self._modes.values() if action.isVisible()]
+            running = [action for action in visible if action.isChecked()]
+            chosen = self._modes[self._mode]
+            shown = running[0] if running else chosen if (chosen in visible or not visible) else visible[0]
+            self.setDefaultAction(shown)
+            if self._toolbar_action is not None:
+                self._toolbar_action.setVisible(len(visible) > 0)
+        except RuntimeError:  # the button or an action was deleted before the others
+            pass

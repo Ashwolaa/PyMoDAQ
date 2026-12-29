@@ -17,7 +17,7 @@ from pymodaq.utils.daq_utils import ThreadCommand
 from pymodaq.control_modules.ui_utils import ControlModuleUI
 
 from pymodaq_gui.utils import DockArea, Dock
-from pymodaq_utils.config import GlobalConfig as Config
+from pymodaq_utils.config import ConfigError, GlobalConfig as Config
 from pymodaq.control_modules.instruments import DET_TYPES
 from pymodaq_gui.plotting.data_viewers.viewer import ViewerFactory, ViewerDispatcher
 from pymodaq_gui.plotting.data_viewers import ViewersEnum
@@ -174,10 +174,13 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
         self.toolbar.addSeparator()
 
         # Detector-specific actions
-        self.add_action('snap', 'Snap', ActionIconNames.SNAP, "Take a snapshot from the detector")
+        self.add_action('snap', 'Snap', ActionIconNames.SNAP, "Take a snapshot from the detector",
+                        auto_toolbar=False)
         self.add_action('grab', 'Grab', ActionIconNames.GRAB, "Grab data from the detector", checkable=True,
                         icon_checked=ActionIconNames.GRAB_STOP,
-                        icon_checked_color=ThemeColor.GREEN)
+                        icon_checked_color=ThemeColor.GREEN, auto_toolbar=False)
+        self.acquisition_button = self.add_action_modes(('snap', 'grab'))
+        self._restore_acquisition_mode()
         self.add_action('reset_live', 'ResetLive', ActionIconNames.RESET,
                         "Reset The current live averaging",
                         visible=False)
@@ -197,8 +200,29 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
                  'tip': 'Take a snapshot a set it as background'},
             ])
 
+    @property
+    def _acquisition_mode_path(self) -> tuple[str, ...]:
+        """Where the user's configuration keeps the mode of the acquisition button: one entry per viewer title"""
+        return 'pymodaq', 'viewer', 'acquisition_mode', self.title
+
+    def _restore_acquisition_mode(self) -> None:
+        """Set the acquisition button to the last mode picked for a viewer of this title, by default to the preferred
+        one (``default_acquisition`` in the configuration)"""
+        try:
+            self.acquisition_button.set_mode(self.config('pymodaq', 'viewer', 'default_acquisition')[0])
+        except (ConfigError, KeyError, TypeError, IndexError):  # the file was edited by hand
+            pass
+        try:
+            self.acquisition_button.set_mode(self.config(*self._acquisition_mode_path))
+        except (ConfigError, KeyError, TypeError):  # never picked, or the file was edited by hand
+            pass
+
+    def _save_acquisition_mode(self, mode: str) -> None:
+        self.config[self._acquisition_mode_path] = mode  # written to the user's file when the application quits
+
     def connect_things(self):
         self._connect_common_actions()
+        self.acquisition_button.mode_changed.connect(self._save_acquisition_mode)
 
         self.connect_action('grab', self._grab)
         self.connect_action('grab', self.update_status_led, signal_name='toggled')

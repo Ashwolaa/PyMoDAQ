@@ -169,7 +169,7 @@ Grabbing data
 
 Text version:
 
-#. The Snap button sends ``SINGLE`` and the Grab button ``GRAB`` to the worker, with the number of data to average.
+#. The *acquisition* button of the toolbar does a Snap or a Grab: the last one picked in its dropdown. The Snap action sends ``SINGLE`` and the Grab action ``GRAB`` to the worker, with the number of data to average.
 #. The worker calls ``plugin.grab_data``. If the plugin sets ``live_mode_available``, it is called once and streams its
    data until ``STOP_GRAB``; otherwise the worker calls it again after each data, waiting ``wait_time`` between two
    calls in continuous mode.

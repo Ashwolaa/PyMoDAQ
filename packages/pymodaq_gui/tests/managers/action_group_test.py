@@ -482,3 +482,82 @@ class TestExternalSubmenus:
         menu.menuAction().setEnabled(False)
 
         assert button.popupMode() == QtWidgets.QToolButton.ToolButtonPopupMode.DelayedPopup
+
+
+class TestActionModes:
+    @pytest.fixture
+    def modes(self, action_manager):
+        action_manager.add_action('snap', 'Snap', 'looks_one', auto_toolbar=False)
+        action_manager.add_action('grab', 'Grab', 'repeat', checkable=True, auto_toolbar=False)
+        button = action_manager.add_action_modes(('snap', 'grab'))
+        action_manager.toolbar.show()
+        return action_manager, button, action_manager.get_action('snap'), action_manager.get_action('grab')
+
+    @staticmethod
+    def click(qtbot, button):
+        """A real click on the icon part of the button, not on its arrow"""
+        qtbot.mouseClick(button, QtCore.Qt.MouseButton.LeftButton, pos=QtCore.QPoint(6, button.height() // 2))
+
+    @staticmethod
+    def pick(qtbot, button, action):
+        """A real click on an entry of the dropdown"""
+        menu = button.menu()
+        menu.popup(button.mapToGlobal(QtCore.QPoint(0, button.height())))
+        qtbot.mouseClick(menu, QtCore.Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
+        assert not menu.isVisible()
+
+    def test_first_mode_by_default(self, modes, qtbot):
+        _, button, snap, grab = modes
+        assert button.mode == 'snap'
+        with qtbot.waitSignal(snap.triggered):
+            self.click(qtbot, button)
+        assert not grab.isChecked()
+
+    def test_pick_starts_and_is_remembered(self, modes, qtbot):
+        _, button, snap, grab = modes
+        with qtbot.waitSignal(button.mode_changed) as blocker:
+            self.pick(qtbot, button, grab)
+        assert blocker.args == ['grab']
+        assert grab.isChecked()
+        self.click(qtbot, button)
+        assert not grab.isChecked()
+        assert button.defaultAction() is grab
+        self.click(qtbot, button)
+        assert grab.isChecked()
+        self.click(qtbot, button)
+        self.pick(qtbot, button, snap)
+        assert button.mode == 'snap' and button.defaultAction() is snap
+
+    def test_pick_with_the_keyboard(self, modes, qtbot):
+        _, button, snap, grab = modes
+        menu = button.menu()
+        menu.popup(button.mapToGlobal(QtCore.QPoint(0, button.height())))
+        menu.setActiveAction(grab)
+        qtbot.keyClick(menu, QtCore.Qt.Key.Key_Return)
+        assert grab.isChecked()
+        assert button.mode == 'grab'
+
+    def test_started_by_code_can_be_stopped_and_is_not_remembered(self, modes, qtbot):
+        _, button, snap, grab = modes
+        grab.trigger()
+        snap.setEnabled(False)  # as the viewer does while grabbing
+        assert button.defaultAction() is grab and button.isEnabled()
+        self.click(qtbot, button)
+        snap.setEnabled(True)
+        assert not grab.isChecked()
+        assert button.mode == 'snap' and button.defaultAction() is snap and button.isEnabled()
+
+    def test_visibility(self, modes):
+        manager, button, snap, grab = modes
+        snap.setVisible(False)
+        assert button.defaultAction() is grab
+        assert shown(manager.toolbar, button)
+        grab.setVisible(False)
+        assert not shown(manager.toolbar, button)
+        snap.setVisible(True)
+        assert button.defaultAction() is snap
+        assert shown(manager.toolbar, button)
+
+    def test_unknown_mode(self, modes):
+        with pytest.raises(KeyError):
+            modes[1].set_mode('nope')
