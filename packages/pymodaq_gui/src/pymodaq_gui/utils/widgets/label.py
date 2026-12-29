@@ -89,7 +89,8 @@ class ElidedLabel(QtWidgets.QLabel):
 
     def event(self, event: QtCore.QEvent) -> bool:
         if event.type() == QtCore.QEvent.Type.ToolTip and self.is_elided():
-            QtWidgets.QToolTip.showText(event.globalPos(), '\n'.join(filter(None, (self.text(), self.toolTip()))), self)
+            QtWidgets.QToolTip.showText(event.globalPos(), '\n'.join(
+                dict.fromkeys(filter(None, (self.text(), self.toolTip())))), self)  # once, if they are the same
             return True
         return super().event(event)
 

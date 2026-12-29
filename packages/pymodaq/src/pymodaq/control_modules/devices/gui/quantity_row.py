@@ -32,6 +32,7 @@ from pymodaq.control_modules.devices.gui.representations import (
 from pymodaq.control_modules.devices.gui.utils import (
     CAPTION_LETTER_SPACING, DISPLAY_WIDTH, SLIDER_STEPS, SLIDER_WIDTH, SLOTS, VALUE_WIDTH, _access_color, _caption,
     _format, _kind_icon, _shape_text, _led_states, _range_of, _row_widgets, _viewer_type)
+from pymodaq.control_modules.kind_icons import ThemeFollower
 from pymodaq.control_modules.row_preferences import remember_acquisition_mode, remember_pins
 
 __all__ = ['QuantityRow']
@@ -292,10 +293,8 @@ class QuantityRow(QObject, ActionManager):
         self._refresh_name_color()
         kind = 'measurement: read from the device' if is_measurement else 'control: set on the device'
         label.setToolTip(f'{row} ({kind})')
-        icon = _kind_icon(quantity)
         if self._source is not None:  # first: what the row is
             button = QtWidgets.QToolButton()
-            button.setIcon(icon)
             button.setText(self._source)
             button.setToolTip(f'{self._source}\nShow it in the Experiment dock')
             button.clicked.connect(self.source_clicked)
@@ -304,11 +303,12 @@ class QuantityRow(QObject, ActionManager):
             self._columns['source'] = button
         else:
             image = QtWidgets.QLabel()
-            image.setPixmap(icon.pixmap(self.toolbar.iconSize()))
             image.setToolTip(label.toolTip())
             image.setContentsMargins(2, 0, 2, 0)
             self.add_widget(f'{row}_kind', image, toolbar=row)
             self._columns['source'] = image
+        self._show_kind()
+        ThemeFollower(self._columns['source'], self._show_kind)
         self.add_widget(f'{row}_name', label, toolbar=row)
         self.led = MultistateLED(states=_led_states(), size=LED_SIZE, readonly=True)  # the row status: see led_state
         self.add_widget(f'{row}_led', self.led, toolbar=row)  # after the name, as on a legacy module's row
@@ -396,6 +396,14 @@ class QuantityRow(QObject, ActionManager):
         for merged in self._merged:
             self._add_merged_action(merged)
 
+    def _show_kind(self) -> None:
+        """The icon of the kind of its quantity, in the colours of the theme"""
+        icon, widget = _kind_icon(self._quantity(self.name)), self._columns['source']
+        if self.source_button is not None:
+            widget.setIcon(icon)
+        else:
+            widget.setPixmap(icon.pixmap(self.toolbar.iconSize()))
+
     def _button_of(self, action_name: str) -> QtWidgets.QWidget:
         """The button its toolbar shows an action with"""
         return self.toolbar.widgetForAction(self.get_action(action_name))
@@ -428,7 +436,7 @@ class QuantityRow(QObject, ActionManager):
         self._columns[SLOT_COLUMNS[slot]] = cell
 
     def _add_display(self, channel: str) -> None:
-        display = QtWidgets.QLabel('-')
+        display = ElidedLabel('-')  # shortened, not cut, in the width its host gives it
         display.setFixedWidth(DISPLAY_WIDTH)
         set_column_width(display, DISPLAY_WIDTH, NARROW_WIDTH)
         self._columns['value'] = display
@@ -478,7 +486,8 @@ class QuantityRow(QObject, ActionManager):
         self.add_action(f'{quantity.name}_merged', label, '', f'Toggle {label.lower()}', checkable=True,
                         icon_checked_color=ThemeColor.GREEN, auto_toolbar=False)
         name = quantity.name
-        self.extras.add_action(name, self.get_action(f'{name}_merged'))
+        # not its bare name: a declared action may have the same one
+        self.extras.add_action(f'{name}_merged', self.get_action(f'{name}_merged'))
         self.connect_action(f'{name}_merged', lambda *_, name=name: self._write(
             name, self._quantity(name).values[1] if self.get_action(f'{name}_merged').isChecked()
             else self._quantity(name).values[0]))
@@ -782,9 +791,7 @@ class QuantityRow(QObject, ActionManager):
         if name in self.displays:
             text, tip = self._display_text(name, data)
             display = self.displays[name]
-            # elided, not cut, when it does not fit its fixed width: the tooltip has it whole
-            display.setText(display.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight,
-                                                             DISPLAY_WIDTH - 4))
+            display.setText(text)
             display.setToolTip(tip)
             self._last_value = text
             if self.has_action(f'{name}_show_graph'):

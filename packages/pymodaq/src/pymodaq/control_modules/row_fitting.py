@@ -138,6 +138,7 @@ class RowFitter(QtCore.QObject):
         self._set_minimum = set_minimum
         self._followed: list[ToolbarExtras] = []
         self._active = True
+        self._fitted = False  # the widths of the rows are those given by fit_rows
         self._timer = QtCore.QTimer(self, singleShot=True, interval=0)
         # the buttons get their text, or lose it: lined up again once they all did
         self._timer.timeout.connect(self.align)
@@ -161,6 +162,7 @@ class RowFitter(QtCore.QObject):
             if row.extras is not None and not any(row.extras is known for known in self._followed):
                 self._followed.append(row.extras)
                 row.extras.layout_changed.connect(self.align_later)
+        self._fitted = True  # lined up as they were folded: to do again if they are not to be fitted
         self.fit()
 
     @QtCore.Slot()
@@ -174,8 +176,12 @@ class RowFitter(QtCore.QObject):
         rows = self._rows()
         if not rows or not self._can_fit():
             unfold_rows(rows)
+            if self._fitted:  # give back what was narrowed or closed
+                line_up([row.columns for row in rows])
+            self._fitted = False
             minimum = 0
         else:
+            self._fitted = True
             minimum = fit_rows(rows, self._area.width())
         if self._set_minimum:
             self._area.setMinimumWidth(minimum)

@@ -39,6 +39,11 @@ config = Config()
 RELATIVE_SHORTCUTS = ("Ctrl+E", "Ctrl+Shift+E")  # move by plus, by minus the increment
 
 
+# what orders something to the actuator, disabled while it is closed
+MOVE_ACTIONS = ('move_abs_green', 'move_abs_red', 'move_rel_plus', 'move_rel_minus', 'abs_green', 'abs_red', 'rel_move',
+                'reset_value', 'get_value')
+
+
 class DAQMoveUI(ControlModuleUI):
     """DAQ_Move user interface.
 
@@ -486,6 +491,7 @@ class DAQMoveUI(ControlModuleUI):
         self.connect_move_actions()
         custom_ui.setup_action_visibility()
         self.set_action_visible('get_value', self.get_action('refresh_value').isVisible())  # one button
+        self.enable_move_buttons(self.actuator_init)  # its actions are new ones
         self._show_blanks()
         self._show_source()
         self.extras.layout_changed.emit()  # the toolbar has other widgets
@@ -611,15 +617,13 @@ class DAQMoveUI(ControlModuleUI):
     def enable_move_buttons(self, status):
         if self.user_actions_locked:  # applied on unlock
             self._control_widget_state = status
-            for action_name in ('move_abs_green', 'move_abs_red', 'move_rel', 'abs_green', 'abs_red', 'get_value'):
+            for action_name in MOVE_ACTIONS:
                 if action_name in self._locked_states:
                     self._locked_states[action_name] = status
             return
-        self.abs_value_sb.setEnabled(status)
-        self.abs_value_sb_2.setEnabled(status)
-        for action_name in ('move_abs_green', 'move_abs_red', 'move_rel', 'get_value'):
-            if action_name in self.actions_names:
-                self.get_action(action_name).setEnabled(status)
+        for action_name in MOVE_ACTIONS:
+            if self.has_action(action_name):
+                self.set_action_enabled(action_name, status)
 
         self.control_widget.setEnabled(status)
 

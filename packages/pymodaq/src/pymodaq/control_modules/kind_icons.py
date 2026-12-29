@@ -8,14 +8,19 @@ They are painted, not taken from the Material icons, which have no such family. 
 """
 from __future__ import annotations
 
+from typing import Callable
+from weakref import WeakMethod
+
 from pymodaq_utils.enums import StrEnum
 
-from qtpy.QtCore import QPointF, QRectF, Qt
+from qtpy.QtCore import QObject, QPointF, QRectF, Qt, Slot
 from qtpy.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from qtpy.QtWidgets import QWidget
 
+from pymodaq_gui.qt_utils import theme_signaller
 from pymodaq_gui.utils.styling import ThemeColor, create_color, create_icon
 
-__all__ = ['Kind', 'kind_icon']
+__all__ = ['Kind', 'ThemeFollower', 'kind_icon']
 
 GRID = 24
 PIXELS = 96  # drawn large, scaled down by the icon
@@ -36,6 +41,22 @@ class Kind(StrEnum):
     def from_dim(cls, dim: str) -> 'Kind':
         """The kind of data of dimension *dim*: '0', '1', '2' or 'N'"""
         return {'0': cls.NUMBER, '1': cls.CURVE, '2': cls.IMAGE}.get(dim, cls.ND)
+
+
+class ThemeFollower(QObject):
+    """Calls *refresh*, a method, each time the theme changes, as long as *widget* exists: a :func:`kind_icon` is painted
+    in the colours of the theme it was made under. The object of the method is held weakly"""
+
+    def __init__(self, widget: QWidget, refresh: Callable[[], None]) -> None:
+        super().__init__(widget)
+        self._refresh = WeakMethod(refresh)
+        theme_signaller.theme_changed.connect(self._on_theme_changed)
+
+    @Slot(object)
+    def _on_theme_changed(self, _theme: object = None) -> None:
+        refresh = self._refresh()
+        if refresh is not None:
+            refresh()
 
 
 def kind_icon(kind: Kind, is_control: bool = False, icon: str = '') -> QIcon:

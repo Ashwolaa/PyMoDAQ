@@ -6,6 +6,7 @@ from qtpy import QtWidgets, QtCore
 import pytest
 from pytest import fixture, approx
 import qt_themes
+from pymodaq.utils.compact_dock_manager import LOCKABLE_ACTIONS
 from pymodaq.control_modules import daq_move as daqmv
 from pymodaq.control_modules.daq_move import DAQ_Move
 from pymodaq.control_modules.move_utility_classes import HW_SETTINGS_KEY as ACTUATOR_SETTINGS_KEY
@@ -341,6 +342,7 @@ class TestToolbar:
             self.use(ui, ui_type)
         ui.rel_value_sb_bis.setValue(2.)
         assert ui.rel_value_sb.value() == 2.  # the same increment in the controls
+        ui.actuator_init = True
         ui.command_sig.connect(lambda command: sent.append(command.command))
         ui.get_action('move_rel_minus').trigger()
         assert sent == ['move_rel']
@@ -366,6 +368,43 @@ class TestToolbar:
         assert menu.actions()[0].text() == f'Actuator: {ui.actuator}' and menu.actions()[0].isEnabled()
         ui.set_module_look(False)
         assert ui.get_action('actuators_combo').action.isVisible() and not ui._source_place.isVisible()
+
+    ORDERS = {'Simple': ('move_abs_green', 'move_abs_red', 'move_rel_plus', 'move_rel_minus', 'abs_green', 'rel_move',
+                         'get_value'),
+              'Relative': ('move_rel_plus', 'move_rel_minus', 'rel_move', 'reset_value')}
+
+    @staticmethod
+    def enabled(ui, names):
+        """The different states of what the user clicks"""
+        actions = [ui.get_action(name) for name in names]
+        return {action.widget.isEnabled() if hasattr(action, 'widget') else action.isEnabled() for action in actions}
+
+    @pytest.mark.parametrize('ui_type', ['Simple', 'Relative'])
+    def test_a_closed_actuator_cannot_be_moved(self, ui, ui_type):
+        self.use(ui, ui_type)
+        assert self.enabled(ui, self.ORDERS[ui_type]) == {False}
+        ui.actuator_init = True
+        assert self.enabled(ui, self.ORDERS[ui_type]) == {True}
+        ui.actuator_init = False
+        assert self.enabled(ui, self.ORDERS[ui_type]) == {False}
+
+    def test_the_lock_of_its_dock_holds_whatever_happens(self, ui):
+        self.use(ui, 'Simple')
+        orders = self.ORDERS['Simple']
+        ui.lock_in_dock(True, LOCKABLE_ACTIONS)
+        ui.lock_in_dock(False)
+        assert self.enabled(ui, orders) == {False}  # still closed
+        ui.lock_in_dock(True, LOCKABLE_ACTIONS)
+        ui.actuator_init = True
+        assert self.enabled(ui, orders) == {False} and ui.get_action('stop').isEnabled()
+        ui.lock_user_actions(True)  # a scan, meanwhile
+        ui.lock_user_actions(False)
+        assert self.enabled(ui, orders) == {False}
+        ui.lock_user_actions(True)
+        ui.lock_in_dock(False)
+        assert self.enabled(ui, orders) == {False}  # the scan is not finished
+        ui.lock_user_actions(False)
+        assert self.enabled(ui, orders) == {True}
 
     def test_the_lock_of_its_dock_leaves_stop(self, ui):
         ui.lock_panel(True)

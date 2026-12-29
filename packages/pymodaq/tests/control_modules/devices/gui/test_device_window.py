@@ -1437,6 +1437,17 @@ class StageWithEnable(Camera):
         self.enable_writes = []
 
 
+class StageWithTwoEnables(Camera):
+    x = control(units='mm', lo=0, hi=50, actions={'enable': lambda plugin: None})
+    enable = control(values=['off', 'on'], merge_into='x')
+
+
+def test_a_declared_action_may_have_the_name_of_a_merged_control(registry, qtbot):
+    widget = make_module(registry, qtbot, StageWithTwoEnables, 19)
+    assert widget.has_action('x_enable') and widget.has_action('enable_merged')
+    widget.release()
+
+
 class TestMergedAction:
     """merge_into: a binary control rendered as a checkable action in another control's own row."""
 

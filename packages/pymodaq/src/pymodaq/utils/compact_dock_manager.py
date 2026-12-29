@@ -515,11 +515,14 @@ class ModuleCompactDock(CompactDockManager):
         """Add a module's toolbar as a new row."""
         super().add_widget(module.ui.toolbar, create_toolbar=False, module=module)
         self._update_alignment()
+        if self.is_locked:
+            self._lock_row(self._rows[module.ui.toolbar], True)
 
     def remove_module(self, module) -> bool:
         """Remove a module row.  Returns True when the dock is now empty."""
         is_empty = super().remove_widget(module.ui.toolbar)
         self._update_alignment()
+        module.ui.lock_in_dock(False)  # the lock is this dock's
         return is_empty
 
     def add_widget(self, widget: QtWidgets.QWidget, create_toolbar: bool = True, module=None,
@@ -536,10 +539,9 @@ class ModuleCompactDock(CompactDockManager):
         previous = self._rows[old]
         super().replace_widget(old, new, module=module, align=align, collective=collective)
         self._update_alignment()
-        if previous.collective is not None:
-            previous.collective.set_locked(False)
-        if collective is not None and self.is_locked:
-            collective.set_locked(True)
+        self._lock_row(previous, False)
+        if self.is_locked:
+            self._lock_row(self._rows[new], True)
 
     def remove_widget(self, widget: QtWidgets.QWidget) -> bool:
         row = self._rows.get(widget)
@@ -549,6 +551,10 @@ class ModuleCompactDock(CompactDockManager):
         if row is not None and row.collective is not None:
             row.collective.set_locked(False)  # the lock is this dock's
         return is_empty
+
+    def _on_layout_orientation_changed(self, orientation: Qt.Orientation):
+        super()._on_layout_orientation_changed(orientation)
+        self._update_alignment()  # fitted when under each other only
 
     # ── Alignment hook ────────────────────────────────────────────────────────
 
@@ -611,23 +617,16 @@ class ModuleCompactDock(CompactDockManager):
     # ── Lock wiring ───────────────────────────────────────────────────────────
 
     def _apply_lock(self, locked: bool):
-        """Enable/disable lockable actions on every module."""
-        for module in self.modules:
-            for name in LOCKABLE_ACTIONS:
-                if not module.ui.has_action(name):
-                    continue
-                module.ui.set_action_enabled(name, not locked)
-                # set_action_enabled calls setEnabled on the stored object, which
-                # for a WidgetActionProxy is the proxy shell (inherits QWidget.setEnabled)
-                # and does NOT forward to the wrapped widget via __getattr__.
-                # Explicitly disable the underlying widget when present.
-                widget = getattr(module.ui.get_action(name), 'widget', None)
-                if widget is not None:
-                    widget.setEnabled(not locked)
-            module.ui.lock_panel(locked)
+        """Lock or unlock every row"""
         for row in self._rows.values():
-            if row.collective is not None:
-                row.collective.set_locked(locked)
+            self._lock_row(row, locked)
+
+    @staticmethod
+    def _lock_row(row: _RowData, locked: bool) -> None:
+        if row.module is not None:
+            row.module.ui.lock_in_dock(locked, LOCKABLE_ACTIONS)
+        if row.collective is not None:
+            row.collective.set_locked(locked)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
