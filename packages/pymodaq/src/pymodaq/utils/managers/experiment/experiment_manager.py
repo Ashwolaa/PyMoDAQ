@@ -233,7 +233,8 @@ class ExperimentManager(DashboardMixin, ManagerBase):
             xml_elt.remove(devices)
         ioxml.element_to_xml_file(xml_elt, entry_path)
         if (settings is self._loaded and self._loaded_name is not None
-                and Path(entry_path) == self.entry_path_from_name(self._loaded_name)):
+                and Path(entry_path).parent == self.get_entry_folder()
+                and self._is_loaded_name(Path(entry_path).stem)):
             self._saved = Path(entry_path).read_bytes()  # saved from the window too: the same tree
             self.loaded_changed.emit()
 
@@ -471,6 +472,10 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         """Whether the selected experiment is the loaded one"""
         return self._loaded is not None and self.entry == self._loaded_name
 
+    def _is_loaded_name(self, name: str) -> bool:
+        """Whether *name* is the loaded experiment's, or names its file ('foo' for 'Foo' on Windows)"""
+        return self._loaded is not None and self._loaded_name is not None and self._is_same_file(name, self._loaded_name)
+
     def has_unsaved_shown(self) -> bool:
         """Whether the experiment shown in the window was edited there and not saved (not the loaded one, whose changes
         are the Dashboard's: see :meth:`has_unsaved_loaded`)"""
@@ -531,8 +536,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
 
     def save_check(self, entry: str = None, bypass_dialog=False) -> bool:
         """As the base class, but no other experiment is saved over the loaded one"""
-        if (entry is not None and self._loaded is not None and entry == self._loaded_name
-                and self._settings is not self._loaded):
+        if entry is not None and self._settings is not self._loaded and self._is_loaded_name(entry):
             self.tell(f'{entry} is loaded in the Dashboard: choose another name')
             return False
         return super().save_check(entry, bypass_dialog=bypass_dialog)
@@ -554,7 +558,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
     def delete_entry(self, entry: str = None, bypass_dialog=False):
         """As the base class, but never the loaded experiment"""
         name = self.entry if entry is None else entry
-        if self._loaded is not None and name == self._loaded_name:
+        if self._is_loaded_name(name):
             self.tell(f'{name} is loaded in the Dashboard: load another one before deleting it')
             return
         super().delete_entry(entry, bypass_dialog=bypass_dialog)
