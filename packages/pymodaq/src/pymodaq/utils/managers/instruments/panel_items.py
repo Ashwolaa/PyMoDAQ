@@ -18,7 +18,8 @@ from pyqtgraph.parametertree.parameterTypes.basetypes import SimpleParameter, Wi
 from qtpy import QtCore, QtGui, QtWidgets
 
 from pymodaq_gui.parameter.pymodaq_ptypes.group import GroupParameter, GroupParameterItem
-from pymodaq_gui.parameter.pymodaq_ptypes.led import resolve_limits
+from pymodaq_gui.parameter.pymodaq_ptypes.led import (
+    MultistateLedParameter, MultistateLedParameterItem, resolve_limits)
 from pymodaq_gui.utils.styling import ThemeColor, create_icon
 from pymodaq_gui.utils.widgets import MultistateLED
 
@@ -28,6 +29,7 @@ __all__ = ['INSTRUMENT_TYPE', 'SHOW_TOGGLE_TYPE', 'InstrumentParameter', 'ShowTo
 
 INSTRUMENT_TYPE = 'instrument_group'
 SHOW_TOGGLE_TYPE = 'show_toggle'
+STATUS_LED_TYPE = 'instrument_status_led'
 
 
 def _checkable_button(icon: QtGui.QIcon, text: str, tip: str) -> tuple[QtWidgets.QToolButton, QtGui.QAction]:
@@ -197,5 +199,24 @@ class ShowToggleParameter(SimpleParameter):
         return bool(v)
 
 
+class StatusLedItem(MultistateLedParameterItem):
+    """A status, only shown: a read-only parameter disables its widget, which paints a LED grey whatever its state"""
+
+    def __init__(self, param, depth) -> None:
+        super().__init__(param, depth)
+        self.widget.setEnabled(True)
+
+    def optsChanged(self, param, opts) -> None:
+        super().optsChanged(param, opts)
+        self.widget.setEnabled(True)
+
+
+class StatusLedParameter(MultistateLedParameter):
+    """The status LED of a legacy module's line"""
+
+    itemClass = StatusLedItem
+
+
 registerParameterType(INSTRUMENT_TYPE, InstrumentParameter)
+registerParameterType(STATUS_LED_TYPE, StatusLedParameter)
 registerParameterType(SHOW_TOGGLE_TYPE, ShowToggleParameter)

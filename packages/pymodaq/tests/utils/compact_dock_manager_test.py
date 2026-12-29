@@ -571,8 +571,7 @@ class TestModuleCompactDock:
         mgr = make_manager(qtbot, cls=ActuatorCompactDock)
         module, _ = _make_mock_module()
         short = QtWidgets.QLabel('X')
-        module.ui.has_action.side_effect = lambda name: name == 'name'
-        module.ui.get_action.side_effect = lambda name: MagicMock(widget=short)
+        module.ui.alignment = {'name': short}
         mgr.add_module(module)
         toolbar, long = QtWidgets.QToolBar(), QtWidgets.QLabel('a much longer name')
         mgr.add_widget(toolbar, create_toolbar=False, align={'name': long})
