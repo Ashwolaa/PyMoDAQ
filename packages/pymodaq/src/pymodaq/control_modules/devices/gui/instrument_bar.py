@@ -10,6 +10,7 @@ from qtpy.QtCore import QObject, Signal
 
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.parameter.utils import clear_parameter_tree
+from pymodaq_gui.qt_utils import follow_toolbar_style
 from pymodaq_gui.utils.styling import ThemeColor
 
 from pymodaq.control_modules.enums import ActionIconNames
@@ -45,6 +46,7 @@ class InstrumentBar(QObject, ActionManager):
     def __init__(self, controller: Controller, title: str, parent: QObject | None = None) -> None:
         QObject.__init__(self, parent)
         bar = QtWidgets.QToolBar('Instrument')
+        follow_toolbar_style(bar)
         ActionManager.__init__(self, toolbar=bar)
         self.reference_toolbar(INSTRUMENT_TOOLBAR, bar)
         self.controller = controller
