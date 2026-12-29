@@ -16,7 +16,7 @@ from pymodaq.utils.managers.instruments.model import (
     TAKE_OVER_OWNER, Description, DeviceInstrument, InstrumentsModel, LegacyInstrument, Placement, Role,
     group_legacy_modules)
 from pymodaq.utils.managers.instruments.panel import TAKE_OVER, InstrumentsPanel
-from pymodaq.utils.managers.instruments.panel_items import INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE
+from pymodaq.utils.managers.instruments.panel_items import INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE, STATUS_LED_TYPE
 
 
 class _Reading:
@@ -343,7 +343,7 @@ def test_by_device_an_instrument_is_a_collapsed_group(panel):
     assert not stage.opts['expanded'] and stage.type() == INSTRUMENT_TYPE
     assert stage.opts['status'] == Status.OFF and not stage.opts['initialized'] and not stage.opts['settings_shown']
     assert panel.item_param('stage/x').value() and panel.item_param('stage/x').type() == SHOW_TOGGLE_TYPE
-    assert panel.item_param('cam').type() == 'led'  # a legacy module: its status, no tick
+    assert panel.item_param('cam').type() == STATUS_LED_TYPE  # a legacy module: its status, no tick
 
 
 def test_a_tick_from_the_model_shows_in_the_tree(panel):
@@ -902,6 +902,21 @@ def test_the_panel_says_what_each_line_is(qtbot, registry, stage, columns_kept_i
     [line] = panel.item_param('d/mode').items
     column = panel_module.COLUMNS['Values']
     assert line.text(column).endswith('…') and 'mode number 9' in line.toolTip(column)
+    panel.stop_following()
+
+
+def test_a_legacy_module_s_line_shows_its_status(qtbot):
+    move = FakeModule('move')
+    model = InstrumentsModel()
+    model.add(LegacyInstrument([move]))
+    panel = InstrumentsPanel(model)
+    qtbot.addWidget(panel.widget)
+    [line] = panel.item_param('move').items
+    for state, status in (('idle', Status.IDLE), ('busy', Status.RUNNING), ('error', Status.ERROR),
+                          ('uninitialized', Status.OFF)):
+        move.ui.status_led.set_state(state)
+        assert line.widget.get_state() == status
+        assert line.widget.isEnabled()  # painted grey otherwise, whatever its state
     panel.stop_following()
 
 

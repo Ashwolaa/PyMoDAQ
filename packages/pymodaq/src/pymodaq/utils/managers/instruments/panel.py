@@ -41,7 +41,8 @@ from pymodaq_utils.config import GlobalConfig
 from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.utils.managers.instruments.model import (
     Detail, Instrument, InstrumentsModel, Item, Placement, Role, quantity_key)
-from pymodaq.utils.managers.instruments.panel_items import INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE, InstrumentParameter
+from pymodaq.utils.managers.instruments.panel_items import (
+    INSTRUMENT_TYPE, SHOW_TOGGLE_TYPE, STATUS_LED_TYPE, InstrumentParameter)
 
 __all__ = ['InstrumentsPanel']
 
@@ -329,7 +330,7 @@ class InstrumentsPanel(ParameterManager):
 
     def _module_param(self, item: Item) -> dict:
         """A legacy module: its status LED"""
-        return {'title': item.label, 'name': self._param_name(item), 'type': 'led', 'limits': STATUSES,
+        return {'title': item.label, 'name': self._param_name(item), 'type': STATUS_LED_TYPE, 'limits': STATUSES,
                 'value': item.status, 'readonly': True, 'item_key': item.key, 'plain_title': item.label}
 
     @staticmethod
@@ -436,7 +437,7 @@ class InstrumentsPanel(ParameterManager):
         if param is None:
             return
         self._describe(item)  # its range or unit may have changed
-        if param.type() == 'led':
+        if param.type() == STATUS_LED_TYPE:
             self._quietly(lambda: param.setValue(item.status))
         else:
             self._quietly(lambda: param.setOpts(title=_owned(param.opts['plain_title'], item.owner)))

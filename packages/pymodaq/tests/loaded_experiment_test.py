@@ -235,6 +235,22 @@ def test_a_device_added_or_removed_is_written_in_the_loaded_experiment(qtbot, da
     assert dashboard.devices == []
 
 
+def test_the_experiment_dock_is_a_column_on_the_left_unless_a_layout_says_otherwise(qtbot, dashboard):
+    dashboard.mainwindow.resize(1600, 900)
+    load(qtbot, dashboard, LOADED)
+    dock = dashboard.instruments_dock
+    layout = arrangement(dashboard)
+    assert layout[0] == 'horizontal' and layout[1][0] == dock.name()  # it was a strip under the toolbars
+    qtbot.waitUntil(lambda: dock.width() > 500, timeout=3000)
+    assert dock.width() < dashboard.dockarea.width() / 2
+
+    dashboard.dockarea.moveDock(dock, 'bottom', None)
+    moved = arrangement(dashboard)
+    dashboard.save_layout_state(dashboard.experiment_layout_file)
+    load(qtbot, dashboard, LOADED)
+    assert arrangement(dashboard) == moved  # the user's own is kept
+
+
 def test_a_part_hidden_in_a_row_is_kept_in_the_experiment(qtbot, dashboard, monkeypatch):
     class Oven(Thermometer):
         setpoint = control(units='K', lo=0, hi=400, readback=True)

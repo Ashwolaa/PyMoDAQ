@@ -87,7 +87,8 @@ extensions = get_extensions()
 
 
 DEVICE_PLACEMENT_KEY = 'device_placement'  # in a layout file: {row key: 'common' or 'device'}
-INSTRUMENTS_DOCK_SIZE = (300, 300)
+INSTRUMENTS_DOCK_SIZE = (600, 300)  # wide enough for the columns of its tree
+INSTRUMENTS_DOCK_SHARE = 1 / 3  # of the width of the window at most: the toolbars and viewers need the rest
 
 
 class ManagerEnums(BaseEnum):
@@ -338,6 +339,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         try:
             if self.experiment_layout_file.is_file():
                 self.load_layout_state(self.experiment_layout_file)
+            else:
+                self._place_instruments_dock()
         except Exception as e:
             logger.exception(f'The layout of the experiment could not be loaded: {e}')
 
@@ -681,6 +684,24 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.title = name
         self.roi_manager.follow_experiment(name)
 
+    def _place_instruments_dock(self) -> None:
+        """The Experiment dock in a column of its own on the left, over the whole height and wide enough for its tree:
+        the default layout. The docks of the modules go at the top and the bottom of the area: added after it, they
+        left it a flat strip between them."""
+        shown = not self.instruments_dock.isHidden()
+        self.dockarea.moveDock(self.instruments_dock, 'left', None)
+        self.instruments_dock.setVisible(shown)
+        splitter = self.instruments_dock.container()
+        sizes = splitter.sizes() if isinstance(splitter, QtWidgets.QSplitter) else []
+        if len(sizes) > 1:
+            index = splitter.indexOf(self.instruments_dock)
+            total = splitter.width()
+            width = int(min(INSTRUMENTS_DOCK_SIZE[0], INSTRUMENTS_DOCK_SHARE * total))
+            others = (sum(sizes) - sizes[index]) or 1
+            splitter.setSizes([width if place == index else int(size * (total - width) / others)
+                               for place, size in enumerate(sizes)])
+        self._place_notes_dock()
+
     def _place_notes_dock(self):
         """Put the Notes back on the far left of the dock area, if they are open (the docks were just moved)"""
         manager = NotesManager.existing()
@@ -856,10 +877,14 @@ class DashBoard(CustomApp, LECOComponentMixin):
                     self.compact_actuator_manager.show('bottom', self.compact_detector_manager.dock)
                 else:
                     self.compact_actuator_manager.show('top')
+                    if self.loaded_name is None:  # a loading places it once done, or its layout does
+                        self._place_instruments_dock()
             return self.compact_actuator_manager
         if self.compact_detector_manager is None:
             self.create_compact_detector_manager()
             self.compact_detector_manager.show('top')
+            if self.loaded_name is None:  # a loading places it once done, or its layout does
+                self._place_instruments_dock()
         return self.compact_detector_manager
 
     def remove_from_compact_manager(self, actuators: bool, toolbar: QtWidgets.QToolBar):
@@ -929,6 +954,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
                 layout_config_path=('pymodaq', 'viewer', 'compact_dock_layout'),
             )
             self.compact_detector_manager.show("top")
+            if self.loaded_name is None:  # a loading places it once done, or its layout does
+                self._place_instruments_dock()
 
         # Create individual detector dock
         self.docks_viewer.append(Dock(detector.title, size=(350, 350)))
