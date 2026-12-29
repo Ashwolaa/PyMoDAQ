@@ -37,6 +37,13 @@ class Sensor(Device):
         pass
 
 
+class Mover(Sensor):
+    position = control(lo=0, hi=10, stop='halt')
+
+    def halt(self):
+        pass
+
+
 @pytest.fixture
 def registry(qapp):  # the widgets need a QApplication, whichever test comes first
     registry = DeviceRegistry()
@@ -217,6 +224,14 @@ class TestQuantityRow:
         gain.set_locked(False)
         assert gain.value_widgets['gain'].isEnabled()
 
+    def test_the_lock_never_prevents_from_stopping(self, registry):
+        ctrl = registry.attach(DeviceKey(hardware_class=Mover, controller_id=4), Mover)
+        ctrl.thread.ini_hardware()
+        position = make_row(ctrl, 'position')
+        position.set_locked(True)
+        assert not position.value_widgets['position'].isEnabled()
+        assert position.get_action('position_stop').isEnabled()
+
     def test_its_actions_for_the_dock_s_actions_on_all_rows(self, ctrl, qtbot):
         temperature = make_row(ctrl, 'temperature')
         assert temperature.collective_action('snap') is temperature.get_action('temperature_read')
@@ -245,8 +260,11 @@ class TestQuantityRow:
     def test_every_row_has_the_same_columns(self, ctrl):
         """The ones it does not use are blank"""
         temperature, gain = (QuantityRow(ctrl, ctrl.quantity(name), source=name) for name in ('temperature', 'gain'))
-        assert set(temperature.alignment) == {'name', 'source', 'connect', 'settings', 'acquire', 'graph'}
-        assert set(gain.alignment) == {'name', 'selector', 'connect', 'settings', 'stop', 'acquire', 'graph'}
+        columns = {'name', 'source', 'connect', 'settings', 'value', 'setpoint', 'slider', 'acquire', 'graph'}
+        assert set(temperature.alignment) == columns
+        assert set(gain.alignment) == columns | {'stop'}
+        temperature.set_module_look(True)  # as a detector's row, which shows no value
+        assert set(temperature.alignment) == columns - {'value', 'setpoint', 'slider'}
         assert gain.acquisition_button is None and gain.alignment['acquire'].sizeHint().width() == 0
 
     def test_among_modules_a_measurement_shows_its_value_in_a_tooltip(self, ctrl, qtbot):

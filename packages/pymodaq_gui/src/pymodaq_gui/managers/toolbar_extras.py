@@ -42,14 +42,12 @@ def pin_icon(pinned: bool, color: Optional[QtGui.QColor] = None) -> QtGui.QIcon:
 
 @dataclass
 class _Extra:
-    button: QtWidgets.QToolButton  # its default action is the extra's
+    button: QtWidgets.QWidget  # what the toolbar shows: the button of the action, or the room of the widget
     place: QtGui.QAction  # the action of the toolbar holding the button: shows and hides it
+    action: QtGui.QAction
     pinned: bool  # unless the user chose otherwise
     show_when_checked: bool
-
-    @property
-    def action(self) -> QtGui.QAction:
-        return self.button.defaultAction()
+    widget: Optional[QtWidgets.QWidget] = None  # of an extra that is not a button, see add_widget
 
 
 class ToolbarExtras(QtCore.QObject):
@@ -86,6 +84,7 @@ class ToolbarExtras(QtCore.QObject):
         self.more_button.setStyleSheet('QToolButton::menu-indicator { image: none; }')
         self.menu = QtWidgets.QMenu(self.more_button)
         self.menu.aboutToShow.connect(self._fill_menu)
+        self.menu.aboutToHide.connect(self._take_widgets_back)
         self.more_button.setMenu(self.menu)
         self._more_place = toolbar.addWidget(self.more_button)
         self._more_place.setVisible(False)
@@ -110,7 +109,8 @@ class ToolbarExtras(QtCore.QObject):
             action.setParent(self.toolbar)
         button = ToolButtonIcon(parent=self.toolbar, follow_toolbar_style=True)
         button.setDefaultAction(action)
-        self._add(key, button, self.toolbar.insertWidget(self._more_place, button), pinned, show_when_checked)
+        self._add(key, _Extra(button, self.toolbar.insertWidget(self._more_place, button), action, pinned,
+                              show_when_checked))
 
     def add_group(self, key: str, button: ActionGroupButton, pinned: bool = True,
                   show_when_checked: bool = False) -> None:
@@ -118,13 +118,43 @@ class ToolbarExtras(QtCore.QObject):
         toolbar. Not pinned, its entries are in the menu, below it. See :meth:`add_action`"""
         place = next(place for place in self.toolbar.actions() if self.toolbar.widgetForAction(place) is button)
         self.toolbar.insertAction(self._more_place, place)  # moved there if it was elsewhere
-        self._add(key, button, place, pinned, show_when_checked)
+        self._add(key, _Extra(button, place, button.defaultAction(), pinned, show_when_checked))
 
-    def _add(self, key: str, button: QtWidgets.QToolButton, place: QtGui.QAction, pinned: bool,
-             show_when_checked: bool) -> None:
+    def add_widget(self, key: str, widget: QtWidgets.QWidget, text: str, pinned: bool = True) -> None:
+        """Add *widget*, for what a button is not enough for, e.g. a value and the buttons setting it. Not on the
+        toolbar, it is in the menu, after *text*, and works there. See :meth:`add_action`"""
+        room = QtWidgets.QWidget(self.toolbar)
+        layout = QtWidgets.QHBoxLayout(room)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(widget)
+        widget.show()
+        self._add(key, _Extra(room, self.toolbar.insertWidget(self._more_place, room), QtGui.QAction(text, room),
+                              pinned, False, widget))
+
+    def remove(self, key: str) -> Optional[QtWidgets.QWidget]:
+        """Forget an extra, but not whether the user pinned it, should it come back
+
+        Returns
+        -------
+        QWidget, optional
+            the widget of one added with :meth:`add_widget`, without a parent: it is the caller's again
+        """
+        self._take_widgets_back()  # clearing the menu, which may show it, deletes what is in it
+        self.menu.clear()
+        extra = self._extras.pop(key)
+        self._folded.discard(key)
+        if extra.widget is not None:
+            extra.widget.setParent(None)
+        self.toolbar.removeAction(extra.place)
+        extra.place.deleteLater()  # and the button with it
+        self._update_toolbar()
+        self.layout_changed.emit()
+        return extra.widget
+
+    def _add(self, key: str, extra: _Extra) -> None:
         if key in self._extras:
             raise KeyError(f'There is already an extra {key}')
-        self._extras[key] = extra = _Extra(button, place, pinned, show_when_checked)
+        self._extras[key] = extra
         extra.action.changed.connect(self._refresh)  # checked, or visible
         extra.action.visibleChanged.connect(self._refresh)  # after the button of a group, which follows it as well
         self._refresh()
@@ -161,7 +191,12 @@ class ToolbarExtras(QtCore.QObject):
 
     def folded_width(self) -> int:
         """The width the folded extras would take on the toolbar"""
-        return sum(self._extras[key].button.sizeHint().width() for key in self._folded if self._can_fold(key))
+        return sum(self._width_of(key) for key in self._folded if self._can_fold(key))
+
+    def foldable_width(self) -> int:
+        """The width of all the pinned extras :meth:`fold` can put in the menu, those already there included"""
+        return sum(self._width_of(key) for key in self._extras
+                   if self.is_pinned(key) and self._can_fold(key))
 
     def fold(self, missing: int) -> None:
         """Keep in the menu only as many pinned extras as needed, from the last one, to free *missing* pixels of the
@@ -172,10 +207,14 @@ class ToolbarExtras(QtCore.QObject):
                 break
             if self.is_pinned(key) and self._can_fold(key):
                 folded.add(key)
-                missing -= self._extras[key].button.sizeHint().width()
+                missing -= self._width_of(key)
         if folded != self._folded:
             self._folded = folded
             self._update_toolbar()  # layout_changed is not emitted: whoever folds them knows
+
+    def _width_of(self, key: str) -> int:
+        """What an extra takes on the toolbar, the space before it included"""
+        return self._extras[key].button.sizeHint().width() + max(self.toolbar.layout().spacing(), 0)
 
     def _can_fold(self, key: str) -> bool:
         extra = self._extras[key]
@@ -192,6 +231,7 @@ class ToolbarExtras(QtCore.QObject):
         """Show what is to be; True if that changed the toolbar"""
         changed = False
         try:
+            self._take_widgets_back(only_shown=True)
             for key, extra in self._extras.items():
                 if extra.place.isVisible() != self.is_shown(key):
                     extra.place.setVisible(self.is_shown(key))
@@ -202,13 +242,22 @@ class ToolbarExtras(QtCore.QObject):
         return changed
 
     @QtCore.Slot()
+    def _take_widgets_back(self, only_shown: bool = False) -> None:
+        """Put the widgets lent to the menu back in their room on the toolbar"""
+        for key, extra in self._extras.items():
+            if extra.widget is not None and extra.widget.parent() is not extra.button and (
+                    not only_shown or self.is_shown(key)):
+                extra.button.layout().addWidget(extra.widget)
+
+    @QtCore.Slot()
     def _fill_menu(self) -> None:
+        self._take_widgets_back()  # clearing the menu deletes what is in it
         self.menu.clear()
         for key, extra in self._extras.items():
             if not extra.action.isVisible():
                 continue
             entry = QtWidgets.QWidgetAction(self.menu)
-            entry.setDefaultWidget(self._menu_row(key, extra.action))
+            entry.setDefaultWidget(self._menu_row(key, extra))
             self.menu.addAction(entry)
             if isinstance(extra.button, ActionGroupButton) and not self.is_shown(key):
                 group = extra.button.action_group
@@ -216,17 +265,24 @@ class ToolbarExtras(QtCore.QObject):
                     self.menu.addAction(group.get_entry(name))
                 self.menu.addSeparator()
 
-    def _menu_row(self, key: str, action: QtGui.QAction) -> QtWidgets.QWidget:
+    def _menu_row(self, key: str, extra: _Extra) -> QtWidgets.QWidget:
         row = QtWidgets.QWidget(self.menu)
         layout = QtWidgets.QHBoxLayout(row)
         layout.setContentsMargins(2, 0, 2, 0)
         layout.setSpacing(2)
-        button = ToolButtonIcon(parent=row)
-        button.setDefaultAction(action)
-        button.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        button.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
-        button.clicked.connect(self.menu.close)
-        layout.addWidget(button)
+        if extra.widget is not None:
+            label = QtWidgets.QLabel(extra.action.text())
+            label.setIndent(4)
+            layout.addWidget(label, 1)
+            if not self.is_shown(key):
+                layout.addWidget(extra.widget)
+        else:
+            button = ToolButtonIcon(parent=row)
+            button.setDefaultAction(extra.action)
+            button.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            button.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
+            button.clicked.connect(self.menu.close)
+            layout.addWidget(button)
         pin = ToolButtonIcon(icon_name=pin_icon(self.is_pinned(key)), checkable=True, parent=row)
         pin.setObjectName(f'pin_{key}')
         pin.setChecked(self.is_pinned(key))

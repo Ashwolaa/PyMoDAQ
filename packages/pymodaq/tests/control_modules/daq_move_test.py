@@ -277,3 +277,87 @@ class TestActuatorSelection:
             plugin_menu.actions()[0].trigger()
         assert blocker.args[0].attribute == 'PI'
         assert ui.actuator == 'PI'
+
+
+class TestToolbar:
+    """What each type of UI has on the toolbar, in the columns of the compact docks"""
+    COLUMNS = {'name', 'source', 'connect', 'settings', 'value', 'setpoint', 'slider', 'stop', 'acquire', 'graph'}
+
+    @fixture
+    def ui(self, ini_daq_move_ui):
+        ui = ini_daq_move_ui[0].ui
+        ui.set_module_look(True)
+        return ui
+
+    @staticmethod
+    def use(ui, ui_type):
+        ui.cleanup_ui()
+        ui.set_ui_type(ui_type)
+
+    @staticmethod
+    def buttons(widget):
+        return [button.defaultAction() for button in widget.findChildren(QtWidgets.QToolButton)]
+
+    def test_one_setpoint_the_others_are_extras(self, ui):
+        self.use(ui, 'Simple')
+        assert ui._setpoint_cell.isAncestorOf(ui.abs_value_sb)
+        assert self.buttons(ui._setpoint_cell) == [ui.get_action('move_abs_green')]
+        assert ui.extras.keys() == ['controls', 'save', 'second_setpoint', 'relative_move']
+        assert not ui.extras.is_pinned('relative_move')
+        self.use(ui, 'Binary')  # its two positions
+        assert self.buttons(ui._setpoint_cell) == [ui.get_action('move_abs_green'), ui.get_action('move_abs_red')]
+        assert ui.extras.keys() == ['controls', 'save']
+        self.use(ui, 'Relative')
+        assert ui._setpoint_cell.isAncestorOf(ui.rel_value_sb_bis)
+        assert self.buttons(ui._setpoint_cell) == [ui.get_action('move_rel_minus'), ui.get_action('move_rel_plus')]
+        assert ui.extras.keys() == ['controls', 'save', 'reset_value']
+        self.use(ui, 'Simple')  # its spinboxes are used again
+        ui.abs_value_sb.setValue(2.)
+        ui.abs_value_sb_2.setValue(3.)
+        assert (ui.abs_value_sb.value(), ui.abs_value_sb_2.value()) == (2., 3.)
+
+    @pytest.mark.parametrize('ui_type', ['Simple', 'Binary', 'Relative'])
+    def test_the_columns_are_the_same_for_all_types(self, ui, ui_type):
+        self.use(ui, ui_type)
+        assert set(ui.alignment) == self.COLUMNS
+        shown = ui.alignment['acquire'] is ui.acquisition_button
+        assert shown == (ui_type != 'Relative')  # blank otherwise
+        assert ui.get_action('get_value').isVisible() == ui.get_action('refresh_value').isVisible() == shown
+
+    def test_a_relative_move_is_sent_once_whichever_the_type(self, ui):
+        sent = []
+        for ui_type in ('Simple', 'Relative', 'Simple'):
+            self.use(ui, ui_type)
+        ui.rel_value_sb_bis.setValue(2.)
+        assert ui.rel_value_sb.value() == 2.  # the same increment in the controls
+        ui.command_sig.connect(lambda command: sent.append(command.command))
+        ui.get_action('move_rel_minus').trigger()
+        assert sent == ['move_rel']
+        ui.rel_value_sb.setValue(4.)
+        assert ui.rel_value_sb_bis.value() == 4.
+
+    def test_snap_and_grab_are_one_button(self, ui):
+        sent = []
+        ui.command_sig.connect(lambda command: sent.append((command.command, command.attribute)))
+        ui.actuator_init = True
+        ui.acquisition_button.set_mode('snap')
+        ui.acquisition_button.click()
+        assert sent == [('get_value', None)]
+        ui.get_action('refresh_value').trigger()
+        ui.acquisition_button.click()  # stops what is running, whatever its mode
+        assert sent[1:] == [('loop_get_value', True), ('loop_get_value', False)]
+
+    def test_the_source_button_replaces_the_selector_in_a_dock(self, ui):
+        assert not ui.get_action('actuators_combo').action.isVisible() and ui._source_place.isVisible()
+        assert ui.source_button.toolTip().startswith(ui.actuator)
+        menu = ui.source_button.menu()
+        menu.aboutToShow.emit()
+        assert menu.actions()[0].text() == f'Actuator: {ui.actuator}' and menu.actions()[0].isEnabled()
+        ui.set_module_look(False)
+        assert ui.get_action('actuators_combo').action.isVisible() and not ui._source_place.isVisible()
+
+    def test_the_lock_of_its_dock_leaves_stop(self, ui):
+        ui.lock_panel(True)
+        assert not ui.move_abs_pb.isEnabledTo(ui.control_widget) and ui.stop_pb.isEnabledTo(ui.control_widget)
+        ui.lock_panel(False)
+        assert ui.move_abs_pb.isEnabledTo(ui.control_widget)

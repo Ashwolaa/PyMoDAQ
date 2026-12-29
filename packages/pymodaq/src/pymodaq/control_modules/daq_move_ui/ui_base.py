@@ -20,7 +20,10 @@ from pymodaq_gui.plotting.data_viewers import ViewerDispatcher
 from pymodaq_gui.utils import (DockArea, QSpinBoxWithShortcut,
                                PushButtonIcon, QSpinBox_ro,
                                Dock)
+from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
 from pymodaq_gui.utils.widgets import LabelWithFont
+from pymodaq_gui.utils.widgets.push import ToolButtonIcon
+from pymodaq_gui.utils.widgets.toolbar_columns import BlankCell, set_column_width
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 
 
@@ -28,7 +31,12 @@ from pymodaq_utils.utils import ThreadCommand
 from pymodaq.control_modules.daq_move_ui.utils import UiType
 from pymodaq_gui.utils.styling import ThemeColor
 from pymodaq.control_modules.daq_move_ui.actuator_selector import ActuatorSelector
+from pymodaq.control_modules.enums import ActionIconNames
+from pymodaq.control_modules.kind_icons import Kind, kind_icon
+from pymodaq.control_modules.row_preferences import remember_acquisition_mode, remember_pins
 config = Config()
+
+RELATIVE_SHORTCUTS = ("Ctrl+E", "Ctrl+Shift+E")  # move by plus, by minus the increment
 
 
 class DAQMoveUI(ControlModuleUI):
@@ -66,6 +74,7 @@ class DAQMoveUI(ControlModuleUI):
     """
 
     is_compact = False
+    MODULE_KIND = 'actuator'
 
     def __init__(self, app, parent: Union[DockArea, QtWidgets.QWidget],
                  title="DAQ_Move",
@@ -93,6 +102,7 @@ class DAQMoveUI(ControlModuleUI):
         self.move_rel_plus_pb: PushButtonIcon = None
         self.move_abs_pb: PushButtonIcon = None
         self.rel_value_sb: QSpinBoxWithShortcut = None
+        self.rel_value_sb_bis: QSpinBoxWithShortcut = None  # the same increment, on the toolbar
         self.move_rel_minus_pb: PushButtonIcon = None
         self.stop_pb: PushButtonIcon = None
         self.get_value_pb: PushButtonIcon = None
@@ -195,6 +205,7 @@ class DAQMoveUI(ControlModuleUI):
         self.current_value_sb.setMinimumWidth(80)
         self.abs_value_sb_2.setMinimumWidth(80)
         self.abs_value_sb.setMinimumWidth(80)
+        set_column_width(self.current_value_sb, self.current_value_sb.sizeHint().width(), 80)
         self.current_value_sb.set_font_size(10)
         self.current_value_sb.setMinimumHeight(20)
         self.current_value_sb.setMinimumWidth(80)
@@ -205,12 +216,18 @@ class DAQMoveUI(ControlModuleUI):
                                           tip='Set the value of the actuator to the set absolute value',
                                           icon_color=ThemeColor.GREEN)
         self.rel_value_sb = QSpinBoxWithShortcut(step=0.1, dec=True, siPrefix=config('pymodaq', 'actuator', 'siprefix'),
-                                                 key_sequences=("Ctrl+E","Ctrl+Shift+E"),)
+                                                 key_sequences=RELATIVE_SHORTCUTS)
+        self.rel_value_sb_bis = QSpinBoxWithShortcut(step=0.1, dec=True,
+                                                     siPrefix=config('pymodaq', 'actuator', 'siprefix'),
+                                                     key_sequences=RELATIVE_SHORTCUTS)
+        self.rel_value_sb_bis.setMinimumWidth(80)
+        self.rel_value_sb_bis.valueChanged.connect(lambda *_: self.rel_value_sb.setValue(self.rel_value_sb_bis.value()))
         self.move_rel_minus_pb = PushButtonIcon('step_into', 'Set Rel. (-)', icon_color=ThemeColor.BLUE)
         self.stop_pb = PushButtonIcon('stop_circle', 'Stop', icon_color=ThemeColor.RED)
         self.get_value_pb = PushButtonIcon('looks_one', 'Update Value', icon_color=ThemeColor.CYAN)
 
         self.statusbar.setMaximumHeight(30)
+        self.statusbar.setSizeGripEnabled(False)  # it is in a toolbar
 
         self.graph_widget = QtWidgets.QWidget()
         self.graph_widget.setLayout(QtWidgets.QHBoxLayout())
@@ -255,6 +272,7 @@ class DAQMoveUI(ControlModuleUI):
             toolbar = self.toolbar
         self._setup_name_widget(toolbar=toolbar)
         self.add_widget('status_led', self.status_led, toolbar=toolbar)
+        self._setup_source_button('actuators_combo', toolbar=toolbar)
         self.add_widget('actuators_combo', self.actuator_selector, toolbar=toolbar)
         self._setup_init_action(toolbar=toolbar, action_name='ini_actuator',
                                 display_name='Ini. Actuator', tip='Connect to selected actuator')
@@ -262,79 +280,193 @@ class DAQMoveUI(ControlModuleUI):
         toolbar.addSeparator()
         self.add_widget('current', self.current_value_sb, toolbar=toolbar)
 
+        # what sets the actuator, one thing for all types of UI (see set_ui_type): the others are among the extras
+        self._setpoint_cell = self._in_a_row()
+        toolbar.addWidget(self._setpoint_cell)
+        # the columns only others use, or not used by all types of UI
+        self._blanks = {'slider': self._add_blank(toolbar)}
         self.add_action('stop', 'Stop', 'stop_circle', "Stop Motion",
                         toolbar=toolbar, icon_color=ThemeColor.RED)
         toolbar.addSeparator()
-        self.add_action('show_controls', 'Show Controls',
-                        'discover_tune', "Show more controls",
-                        icon_checked_color=ThemeColor.GREEN,
-                        checkable=True,
-                        toolbar=toolbar)
+        self.add_action('get_value', 'Snap', ActionIconNames.SNAP, "Read the value once", auto_toolbar=False)
+        self.add_action('refresh_value', 'Grab', ActionIconNames.GRAB,
+                        "Refresh Value Continuously", checkable=True,
+                        icon_checked=ActionIconNames.GRAB_STOP,
+                        icon_checked_color=ThemeColor.GREEN, auto_toolbar=False)
+        self.acquisition_button = self.add_action_modes({'snap': 'get_value', 'grab': 'refresh_value'},
+                                                        toolbar=toolbar)
+        remember_acquisition_mode(self.acquisition_button, self.config, self.title)
+        self._blanks['acquire'] = self._add_blank(toolbar)
         self.add_action('show_graph', 'Show Graph', 'bid_landscape', 'Show/Hide the Graph Widget',
                         checkable=True, checked=True, icon_checked='bid_landscape_disabled',
                         icon_color=ThemeColor.GREEN, icon_checked_color=ThemeColor.RED,
                         toolbar=toolbar)
-        self.add_action('refresh_value', 'Refresh', 'repeat',
-                        "Refresh Value Continuously", checkable=True,
-                        toolbar=toolbar, icon_checked='repeat_on',
-                        icon_checked_color=ThemeColor.GREEN)
-        self._setup_saving_actions(toolbar=toolbar)
+        self._blanks['graph'] = self._add_blank(toolbar)
+        toolbar.addSeparator()
+
+        # What is not always needed: on the toolbar or in its ⋯ menu, as the user prefers
+        self.extras = ToolbarExtras(toolbar)
+        self.add_action('show_controls', 'Show Controls',
+                        'discover_tune', "Show more controls",
+                        icon_checked_color=ThemeColor.GREEN,
+                        checkable=True, auto_toolbar=False)
+        self.extras.add_action('controls', self.get_action('show_controls'))
+        self.extras.add_group('save', self._setup_saving_actions(toolbar=toolbar), show_when_checked=True)
+        remember_pins(self.extras, self.config, self.title)
         self.add_widget('status', self.statusbar, toolbar=toolbar)
 
+    @staticmethod
+    def _in_a_row(*widgets: QtWidgets.QWidget) -> QtWidgets.QWidget:
+        """A widget showing *widgets* side by side"""
+        row = QtWidgets.QWidget()
+        layout = QtWidgets.QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        for widget in widgets:
+            layout.addWidget(widget)
+        return row
+
+    @staticmethod
+    def _add_blank(toolbar: QtWidgets.QToolBar) -> tuple[BlankCell, QtGui.QAction]:
+        """A blank cell and its place on the toolbar, which shows and hides it"""
+        cell = BlankCell()
+        return cell, toolbar.addWidget(cell)
+
+    def _button(self, action_name: str) -> ToolButtonIcon:
+        """A button for an action which is not on the toolbar itself, but next to the value it sets"""
+        button = ToolButtonIcon(icon_size=self.toolbar.iconSize(), follow_toolbar_style=True)
+        button.setDefaultAction(self.get_action(action_name))
+        return button
+
+    def _add_setpoint(self, short_name: str, spinbox: QSpinBoxWithShortcut, row: QtWidgets.QWidget) -> None:
+        row.layout().addWidget(spinbox, 1)  # first: without a parent, showing it would open a window
+        self.add_widget(short_name, spinbox, auto_toolbar=False)
+
+    # Each pair of methods below adds or removes what one type of UI sets the actuator with. Their *toolbar* argument is
+    # not used anymore (these widgets have their place on the module's toolbar), it is kept for the existing custom UIs.
+
     def setup_absolute_spinbox_actions(self, toolbar: QtWidgets.QToolBar = None):
-        if toolbar is None:
-            toolbar = self.toolbar
-        self.add_widget('abs_green', self.abs_value_sb, toolbar=toolbar,
-                        before='stop')
-        self.add_widget('abs_red', self.abs_value_sb_2, toolbar=toolbar,
-                        before='stop')
+        """The setpoint, and a second one among the extras"""
+        self._add_setpoint('abs_green', self.abs_value_sb, self._setpoint_cell)
+        second = self._in_a_row()
+        self._add_setpoint('abs_red', self.abs_value_sb_2, second)
+        self.extras.add_widget('second_setpoint', second, 'Second setpoint')
 
     def remove_absolute_spinbox_actions(self, toolbar: QtWidgets.QToolBar = None):
-        self.remove_action(toolbar, action='abs_green')
-        self.remove_action(toolbar, action='abs_red')
+        for name in ('abs_green', 'abs_red'):
+            self.remove_action(action=name)
+        self._empty(self._setpoint_cell, self.abs_value_sb)
+        self._remove_extra('second_setpoint', self.abs_value_sb_2)
 
     def setup_absolute_actions(self, toolbar: QtWidgets.QToolBar = None):
-        if toolbar is None:
-            toolbar = self.toolbar
-
+        """The buttons moving to each of the two setpoints: next to them, or alone (e.g. the two positions of a
+        shutter)"""
         self.add_action('move_abs_green', 'Move Abs', 'step',
                         "Move to the set absolute value",
-                        icon_color=ThemeColor.GREEN,
-                        toolbar=toolbar,
-                        before='stop')
+                        icon_color=ThemeColor.GREEN, auto_toolbar=False)
         self.add_action('move_abs_red', 'Move Abs', 'step',
                         "Move to the other set absolute value",
-                        icon_color=ThemeColor.RED,
-                        toolbar=toolbar,
-                        before='stop')
+                        icon_color=ThemeColor.RED, auto_toolbar=False)
+        self._setpoint_cell.layout().addWidget(self._button('move_abs_green'))
+        with_values = self.has_action('abs_red')
+        second = self.abs_value_sb_2.parentWidget() if with_values else self._setpoint_cell
+        second.layout().addWidget(self._button('move_abs_red'))
+        if not with_values:
+            self._setpoint_cell.layout().addStretch(1)
 
     def remove_absolute_actions(self, toolbar: QtWidgets.QToolBar = None):
-        self.remove_action(toolbar, action='move_abs_green')
-        self.remove_action(toolbar, action='move_abs_red')
+        for name in ('move_abs_green', 'move_abs_red'):
+            self.remove_action(action=name)
+        self._empty(self._setpoint_cell)
 
-    def setup_relative_actions(self, toolbar: QtWidgets.QToolBar = None):
-        if toolbar is None:
-            toolbar = self.toolbar
+    def setup_relative_actions(self, toolbar: QtWidgets.QToolBar = None, as_extra: bool = False):
+        """The increment and the buttons moving by it, one way and the other
 
-        self.add_widget('rel_move', self.rel_value_sb, toolbar=toolbar,
-                        before='stop')
-        self.add_action('move_rel_plus', 'Set Rel. (+)', 'step_out',
-                        toolbar=toolbar,
-                        icon_color=ThemeColor.YELLOW,
-                        before='stop')
-        self.add_action('move_rel_minus', 'Set Rel. (-)', 'step_into',
-                        toolbar=toolbar,
-                        icon_color=ThemeColor.BLUE,
-                        before='stop')
-        self.add_action('reset_value', 'Reset Internal Value (no encoder)', 'restart_alt',
-                        toolbar=toolbar,
-                        before='stop')
+        Parameters
+        ----------
+        toolbar: QToolBar
+            not used
+        as_extra: bool
+            among the extras, when something else is the setpoint; otherwise in the place of the setpoint, with an extra
+            resetting the value, for an actuator without an encoder
+        """
+        row = self._in_a_row() if as_extra else self._setpoint_cell
+        self._add_setpoint('rel_move', self.rel_value_sb_bis, row)
+        self.add_action('move_rel_plus', 'Set Rel. (+)', 'step_out', 'Move by plus the increment',
+                        icon_color=ThemeColor.YELLOW, auto_toolbar=False)
+        self.add_action('move_rel_minus', 'Set Rel. (-)', 'step_into', 'Move by minus the increment',
+                        icon_color=ThemeColor.BLUE, auto_toolbar=False)
+        row.layout().addWidget(self._button('move_rel_minus'))
+        row.layout().addWidget(self._button('move_rel_plus'))
+        if as_extra:
+            self.extras.add_widget('relative_move', row, 'Relative move', pinned=False)
+        else:
+            self.add_action('reset_value', 'Reset Internal Value (no encoder)', 'restart_alt', auto_toolbar=False)
+            self.extras.add_action('reset_value', self.get_action('reset_value'))
 
     def remove_relative_actions(self, toolbar: QtWidgets.QToolBar = None):
-        self.remove_action(toolbar, action='rel_move')
-        self.remove_action(toolbar, action='move_rel_plus')
-        self.remove_action(toolbar, action='move_rel_minus')
-        self.remove_action(toolbar, action='reset_value')
+        self._remove_extra('relative_move', self.rel_value_sb_bis)
+        self._remove_extra('reset_value')
+        for name in ('rel_move', 'move_rel_plus', 'move_rel_minus', 'reset_value'):
+            self.remove_action(action=name)
+        self._empty(self._setpoint_cell, self.rel_value_sb_bis)
+
+    @staticmethod
+    def _empty(row: QtWidgets.QWidget, *spinboxes: QtWidgets.QWidget) -> None:
+        """Take *spinboxes*, used again later, out of *row*, and delete its buttons"""
+        for spinbox in spinboxes:
+            if spinbox.parentWidget() is row:
+                spinbox.setParent(None)
+        for button in row.findChildren(ToolButtonIcon):
+            row.layout().removeWidget(button)
+            button.setParent(None)
+            button.deleteLater()
+        for index in reversed(range(row.layout().count())):  # the stretch
+            if row.layout().itemAt(index).spacerItem() is not None:
+                row.layout().takeAt(index)
+
+    def _remove_extra(self, key: str, *spinboxes: QtWidgets.QWidget) -> None:
+        if key in self.extras.keys():
+            row = self.extras.remove(key)
+            if row is not None:
+                self._empty(row, *spinboxes)
+                row.deleteLater()
+
+    # ---- As a row of a dock ----
+
+    def _source_icon(self) -> QtGui.QIcon:
+        two_positions = self.has_action('move_abs_green') and not self.has_action('abs_green')
+        return kind_icon(Kind.STATE if two_positions else Kind.NUMBER, is_control=True)
+
+    def _source_name(self) -> str:
+        return self.actuator
+
+    def _source_menu(self) -> QtWidgets.QMenu:
+        return self.actuator_selector.menu
+
+    @property
+    def alignment(self) -> dict[str, QtWidgets.QWidget]:
+        """Its widget in each column a compact dock lines up across its rows, by the name of the column: the same
+        ones as a device's row (``QuantityRow.alignment``)"""
+        def button(name: str) -> QtWidgets.QWidget:
+            return self.toolbar.widgetForAction(self.get_action(name))
+
+        columns = {'name': self.get_action('name').widget, 'source': self.source_button,
+                   'connect': button('ini_actuator'), 'settings': button('show_settings'),
+                   'value': self.current_value_sb, 'setpoint': self._setpoint_cell, 'stop': button('stop'),
+                   'acquire': self.acquisition_button, 'graph': button('show_graph')}
+        columns.update({column: cell for column, (cell, place) in self._blanks.items() if place.isVisible()})
+        return columns
+
+    def _show_blanks(self) -> None:
+        """Keep the place of what the type of UI does not show"""
+        for column, action_name in (('acquire', 'refresh_value'), ('graph', 'show_graph')):
+            self._blanks[column][1].setVisible(not self.get_action(action_name).isVisible())
+
+    def lock_panel(self, locked: bool) -> None:
+        for widget in (self.find_home_pb, self.move_rel_plus_pb, self.move_rel_minus_pb, self.move_abs_pb,
+                       self.get_value_pb, self.abs_value_sb_bis, self.rel_value_sb):  # all but Stop
+            widget.setEnabled(not locked)
 
     def set_ui_type(self, ui_type: UiType):
         """ Called after initialization to finalize the UI setup given the
@@ -347,6 +479,10 @@ class DAQMoveUI(ControlModuleUI):
         custom_ui.setup_move_actions()
         self.connect_move_actions()
         custom_ui.setup_action_visibility()
+        self.set_action_visible('get_value', self.get_action('refresh_value').isVisible())  # one button
+        self._show_blanks()
+        self._show_source()
+        self.extras.layout_changed.emit()  # the toolbar has other widgets
 
     def cleanup_ui(self):
         try:
@@ -370,15 +506,17 @@ class DAQMoveUI(ControlModuleUI):
             self.abs_value_sb_bis.shortcut["Ctrl+E"].activated,
             self.rel_value_sb.shortcut["Ctrl+E"].activated,
             self.rel_value_sb.shortcut["Ctrl+Shift+E"].activated,
+            self.rel_value_sb_bis.shortcut["Ctrl+E"].activated,
+            self.rel_value_sb_bis.shortcut["Ctrl+Shift+E"].activated,
         ]
         for signal in signals:  # all are reconnected in connect_move_actions, avoid duplicate calls
             try:
                 signal.disconnect()
             except TypeError:
                 pass
-        self.remove_absolute_spinbox_actions(self.toolbar)
-        self.remove_absolute_actions(self.toolbar)
-        self.remove_relative_actions(self.toolbar)
+        self.remove_absolute_spinbox_actions()
+        self.remove_absolute_actions()
+        self.remove_relative_actions()
 
     def connect_common_move_actions(self):
         if 'show_controls' in self.actions_names:
@@ -393,6 +531,9 @@ class DAQMoveUI(ControlModuleUI):
             self.connect_action('refresh_value',
                                 lambda do_refresh: self.command_sig.emit(ThreadCommand(UiToMainMove.LOOP_GET_VALUE,
                                                                                    do_refresh)))
+        if 'get_value' in self.actions_names:
+            self.connect_action('get_value', lambda: self.command_sig.emit(ThreadCommand(UiToMainMove.GET_VALUE, )))
+
     def connect_things(self):
         self._connect_common_actions()
         self.connect_common_move_actions()
@@ -412,10 +553,13 @@ class DAQMoveUI(ControlModuleUI):
         self.abs_value_sb_bis.shortcut["Ctrl+E"].activated.connect(lambda: self.emit_move_abs(self.abs_value_sb_bis))
         self.rel_value_sb.valueChanged.connect(lambda: self.command_sig.emit(
             ThreadCommand(UiToMainMove.REL_VALUE, self.rel_value_sb.value())))
+        self.rel_value_sb.valueChanged.connect(lambda: self.rel_value_sb_bis.setValue(self.rel_value_sb.value()))
         self.move_rel_plus_pb.clicked.connect(lambda: self.emit_move_rel('+'))
         self.move_rel_minus_pb.clicked.connect(lambda: self.emit_move_rel('-'))
         self.rel_value_sb.shortcut["Ctrl+E"].activated.connect(lambda: self.emit_move_rel('+'))
         self.rel_value_sb.shortcut["Ctrl+Shift+E"].activated.connect(lambda: self.emit_move_rel('-'))
+        self.rel_value_sb_bis.shortcut["Ctrl+E"].activated.connect(lambda: self.emit_move_rel('+'))
+        self.rel_value_sb_bis.shortcut["Ctrl+Shift+E"].activated.connect(lambda: self.emit_move_rel('-'))
 
         self.find_home_pb.clicked.connect(lambda: self.command_sig.emit(ThreadCommand(UiToMainMove.FIND_HOME, )))
         self.stop_pb.clicked.connect(lambda: self.command_sig.emit(ThreadCommand(UiToMainMove.STOP, )))
@@ -461,13 +605,13 @@ class DAQMoveUI(ControlModuleUI):
     def enable_move_buttons(self, status):
         if self.user_actions_locked:  # applied on unlock
             self._control_widget_state = status
-            for action_name in ('move_abs_green', 'move_abs_red', 'move_rel', 'abs_green', 'abs_red'):
+            for action_name in ('move_abs_green', 'move_abs_red', 'move_rel', 'abs_green', 'abs_red', 'get_value'):
                 if action_name in self._locked_states:
                     self._locked_states[action_name] = status
             return
         self.abs_value_sb.setEnabled(status)
         self.abs_value_sb_2.setEnabled(status)
-        for action_name in ('move_abs_green', 'move_abs_red', 'move_rel'):
+        for action_name in ('move_abs_green', 'move_abs_red', 'move_rel', 'get_value'):
             if action_name in self.actions_names:
                 self.get_action(action_name).setEnabled(status)
 
@@ -527,6 +671,7 @@ class DAQMoveUI(ControlModuleUI):
         self.abs_value_sb.setOpts(suffix=unit)
         self.abs_value_sb_2.setOpts(suffix=unit)
         self.rel_value_sb.setOpts(suffix=unit)
+        self.rel_value_sb_bis.setOpts(suffix=unit)
 
     def set_unit_prefix(self, show=True):
         """ Change the display status of the spinbox SI prefix"""
@@ -535,6 +680,7 @@ class DAQMoveUI(ControlModuleUI):
         self.abs_value_sb.setOpts(siPrefix=show)
         self.abs_value_sb_2.setOpts(siPrefix=show)
         self.rel_value_sb.setOpts(siPrefix=show)
+        self.rel_value_sb_bis.setOpts(siPrefix=show)
 
     def set_settings_tree(self, tree):
         self._settings_widget = tree
@@ -554,7 +700,8 @@ class DAQMoveUI(ControlModuleUI):
                                                                                 units=self._unit)))
 
     def emit_move_rel(self, sign):
-        self.rel_value_sb.editingFinished.emit()
+        for spinbox in (self.rel_value_sb, self.rel_value_sb_bis):  # take what is being typed
+            spinbox.editingFinished.emit()
         self.command_sig.emit(ThreadCommand(
             UiToMainMove.MOVE_REL,
             DataActuator(data=self.rel_value_sb.value() * (1 if sign == '+' else -1),

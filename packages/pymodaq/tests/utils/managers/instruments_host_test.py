@@ -10,6 +10,7 @@ import pytest
 from qtpy import QtWidgets
 
 from pymodaq_gui.utils import DockArea
+from pymodaq_gui.utils.widgets.toolbar_columns import line_up
 
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control, measurement
@@ -136,10 +137,9 @@ def test_a_common_row_is_named_as_a_module_and_lines_up_its_columns_across_devic
     model.add(DeviceInstrument(controller, 'other'), in_use={'gain'})
     x, gain = host.device('stage').rows['x'], host.device('other').rows['gain']
     assert x.caption_label.font().italic()  # the legacy modules' name font: the dock lines the names up
-    assert gain.get_action('gain_display_slot').action.isVisible()  # x, of another device, fills it
+    assert set(x.alignment) == set(gain.alignment)  # the same columns, blank in one or the other
     model.set_placement('stage/x', Placement.DEVICE)
     assert not x.caption_label.font().italic()  # among its device's rows: the compact name again
-    assert not gain.get_action('gain_display_slot').action.isVisible()
 
 
 def test_a_renamed_row_shows_its_new_name(host):
@@ -484,7 +484,10 @@ def test_a_dock_drops_the_columns_none_of_its_rows_fills(host):
     assert x.used_slots == {'display', 'value'}  # its readback's display, no slider declared
     assert gain.get_action('gain_display_slot').action.isVisible()  # kept: x fills it in the same dock
     model.set_in_use('stage/x', False)
-    assert not gain.get_action('gain_display_slot').action.isVisible()
+    line_up([gain.alignment])  # as the common dock does
+    assert gain.alignment['value'].maximumWidth() == 0  # still there for a legacy module's row, but without any room
+    model.set_placement('stage/gain', Placement.DEVICE)  # with rows of its device only: dropped
+    assert not device.rows['gain'].get_action('gain_display_slot').action.isVisible()
 
 
 def test_show_graph_opens_and_closes_a_viewer(host):

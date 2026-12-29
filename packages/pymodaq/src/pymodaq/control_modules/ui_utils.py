@@ -51,9 +51,11 @@ class ControlModuleUI(CustomApp):
     pymodaq.control_modules.daq_viewer_ui.ui_base.DAQ_Viewer_UI
     """
     command_sig = QtCore.Signal(ThreadCommand)
+    source_clicked = QtCore.Signal()  # its source button: the Dashboard shows where the module comes from
 
     # Common icon name for initialization action
     INIT_ICON = 'cable'
+    MODULE_KIND = 'module'  # as its source menu calls it
     CONTINUOUS_SAVE_TIP = 'Toggle continuous saving'
     # Actions that only display information: they stay enabled while the module is locked
     LOCK_EXEMPT = ('name', 'status_led', 'status', 'current')
@@ -105,6 +107,64 @@ class ControlModuleUI(CustomApp):
         self.add_widget('name', ElidedLabelWithFont(f'{self.title}', font_name="Tahoma",
                                                     font_size=14, isbold=True, isitalic=True),
                         toolbar=toolbar)
+
+    # ---- Source button ----
+
+    def _setup_source_button(self, selector: str, toolbar: QtWidgets.QToolBar = None) -> None:
+        """Add the compact stand-in for the *selector* (its action name) among the rows of a dock, see
+        :meth:`set_module_look`"""
+        self._selector_name = selector
+        self.source_button = QtWidgets.QToolButton()
+        self.source_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.source_button.clicked.connect(self.source_clicked)
+        menu = QtWidgets.QMenu(self.source_button)
+        menu.aboutToShow.connect(self._fill_source_menu)
+        self.source_button.setMenu(menu)
+        # not one of the actions of the module: neither the lock nor a closed module disables it
+        self._source_place = (toolbar or self.toolbar).addWidget(self.source_button)
+        self._source_place.setVisible(False)
+        self._show_source()
+
+    def _source_icon(self) -> QtGui.QIcon:
+        """The icon of the source button: what the selected instrument reads or sets"""
+        raise NotImplementedError
+
+    def _source_name(self) -> str:
+        """The selected instrument, as the selector shows it"""
+        raise NotImplementedError
+
+    def _source_menu(self) -> QtWidgets.QMenu:
+        """The menu of the selector"""
+        raise NotImplementedError
+
+    def _show_source(self, *_) -> None:
+        """The source button stands for the selected instrument: an icon, its name as tooltip"""
+        self.source_button.setIcon(self._source_icon())
+        self.source_button.setToolTip(f'{self._source_name()}\nShow it in the Experiment dock')
+
+    def _fill_source_menu(self) -> None:
+        menu = self.source_button.menu()
+        menu.clear()
+        change = menu.addMenu(self._source_menu())
+        change.setText(f'{self.MODULE_KIND.capitalize()}: {self._source_name()}')
+        change.setEnabled(self.get_action(self._selector_name).widget.isEnabled())  # not while it is initialized
+        menu.addSeparator()
+        ini = self.init_action
+        entry = menu.addAction(ini.icon(), f'{"Close" if ini.isChecked() else "Initialize"} the {self.MODULE_KIND}')
+        entry.setEnabled(ini.isEnabled())
+        entry.triggered.connect(lambda *_: ini.trigger())
+        if self.has_action('remove'):  # added by the Dashboard
+            menu.addAction(self.get_action('remove'))
+
+    def set_module_look(self, on: bool) -> None:
+        """Among the rows of a compact dock (*on*), the instrument is chosen in the menu of an icon, the source button,
+        instead of with the selector showing its full name"""
+        self._source_place.setVisible(on)
+        self.set_action_visible(self._selector_name, not on)
+
+    def lock_panel(self, locked: bool) -> None:
+        """The lock of the dock showing the module: disable what is not on its toolbar and acts on the instrument, except
+        what stops it. Nothing by default"""
 
     def set_init_color(self, color: QtGui.QColor):
         self.get_action('name').widget.set_color(color)

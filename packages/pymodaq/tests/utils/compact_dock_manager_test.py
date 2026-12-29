@@ -6,6 +6,7 @@ from qtpy import QtWidgets
 
 from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
 from pymodaq_gui.utils.widgets.label import ElidedLabel
+from pymodaq_gui.utils.widgets.toolbar_columns import set_column_width
 from qtpy.QtCore import Qt
 
 from pymodaq_gui.utils import DockArea
@@ -57,6 +58,7 @@ def _make_mock_ui(action_names=()):
     ui.set_action_enabled.return_value = None
     # toolbar must be a real QToolBar so it can be added to QMainWindow
     ui.toolbar = QtWidgets.QToolBar()
+    ui.alignment = {}  # nothing to line up
     return ui, actions
 
 
@@ -624,8 +626,11 @@ class TestLockableActions:
             assert name in LOCKABLE_ACTIONS
 
     def test_actuator_buttons_are_lockable(self):
-        for name in ('move_abs', 'move_abs_2', 'move_rel_plus', 'move_rel_minus', 'stop'):
+        for name in ('move_abs_green', 'move_abs_red', 'move_rel_plus', 'move_rel_minus'):
             assert name in LOCKABLE_ACTIONS
+
+    def test_the_lock_never_prevents_from_stopping(self):
+        assert 'stop' not in LOCKABLE_ACTIONS
 
     def test_detector_actions_are_lockable(self):
         for name in ('snap', 'grab', 'save_current', 'background_snap', 'background_subtract'):
@@ -658,6 +663,38 @@ class TestActuatorCompactDock:
     def test_refresh_value_is_checkable(self, qtbot):
         mgr = make_manager(qtbot, cls=ActuatorCompactDock)
         assert mgr.get_action('refresh_value').isCheckable()
+
+    def test_refresh_value_stops_all_while_one_is_refreshing(self, qtbot):
+        mgr = make_manager(qtbot, cls=ActuatorCompactDock)
+        module, actions = _make_mock_module(action_names=['refresh_value'])
+        actions['refresh_value'].isChecked.return_value = True
+        mgr.add_module(module)
+        assert mgr.is_action_checked('refresh_value')
+        mgr.acquisition_button.click()
+        actions['refresh_value'].trigger.assert_called_once()
+
+    def test_a_too_narrow_dock_keeps_what_stops_an_actuator(self, qtbot):
+        """Once its names are short and its extras folded, its values get narrower, then it has a minimum width"""
+        mgr = make_manager(qtbot, cls=ActuatorCompactDock)
+        toolbar, value, stop = QtWidgets.QToolBar(), QtWidgets.QLabel('-'), QtWidgets.QLabel('Stop')
+        set_column_width(value, 150, 80)
+        for widget in (value, stop):
+            toolbar.addWidget(widget)
+        row = MagicMock()
+        row.collective_action.return_value = None
+        mgr.add_widget(toolbar, create_toolbar=False, align={'value': value, 'stop': stop}, collective=row)
+
+        def fit(width):
+            mgr.main_window.width = lambda: width  # what the layout would give it
+            mgr._fit_rows()
+
+        fit(5000)
+        full = toolbar.sizeHint().width()
+        assert value.minimumWidth() == 150
+        fit(full - 20)
+        assert value.minimumWidth() == 130
+        fit(10)
+        assert value.minimumWidth() == 80 and mgr.main_window.minimumWidth() == full - 70
 
     def test_show_graph_triggers_apply_to_modules(self, qtbot):
         mgr = make_manager(qtbot, cls=ActuatorCompactDock)

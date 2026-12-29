@@ -4,7 +4,8 @@ from qtpy import QtWidgets
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
 from pymodaq_gui.utils.widgets.label import ElidedLabel, ElidedLabelWithFont
-from pymodaq_gui.utils.widgets.toolbar_columns import BlankCell, line_up
+from pymodaq_gui.utils.widgets.toolbar_columns import (BlankCell, line_up, set_column_width, shrink_column,
+                                                           spare_width)
 
 
 def make_extras(qtbot):
@@ -81,6 +82,40 @@ def test_the_last_extras_are_folded_first(qtbot):
     assert on_toolbar(extras) == ['a', 'b'] and extras.folded_width() == 0
 
 
+def test_a_widget_is_lent_to_the_menu_while_it_is_not_on_the_toolbar(qtbot):
+    manager, extras = make_extras(qtbot)
+    spinbox = QtWidgets.QSpinBox()
+    extras.add_widget('value', spinbox, 'A value', pinned=False)
+    assert on_toolbar(extras) == ['a']
+    extras.menu.aboutToShow.emit()
+    assert not extras.toolbar.isAncestorOf(spinbox) or extras.menu.isAncestorOf(spinbox)
+    extras.menu.aboutToHide.emit()
+    assert not extras.menu.isAncestorOf(spinbox) and extras.toolbar.isAncestorOf(spinbox)
+    extras.menu.aboutToShow.emit()
+    extras.menu.aboutToShow.emit()  # filled again: the menu deletes its rows, not what it was lent
+    extras.set_pinned('value', True)  # as with its pin, the menu still open
+    assert on_toolbar(extras) == ['a', 'value'] and not extras.menu.isAncestorOf(spinbox)
+    spinbox.setValue(3)
+    assert spinbox.value() == 3
+
+
+def test_a_removed_extra_can_come_back_with_its_pin(qtbot):
+    manager, extras = make_extras(qtbot)
+    changes = []
+    extras.layout_changed.connect(lambda: changes.append(True))
+    spinbox = QtWidgets.QSpinBox()
+    qtbot.addWidget(spinbox)
+    extras.add_widget('value', spinbox, 'A value', pinned=False)
+    extras.set_pinned('value', True)
+    extras.menu.aboutToShow.emit()
+    changes.clear()
+    assert extras.remove('value') is spinbox and spinbox.parent() is None
+    assert 'value' not in extras.keys() and changes == [True]
+    extras.add_widget('value', spinbox, 'A value', pinned=False)
+    assert on_toolbar(extras) == ['a', 'value']
+    assert extras.remove('a') is None and on_toolbar(extras) == ['value']
+
+
 def test_modes_can_have_other_names_than_their_actions(qtbot):
     toolbar = QtWidgets.QToolBar()
     qtbot.addWidget(toolbar)
@@ -100,6 +135,19 @@ def test_columns_are_as_wide_as_their_widest_widget(qtbot):
              {'name': blanks[2], 'other': None}])
     assert texts[0].width() == blanks[2].width() == texts[1].sizeHint().width()
     assert blanks[0].maximumWidth() == 0
+
+
+def test_a_column_shrinks_down_to_its_minimum(qtbot):
+    label, blank = QtWidgets.QLabel('-'), BlankCell()
+    for widget in (label, blank):
+        qtbot.addWidget(widget)
+    set_column_width(label, 150, 80)  # whatever it shows
+    line_up([{'value': label}, {'value': blank}])
+    assert label.minimumWidth() == blank.minimumWidth() == 150 and spare_width([label, blank]) == 70
+    assert shrink_column([label, blank], 0) == 0 and label.minimumWidth() == 150
+    assert shrink_column([label, blank], 50) == 0 and label.maximumWidth() == blank.maximumWidth() == 100
+    assert shrink_column([label, blank], 50) == 30 and label.minimumWidth() == 80
+    assert spare_width([BlankCell()]) == 0
 
 
 def test_an_elided_label_paints_a_shortened_text(qtbot):

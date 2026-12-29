@@ -238,9 +238,10 @@ class ModuleCreator:
         actuator.do_init_hardware_signal.connect(
             lambda do_init: self.dashboard.modules_manager.on_hardware_initialization(do_init, actuator))
 
-        actuator.ui.add_action('remove', 'RemoveActuator', 'remove', icon_color=ThemeColor.BLUE,
-                               toolbar=actuator.ui.toolbar,)
+        actuator.ui.add_action('remove', 'Remove this actuator', 'remove', icon_color=ThemeColor.BLUE,
+                               auto_toolbar=False)  # in the menu of its source button
         actuator.ui.connect_action('remove', lambda: self.remove_by_user(actuator))
+        actuator.ui.source_clicked.connect(lambda: self.dashboard.show_source(actuator.title))
         actuator.instrument_changed.connect(lambda: self._plugin_changed(actuator))
 
         return actuator

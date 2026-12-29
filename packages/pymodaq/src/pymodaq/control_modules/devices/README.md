@@ -703,10 +703,13 @@ All docks of a `pymodaq_gui` `DockArea`: moved, stacked and resized as in the Da
 - **Among legacy modules** (the Dashboard's Detectors and Actuators docks, `set_module_look`): a row is named as a
   module is, and has a **source** button, whose menu switches the row to another quantity, opens or closes the device
   and removes the row. Its icon (`kind_icons.py`) is a screen for a measurement, a slider for a control, with a
-  drawing of its kind (a number, a curve, an image, a state) or the one the quantity declares (`icon=`). A
-  measurement's button is the icon only, its device and quantity in the tooltip. A measurement has no display there: a discrete one shows its last
+  drawing of its kind (a number, a curve, an image, a state) or the one the quantity declares (`icon=`). The
+  button is the icon only, its device and quantity in the tooltip. A measurement has no display there: a discrete one shows its last
   value after its name, the last value of a scalar is in the tooltip of Show Graph. In a dock too narrow, the names are
-  shortened first (down to `[compact_dock] name_min_chars`), then the pinned extras go in the `⋯` menu.
+  shortened first (down to `[compact_dock] name_min_chars`), then the pinned extras go in the `⋯` menu, then the values
+  get narrower; the dock is never narrower than what is left, so Stop stays visible. Its columns are those of a legacy
+  module's row (`alignment`, on both), blank where a row has nothing. The dock's lock disables what acts on the device,
+  except Stop.
 - **Settings**: the device's settings and each row's own, each a panel in the Settings dock or floating (config
   `settings_as_popup`), as a control module's settings are. A row's timeout set here goes back to its default when
   the window is released (the controller may be shared).

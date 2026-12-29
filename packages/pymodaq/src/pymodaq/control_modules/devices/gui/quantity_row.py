@@ -21,7 +21,7 @@ from pymodaq_gui.utils.styling import ThemeColor, create_color, create_font
 from pymodaq_gui.utils.widget_sync import SyncMode, ValueSync, make_property_getter, make_property_setter
 from pymodaq_gui.utils.widgets.label import ElidedLabel
 from pymodaq_gui.utils.widgets.multistate_led import MultistateLED
-from pymodaq_gui.utils.widgets.toolbar_columns import MAX_WIDTH, BlankCell
+from pymodaq_gui.utils.widgets.toolbar_columns import MAX_WIDTH, BlankCell, set_column_width
 
 from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.control_modules.devices.capabilities import Access, Quantity, row_channels
@@ -36,11 +36,14 @@ from pymodaq.control_modules.row_preferences import remember_acquisition_mode, r
 __all__ = ['QuantityRow']
 
 # the compact docks' actions on all their rows (snap, grab...), by name: the suffix of this row's own action
-COLLECTIVE_ACTIONS = {'snap': 'read', 'grab': 'grab', 'refresh_value': 'grab',
+COLLECTIVE_ACTIONS = {'snap': 'read', 'grab': 'grab', 'get_value': 'read', 'refresh_value': 'grab',
                       'show_graph': 'show_graph', 'show_graphs': 'show_graph'}
 config = GlobalConfig()
 
 SHOW_GRAPH_TIP = 'Show or hide the graph'
+# the column of each slot, by the names a legacy module's row gives them (DAQMoveUI.alignment)
+SLOT_COLUMNS = {'display': 'value', 'value': 'setpoint', 'slider': 'slider'}
+NARROW_WIDTH = 80  # of a value or a slider, in a dock too narrow
 LED_SIZE = 12  # among its device's rows
 LEGACY_LED_SIZE = 20  # among legacy modules: their LED's size (MultistateLED's default)
 
@@ -179,19 +182,19 @@ class QuantityRow(QObject, ActionManager):
 
     def set_locked(self, locked: bool) -> None:
         """The dock's lock: everything that reads or writes the device is disabled; what only shows (name, LED,
-        source, display, Show Graph) stays enabled"""
+        source, display, Show Graph) stays enabled, and what stops the device"""
         self._locked = locked
         self._enable(self.controller.connected)
 
     def _enable(self, connected: bool) -> None:
         """Enable what can be clicked while the device is open and the row unlocked: all but the name, LED and
         source button, which stay enabled (nothing else is safe to click before the device opens); the lock
-        leaves what only shows enabled"""
+        leaves enabled what only shows, and Stop"""
         always = {f'{self.name}_{slot}' for slot in ('name', 'led', 'source', 'settings')}  # set while closed, too
-        shows = {f'{self.name}_display', *(f'{channel}_show_graph' for channel in self.channels)}
+        unlocked = {f'{self.name}_display', *self._stops, *(f'{channel}_show_graph' for channel in self.channels)}
         for name in self.actions_names:
             if name not in always:
-                self.set_action_enabled(name, connected and (not self._locked or name in shows))
+                self.set_action_enabled(name, connected and (not self._locked or name in unlocked))
 
     def _refresh_name_color(self) -> None:
         label = self.caption_label
@@ -211,7 +214,8 @@ class QuantityRow(QObject, ActionManager):
     def alignment(self) -> dict[str, QtWidgets.QWidget | None]:
         """Its widget in each column a host lines up across its rows, by the name of the column (see
         :func:`~pymodaq_gui.utils.widgets.toolbar_columns.line_up`)"""
-        return dict(self._columns)
+        hidden = SLOT_COLUMNS.values() if self._module_look and self.access is Access.MEASUREMENT else ()
+        return {column: widget for column, widget in self._columns.items() if column not in hidden}
 
     def set_source_menu(self, fill: Callable[[QtWidgets.QMenu], None]) -> None:
         """Give the source button an arrow opening a menu, filled by *fill* each time it opens (what else the row
@@ -264,8 +268,6 @@ class QuantityRow(QObject, ActionManager):
             button = QtWidgets.QToolButton()
             button.setIcon(_kind_icon(quantity))
             button.setText(self._source)
-            if not is_measurement:  # lined up with the selectors of the DAQ_Move, which show their text
-                button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             button.setToolTip(f'{self._source}\nShow it in the Experiment dock')
             button.clicked.connect(self.source_clicked)
             self.source_button = button
@@ -273,7 +275,7 @@ class QuantityRow(QObject, ActionManager):
             # where a legacy row has its Ini. button: a device's opens and closes all its rows, it is in their menu
             ini_slot = BlankCell()
             self.add_widget(f'{row}_ini_slot', ini_slot, toolbar=row)
-            self._columns['source' if is_measurement else 'selector'] = button
+            self._columns['source'] = button
             self._columns['connect'] = ini_slot
             for slot in ('source', 'ini_slot'):
                 self.set_action_visible(f'{row}_{slot}', False)  # in the module look only
@@ -294,20 +296,21 @@ class QuantityRow(QObject, ActionManager):
             self._add_display(channel)
             self.used_slots.add('display')
         else:
-            self._add_placeholder('display', DISPLAY_WIDTH)
+            self._add_placeholder('display')
         if 'value' in widgets or 'toggle' in widgets or 'selector' in widgets:
             self._add_representation(quantity)
             self.used_slots.add('value')
         else:
-            self._add_placeholder('value', VALUE_WIDTH)
+            self._add_placeholder('value')
         if 'slider' in widgets:
             self._add_slider(quantity)
             self.used_slots.add('slider')
         else:
-            self._add_placeholder('slider', SLIDER_WIDTH)
+            self._add_placeholder('slider')
         # always the control's own channel: an action is declared on it, never on its readback
         buttons = [name for name in quantity.actions if name in widgets]
         stops = [name for name in buttons if quantity.actions[name].interrupts]
+        self._stops = {f'{row}_{name}' for name in stops}
         for action_name in stops:  # always on the row, at the same place
             self._add_action_button(action_name)
         if not is_measurement:
@@ -355,15 +358,17 @@ class QuantityRow(QObject, ActionManager):
         self.add_widget(f'{self.name}_{column}_slot', cell, toolbar=self.name)
         self._columns[column] = cell
 
-    def _add_placeholder(self, slot: str, width: int) -> None:
+    def _add_placeholder(self, slot: str) -> None:
         """An empty column, so that a row without this slot keeps the others aligned."""
-        spacer = QtWidgets.QWidget()
-        spacer.setFixedWidth(width)
-        self.add_widget(f'{self.name}_{slot}_slot', spacer, toolbar=self.name)
+        cell = BlankCell()
+        self.add_widget(f'{self.name}_{slot}_slot', cell, toolbar=self.name)
+        self._columns[SLOT_COLUMNS[slot]] = cell
 
     def _add_display(self, channel: str) -> None:
         display = QtWidgets.QLabel('-')
         display.setFixedWidth(DISPLAY_WIDTH)
+        set_column_width(display, DISPLAY_WIDTH, NARROW_WIDTH)
+        self._columns['value'] = display
         display.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.displays[channel] = display
         self.add_widget(f'{self.name}_display', display, toolbar=self.name)
@@ -443,6 +448,8 @@ class QuantityRow(QObject, ActionManager):
         if quantity.widget_class is not None:
             _check_representation_compatible(widget, rule, quantity, kind)
         widget.setFixedWidth(VALUE_WIDTH)
+        set_column_width(widget, VALUE_WIDTH, NARROW_WIDTH)
+        self._columns['setpoint'] = widget
         if kind == 'toggle':
             widget.setCheckable(True)
             widget.setText(str(quantity.values[0]))
@@ -514,6 +521,8 @@ class QuantityRow(QObject, ActionManager):
         slider = QtWidgets.QSlider(Qt.Orientation.Horizontal)
         slider.setRange(0, SLIDER_STEPS)
         slider.setFixedWidth(SLIDER_WIDTH)
+        set_column_width(slider, SLIDER_WIDTH, NARROW_WIDTH)
+        self._columns['slider'] = slider
         slider.sliderReleased.connect(lambda: self._write(quantity.name, self._slider_value(quantity.name)))
         slider.valueChanged.connect(lambda _: None if slider.isSliderDown() else
                                     self._write(quantity.name, self._slider_value(quantity.name)))

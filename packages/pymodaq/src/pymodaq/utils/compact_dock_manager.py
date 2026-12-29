@@ -19,8 +19,9 @@ from pymodaq_gui.qt_utils import toolbar_style_signaller
 from pymodaq_gui.utils.styling import create_icon
 from pymodaq_gui.utils.widgets.collapsible_widget import CollapsibleWidget
 from pymodaq_gui.utils.widgets.label import ElidedLabel
-from pymodaq_gui.utils.widgets.toolbar_columns import line_up
+from pymodaq_gui.utils.widgets.toolbar_columns import line_up, shrink_column, spare_width
 from pymodaq_gui.plotting.utils.plot_utils import get_dock_layout_menu
+from pymodaq.control_modules.enums import ActionIconNames
 from pymodaq.control_modules.row_preferences import remember_acquisition_mode
 
 try:
@@ -100,15 +101,20 @@ def _name_min_chars() -> int:
         return 12
 
 
-# Action names that should be disabled while the dock-level lock is active.
+# Action names that should be disabled while the dock-level lock is active: never what stops an actuator.
 LOCKABLE_ACTIONS = frozenset({
     # actuator — buttons
-    'move_abs', 'move_abs_2', 'move_rel_plus', 'move_rel_minus', 'stop',
+    'move_abs_green', 'move_abs_red', 'move_rel_plus', 'move_rel_minus', 'reset_value',
+    'get_value', 'refresh_value',
     # actuator — spinboxes
     'abs_green', 'abs_red', 'rel_move',
     # detector
     'snap', 'grab', 'save_current', 'background_snap', 'background_subtract',
 })
+
+
+# narrowed in a dock too narrow for its rows, in this order
+SHRINKING_COLUMNS = ('slider', 'value', 'setpoint')
 
 
 @dataclass
@@ -607,23 +613,37 @@ class ModuleCompactDock(CompactDockManager):
 
     def _fit_rows(self) -> None:
         """When the dock is too narrow for its rows, shorten their names, all by as much; then, if that is not enough,
-        put the pinned extras of a row too long in its menu. The rest of the row stays in place."""
-        if self.orientation != Qt.Orientation.Vertical or not self._rows:
-            return  # each row is a column of its own
+        put the pinned extras of a row too long in its menu; then narrow the columns of the values. The rest of the row
+        stays in place, and the dock is never narrower than it: an actuator can always be stopped."""
+        if self.orientation != Qt.Orientation.Vertical or not self._rows:  # otherwise each row is a column of its own
+            self.main_window.setMinimumWidth(0)
+            return
         available = self.main_window.width()
         extras = self._extras_of_rows()
-        names = [row['name'] for row in self._aligned_rows() if isinstance(row.get('name'), ElidedLabel)]
-        if names:
-            width = max(name.sizeHint().width() for name in names)
-            shortest = max(name.width_for(_name_min_chars()) for name in names)
-            for name in names:
-                name.setFixedWidth(width)
-            longest = max(self._width_needed(row.toolbar, extras.get(row.toolbar)) for row in self._rows.values())
-            width = max(min(width, width + available - longest), shortest)
-            for name in names:
-                name.setFixedWidth(width)
+        rows = self._aligned_rows()
+        columns = {column: [row[column] for row in rows if row.get(column) is not None]
+                   for column in SHRINKING_COLUMNS}
+        line_up([{column: row.get(column) for column in SHRINKING_COLUMNS} for row in rows])
+        names = [row['name'] for row in rows if isinstance(row.get('name'), ElidedLabel)]
+        width = max((name.sizeHint().width() for name in names), default=0)
+        shortest = min(max((name.width_for(_name_min_chars()) for name in names), default=0), width)
+        for name in names:
+            name.setFixedWidth(width)
+
+        needed = {row.toolbar: self._width_needed(row.toolbar, extras.get(row.toolbar)) for row in self._rows.values()}
+        least = max(row_width - (extras[toolbar].foldable_width() if toolbar in extras else 0)
+                    for toolbar, row_width in needed.items())
+        least -= width - shortest + sum(spare_width(widgets) for widgets in columns.values())
+        self.main_window.setMinimumWidth(max(least, 0))
+
+        width = max(min(width, width + available - max(needed.values())), shortest)
+        for name in names:
+            name.setFixedWidth(width)
         for toolbar, row_extras in extras.items():
             row_extras.fold(self._width_needed(toolbar, row_extras) - available)
+        missing = max(self._width_needed(row.toolbar) for row in self._rows.values()) - available
+        for widgets in columns.values():
+            missing = shrink_column(widgets, missing)
 
     # ── Collective action helper ───────────────────────────────────────────────
 
@@ -669,6 +689,7 @@ class ModuleCompactDock(CompactDockManager):
                 widget = getattr(module.ui.get_action(name), 'widget', None)
                 if widget is not None:
                     widget.setEnabled(not locked)
+            module.ui.lock_panel(locked)
         for row in self._rows.values():
             if row.collective is not None:
                 row.collective.set_locked(locked)
@@ -678,40 +699,15 @@ class ModuleCompactDock(CompactDockManager):
 # Layer 3 — specialisations
 # ─────────────────────────────────────────────────────────────────────────────
 
-class ActuatorCompactDock(ModuleCompactDock):
-    """Compact dock specialised for DAQ_Move (actuator) modules."""
-
-    def _get_module_align_widgets(self, module) -> dict:
-        widgets = {}
-        ui = module.ui
-        if ui.has_action('name'):
-            widgets['name'] = ui.get_action('name').widget
-        if hasattr(ui, 'actuator_selector'):
-            widgets['selector'] = ui.actuator_selector
-        return widgets
-
-    def _create_actions(self):
-        super()._create_actions()
-        self.control_toolbar.addSeparator()
-        self.add_action('show_graph', 'Graph', icon_name='bid_landscape',
-                        checkable=True, toolbar=self.control_toolbar,
-                        tip='Show/Hide graphs on all actuators',
-                        icon_checked='bid_landscape_disabled',
-                        icon_color='green', icon_checked_color='red', checked=True)
-        self.connect_action('show_graph', lambda checked: self._apply_to_modules('show_graph', checked))
-
-        self.add_action('refresh_value', 'Refresh', icon_name='repeat',
-                        checkable=True, toolbar=self.control_toolbar,
-                        tip='Toggle continuous refresh on all actuators',
-                        icon_checked='repeat_on', icon_checked_color='green')
-        self.connect_action('refresh_value', lambda checked: self._apply_to_modules('refresh_value', checked))
-
-
-class DetectorCompactDock(ModuleCompactDock):
-    """Compact dock specialised for DAQ_Viewer (detector) modules.
+class _InstrumentsDock(ModuleCompactDock):
+    """The rows of the modules and of the devices' quantities, with the same columns
 
     Its Snap and Grab, one button, act on all its rows. The button shows Grab as running as soon as a row grabs, so a
     click then stops them all."""
+
+    SNAP = 'snap'  # the names of the actions of the rows, and of the dock's own
+    GRAB = 'grab'
+    KIND = 'modules'
 
     def __init__(self, *args, **kwargs):
         self._followed_grabs: list = []
@@ -729,7 +725,7 @@ class DetectorCompactDock(ModuleCompactDock):
         self._follow_grabs()  # the rows are not the same
 
     def _follow_grabs(self) -> None:
-        for action in self._actions_of_rows('grab'):
+        for action in self._actions_of_rows(self.GRAB):
             if not any(action is known for known in self._followed_grabs):
                 self._followed_grabs.append(action)
                 action.toggled.connect(self._show_running)
@@ -737,28 +733,54 @@ class DetectorCompactDock(ModuleCompactDock):
 
     @QtCore.Slot()
     def _show_running(self, *_) -> None:
-        self.set_action_checked('grab', any(action.isChecked() for action in self._actions_of_rows('grab')))
+        self.set_action_checked(self.GRAB, any(action.isChecked() for action in self._actions_of_rows(self.GRAB)))
 
     def _grab_all(self, grab: bool) -> None:
-        self._apply_to_modules('grab', grab)
-        self._show_running()  # a closed detector did not start
+        self._apply_to_modules(self.GRAB, grab)
+        self._show_running()  # a closed one did not start
 
     def _create_actions(self):
         super()._create_actions()
         self.control_toolbar.addSeparator()
-        self.add_action('snap', 'Snap', icon_name='looks_one',
+        self.add_action(self.SNAP, 'Snap', icon_name=ActionIconNames.SNAP,
                         auto_toolbar=False,
-                        tip='Snap all detectors')
-        self.connect_action('snap', lambda: self._apply_to_modules('snap'))
+                        tip=f'Snap all {self.KIND}')
+        self.connect_action(self.SNAP, lambda: self._apply_to_modules(self.SNAP))
 
-        self.add_action('grab', 'Grab', icon_name='repeat',
+        self.add_action(self.GRAB, 'Grab', icon_name=ActionIconNames.GRAB,
                         checkable=True, auto_toolbar=False,
-                        tip='Grab all detectors; while one is grabbing, stop them all',
-                        icon_checked='repeat_on', icon_checked_color='green')
-        self.connect_action('grab', lambda checked: self._grab_all(checked))
-        self.acquisition_button = self.add_action_modes(('snap', 'grab'), toolbar=self.control_toolbar)
+                        tip=f'Grab all {self.KIND}; while one is grabbing, stop them all',
+                        icon_checked=ActionIconNames.GRAB_STOP, icon_checked_color='green')
+        self.connect_action(self.GRAB, lambda checked: self._grab_all(checked))
+        self.acquisition_button = self.add_action_modes({'snap': self.SNAP, 'grab': self.GRAB},
+                                                        toolbar=self.control_toolbar)
         remember_acquisition_mode(self.acquisition_button, _pymodaq_config, self.dock.name())
 
+
+class ActuatorCompactDock(_InstrumentsDock):
+    """Compact dock specialised for DAQ_Move (actuator) modules."""
+
+    SNAP = 'get_value'
+    GRAB = 'refresh_value'
+    KIND = 'actuators'
+
+    def _create_actions(self):
+        super()._create_actions()
+        self.add_action('show_graph', 'Graph', icon_name='bid_landscape',
+                        checkable=True, toolbar=self.control_toolbar,
+                        tip='Show/Hide graphs on all actuators',
+                        icon_checked='bid_landscape_disabled',
+                        icon_color='green', icon_checked_color='red', checked=True)
+        self.connect_action('show_graph', lambda checked: self._apply_to_modules('show_graph', checked))
+
+
+class DetectorCompactDock(_InstrumentsDock):
+    """Compact dock specialised for DAQ_Viewer (detector) modules."""
+
+    KIND = 'detectors'
+
+    def _create_actions(self):
+        super()._create_actions()
         self.add_action('show_graphs', 'Show', icon_name='bid_landscape',
                         checkable=True, toolbar=self.control_toolbar,
                         tip='Show/Hide graphs on all detectors',

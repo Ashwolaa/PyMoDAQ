@@ -21,11 +21,11 @@ from pymodaq.control_modules.devices.capabilities import Access, Quantity
 from pymodaq.control_modules.devices.controller import Controller
 from pymodaq.control_modules.devices.gui.instrument_bar import InstrumentBar
 from pymodaq.control_modules.devices.gui.quantity_row import QuantityRow
-from pymodaq.control_modules.devices.gui.utils import caption_width
+from pymodaq.control_modules.devices.gui.utils import SLOTS, caption_width
 
 __all__ = ['AlignedRows', 'DeviceRows', 'QuantitySettings', 'settings_panel']
 
-ACTION_COLUMNS = ('stop', 'acquire', 'graph')  # see QuantityRow.alignment
+COLUMNS = ('value', 'setpoint', 'slider', 'stop', 'acquire', 'graph')  # see QuantityRow.alignment
 
 config = GlobalConfig()
 logger = set_logger(get_module_name(__file__))
@@ -68,9 +68,10 @@ class AlignedRows:
         for row in self.rows:
             if self.names:
                 row.set_name_width(width)
-            row.show_slots(used)
+            # a dock shared with the legacy modules lines the rows up itself: a column may be used by one of theirs
+            row.show_slots(used if self.names or row.access is Access.MEASUREMENT else SLOTS)
         if self.names:  # otherwise the dock showing them lines them up, with the modules' own rows
-            line_up([{column: row.alignment.get(column) for column in ACTION_COLUMNS} for row in self.rows])
+            line_up([{column: row.alignment.get(column) for column in COLUMNS} for row in self.rows])
 
 
 class DeviceRows(AlignedRows):
