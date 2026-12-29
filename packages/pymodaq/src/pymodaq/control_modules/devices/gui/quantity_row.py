@@ -17,7 +17,7 @@ from pymodaq_utils.config import GlobalConfig
 from pymodaq_gui.managers.action_manager import ActionManager, ActionModeButton
 from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
 from pymodaq_gui.parameter.utils import get_param_from_name
-from pymodaq_gui.utils.styling import ThemeColor, create_color, create_font, create_icon
+from pymodaq_gui.utils.styling import ThemeColor, create_color, create_font
 from pymodaq_gui.utils.widget_sync import SyncMode, ValueSync, make_property_getter, make_property_setter
 from pymodaq_gui.utils.widgets.label import ElidedLabel
 from pymodaq_gui.utils.widgets.multistate_led import MultistateLED
@@ -262,7 +262,7 @@ class QuantityRow(QObject, ActionManager):
         self.add_widget(f'{row}_led', self.led, toolbar=row)  # after the name, as on a legacy module's row
         if self._source is not None:
             button = QtWidgets.QToolButton()
-            button.setIcon(create_icon(_kind_icon(quantity), QColor(self._name_color)))
+            button.setIcon(_kind_icon(quantity))
             button.setText(self._source)
             if not is_measurement:  # lined up with the selectors of the DAQ_Move, which show their text
                 button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)

@@ -702,8 +702,9 @@ All docks of a `pymodaq_gui` `DockArea`: moved, stacked and resized as in the Da
   until it actually connects, so a click can never silently reach a device thread that's not running yet.
 - **Among legacy modules** (the Dashboard's Detectors and Actuators docks, `set_module_look`): a row is named as a
   module is, and has a **source** button, whose menu switches the row to another quantity, opens or closes the device
-  and removes the row. A measurement's is the icon of its kind (`Quantity.icon`, else a number, a curve, an image, a
-  state), its device and quantity in the tooltip. A measurement has no display there: a discrete one shows its last
+  and removes the row. Its icon (`kind_icons.py`) is a screen for a measurement, a slider for a control, with a
+  drawing of its kind (a number, a curve, an image, a state) or the one the quantity declares (`icon=`). A
+  measurement's button is the icon only, its device and quantity in the tooltip. A measurement has no display there: a discrete one shows its last
   value after its name, the last value of a scalar is in the tooltip of Show Graph. In a dock too narrow, the names are
   shortened first (down to `[compact_dock] name_min_chars`), then the pinned extras go in the `⋯` menu.
 - **Settings**: the device's settings and each row's own, each a panel in the Settings dock or floating (config

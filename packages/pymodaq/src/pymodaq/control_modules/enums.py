@@ -44,20 +44,6 @@ class MoveType(StrEnum):
     HOME = 'home'
 
 
-class KindIconNames(StrEnum):
-    """The icons telling what a row of the compact docks reads or sets, where its full name has no room"""
-    NUMBER = 'pin'
-    CURVE = 'graphic_eq'
-    IMAGE = 'camera'
-    ND = 'layers'
-    STATE = 'toggle_on'
-
-    @classmethod
-    def from_dim(cls, dim: str) -> 'KindIconNames':
-        """The icon of data of dimension *dim*: '0', '1', '2' or 'N'"""
-        return {'0': cls.NUMBER, '1': cls.CURVE, '2': cls.IMAGE}.get(dim, cls.ND)
-
-
 class ActionIconNames(StrEnum):
     SNAP = 'looks_one'
     GRAB = 'repeat'

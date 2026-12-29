@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from pymodaq.control_modules.kind_icons import Kind, kind_icon
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 from pymodaq.control_modules.devices.gui import InstrumentBar, QuantityRow, QuantityViewer
@@ -231,6 +232,15 @@ class TestQuantityRow:
         button.click()
         assert not temperature.grabbing
         assert button.defaultAction() is temperature.get_action('temperature_read')
+
+    def test_the_icon_tells_reading_from_setting_and_the_kind(self, qtbot):
+        def pixels(*args, **kwargs):
+            image = kind_icon(*args, **kwargs).pixmap(20, 20).toImage()
+            return tuple(image.pixel(x, y) for x in range(image.width()) for y in range(image.height()))
+
+        icons = {(kind, is_control): pixels(kind, is_control) for kind in Kind for is_control in (False, True)}
+        assert len(set(icons.values())) == len(icons)  # all different
+        assert pixels(Kind.NUMBER, icon='home') not in icons.values()  # a plugin's own drawing
 
     def test_every_row_has_the_same_columns(self, ctrl):
         """The ones it does not use are blank"""

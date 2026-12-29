@@ -295,7 +295,7 @@ class Quantity:
         # wait), instead of the [device_window] config defaults; None keeps the default.
         self.timeout = None if timeout is None else float(timeout)
         self.settle_timeout = None if settle_timeout is None else float(settle_timeout)
-        # What the GUI shows for this quantity where there is no room for its name; '': the icon of its kind
+        # What the GUI shows for this quantity where there is no room for its name; '': the drawing of its kind
         self.icon = icon
         self.name: str | None = None
         self._validate()
@@ -560,9 +560,9 @@ def measurement(
     ``timeout`` is how many seconds a read of this quantity may take before it fails, instead of
     the ``read_timeout_s`` config default: e.g. ``timeout=10`` for a camera with long exposures.
 
-    ``icon`` is the icon of its **source** button among the Dashboard's Detectors, anything
-    :func:`pymodaq_gui.utils.styling.create_icon` accepts; by default the one of its kind (a number, a curve,
-    an image, a state).
+    ``icon`` is drawn on its **source** button in the Dashboard's docks, anything
+    :func:`pymodaq_gui.utils.styling.create_icon` accepts, instead of its kind (a number, a curve, an image, a
+    state); the frame around it, telling it is read, stays.
     """
     group = None
     if source is not None and _is_group(source):
@@ -724,7 +724,8 @@ def control(
     ``timeout`` is how many seconds a write (and a read) of this control may take before it fails,
     instead of the ``write_timeout_s``/``read_timeout_s`` config defaults. ``settle_timeout`` is how
     long a write may take to settle (see ``devices/README.md``, "Settling"), instead of
-    ``settle_timeout_s``: e.g. ``settle_timeout=60`` for a slow translation stage. ``icon``: as for :func:`measurement`.
+    ``settle_timeout_s``: e.g. ``settle_timeout=60`` for a slow translation stage. ``icon``: as for
+    :func:`measurement`, on a slider telling it is set.
     """
     if source is not None:
         bound = _from_instrument(source, Access.CONTROL, get=get, set=set, pre_set=pre_set, post_set=post_set,

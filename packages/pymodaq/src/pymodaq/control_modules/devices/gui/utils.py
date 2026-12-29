@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 from qtpy import QtWidgets
-from qtpy.QtGui import QColor, QFontMetrics
+from qtpy.QtGui import QColor, QFontMetrics, QIcon
 
 from pymodaq_data.data import DataDim
 
@@ -12,7 +12,7 @@ from pymodaq_gui.utils.status_palette import Status, StatusPalette
 from pymodaq_gui.utils.styling import ThemeColor, create_color
 
 from pymodaq.control_modules.devices.capabilities import Access, Quantity, toolbar_widgets
-from pymodaq.control_modules.enums import KindIconNames
+from pymodaq.control_modules.kind_icons import Kind, kind_icon
 
 __all__ = ['caption_width']
 
@@ -108,13 +108,11 @@ def _row_widgets(quantity: Quantity, quantities: dict[str, Quantity]) -> list[st
     return widgets
 
 
-def _kind_icon(quantity: Quantity) -> str:
-    """The icon standing for *quantity*: its own when declared, else its kind's"""
-    if quantity.icon:
-        return quantity.icon
-    if quantity.values:
-        return KindIconNames.STATE
-    return KindIconNames.from_dim(quantity.dim.name.replace('Data', '')[0])
+def _kind_icon(quantity: Quantity) -> QIcon:
+    """The icon standing for *quantity*: whether it is read or set, and its own drawing when declared, else its
+    kind's"""
+    kind = Kind.STATE if quantity.values else Kind.from_dim(quantity.dim.name.replace('Data', '')[0])
+    return kind_icon(kind, is_control=quantity.access is Access.CONTROL, icon=quantity.icon)
 
 
 def _access_color(quantity: Quantity) -> str:

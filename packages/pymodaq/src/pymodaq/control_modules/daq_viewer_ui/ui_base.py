@@ -12,7 +12,8 @@ import sys
 from qtpy import QtWidgets, QtCore
 from qtpy.QtWidgets import QVBoxLayout
 
-from pymodaq.control_modules.enums import ActionIconNames, KindIconNames
+from pymodaq.control_modules.enums import ActionIconNames
+from pymodaq.control_modules.kind_icons import Kind, kind_icon
 from pymodaq.utils.daq_utils import ThreadCommand
 from pymodaq.control_modules.ui_utils import ControlModuleUI
 
@@ -23,7 +24,7 @@ from pymodaq.control_modules.row_preferences import remember_acquisition_mode, r
 from pymodaq.control_modules.instruments import DET_TYPES
 from pymodaq_gui.plotting.data_viewers.viewer import ViewerFactory, ViewerDispatcher
 from pymodaq_gui.plotting.data_viewers import ViewersEnum
-from pymodaq_gui.utils.styling import create_color, create_icon, ThemeColor
+from pymodaq_gui.utils.styling import create_icon, ThemeColor
 from pymodaq.control_modules.thread_commands import UiToMainViewer
 from pymodaq.control_modules.control_module_selector import add_category_layers
 from pymodaq.control_modules.daq_viewer_ui.viewer_selector import SelectedModule, ViewerSelector
@@ -228,8 +229,7 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
     def _show_source(self, *_) -> None:
         """The source button stands for the selected detector: the icon of its dimension, its name as tooltip"""
         daq_type = self.selector.selected_module.daq_type
-        color = create_color(ThemeColor.BLUE)  # as the measurements of a device
-        self.source_button.setIcon(create_icon(KindIconNames.from_dim(daq_type.name.replace('DAQ', '')[0]), color))
+        self.source_button.setIcon(kind_icon(Kind.from_dim(daq_type.name.replace('DAQ', '')[0])))
         self.source_button.setToolTip(f'{self.selector.add_widget.text()}\nShow it in the Experiment dock')
 
     def _fill_source_menu(self) -> None:
