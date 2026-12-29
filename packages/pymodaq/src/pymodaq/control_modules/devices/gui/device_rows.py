@@ -25,7 +25,7 @@ from pymodaq.control_modules.devices.gui.utils import SLOTS, caption_width
 
 __all__ = ['AlignedRows', 'DeviceRows', 'QuantitySettings', 'settings_panel']
 
-COLUMNS = ('value', 'setpoint', 'slider', 'stop', 'acquire', 'graph')  # see QuantityRow.alignment
+COLUMNS = ('settings', 'stop', 'acquire', 'value', 'setpoint', 'slider', 'graph')  # see QuantityRow.alignment
 
 config = GlobalConfig()
 logger = set_logger(get_module_name(__file__))

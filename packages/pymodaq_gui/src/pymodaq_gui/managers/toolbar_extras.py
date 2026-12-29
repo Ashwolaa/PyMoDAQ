@@ -1,4 +1,4 @@
-"""The flexible end of a toolbar: optional actions, pinned on the toolbar or kept in its ``⋯`` menu
+"""The flexible part of a toolbar: optional actions, pinned on the toolbar or kept in its ``⋯`` menu
 
 The fixed part of a toolbar keeps the same buttons at the same place; what is optional goes in its
 :class:`ToolbarExtras`, where the user chooses, with the pin next to each entry of the menu, what the toolbar shows.
@@ -6,7 +6,7 @@ The fixed part of a toolbar keeps the same buttons at the same place; what is op
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Iterable, Optional
 
 from qtpy import QtCore, QtGui, QtWidgets
 
@@ -43,15 +43,29 @@ def pin_icon(pinned: bool, color: Optional[QtGui.QColor] = None) -> QtGui.QIcon:
 @dataclass
 class _Extra:
     button: QtWidgets.QWidget  # what the toolbar shows: the button of the action, or the room of the widget
-    place: QtGui.QAction  # the action of the toolbar holding the button: shows and hides it
+    place: Optional[QtGui.QAction]  # the action of the toolbar holding the button, which shows and hides it
     action: QtGui.QAction
     pinned: bool  # unless the user chose otherwise
     show_when_checked: bool
     widget: Optional[QtWidgets.QWidget] = None  # of an extra that is not a button, see add_widget
+    in_cell: bool = False  # in a cell among the fixed part of the toolbar, which stays there
+
+    @property
+    def on_toolbar(self) -> bool:
+        return not self.button.isHidden() if self.in_cell else self.place.isVisible()
+
+    def show(self, shown: bool) -> None:
+        if self.in_cell:
+            self.button.setVisible(shown)
+        else:
+            self.place.setVisible(shown)
 
 
 class ToolbarExtras(QtCore.QObject):
-    """The optional actions of a toolbar, after its fixed ones: pinned ones have a button, all are in the ``⋯`` menu
+    """The optional actions of a toolbar: pinned ones have a button, all are in the ``⋯`` menu, which ends the toolbar
+
+    They follow the fixed part of the toolbar. One that belongs with something of the fixed part, as a second setpoint
+    with the first, has a cell there (see :meth:`add_widget`).
 
     An action keeps its own state: hidden (``setVisible(False)``), it is neither on the toolbar nor in the menu, and it
     is disabled in both at once.
@@ -120,16 +134,23 @@ class ToolbarExtras(QtCore.QObject):
         self.toolbar.insertAction(self._more_place, place)  # moved there if it was elsewhere
         self._add(key, _Extra(button, place, button.defaultAction(), pinned, show_when_checked))
 
-    def add_widget(self, key: str, widget: QtWidgets.QWidget, text: str, pinned: bool = True) -> None:
+    def add_widget(self, key: str, widget: QtWidgets.QWidget, text: str, pinned: bool = True,
+                   cell: Optional[QtWidgets.QWidget] = None) -> None:
         """Add *widget*, for what a button is not enough for, e.g. a value and the buttons setting it. Not on the
-        toolbar, it is in the menu, after *text*, and works there. See :meth:`add_action`"""
+        toolbar, it is in the menu, after *text*, and works there. *cell*, with a layout, is where the toolbar shows it,
+        for one that belongs next to something else; by default after the fixed part. See :meth:`add_action`"""
         room = QtWidgets.QWidget(self.toolbar)
         layout = QtWidgets.QHBoxLayout(room)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(widget)
         widget.show()
-        self._add(key, _Extra(room, self.toolbar.insertWidget(self._more_place, room), QtGui.QAction(text, room),
-                              pinned, False, widget))
+        if cell is None:
+            place = self.toolbar.insertWidget(self._more_place, room)
+        else:
+            place = None
+            cell.layout().addWidget(room)
+        self._add(key, _Extra(room, place, QtGui.QAction(text, room), pinned, False, widget,
+                              in_cell=cell is not None))
 
     def remove(self, key: str) -> Optional[QtWidgets.QWidget]:
         """Forget an extra, but not whether the user pinned it, should it come back
@@ -145,8 +166,12 @@ class ToolbarExtras(QtCore.QObject):
         self._folded.discard(key)
         if extra.widget is not None:
             extra.widget.setParent(None)
-        self.toolbar.removeAction(extra.place)
-        extra.place.deleteLater()  # and the button with it
+        if extra.place is None:
+            extra.button.setParent(None)
+            extra.button.deleteLater()
+        else:
+            self.toolbar.removeAction(extra.place)
+            extra.place.deleteLater()  # and the button with it
         self._update_toolbar()
         self.layout_changed.emit()
         return extra.widget
@@ -160,7 +185,12 @@ class ToolbarExtras(QtCore.QObject):
         self._refresh()
 
     def keys(self) -> list[str]:
-        return list(self._extras)
+        """The extras, in the order of the toolbar"""
+        return sorted(self._extras, key=lambda key: not self._extras[key].in_cell)
+
+    def output_keys(self) -> list[str]:
+        """Those just after the fixed part"""
+        return [key for key, extra in self._extras.items() if not extra.in_cell]
 
     # ── Pins ─────────────────────────────────────────────────────────────────
 
@@ -189,32 +219,33 @@ class ToolbarExtras(QtCore.QObject):
 
     # ── Room ─────────────────────────────────────────────────────────────────
 
-    def folded_width(self) -> int:
-        """The width the folded extras would take on the toolbar"""
-        return sum(self._width_of(key) for key in self._folded if self._can_fold(key))
+    def width_of(self, key: str) -> int:
+        """What an extra takes, or would take, on the toolbar, the space before it included"""
+        button = self._extras[key].button
+        return max(button.sizeHint().width(), button.minimumWidth()) + max(self.toolbar.layout().spacing(), 0)
 
-    def foldable_width(self) -> int:
-        """The width of all the pinned extras :meth:`fold` can put in the menu, those already there included"""
-        return sum(self._width_of(key) for key in self._extras
-                   if self.is_pinned(key) and self._can_fold(key))
+    def wants_room(self, key: str) -> bool:
+        """True if the toolbar shows it, given enough room"""
+        return key in self._extras and (self.is_shown(key) or (self.is_pinned(key) and self._can_fold(key)))
 
-    def fold(self, missing: int) -> None:
-        """Keep in the menu only as many pinned extras as needed, from the last one, to free *missing* pixels of the
-        toolbar showing them all; none if it is not positive"""
-        folded = set()
-        for key in reversed(self._extras):
+    def must_stay(self, key: str) -> bool:
+        """True if :meth:`fold` leaves it on the toolbar"""
+        return self.is_shown(key) and not self._can_fold(key)
+
+    def fold(self, missing: int, also: Iterable[str] = ()) -> None:
+        """Keep some pinned extras in the menu only, for want of room: those in *also*, and as many of the
+        :meth:`output_keys` as needed, from the last one, to free *missing* pixels of a toolbar showing them all; none if
+        it is not positive"""
+        folded = {key for key in also if key in self._extras and self.is_pinned(key) and self._can_fold(key)}
+        for key in reversed(self.output_keys()):
             if missing <= 0:
                 break
             if self.is_pinned(key) and self._can_fold(key):
                 folded.add(key)
-                missing -= self._width_of(key)
+                missing -= self.width_of(key)
         if folded != self._folded:
             self._folded = folded
             self._update_toolbar()  # layout_changed is not emitted: whoever folds them knows
-
-    def _width_of(self, key: str) -> int:
-        """What an extra takes on the toolbar, the space before it included"""
-        return self._extras[key].button.sizeHint().width() + max(self.toolbar.layout().spacing(), 0)
 
     def _can_fold(self, key: str) -> bool:
         extra = self._extras[key]
@@ -233,8 +264,8 @@ class ToolbarExtras(QtCore.QObject):
         try:
             self._take_widgets_back(only_shown=True)
             for key, extra in self._extras.items():
-                if extra.place.isVisible() != self.is_shown(key):
-                    extra.place.setVisible(self.is_shown(key))
+                if extra.on_toolbar != self.is_shown(key):
+                    extra.show(self.is_shown(key))
                     changed = True
             self._more_place.setVisible(any(extra.action.isVisible() for extra in self._extras.values()))
         except RuntimeError:  # the toolbar was deleted before an action
@@ -253,7 +284,8 @@ class ToolbarExtras(QtCore.QObject):
     def _fill_menu(self) -> None:
         self._take_widgets_back()  # clearing the menu deletes what is in it
         self.menu.clear()
-        for key, extra in self._extras.items():
+        for key in self.keys():
+            extra = self._extras[key]
             if not extra.action.isVisible():
                 continue
             entry = QtWidgets.QWidgetAction(self.menu)

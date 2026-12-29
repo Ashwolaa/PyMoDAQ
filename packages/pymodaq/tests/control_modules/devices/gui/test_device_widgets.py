@@ -260,11 +260,11 @@ class TestQuantityRow:
     def test_every_row_has_the_same_columns(self, ctrl):
         """The ones it does not use are blank"""
         temperature, gain = (QuantityRow(ctrl, ctrl.quantity(name), source=name) for name in ('temperature', 'gain'))
-        columns = {'name', 'source', 'connect', 'settings', 'value', 'setpoint', 'slider', 'acquire', 'graph'}
+        columns = {'name', 'source', 'connect', 'settings', 'stop', 'acquire', 'value', 'setpoint', 'slider', 'graph'}
         assert set(temperature.alignment) == columns
-        assert set(gain.alignment) == columns | {'stop'}
+        assert set(gain.alignment) == columns | {'second_setpoint', 'relative_move'}  # as a DAQ_Move
         temperature.set_module_look(True)  # as a detector's row, which shows no value
-        assert set(temperature.alignment) == columns - {'value', 'setpoint', 'slider'}
+        assert set(temperature.alignment) == columns - {'stop', 'value', 'setpoint', 'slider'}
         assert gain.acquisition_button is None and gain.alignment['acquire'].sizeHint().width() == 0
 
     def test_among_modules_a_measurement_shows_its_value_in_a_tooltip(self, ctrl, qtbot):

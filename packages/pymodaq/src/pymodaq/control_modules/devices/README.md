@@ -675,8 +675,8 @@ Dashboard's device docks have no selector: devices are chosen in the experiment.
 +------------------------------------------------------------+------------+----------+
 | device dock                                                | view docks | Settings |
 | [device v] [Ini.] [Settings] [Snap all] [Grab all]  status | (one per   | (shown   |
-| SPECTRUM    o [tune] display   [Grab v] [Show Graph]       |  Show      |  on      |
-| TEMPERATURE o [tune] display   [Grab v] [Show Graph]       |  Graph)    |  demand) |
+| SPECTRUM    o [tune] [Grab v] display   [Show Graph]       |  Show      |  on      |
+| TEMPERATURE o [tune] [Grab v] display   [Show Graph]       |  Graph)    |  demand) |
 | EXPOSURE    o [tune]           [spinbox]                   |            |          |
 | TRIGGER     o [tune]           [selector]                  |            |          |
 +------------------------------------------------------------+------------+----------+
@@ -689,11 +689,12 @@ All docks of a `pymodaq_gui` `DockArea`: moved, stacked and resized as in the Da
   row read once), **Grab all** (each row grabbed; unchecked: all stopped), and the status text, right-aligned.
 - **Rows** (under it): one `QuantityRow` toolbar per row - name, status LED, its own settings (the `tune` icon,
   not the device's gear: a control's bounds, wait time while grabbed, timeout, and for a control with a readback
-  its epsilon, in the control's units), a display (for a measurement or a control's own
-  readback: a single value; an array or a reading of several channels shows nothing, as a DAQ_Viewer's toolbar,
+  its epsilon, in the control's units), Stop (any `interrupts=True` action), **Read**/**Snap** and **Grab** as one
+  button (a click repeats the last one picked in its dropdown, and stops a running grab), a display (for a measurement or
+  a control's own readback: a single value; an array or a reading of several channels shows nothing, as a DAQ_Viewer's toolbar,
   its shape in the tooltip), a value widget (spinbox/selector/toggle, picked by `representations.py` from the quantity's
-  access/domain), Stop (any `interrupts=True` action), **Read**/**Snap** and **Grab** as one button (a click repeats
-  the last one picked in its dropdown, and stops a running grab), and **Show Graph** if it has one. Then come its
+  access/domain), and **Show Graph** if it has one. What is needed most while running comes first, before anything
+  whose width varies: Stop and Grab are at the same place on every row. Then come its
   extras, the other declared actions and the merged controls: each has a button on the row while it is pinned, and an
   entry in the `⋯` menu, where the user pins and unpins it (`Action.pinned` is the default). In the Dashboard the
   mode of the button and the pins are kept in the user's configuration, per row. Built once, from the **class-level**
@@ -701,12 +702,13 @@ All docks of a `pymodaq_gui` `DockArea`: moved, stacked and resized as in the Da
   row) - before the device is even opened, and disabled (each row's own actions, but its name, LED and settings)
   until it actually connects, so a click can never silently reach a device thread that's not running yet.
 - **Among legacy modules** (the Dashboard's Detectors and Actuators docks, `set_module_look`): a row is named as a
-  module is, and has a **source** button, whose menu switches the row to another quantity, opens or closes the device
-  and removes the row. Its icon (`kind_icons.py`) is a screen for a measurement, a slider for a control, with a
+  module is, and starts with a **source** button, whose menu switches the row to another quantity, opens or
+  closes the device and removes the row. Its icon (`kind_icons.py`) is a screen for a measurement, a slider for a control, with a
   drawing of its kind (a number, a curve, an image, a state) or the one the quantity declares (`icon=`). The
   button is the icon only, its device and quantity in the tooltip. A measurement has no display there: a discrete one shows its last
   value after its name, the last value of a scalar is in the tooltip of Show Graph. In a dock too narrow, the names are
-  shortened first (down to `[compact_dock] name_min_chars`), then the pinned extras go in the `⋯` menu, then the values
+  shortened first (down to `[compact_dock] name_min_chars`), then the pinned extras go in the `⋯` menu (last, the ones a
+  DAQ_Move has next to its setpoint, in columns of their own: relative move, second setpoint), then the values
   get narrower; the dock is never narrower than what is left, so Stop stays visible. Its columns are those of a legacy
   module's row (`alignment`, on both), blank where a row has nothing. The dock's lock disables what acts on the device,
   except Stop.

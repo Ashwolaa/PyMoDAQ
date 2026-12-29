@@ -2,7 +2,7 @@
 """Tests for pymodaq.utils.compact_dock_manager."""
 from unittest.mock import MagicMock, patch, PropertyMock
 import pytest
-from qtpy import QtWidgets
+from qtpy import QtGui, QtWidgets
 
 from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
 from pymodaq_gui.utils.widgets.label import ElidedLabel
@@ -695,6 +695,39 @@ class TestActuatorCompactDock:
         assert value.minimumWidth() == 130
         fit(10)
         assert value.minimumWidth() == 80 and mgr.main_window.minimumWidth() == full - 70
+
+    def test_a_second_setpoint_has_a_column_folded_after_the_other_extras(self, qtbot):
+        mgr = make_manager(qtbot, cls=ActuatorCompactDock)
+        cells, rows = [], []
+        for with_second in (True, False):
+            toolbar, cell = QtWidgets.QToolBar(), QtWidgets.QWidget()
+            QtWidgets.QHBoxLayout(cell).setContentsMargins(0, 0, 0, 0)
+            toolbar.addWidget(cell)
+            stop = QtWidgets.QLabel('Stop')
+            toolbar.addWidget(stop)
+            row = MagicMock(extras=ToolbarExtras(toolbar))
+            row.collective_action.return_value = None
+            row.extras.add_action('extra', QtGui.QAction('An extra', toolbar))
+            if with_second:
+                row.extras.add_widget('second_setpoint', QtWidgets.QSpinBox(), 'Second setpoint', cell=cell)
+            mgr.add_widget(toolbar, create_toolbar=False, align={'second_setpoint': cell, 'stop': stop}, collective=row)
+            cells.append(cell)
+            rows.append(row)
+
+        def fit(width):
+            mgr.main_window.width = lambda: width  # what the layout would give it
+            mgr._fit_rows()
+
+        fit(5000)
+        full = rows[0].extras.toolbar.sizeHint().width()
+        assert cells[0].minimumWidth() == cells[1].minimumWidth() > 0  # blank on the other row
+        fit(full - 1)
+        assert not rows[0].extras.is_shown('extra') and rows[0].extras.is_shown('second_setpoint')
+        fit(10)
+        assert not rows[0].extras.is_shown('second_setpoint')
+        assert cells[0].maximumWidth() == cells[1].maximumWidth() == 0
+        fit(5000)
+        assert rows[0].extras.is_shown('second_setpoint') and rows[0].extras.is_shown('extra')
 
     def test_show_graph_triggers_apply_to_modules(self, qtbot):
         mgr = make_manager(qtbot, cls=ActuatorCompactDock)

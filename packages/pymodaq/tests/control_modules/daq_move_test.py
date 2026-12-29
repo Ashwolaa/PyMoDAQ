@@ -281,7 +281,8 @@ class TestActuatorSelection:
 
 class TestToolbar:
     """What each type of UI has on the toolbar, in the columns of the compact docks"""
-    COLUMNS = {'name', 'source', 'connect', 'settings', 'value', 'setpoint', 'slider', 'stop', 'acquire', 'graph'}
+    COLUMNS = {'name', 'source', 'connect', 'settings', 'value', 'setpoint', 'slider', 'stop', 'acquire', 'graph',
+               'second_setpoint', 'relative_move'}
 
     @fixture
     def ui(self, ini_daq_move_ui):
@@ -302,7 +303,7 @@ class TestToolbar:
         self.use(ui, 'Simple')
         assert ui._setpoint_cell.isAncestorOf(ui.abs_value_sb)
         assert self.buttons(ui._setpoint_cell) == [ui.get_action('move_abs_green')]
-        assert ui.extras.keys() == ['controls', 'save', 'second_setpoint', 'relative_move']
+        assert ui.extras.keys() == ['second_setpoint', 'relative_move', 'controls', 'save']
         assert not ui.extras.is_pinned('relative_move')
         self.use(ui, 'Binary')  # its two positions
         assert self.buttons(ui._setpoint_cell) == [ui.get_action('move_abs_green'), ui.get_action('move_abs_red')]
@@ -323,6 +324,16 @@ class TestToolbar:
         shown = ui.alignment['acquire'] is ui.acquisition_button
         assert shown == (ui_type != 'Relative')  # blank otherwise
         assert ui.get_action('get_value').isVisible() == ui.get_action('refresh_value').isVisible() == shown
+
+    def test_the_order_of_the_toolbar(self, ui):
+        """What the actuator is, what runs it, its value and all its setpoints, then the rest"""
+        self.use(ui, 'Simple')
+        places = [ui.toolbar.widgetForAction(action) for action in ui.toolbar.actions()]
+        columns = ('source', 'name', 'connect', 'settings', 'stop', 'acquire', 'value', 'setpoint', 'second_setpoint',
+                   'relative_move', 'graph')
+        order = [places.index(ui.alignment[column]) for column in columns]
+        assert order == sorted(order) and order[0] == 0
+        assert ui.alignment['second_setpoint'].isAncestorOf(ui.abs_value_sb_2)
 
     def test_a_relative_move_is_sent_once_whichever_the_type(self, ui):
         sent = []

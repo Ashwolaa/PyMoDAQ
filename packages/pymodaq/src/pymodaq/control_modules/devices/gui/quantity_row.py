@@ -44,6 +44,7 @@ SHOW_GRAPH_TIP = 'Show or hide the graph'
 # the column of each slot, by the names a legacy module's row gives them (DAQMoveUI.alignment)
 SLOT_COLUMNS = {'display': 'value', 'value': 'setpoint', 'slider': 'slider'}
 NARROW_WIDTH = 80  # of a value or a slider, in a dock too narrow
+EXTRA_COLUMNS = ('second_setpoint', 'relative_move')  # those of a DAQ_Move no device's row has
 LED_SIZE = 12  # among its device's rows
 LEGACY_LED_SIZE = 20  # among legacy modules: their LED's size (MultistateLED's default)
 
@@ -54,10 +55,10 @@ class QuantityRow(QObject, ActionManager):
     A row is a measurement, or a control together with its readback (shown in the same row: its
     display and its read/grab actions read the readback) and the binary controls merged into it
     (``merge_into``, each a checkable action). Its channels are :attr:`channels`. Its columns are the same
-    for every row, in the same order: name, status LED, settings, display, value widget, slider, Stop,
-    acquisition (Snap and Grab as one button, :attr:`acquisition_button`), Show Graph. A column the row does
-    not use is blank, so a host can line its rows up (*name_width*, :attr:`alignment`). What only some
-    quantities have, the declared actions and the merged controls, comes last, in :attr:`extras`: pinned on the
+    for every row, in the same order, from the most to the least needed while the device is used: its **source** (among
+    legacy modules), name, status LED, settings, Stop, acquisition (Snap and Grab as one button,
+    :attr:`acquisition_button`), display, value widget, slider, Show Graph. A column the row does not use is blank, so a host can line its rows up (*name_width*, :attr:`alignment`). What only some
+    quantities have, the declared actions and the merged controls, is in :attr:`extras`: pinned on the
     row or in its ``⋯`` menu, as the user prefers. *caption* replaces the name slot's text: a host showing the
     rows of several devices together names the device too.
 
@@ -159,9 +160,13 @@ class QuantityRow(QObject, ActionManager):
         if self.source_button is not None:
             for slot in ('source', 'ini_slot'):
                 self.set_action_visible(f'{self.name}_{slot}', on)
+        if self.access is Access.CONTROL:
+            for column in EXTRA_COLUMNS:  # of a DAQ_Move
+                self.set_action_visible(f'{self.name}_{column}_slot', on)
         if self.access is Access.MEASUREMENT:  # as a detector's row: no value shown, but a state next to the name
             self.set_action_visible(f'{self.name}_display', not on)
             self._value_separator.setVisible(not on)
+            self.set_action_visible(f'{self.name}_stop_slot', not on)
             self._show_state()
         label = self.caption_label
         if on:
@@ -214,7 +219,7 @@ class QuantityRow(QObject, ActionManager):
     def alignment(self) -> dict[str, QtWidgets.QWidget | None]:
         """Its widget in each column a host lines up across its rows, by the name of the column (see
         :func:`~pymodaq_gui.utils.widgets.toolbar_columns.line_up`)"""
-        hidden = SLOT_COLUMNS.values() if self._module_look and self.access is Access.MEASUREMENT else ()
+        hidden = (*SLOT_COLUMNS.values(), 'stop') if self._module_look and self.access is Access.MEASUREMENT else ()
         return {column: widget for column, widget in self._columns.items() if column not in hidden}
 
     def set_source_menu(self, fill: Callable[[QtWidgets.QMenu], None]) -> None:
@@ -261,10 +266,7 @@ class QuantityRow(QObject, ActionManager):
         label.setFixedWidth(self._name_width)
         kind = 'measurement: read from the device' if is_measurement else 'control: set on the device'
         label.setToolTip(f'{row} ({kind})')
-        self.add_widget(f'{row}_name', label, toolbar=row)
-        self.led = MultistateLED(states=_led_states(), size=LED_SIZE, readonly=True)  # the row status: see led_state
-        self.add_widget(f'{row}_led', self.led, toolbar=row)  # after the name, as on a legacy module's row
-        if self._source is not None:
+        if self._source is not None:  # first: what the row is
             button = QtWidgets.QToolButton()
             button.setIcon(_kind_icon(quantity))
             button.setText(self._source)
@@ -272,10 +274,14 @@ class QuantityRow(QObject, ActionManager):
             button.clicked.connect(self.source_clicked)
             self.source_button = button
             self.add_widget(f'{row}_source', button, toolbar=row)
+            self._columns['source'] = button
+        self.add_widget(f'{row}_name', label, toolbar=row)
+        self.led = MultistateLED(states=_led_states(), size=LED_SIZE, readonly=True)  # the row status: see led_state
+        self.add_widget(f'{row}_led', self.led, toolbar=row)  # after the name, as on a legacy module's row
+        if self._source is not None:
             # where a legacy row has its Ini. button: a device's opens and closes all its rows, it is in their menu
             ini_slot = BlankCell()
             self.add_widget(f'{row}_ini_slot', ini_slot, toolbar=row)
-            self._columns['source'] = button
             self._columns['connect'] = ini_slot
             for slot in ('source', 'ini_slot'):
                 self.set_action_visible(f'{row}_{slot}', False)  # in the module look only
@@ -286,12 +292,36 @@ class QuantityRow(QObject, ActionManager):
                         icon_checked_color=ThemeColor.GREEN, toolbar=row)
         self.connect_action(f'{row}_settings', lambda *_: self.settings_toggled.emit(  # no argument on PySide6
             self.get_action(f'{row}_settings').isChecked()))
-        self._columns['name'] = label
         self._columns['settings'] = self._button_of(f'{row}_settings')
+        self._columns['name'] = label
 
         widgets = _row_widgets(quantity, {q.name: q for q in self.controller.quantities})
         bar = self.toolbar
         bar.addSeparator()
+        # always the control's own channel: an action is declared on it, never on its readback
+        buttons = [name for name in quantity.actions if name in widgets]
+        stops = [name for name in buttons if quantity.actions[name].interrupts]
+        self._stops = {f'{row}_{name}' for name in stops}
+        for action_name in stops:  # always on the row, at the same place
+            self._add_action_button(action_name)
+        if stops:
+            self._columns['stop'] = self._button_of(f'{row}_{stops[0]}')
+        else:
+            self._add_blank('stop')
+        if 'read' in widgets or 'label' in widgets:
+            self._add_read_action(channel, 'Read', ActionIconNames.SNAP)
+        if 'snap' in widgets:
+            self._add_read_action(channel, 'Snap', ActionIconNames.SNAP)
+        if 'grab' in widgets:
+            self._add_grab_action(channel)
+        modes = {mode: f'{channel}_{suffix}' for mode, suffix in (('snap', 'read'), ('grab', 'grab'))
+                 if self.has_action(f'{channel}_{suffix}')}
+        if modes:
+            self.acquisition_button = self.add_action_modes(modes, toolbar=row)
+            self._columns['acquire'] = self.acquisition_button
+        else:
+            self._add_blank('acquire')
+        self._value_separator = bar.addSeparator()
         if has_display:
             self._add_display(channel)
             self.used_slots.add('display')
@@ -307,31 +337,11 @@ class QuantityRow(QObject, ActionManager):
             self.used_slots.add('slider')
         else:
             self._add_placeholder('slider')
-        # always the control's own channel: an action is declared on it, never on its readback
-        buttons = [name for name in quantity.actions if name in widgets]
-        stops = [name for name in buttons if quantity.actions[name].interrupts]
-        self._stops = {f'{row}_{name}' for name in stops}
-        for action_name in stops:  # always on the row, at the same place
-            self._add_action_button(action_name)
         if not is_measurement:
-            if stops:
-                self._columns['stop'] = self._button_of(f'{row}_{stops[0]}')
-            else:
-                self._add_blank('stop')
-        self._value_separator = bar.addSeparator()
-        if 'read' in widgets or 'label' in widgets:
-            self._add_read_action(channel, 'Read', ActionIconNames.SNAP)
-        if 'snap' in widgets:
-            self._add_read_action(channel, 'Snap', ActionIconNames.SNAP)
-        if 'grab' in widgets:
-            self._add_grab_action(channel)
-        modes = {mode: f'{channel}_{suffix}' for mode, suffix in (('snap', 'read'), ('grab', 'grab'))
-                 if self.has_action(f'{channel}_{suffix}')}
-        if modes:
-            self.acquisition_button = self.add_action_modes(modes, toolbar=row)
-            self._columns['acquire'] = self.acquisition_button
-        else:
-            self._add_blank('acquire')
+            for column in EXTRA_COLUMNS:
+                self._add_blank(column)
+                self.set_action_visible(f'{row}_{column}_slot', False)  # in the module look only
+        bar.addSeparator()
         if 'show_graph' in widgets:
             _viewer_type(self._quantity(channel))  # fails now, at construction, for a shape
             # nothing here can render - the same check a QuantityViewer would otherwise only hit
@@ -340,7 +350,6 @@ class QuantityRow(QObject, ActionManager):
             self._columns['graph'] = self._button_of(f'{channel}_show_graph')
         else:
             self._add_blank('graph')
-        bar.addSeparator()
         self.extras = ToolbarExtras(bar)
         for action_name in buttons:
             if action_name not in stops:

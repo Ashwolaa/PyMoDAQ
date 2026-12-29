@@ -115,6 +115,7 @@ LOCKABLE_ACTIONS = frozenset({
 
 # narrowed in a dock too narrow for its rows, in this order
 SHRINKING_COLUMNS = ('slider', 'value', 'setpoint')
+EXTRA_COLUMNS = ('relative_move', 'second_setpoint')  # extras having a column, the first one folded first
 
 
 @dataclass
@@ -606,43 +607,69 @@ class ModuleCompactDock(CompactDockManager):
         return extras
 
     @staticmethod
-    def _width_needed(toolbar: QtWidgets.QToolBar, extras: Optional[ToolbarExtras] = None) -> int:
-        """The width showing the whole row, all its pinned extras included"""
+    def _fixed_width(toolbar: QtWidgets.QToolBar, extras: Optional[ToolbarExtras]) -> int:
+        """The width of the row as it is, without what can be folded; the cells of the extras having one are closed"""
         toolbar.layout().invalidate()  # not done by its widgets while it is not shown
-        return toolbar.sizeHint().width() + (extras.folded_width() if extras is not None else 0)
+        width = toolbar.sizeHint().width()
+        if extras is not None:
+            width -= sum(
+                extras.width_of(key) for key in extras.keys()
+                if key not in EXTRA_COLUMNS and extras.is_shown(key) and not extras.must_stay(key))
+        return width
 
     def _fit_rows(self) -> None:
-        """When the dock is too narrow for its rows, shorten their names, all by as much; then, if that is not enough,
-        put the pinned extras of a row too long in its menu; then narrow the columns of the values. The rest of the row
-        stays in place, and the dock is never narrower than it: an actuator can always be stopped."""
-        if self.orientation != Qt.Orientation.Vertical or not self._rows:  # otherwise each row is a column of its own
-            self.main_window.setMinimumWidth(0)
-            return
-        available = self.main_window.width()
+        """Make the rows fit a dock too narrow for them, one thing after the other, until they do: shorten their names,
+        all by as much; put in the ``⋯`` menu, starting from the end, the extras of the rows too long, then the relative
+        moves and the second setpoints of all; narrow the columns of the values. The rest stays in place, and the dock is
+        never narrower than it: an actuator can always be stopped."""
         extras = self._extras_of_rows()
         rows = self._aligned_rows()
+        if self.orientation != Qt.Orientation.Vertical or not self._rows:  # otherwise each row is a column of its own
+            self.main_window.setMinimumWidth(0)
+            for row_extras in extras.values():
+                row_extras.fold(0)
+            return
+        available = self.main_window.width()
         columns = {column: [row[column] for row in rows if row.get(column) is not None]
-                   for column in SHRINKING_COLUMNS}
+                   for column in (*SHRINKING_COLUMNS, *EXTRA_COLUMNS)}
         line_up([{column: row.get(column) for column in SHRINKING_COLUMNS} for row in rows])
+        cells = [cell for column in EXTRA_COLUMNS for cell in columns[column]]
+        for cell in cells:
+            cell.setFixedWidth(0)
         names = [row['name'] for row in rows if isinstance(row.get('name'), ElidedLabel)]
         width = max((name.sizeHint().width() for name in names), default=0)
         shortest = min(max((name.width_for(_name_min_chars()) for name in names), default=0), width)
         for name in names:
             name.setFixedWidth(width)
 
-        needed = {row.toolbar: self._width_needed(row.toolbar, extras.get(row.toolbar)) for row in self._rows.values()}
-        least = max(row_width - (extras[toolbar].foldable_width() if toolbar in extras else 0)
-                    for toolbar, row_width in needed.items())
-        least -= width - shortest + sum(spare_width(widgets) for widgets in columns.values())
-        self.main_window.setMinimumWidth(max(least, 0))
+        # what each row takes: always, and with its extras
+        fixed = {row.toolbar: self._fixed_width(row.toolbar, extras.get(row.toolbar)) for row in self._rows.values()}
+        outputs = {toolbar: sum(row_extras.width_of(key) for key in row_extras.output_keys()
+                                if row_extras.wants_room(key) and not row_extras.must_stay(key))
+                   for toolbar, row_extras in extras.items()}
+        wide = {key: max((row_extras.width_of(key) for row_extras in extras.values() if row_extras.wants_room(key)),
+                         default=0) for key in EXTRA_COLUMNS}
+        base = max(fixed.values())
+        values = [columns[column] for column in SHRINKING_COLUMNS]
+        self.main_window.setMinimumWidth(max(base - (width - shortest) - sum(map(spare_width, values)), 0))
 
-        width = max(min(width, width + available - max(needed.values())), shortest)
+        everything = base + max(outputs.values(), default=0) + sum(wide.values())
+        shortened = max(min(width, width + available - everything), shortest)
         for name in names:
-            name.setFixedWidth(width)
+            name.setFixedWidth(shortened)
+        available += width - shortened
+        folded = set()
+        for key in EXTRA_COLUMNS:
+            if base + sum(wide[column] for column in EXTRA_COLUMNS if column not in folded) > available:
+                folded.add(key)
+        for column in EXTRA_COLUMNS:
+            for cell in columns[column]:
+                cell.setFixedWidth(0 if column in folded else wide[column])
+        base_columns = sum(wide[column] for column in EXTRA_COLUMNS if column not in folded)
         for toolbar, row_extras in extras.items():
-            row_extras.fold(self._width_needed(toolbar, row_extras) - available)
-        missing = max(self._width_needed(row.toolbar) for row in self._rows.values()) - available
-        for widgets in columns.values():
+            row_extras.fold(fixed[toolbar] + base_columns + outputs[toolbar] - available, also=folded)
+        missing = base + base_columns - available
+        for widgets in values:
             missing = shrink_column(widgets, missing)
 
     # ── Collective action helper ───────────────────────────────────────────────
