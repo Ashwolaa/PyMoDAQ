@@ -221,7 +221,8 @@ class TestInstrumentsButton:
         labels = [widget.text() for widget in widgets if isinstance(widget, QtWidgets.QLabel)]
         assert labels == ['Experiment', 'Instruments']
         assert widgets.index(dashboard.experiment_bar.toolbar) == 1
-        assert widgets.index(dashboard.instruments_panel.toolbar) == 3
+        assert widgets.index(dashboard.experiment_bar.preview) == 2  # what the selected experiment would load
+        assert widgets.index(dashboard.instruments_panel.toolbar) == 4
 
     def test_the_catalog_lists_devices_legacy_plugins_and_masters(self, dashboard):
         from pymodaq.utils.managers.instruments.add_dialog import Kind
