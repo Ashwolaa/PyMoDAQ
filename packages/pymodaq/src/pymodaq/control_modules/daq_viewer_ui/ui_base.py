@@ -9,7 +9,7 @@ Created the 05/09/2022
 from typing import List, Union
 import sys
 
-from qtpy import QtWidgets, QtCore
+from qtpy import QtWidgets, QtCore, QtGui
 from qtpy.QtWidgets import QVBoxLayout
 
 from pymodaq.control_modules.enums import ActionIconNames
@@ -71,8 +71,6 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
     --------
     pymodaq.utils.daq_utils.ThreadCommand
     """
-
-    source_clicked = QtCore.Signal()  # its source button: the Dashboard shows where the module comes from
 
     def __init__(self, app, parent: QtWidgets.QWidget, title="DAQ_Viewer",
                  rois_dock: Dock = None,
@@ -170,9 +168,9 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
 
     def setup_actions(self):
         # Common actions from ControlModuleUI
+        self._setup_source_button('selector')  # first: what the row is
         self._setup_name_widget(toolbar=self.toolbar)
         self.add_widget('status_led', self.status_led, toolbar=self.toolbar)
-        self._setup_source_button()
         self.add_widget('selector', self.selector.add_widget)
         self._setup_init_action(action_name='ini_detector', display_name='Ini. Detector',
                                 tip='Connect to selected detector')
@@ -187,10 +185,10 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
                         icon_checked_color=ThemeColor.GREEN, auto_toolbar=False)
         self.acquisition_button = self.add_action_modes(('snap', 'grab'))
         remember_acquisition_mode(self.acquisition_button, self.config, self.title)
+        self.toolbar.addSeparator()
         self.add_action('show_graphs', 'ShowGraphs', 'bid_landscape', 'Show/Hide the Graphs Area',
                         checkable=True, icon_checked='bid_landscape_disabled',
                         icon_color=ThemeColor.GREEN, icon_checked_color=ThemeColor.RED)
-        self.toolbar.addSeparator()
 
         # What is not always needed: on the toolbar or in its ⋯ menu, as the user prefers
         self.extras = ToolbarExtras(self.toolbar)
@@ -212,46 +210,18 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
             ])
         self.extras.add_group('background', background_button, pinned=False, show_when_checked=True)
         remember_pins(self.extras, self.config, self.title)
+        self._fit_toolbar()
 
-    def _setup_source_button(self) -> None:
-        """The compact stand-in for the selector among the rows of a dock, see :meth:`set_module_look`"""
-        self.source_button = QtWidgets.QToolButton()
-        self.source_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
-        self.source_button.clicked.connect(self.source_clicked)
-        menu = QtWidgets.QMenu(self.source_button)
-        menu.aboutToShow.connect(self._fill_source_menu)
-        self.source_button.setMenu(menu)
-        # not one of the actions of the module: neither the lock nor a closed detector disables it
-        self._source_place = self.toolbar.addWidget(self.source_button)
-        self._source_place.setVisible(False)
-        self._show_source()
+    MODULE_KIND = 'detector'
 
-    def _show_source(self, *_) -> None:
-        """The source button stands for the selected detector: the icon of its dimension, its name as tooltip"""
-        daq_type = self.selector.selected_module.daq_type
-        self.source_button.setIcon(kind_icon(Kind.from_dim(daq_type.name.replace('DAQ', '')[0])))
-        self.source_button.setToolTip(f'{self.selector.add_widget.text()}\nShow it in the Experiment dock')
+    def _source_icon(self) -> QtGui.QIcon:
+        return kind_icon(Kind.from_dim(self.selector.selected_module.daq_type.name.replace('DAQ', '')[0]))
 
-    def _fill_source_menu(self) -> None:
-        menu = self.source_button.menu()
-        menu.clear()
-        ini = self.get_action('ini_detector')
-        change = menu.addMenu(self.selector.add_menu)
-        change.setText(f'Detector: {self.selector.add_widget.text()}')
-        # not while it is initialized or locked. The selector does not tell: Qt disables it as it is hidden
-        change.setEnabled(ini.isEnabled() and not ini.isChecked() and not self.detector_init)
-        menu.addSeparator()
-        entry = menu.addAction(ini.icon(), 'Close the detector' if ini.isChecked() else 'Initialize the detector')
-        entry.setEnabled(ini.isEnabled())
-        entry.triggered.connect(lambda *_: ini.trigger())
-        if self.has_action('remove'):  # added by the Dashboard
-            menu.addAction(self.get_action('remove'))
+    def _source_name(self) -> str:
+        return self.selector.add_widget.text()
 
-    def set_module_look(self, on: bool) -> None:
-        """Among the rows of a compact dock (*on*), the detector is chosen in the menu of an icon, the source button,
-        instead of with the selector showing its full name"""
-        self._source_place.setVisible(on)
-        self.set_action_visible('selector', not on)
+    def _source_menu(self) -> QtWidgets.QMenu:
+        return self.selector.add_menu
 
     @property
     def alignment(self) -> dict[str, QtWidgets.QWidget]:

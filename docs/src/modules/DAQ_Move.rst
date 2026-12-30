@@ -150,9 +150,14 @@ Setting the Actuator's value
 ############################
 
 Once the hardware is initialized, the actuator's *value* is displayed on the *Current value* display
-(right of the |settings| button) while the absolute *value* can be set using one of the top spinbox
+(right of the |refresh| button) while the absolute *value* can be set using one of the top spinbox
 (respectively green or red) and apply it using respectively the |green_arrow| or |red_arrow| button. This double
 positioning lets you quickly define two values and switch between them.
+
+What is not always needed, among which the second (red) value, has a button on the toolbar only while it is pinned. The
+``⋯`` button at the end of the toolbar lists these extras, usable from there, and pins or unpins them. The choice is saved
+in your preferences, for each actuator. The second value and the relative move are shown next to the first value, the other
+extras at the end of the toolbar.
 
 
 Advanced functionalities
@@ -186,7 +191,18 @@ Other actions present in the toolbar let you:
 
 * |stop|: stop the current motion (if possible)
 * |display|: show or hide a graph of the actuator value over time
-* |refresh|: Refresh the current value periodically (period can be set in the settings)
+* |refresh|: *Grab*: refresh the current value periodically (period can be set in the settings). The arrow of this button
+  offers *Snap* as well, reading the value once. A click repeats the last one picked, and stops a running grab.
+* *Relative move* (in the ``⋯`` menu, unless pinned): the same relative positioning as in the finer controls
+
+In the Dashboard
+################
+
+The actuators of the Dashboard are the rows of one dock, lined up in columns. There, each row starts with an icon, which
+stands for the list of instrument plugins: its menu changes the plugin, initializes the actuator or removes it from the
+Dashboard. When the dock is too narrow, the names are shortened, then the pinned extras go in the ``⋯`` menu (the
+second value the last), then the values get narrower, as in the window of a DAQ_Move on its own. In the dock,
+|stop| always stays visible. The lock of the dock disables everything acting on its actuators, except |stop|.
 
 Binary User Interface
 +++++++++++++++++++++

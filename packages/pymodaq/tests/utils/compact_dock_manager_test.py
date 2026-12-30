@@ -2,10 +2,11 @@
 """Tests for pymodaq.utils.compact_dock_manager."""
 from unittest.mock import MagicMock, patch, PropertyMock
 import pytest
-from qtpy import QtWidgets
+from qtpy import QtGui, QtWidgets
 
 from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
 from pymodaq_gui.utils.widgets.label import ElidedLabel
+from pymodaq_gui.utils.widgets.toolbar_columns import set_column_width
 from qtpy.QtCore import Qt
 
 from pymodaq_gui.utils import DockArea
@@ -57,6 +58,7 @@ def _make_mock_ui(action_names=()):
     ui.set_action_enabled.return_value = None
     # toolbar must be a real QToolBar so it can be added to QMainWindow
     ui.toolbar = QtWidgets.QToolBar()
+    ui.alignment = {}  # nothing to line up
     return ui, actions
 
 
@@ -499,40 +501,18 @@ class TestModuleCompactDock:
         assert m1 in mgr.modules
         assert m2 in mgr.modules
 
-    def test_apply_lock_calls_set_action_enabled(self, qtbot):
+    def test_the_lock_reaches_the_modules_including_those_added_later(self, qtbot):
         mgr = make_manager(qtbot, cls=ModuleCompactDock)
-        lockable = next(iter(LOCKABLE_ACTIONS))
-        module, actions = _make_mock_module(action_names=[lockable])
-        mgr.add_module(module)
-
-        mgr._apply_lock(True)
-        module.ui.set_action_enabled.assert_called_with(lockable, False)
-
-        mgr._apply_lock(False)
-        module.ui.set_action_enabled.assert_called_with(lockable, True)
-
-    def test_apply_lock_disables_widget_proxy(self, qtbot):
-        """WidgetActionProxy.widget must be disabled, not just the proxy shell."""
-        mgr = make_manager(qtbot, cls=ModuleCompactDock)
-        lockable = next(iter(LOCKABLE_ACTIONS))
-        module, actions = _make_mock_module(action_names=[lockable])
-        # Attach a mock .widget attribute to simulate WidgetActionProxy
-        mock_widget = MagicMock()
-        actions[lockable].widget = mock_widget
-        mgr.add_module(module)
-
-        mgr._apply_lock(True)
-        mock_widget.setEnabled.assert_called_with(False)
-
-        mgr._apply_lock(False)
-        mock_widget.setEnabled.assert_called_with(True)
-
-    def test_apply_lock_skips_modules_without_action(self, qtbot):
-        mgr = make_manager(qtbot, cls=ModuleCompactDock)
-        module, _ = _make_mock_module(action_names=[])  # no lockable actions
-        mgr.add_module(module)
-        # Should not raise
-        mgr._apply_lock(True)
+        first, second = _make_mock_module()[0], _make_mock_module()[0]
+        mgr.add_module(first)
+        mgr.toggle_lock(True)
+        first.ui.lock_in_dock.assert_called_once_with(True, LOCKABLE_ACTIONS)
+        mgr.add_module(second)
+        second.ui.lock_in_dock.assert_called_once_with(True, LOCKABLE_ACTIONS)
+        mgr.remove_module(second)
+        second.ui.lock_in_dock.assert_called_with(False)
+        mgr.toggle_lock(False)
+        first.ui.lock_in_dock.assert_called_with(False, LOCKABLE_ACTIONS)
 
     def test_apply_to_modules_triggers_non_checkable(self, qtbot):
         mgr = make_manager(qtbot, cls=ModuleCompactDock)
@@ -569,8 +549,7 @@ class TestModuleCompactDock:
         mgr = make_manager(qtbot, cls=ActuatorCompactDock)
         module, _ = _make_mock_module()
         short = QtWidgets.QLabel('X')
-        module.ui.has_action.side_effect = lambda name: name == 'name'
-        module.ui.get_action.side_effect = lambda name: MagicMock(widget=short)
+        module.ui.alignment = {'name': short}
         mgr.add_module(module)
         toolbar, long = QtWidgets.QToolBar(), QtWidgets.QLabel('a much longer name')
         mgr.add_widget(toolbar, create_toolbar=False, align={'name': long})
@@ -624,8 +603,11 @@ class TestLockableActions:
             assert name in LOCKABLE_ACTIONS
 
     def test_actuator_buttons_are_lockable(self):
-        for name in ('move_abs', 'move_abs_2', 'move_rel_plus', 'move_rel_minus', 'stop'):
+        for name in ('move_abs_green', 'move_abs_red', 'move_rel_plus', 'move_rel_minus'):
             assert name in LOCKABLE_ACTIONS
+
+    def test_the_lock_never_prevents_from_stopping(self):
+        assert 'stop' not in LOCKABLE_ACTIONS
 
     def test_detector_actions_are_lockable(self):
         for name in ('snap', 'grab', 'save_current', 'background_snap', 'background_subtract'):
@@ -658,6 +640,86 @@ class TestActuatorCompactDock:
     def test_refresh_value_is_checkable(self, qtbot):
         mgr = make_manager(qtbot, cls=ActuatorCompactDock)
         assert mgr.get_action('refresh_value').isCheckable()
+
+    def test_refresh_value_stops_all_while_one_is_refreshing(self, qtbot):
+        mgr = make_manager(qtbot, cls=ActuatorCompactDock)
+        module, actions = _make_mock_module(action_names=['refresh_value'])
+        actions['refresh_value'].isChecked.return_value = True
+        mgr.add_module(module)
+        assert mgr.is_action_checked('refresh_value')
+        mgr.acquisition_button.click()
+        actions['refresh_value'].trigger.assert_called_once()
+
+    def test_a_too_narrow_dock_keeps_what_stops_an_actuator(self, qtbot):
+        """Once its names are short and its extras folded, its values get narrower, then it has a minimum width"""
+        mgr = make_manager(qtbot, cls=ActuatorCompactDock)
+        toolbar, value, stop = QtWidgets.QToolBar(), QtWidgets.QLabel('-'), QtWidgets.QLabel('Stop')
+        set_column_width(value, 150, 80)
+        for widget in (value, stop):
+            toolbar.addWidget(widget)
+        row = MagicMock()
+        row.collective_action.return_value = None
+        mgr.add_widget(toolbar, create_toolbar=False, align={'value': value, 'stop': stop}, collective=row)
+
+        def fit(width):
+            mgr.main_window.width = lambda: width  # what the layout would give it
+            mgr._fitter.fit()
+
+        fit(5000)
+        full = toolbar.sizeHint().width()
+        assert value.minimumWidth() == 150
+        fit(full - 20)
+        assert value.minimumWidth() == 130
+        fit(10)
+        assert value.minimumWidth() == 80 and mgr.main_window.minimumWidth() == full - 70
+
+    def test_a_second_setpoint_has_a_column_folded_after_the_other_extras(self, qtbot):
+        mgr = make_manager(qtbot, cls=ActuatorCompactDock)
+        cells, rows = [], []
+        for with_second in (True, False):
+            toolbar, cell = QtWidgets.QToolBar(), QtWidgets.QWidget()
+            QtWidgets.QHBoxLayout(cell).setContentsMargins(0, 0, 0, 0)
+            toolbar.addWidget(cell)
+            stop = QtWidgets.QLabel('Stop')
+            toolbar.addWidget(stop)
+            row = MagicMock(extras=ToolbarExtras(toolbar))
+            row.collective_action.return_value = None
+            row.extras.add_action('extra', QtGui.QAction('An extra', toolbar))
+            if with_second:
+                row.extras.add_widget('second_setpoint', QtWidgets.QSpinBox(), 'Second setpoint', cell=cell)
+            mgr.add_widget(toolbar, create_toolbar=False, align={'second_setpoint': cell, 'stop': stop}, collective=row)
+            cells.append(cell)
+            rows.append(row)
+
+        def fit(width):
+            mgr.main_window.width = lambda: width  # what the layout would give it
+            mgr._fitter.fit()
+
+        fit(5000)
+        full = rows[0].extras.toolbar.sizeHint().width()
+        assert cells[0].minimumWidth() == cells[1].minimumWidth() > 0  # blank on the other row
+        fit(full - 1)
+        assert not rows[0].extras.is_shown('extra') and rows[0].extras.is_shown('second_setpoint')
+        fit(10)
+        assert not rows[0].extras.is_shown('second_setpoint')
+        assert cells[0].maximumWidth() == cells[1].maximumWidth() == 0
+        fit(5000)
+        assert rows[0].extras.is_shown('second_setpoint') and rows[0].extras.is_shown('extra')
+
+    def test_a_folded_second_setpoint_is_back_once_the_rows_are_side_by_side(self, qtbot):
+        mgr = make_manager(qtbot, cls=ActuatorCompactDock)
+        toolbar, cell = QtWidgets.QToolBar(), QtWidgets.QWidget()
+        QtWidgets.QHBoxLayout(cell).setContentsMargins(0, 0, 0, 0)
+        toolbar.addWidget(cell)
+        row = MagicMock(extras=ToolbarExtras(toolbar))
+        row.collective_action.return_value = None
+        row.extras.add_widget('second_setpoint', QtWidgets.QSpinBox(), 'Second setpoint', cell=cell)
+        mgr.add_widget(toolbar, create_toolbar=False, align={'second_setpoint': cell}, collective=row)
+        mgr.main_window.width = lambda: 10  # what the layout would give it
+        mgr._fitter.fit()
+        assert cell.maximumWidth() == 0 and not row.extras.is_shown('second_setpoint')
+        mgr._on_layout_orientation_changed(Qt.Orientation.Horizontal)
+        assert cell.minimumWidth() > 0 and row.extras.is_shown('second_setpoint')
 
     def test_show_graph_triggers_apply_to_modules(self, qtbot):
         mgr = make_manager(qtbot, cls=ActuatorCompactDock)
@@ -745,7 +807,7 @@ class TestDetectorCompactDock:
 
         def fit(width):
             mgr.main_window.width = lambda: width  # what the layout would give it
-            mgr._fit_rows()
+            mgr._fitter.fit()
 
         fit(5000)
         full = toolbar.sizeHint().width()

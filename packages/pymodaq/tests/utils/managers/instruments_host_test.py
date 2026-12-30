@@ -10,6 +10,7 @@ import pytest
 from qtpy import QtWidgets
 
 from pymodaq_gui.utils import DockArea
+from pymodaq_gui.utils.widgets.toolbar_columns import line_up
 
 from pymodaq.control_modules.devices import discovery
 from pymodaq.control_modules.devices.capabilities import control, measurement
@@ -136,10 +137,9 @@ def test_a_common_row_is_named_as_a_module_and_lines_up_its_columns_across_devic
     model.add(DeviceInstrument(controller, 'other'), in_use={'gain'})
     x, gain = host.device('stage').rows['x'], host.device('other').rows['gain']
     assert x.caption_label.font().italic()  # the legacy modules' name font: the dock lines the names up
-    assert gain.get_action('gain_display_slot').action.isVisible()  # x, of another device, fills it
+    assert set(x.alignment) == set(gain.alignment)  # the same columns, blank in one or the other
     model.set_placement('stage/x', Placement.DEVICE)
     assert not x.caption_label.font().italic()  # among its device's rows: the compact name again
-    assert not gain.get_action('gain_display_slot').action.isVisible()
 
 
 def test_a_renamed_row_shows_its_new_name(host):
@@ -214,7 +214,7 @@ def test_a_part_of_a_row_is_hidden_from_its_toolbar(host, registry, qtbot):
     assert shown(row, 'x_acquire_slot', 'x_graph_slot') == [True] * 2  # so what comes after stays lined up
     assert [row.alignment[column] for column in ('acquire', 'graph')] == blanks
     model.set_part_shown('other/x_readback', False)
-    assert shown(row, 'x_display_slot') == [False]  # no row has one
+    assert shown(row, 'x_display_slot') == [True]  # a DAQ_Move of the dock may have one
 
     model.set_part_shown('stage/x_readback', True)
     assert shown(row, *readback) == [True] * 3 and shown(row, 'x_display_slot') == [False]
@@ -224,6 +224,27 @@ def test_a_part_of_a_row_is_hidden_from_its_toolbar(host, registry, qtbot):
     model.set_in_use('stage/x', False)
     model.set_in_use('stage/x', True)  # another row
     assert shown(host.device('stage').rows['x'], 'enable_merged') == [False]
+
+
+def test_grab_all_follows_a_row_whose_readback_is_hidden_then_shown(registry, qtbot):
+    area, model, common = DockArea(), InstrumentsModel(), FakeCommonDocks()
+    qtbot.addWidget(area)
+    host = DeviceHost(model, common, area)
+    controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=3), Stage)
+    controller.thread.ini_hardware()
+    stage = DeviceInstrument(controller, 'stage')
+    model.add(stage, in_use={'x', 'power'}, hidden_parts={'x_readback'})
+    model.set_device_placement(stage, Placement.DEVICE)
+    device = host.device('stage')
+    grab_all, grab = device.rows_block.bar.get_action('grab_all'), device.rows['x'].get_action('x_readback_grab')
+    model.set_part_shown('stage/x_readback', True)
+    grab.trigger()
+    assert grab_all.isChecked()
+    model.set_part_shown('stage/x_readback', False)
+    assert not grab.isChecked() and not grab_all.isChecked()
+    model.set_in_use('stage/x', False)
+    assert 'x' not in device.rows
+    model.remove(stage)
 
 
 def test_a_move_settles_on_a_readback_that_is_hidden(host, qtbot):
@@ -244,16 +265,16 @@ def test_a_switched_row_keeps_its_place_among_others(host, registry):
     assert rows[1] is before[1] and rows[0] is host.device('stage').rows['gain'].toolbar
 
 
-def test_a_common_row_s_source_button_names_its_key(host):
+def test_a_row_s_source_button_names_its_key(host):
     host, model, common, area = host
     keys = []
     host.source_clicked.connect(keys.append)
     row = host.device('stage').rows['x']
-    assert row.get_action('x_source').action.isVisible()  # among legacy modules
-    row.source_button.click()
-    assert keys == ['stage/x']
-    model.set_placement('stage/x', Placement.DEVICE)
-    assert not row.get_action('x_source').action.isVisible()  # under its device's header: no source to show
+    for placement in (Placement.COMMON, Placement.DEVICE):  # among legacy modules, or under its device's header
+        model.set_placement('stage/x', placement)
+        assert row.get_action('x_source').action.isVisible()
+        row.source_button.click()
+    assert keys == ['stage/x', 'stage/x']
 
 
 def test_a_row_s_gear_shows_its_quantity_s_settings_and_its_wait_time_drives_its_grab(host, qtbot):
@@ -528,7 +549,10 @@ def test_a_dock_drops_the_columns_none_of_its_rows_fills(host):
     assert x.used_slots == {'display', 'value'}  # its readback's display, no slider declared
     assert gain.get_action('gain_display_slot').action.isVisible()  # kept: x fills it in the same dock
     model.set_in_use('stage/x', False)
-    assert not gain.get_action('gain_display_slot').action.isVisible()
+    line_up([gain.alignment])  # as the common dock does
+    assert gain.alignment['value'].maximumWidth() == 0  # still there for a legacy module's row, but without any room
+    model.set_placement('stage/gain', Placement.DEVICE)  # with rows of its device only: dropped
+    assert not device.rows['gain'].get_action('gain_display_slot').action.isVisible()
 
 
 def test_show_graph_opens_and_closes_a_viewer(host):

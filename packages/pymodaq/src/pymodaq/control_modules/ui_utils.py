@@ -17,6 +17,8 @@ from pymodaq_utils.enums import StrEnum
 from pymodaq_utils.utils import ThreadCommand
 from pymodaq_utils.config import GlobalConfig as Config
 
+from pymodaq.control_modules.kind_icons import ThemeFollower
+from pymodaq.control_modules.row_fitting import Row, RowFitter
 from pymodaq.control_modules.thread_commands import UiToMainSaving
 
 
@@ -51,9 +53,11 @@ class ControlModuleUI(CustomApp):
     pymodaq.control_modules.daq_viewer_ui.ui_base.DAQ_Viewer_UI
     """
     command_sig = QtCore.Signal(ThreadCommand)
+    source_clicked = QtCore.Signal()  # its source button: the Dashboard shows where the module comes from
 
     # Common icon name for initialization action
     INIT_ICON = 'cable'
+    MODULE_KIND = 'module'  # as its source menu calls it
     CONTINUOUS_SAVE_TIP = 'Toggle continuous saving'
     # Actions that only display information: they stay enabled while the module is locked
     LOCK_EXEMPT = ('name', 'status_led', 'status', 'current')
@@ -67,7 +71,10 @@ class ControlModuleUI(CustomApp):
         self._in_error = False
         self._locked = False
         self._locked_states: dict[str, bool] = {}
+        self._dock_locked: frozenset[str] = frozenset()  # see lock_in_dock
+        self._dock_states: dict[str, bool] = {}
         self.status_led: MultistateLED = None
+        self._fitter: RowFitter = None  # see _fit_toolbar
 
         self._settings_widget = WidgetWithLabelTitle(self.title, closable=True, attachable=True,
                                                      expand_subwidget=True)
@@ -105,6 +112,110 @@ class ControlModuleUI(CustomApp):
         self.add_widget('name', ElidedLabelWithFont(f'{self.title}', font_name="Tahoma",
                                                     font_size=14, isbold=True, isitalic=True),
                         toolbar=toolbar)
+
+    # ---- Source button ----
+
+    def _setup_source_button(self, selector: str, toolbar: QtWidgets.QToolBar = None) -> None:
+        """Add the compact stand-in for the *selector* (its action name) among the rows of a dock, see
+        :meth:`set_module_look`"""
+        self._selector_name = selector
+        self.source_button = QtWidgets.QToolButton()
+        self.source_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.source_button.clicked.connect(self.source_clicked)
+        menu = QtWidgets.QMenu(self.source_button)
+        menu.aboutToShow.connect(self._fill_source_menu)
+        self.source_button.setMenu(menu)
+        # not one of the actions of the module: neither the lock nor a closed module disables it
+        self._source_place = (toolbar or self.toolbar).addWidget(self.source_button)
+        self._source_place.setVisible(False)
+        self._show_source()
+        ThemeFollower(self.source_button, self._show_source)
+
+    def _source_icon(self) -> QtGui.QIcon:
+        """The icon of the source button: what the selected instrument reads or sets"""
+        raise NotImplementedError
+
+    def _source_name(self) -> str:
+        """The selected instrument, as the selector shows it"""
+        raise NotImplementedError
+
+    def _source_menu(self) -> QtWidgets.QMenu:
+        """The menu of the selector"""
+        raise NotImplementedError
+
+    def _show_source(self, *_) -> None:
+        """The source button stands for the selected instrument: an icon, its name as tooltip"""
+        self.source_button.setIcon(self._source_icon())
+        self.source_button.setToolTip(f'{self._source_name()}\nShow it in the Experiment dock')
+        if self._fitter is not None:
+            self._fitter.align_later()  # the selector is not as wide
+
+    def _fill_source_menu(self) -> None:
+        menu = self.source_button.menu()
+        menu.clear()
+        ini = self.init_action
+        change = menu.addMenu(self._source_menu())
+        change.setText(f'{self.MODULE_KIND.capitalize()}: {self._source_name()}')
+        # not while it is initialized or locked. The selector does not tell: Qt disables it as it is hidden
+        change.setEnabled(ini.isEnabled() and not ini.isChecked() and not self._ini_state)
+        menu.addSeparator()
+        entry = menu.addAction(ini.icon(), f'{"Close" if ini.isChecked() else "Initialize"} the {self.MODULE_KIND}')
+        entry.setEnabled(ini.isEnabled())
+        entry.triggered.connect(lambda *_: ini.trigger())
+        if self.has_action('remove'):  # added by the Dashboard
+            menu.addAction(self.get_action('remove'))
+
+    def set_module_look(self, on: bool) -> None:
+        """Among the rows of a compact dock (*on*), the instrument is chosen in the menu of an icon, the source button,
+        instead of with the selector showing its full name"""
+        if self._fitter is not None:
+            self._fitter.set_active(not on)  # the dock fits it, with its other rows
+        self._source_place.setVisible(on)
+        self.set_action_visible(self._selector_name, not on)
+
+    def _fit_toolbar(self) -> None:
+        """Make the toolbar of a module on its own fit its width, as a row of a dock does (see
+        :func:`~pymodaq.control_modules.row_fitting.fit_rows`): to be called once it has its actions, by a UI having
+        ``alignment`` and ``extras``"""
+        toolbar = self.toolbar
+        self._fitter = RowFitter(
+            toolbar, lambda: [Row(toolbar, self.alignment, self.extras)], set_minimum=False,
+            can_fit=lambda: toolbar.orientation() == QtCore.Qt.Orientation.Horizontal and not toolbar.isFloating())
+
+    def lock_in_dock(self, locked: bool, names: Iterable[str] = ()) -> None:
+        """The lock of the dock showing the module: disable its actions *names* and its panel (:meth:`lock_panel`)
+
+        It is independent of :meth:`lock_user_actions`: an action is enabled once neither holds it. The state of an
+        action, as it was or as requested while locked (:meth:`set_action_enabled`), is applied on unlock: locking then
+        unlocking the dock never enables those of a closed module, nor does initializing one in a locked dock.
+        """
+        if locked == bool(self._dock_locked):
+            return
+        if locked:
+            states = {name: self._action_enabled(name) for name in names if self.has_action(name)}
+            self._dock_locked = frozenset(names)
+        else:
+            states, self._dock_states = self._dock_states, {}
+            self._dock_locked = frozenset()
+        for name, state in states.items():
+            if self.has_action(name):  # an actuator of another type may have been selected
+                self.set_action_enabled(name, state)
+        self.lock_panel(locked)
+
+    def set_action_enabled(self, action_name: Union[str, Iterable[str]], enabled: bool = True) -> None:
+        """Enable or disable an action, or several. Held by the lock of its dock, it is only once unlocked"""
+        if not isinstance(action_name, str):
+            for name in action_name:
+                self.set_action_enabled(name, enabled)
+            return
+        if action_name in self._dock_locked:
+            self._dock_states[action_name] = enabled
+            enabled = False
+        super().set_action_enabled(action_name, enabled)
+
+    def lock_panel(self, locked: bool) -> None:
+        """The lock of the dock showing the module: disable what is not on its toolbar and acts on the instrument, except
+        what stops it. Nothing by default"""
 
     def set_init_color(self, color: QtGui.QColor):
         self.get_action('name').widget.set_color(color)
@@ -282,7 +393,10 @@ class ControlModuleUI(CustomApp):
         self._on_lock_changed(locked)
 
     def _action_enabled(self, name: str) -> bool:
-        """Enabled state of an action; for widget actions, the one of the widget (as set by set_action_enabled)"""
+        """Enabled state of an action, as set by set_action_enabled: for widget actions, the one of the widget; for one
+        held by the lock of the dock, the one it will have once unlocked"""
+        if name in self._dock_states:
+            return self._dock_states[name]
         action = self.get_action(name)
         return action.widget.isEnabled() if hasattr(action, 'widget') else action.isEnabled()
 

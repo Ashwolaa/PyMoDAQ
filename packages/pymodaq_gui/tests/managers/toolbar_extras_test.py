@@ -4,7 +4,8 @@ from qtpy import QtWidgets
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
 from pymodaq_gui.utils.widgets.label import ElidedLabel, ElidedLabelWithFont
-from pymodaq_gui.utils.widgets.toolbar_columns import BlankCell, line_up
+from pymodaq_gui.utils.widgets.toolbar_columns import (BlankCell, line_up, set_column_width, shrink_column,
+                                                           spare_width)
 
 
 def make_extras(qtbot):
@@ -76,9 +77,63 @@ def test_the_last_extras_are_folded_first(qtbot):
     manager, extras = make_extras(qtbot)
     extras.set_pinned('b', True)
     extras.fold(1)
-    assert on_toolbar(extras) == ['a'] and extras.folded_width() > 0 and extras.is_pinned('b')
+    assert on_toolbar(extras) == ['a'] and extras.wants_room('b') and extras.is_pinned('b')
     extras.fold(0)
-    assert on_toolbar(extras) == ['a', 'b'] and extras.folded_width() == 0
+    assert on_toolbar(extras) == ['a', 'b']
+
+
+def test_an_extra_with_a_cell_stays_there(qtbot):
+    """Among the fixed part, next to what it belongs with; it is folded only when asked for"""
+    _, extras = make_extras(qtbot)
+    cell = QtWidgets.QWidget()
+    QtWidgets.QHBoxLayout(cell).setContentsMargins(0, 0, 0, 0)
+    extras.toolbar.insertWidget(extras.toolbar.actions()[0], cell)
+    spinbox = QtWidgets.QSpinBox()
+    extras.add_widget('value', spinbox, 'A value', cell=cell)
+    assert extras.keys()[0] == 'value' and 'value' not in extras.output_keys()
+    assert cell.isAncestorOf(spinbox) and cell.sizeHint().width() > 0
+    extras.fold(10000)
+    assert extras.is_shown('value') and on_toolbar(extras) == []
+    extras.fold(0, also=['value'])
+    assert not extras.is_shown('value') and cell.sizeHint().width() == 0 and on_toolbar(extras) == ['a']
+    extras.fold(0)
+    assert extras.is_shown('value')
+    assert extras.remove('value') is spinbox and spinbox.parent() is None
+    assert cell.sizeHint().width() == 0
+
+
+def test_a_widget_is_lent_to_the_menu_while_it_is_not_on_the_toolbar(qtbot):
+    manager, extras = make_extras(qtbot)
+    spinbox = QtWidgets.QSpinBox()
+    extras.add_widget('value', spinbox, 'A value', pinned=False)
+    assert on_toolbar(extras) == ['a']
+    extras.menu.aboutToShow.emit()
+    assert not extras.toolbar.isAncestorOf(spinbox) or extras.menu.isAncestorOf(spinbox)
+    extras.menu.aboutToHide.emit()
+    assert not extras.menu.isAncestorOf(spinbox) and extras.toolbar.isAncestorOf(spinbox)
+    extras.menu.aboutToShow.emit()
+    extras.menu.aboutToShow.emit()  # filled again: the menu deletes its rows, not what it was lent
+    extras.set_pinned('value', True)  # as with its pin, the menu still open
+    assert on_toolbar(extras) == ['a', 'value'] and not extras.menu.isAncestorOf(spinbox)
+    spinbox.setValue(3)
+    assert spinbox.value() == 3
+
+
+def test_a_removed_extra_can_come_back_with_its_pin(qtbot):
+    manager, extras = make_extras(qtbot)
+    changes = []
+    extras.layout_changed.connect(lambda: changes.append(True))
+    spinbox = QtWidgets.QSpinBox()
+    qtbot.addWidget(spinbox)
+    extras.add_widget('value', spinbox, 'A value', pinned=False)
+    extras.set_pinned('value', True)
+    extras.menu.aboutToShow.emit()
+    changes.clear()
+    assert extras.remove('value') is spinbox and spinbox.parent() is None
+    assert 'value' not in extras.keys() and changes == [True]
+    extras.add_widget('value', spinbox, 'A value', pinned=False)
+    assert on_toolbar(extras) == ['a', 'value']
+    assert extras.remove('a') is None and on_toolbar(extras) == ['value']
 
 
 def test_modes_can_have_other_names_than_their_actions(qtbot):
@@ -102,6 +157,19 @@ def test_columns_are_as_wide_as_their_widest_widget(qtbot):
     assert blanks[0].maximumWidth() == 0
 
 
+def test_a_column_shrinks_down_to_its_minimum(qtbot):
+    label, blank = QtWidgets.QLabel('-'), BlankCell()
+    for widget in (label, blank):
+        qtbot.addWidget(widget)
+    set_column_width(label, 150, 80)  # whatever it shows
+    line_up([{'value': label}, {'value': blank}])
+    assert label.minimumWidth() == blank.minimumWidth() == 150 and spare_width([label, blank]) == 70
+    assert shrink_column([label, blank], 0) == 0 and label.minimumWidth() == 150
+    assert shrink_column([label, blank], 50) == 0 and label.maximumWidth() == blank.maximumWidth() == 100
+    assert shrink_column([label, blank], 50) == 30 and label.minimumWidth() == 80
+    assert spare_width([BlankCell()]) == 0
+
+
 def test_an_elided_label_paints_a_shortened_text(qtbot):
     """Its own ``paintEvent``, also for the subclass with a font (PySide6 is picky with multiple inheritance)"""
     for cls in (ElidedLabel, ElidedLabelWithFont):
@@ -113,6 +181,19 @@ def test_an_elided_label_paints_a_shortened_text(qtbot):
         assert label.is_elided() and label.text() == 'a rather long name'
         image = label.grab().toImage()
         assert len({image.pixel(x, y) for x in range(image.width()) for y in range(image.height())}) > 1
+
+
+def test_an_elided_label_forgets_the_width_of_its_column(qtbot):
+    """Once lined up with a longer name, then styled again, a QLabel would ask for the width it had there"""
+    name, longer = ElidedLabel('short'), ElidedLabel('something much longer')
+    for label in (name, longer):
+        qtbot.addWidget(label)
+    alone = name.sizeHint().width()
+    line_up([{'name': name}, {'name': longer}])
+    assert name.width() == longer.sizeHint().width() > alone
+    name.setStyleSheet('color: red;')
+    line_up([{'name': name}])
+    assert name.width() == name.sizeHint().width() == alone
 
 
 def test_a_label_keeps_room_for_its_states(qtbot):

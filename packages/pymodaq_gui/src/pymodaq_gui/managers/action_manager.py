@@ -718,9 +718,8 @@ class ActionManager:
         toolbar_obj = self._resolve_toolbar(toolbar, auto=False)
 
         try:
-            action_object = self._resolve_action(action)
-            if toolbar_obj is not None and action_object is not None:
-                toolbar_obj.removeAction(action_object)
+            if toolbar_obj is not None and action is not None:  # a widget not on a toolbar has no action
+                toolbar_obj.removeAction(self._resolve_action(action))
             if isinstance(action, str):
                 self._actions.pop(action, None)
             else:
