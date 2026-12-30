@@ -167,3 +167,126 @@ def test_close_closes_detached_roi_widget(qtbot):
     widget.close()
     roi_dock.close()
     QtWidgets.QApplication.processEvents()
+
+
+@fixture
+def memory_config(monkeypatch):
+    from pymodaq.control_modules import ui_utils
+    from pymodaq_utils.config import ConfigError
+
+    class MemoryConfig:
+        """The configuration, what is set being kept here: the user's file is written when pytest quits"""
+        def __init__(self):
+            self.stored = {('pymodaq', 'viewer', 'default_acquisition'): ['grab', 'snap']}
+
+        def __call__(self, *path):
+            if path in self.stored:
+                return self.stored[path]
+            if 'acquisition_mode' in path:
+                raise ConfigError('never picked')
+            return config(*path)
+
+        def __setitem__(self, path, value):
+            self.stored[path] = value
+
+    memory = MemoryConfig()
+    monkeypatch.setattr(ui_utils, 'config', memory)
+    return memory
+
+
+def test_the_source_button_replaces_the_selector_in_a_dock(ini_daq_viewer_ui, qtbot):
+    daq_viewer, _ = ini_daq_viewer_ui
+    assert daq_viewer.get_action('selector').action.isVisible() and not daq_viewer._source_place.isVisible()
+    daq_viewer.set_module_look(True)
+    assert not daq_viewer.get_action('selector').action.isVisible() and daq_viewer._source_place.isVisible()
+    daq_viewer.detector = SelectedModule(DAQTypesEnum.DAQ2D, 'Mock')
+    assert daq_viewer.source_button.toolTip().startswith('DAQ2D/Mock')
+
+    menu = daq_viewer.source_button.menu()
+    menu.aboutToShow.emit()
+    assert menu.actions()[0].isEnabled()
+    daq_viewer.detector_init = True
+    menu.aboutToShow.emit()
+    assert not menu.actions()[0].isEnabled()  # the detector is not changed while initialized
+    assert daq_viewer.source_button.isEnabled()
+
+
+def test_its_toolbar_fits_its_width_on_its_own_only(ini_daq_viewer_ui, qtbot):
+    """In a dock, the dock fits it with its other rows"""
+    daq_viewer, _ = ini_daq_viewer_ui
+    toolbar, extras = daq_viewer.toolbar, daq_viewer.extras
+    window = QtWidgets.QMainWindow()
+    qtbot.addWidget(window)
+    window.addToolBar(toolbar)  # as SharedUI does; a floating one is as wide as it needs
+    extras.set_pinned('save', True)
+
+    def fit(width):
+        toolbar.width = lambda: width  # what the layout would give it
+        daq_viewer._fitter.fit()
+
+    fit(5000)
+    assert extras.is_shown('save')
+    fit(10)
+    assert not extras.is_shown('save') and extras.is_pinned('save')
+    fit(5000)
+    assert extras.is_shown('save')
+    daq_viewer.set_module_look(True)
+    fit(10)
+    assert extras.is_shown('save')
+    window.removeToolBar(toolbar)
+    toolbar.setParent(None)  # not deleted with the window: the settings of the module, closed after it, use its actions
+
+
+def test_background_subtraction_shows_on_the_toolbar_while_on(ini_daq_viewer_ui):
+    daq_viewer, _ = ini_daq_viewer_ui
+    daq_viewer.extras.restore_pins({})  # whatever the user pinned
+    assert daq_viewer.extras.is_shown('save') and not daq_viewer.extras.is_shown('background')
+    daq_viewer.get_action('background_subtract').setChecked(True)
+    assert daq_viewer.extras.is_shown('background')
+
+
+def test_acquisition_button_stops_a_grab_started_by_code(memory_config, ini_daq_viewer_ui, qtbot):
+    """Grabbing disables snap: the button they share must still stop the grab, then offer snap again"""
+    daq_viewer, _ = ini_daq_viewer_ui
+    daq_viewer.detector_init = True
+    button = daq_viewer.acquisition_button
+    button.set_mode('snap')
+
+    daq_viewer.do_grab(True)
+    assert not daq_viewer.get_action('snap').isEnabled()
+    assert button.isEnabled()
+    button.click()
+    assert not daq_viewer.is_action_checked('grab')
+    assert button.isEnabled()
+    with qtbot.waitSignal(daq_viewer.command_sig) as blocker:
+        button.click()
+    assert blocker.args[0].command == UiToMainViewer.SNAP
+
+
+def test_acquisition_mode_is_remembered_per_viewer(qtbot, memory_config):
+    """The mode picked is found again by the next viewer of the same title, and by it only"""
+    memory = memory_config
+
+    def mode_of_new_viewer(title, pick=None):
+        roi_dock = Dock('Rois')
+        qtbot.addWidget(roi_dock)
+        widget = QtWidgets.QWidget()
+        qtbot.addWidget(widget)
+        ui = DAQ_Viewer_UI(app=None, parent=widget, title=title, rois_dock=roi_dock)
+        if pick is not None:
+            ui.acquisition_button.set_mode(pick)
+        mode = ui.acquisition_button.mode
+        ui.close()
+        return mode
+
+    assert mode_of_new_viewer('Camera 1.0') == 'grab'  # the preferred one
+    mode_of_new_viewer('Camera 1.0', pick='snap')
+    assert mode_of_new_viewer('Camera 1.0') == 'snap'
+    assert mode_of_new_viewer('Other') == 'grab'
+    memory['pymodaq', 'viewer', 'acquisition_mode', 'Other'] = 'nonsense'
+    assert mode_of_new_viewer('Other') == 'grab'
+
+    memory['pymodaq', 'viewer', 'default_acquisition'] = ['snap', 'grab']
+    assert mode_of_new_viewer('Other') == 'snap'
+    memory['pymodaq', 'viewer', 'default_acquisition'] = []
+    assert mode_of_new_viewer('Other') == 'snap'  # the first mode of the button

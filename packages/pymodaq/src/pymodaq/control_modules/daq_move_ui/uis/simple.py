@@ -10,6 +10,9 @@ class DAQMoveUISimple(DAQMoveUiBase):
     def setup_move_actions(self):
         self.ui_base.setup_absolute_spinbox_actions()
         self.ui_base.setup_absolute_actions()
+        self.ui_base.setup_relative_actions(as_extra=True)
+        self.ui_base.connect_action('move_rel_plus', lambda: self.ui_base.emit_move_rel('+'))
+        self.ui_base.connect_action('move_rel_minus', lambda: self.ui_base.emit_move_rel('-'))
 
     def setup_action_visibility(self):
         self.ui_base.set_action_visible('show_controls', True)

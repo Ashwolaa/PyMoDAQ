@@ -30,7 +30,7 @@ from qtpy.QtCore import QObject, Signal
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 from pymodaq_gui.qt_utils import follow_toolbar_style
 from pymodaq_gui.utils import Dock, DockArea
-from pymodaq_gui.utils.styling import create_icon
+from pymodaq_gui.utils.styling import ThemeColor, create_icon
 from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
 from pymodaq_utils.config import GlobalConfig
 from pymodaq_utils.logger import get_module_name, set_logger
@@ -197,7 +197,7 @@ class DeviceHost(QObject):
         self.grab_period_ms = grab_period_ms
         self._devices: dict[DeviceInstrument, _Device] = {}
         # the rows in each common dock, their columns lined up; the dock lines their names up with the modules'
-        self._common_rows: dict[Role, AlignedRows] = {role: AlignedRows(names=False) for role in Role}
+        self._common_rows: dict[Role, AlignedRows] = {role: AlignedRows() for role in Role}
         model.instrument_added.connect(self._on_instrument_added)
         model.instrument_removed.connect(self._on_instrument_removed)
         model.in_use_changed.connect(self._on_in_use_changed)
@@ -323,7 +323,7 @@ class DeviceHost(QObject):
         row = QuantityRow(device.instrument.controller, device.quantities[head],
                           device.merged_into(head), grab_period_ms=self.grab_period_ms, parent=self,
                           caption=self.model.row_name(device.key(head)),
-                          source=f'{title} / {quantity_label(device.quantities[head])}')
+                          source=f'{title} / {quantity_label(device.quantities[head])}', key=device.key(head))
         row.set_grab_period(self.model.quantity_setting(device.key(head), 'wait_time'))
         for part in row.channels[1:]:
             if not self.model.is_part_shown(device.key(part)):
@@ -335,7 +335,6 @@ class DeviceHost(QObject):
         row.message.connect(lambda text, title=title: self.message.emit(f'{title}: {text}'))
         row.show_graph_toggled.connect(lambda channel, shown, device=device, head=head:
                                        self._on_show_graph(device, head, channel, shown))
-        # the source button's arrow: the quantities of the same device and role this row can show instead
         row.set_source_menu(lambda menu, device=device, head=head: self._fill_source_menu(device, head, menu))
         return row
 
@@ -349,10 +348,15 @@ class DeviceHost(QObject):
         if row is None:
             return  # applied when the row is made
         row.set_part_shown(part, shown)
-        rows = device.rows_block if device.placed[head] == Placement.DEVICE else self._common_rows[quantity_role(row)]
-        rows.realign()
+        if device.placed[head] == Placement.DEVICE:
+            device.rows_block.realign()
+        else:
+            self._common_rows[quantity_role(row)].realign()
+            self.common.update_alignment(quantity_role(row))
 
     def _fill_source_menu(self, device: _Device, head: str, menu: QtWidgets.QMenu) -> None:
+        """The arrow of a row's source button: the quantities of the same device and role it can show instead,
+        opening or closing its device, removing the row"""
         menu.clear()
         role = quantity_role(device.quantities[head])
         for other in device.instrument.row_heads:
@@ -368,6 +372,14 @@ class DeviceHost(QObject):
             if other != head and not used:
                 action.triggered.connect(lambda _checked=False, old=device.key(head), new=key:
                                          self.model.switch_row(old, new))
+        menu.addSeparator()
+        instrument = device.instrument
+        is_open = instrument.initialized
+        menu.addAction(create_icon('cable', ThemeColor.RED if is_open else ThemeColor.GREEN),
+                       f'{"Close" if is_open else "Open"} {instrument.title}').triggered.connect(
+            lambda *_: instrument.initialize(not is_open))
+        menu.addAction(create_icon('remove', ThemeColor.BLUE), 'Remove this row').triggered.connect(
+            lambda *_, key=device.key(head): self.model.set_in_use(key, False))
 
     # ── A quantity's settings ────────────────────────────────────────────────
 
@@ -624,7 +636,7 @@ class DashboardCommonDocks:
 
     def add_row(self, role: Role, row: QuantityRow) -> None:
         self.dashboard.compact_manager(role == Role.CONTROL).add_widget(
-            row.toolbar, create_toolbar=False, align=row.alignment,
+            row.toolbar, create_toolbar=False, align=lambda: row.alignment,
             collective=row)
 
     def remove_row(self, role: Role, row: QuantityRow) -> None:
@@ -638,7 +650,7 @@ class DashboardCommonDocks:
 
     def replace_row(self, role: Role, old: QuantityRow, new: QuantityRow) -> None:
         self.dashboard.compact_manager(role == Role.CONTROL).replace_widget(
-            old.toolbar, new.toolbar, align=new.alignment,
+            old.toolbar, new.toolbar, align=lambda: new.alignment,
             collective=new)
 
     def add_viewer(self, name: str, title: str, widget: QtWidgets.QWidget) -> None:

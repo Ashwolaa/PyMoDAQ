@@ -541,6 +541,30 @@ class TestInstrumentToolbar:
         assert not module.settings_panel.widget.isVisible()
 
 
+class TestRows:
+
+    def test_the_rows_fit_a_narrow_window(self, module):
+        """As in a compact dock: nothing of what stays on the rows is ever out of the window"""
+        block = module.rows_block
+        rows = [row.toolbar for row in block.rows]
+        block.widget.resize(2000, 300)
+        block._fitter.fit()
+        full = max(row.sizeHint().width() for row in rows)
+        narrowest = block.widget.minimumWidth()
+        assert 0 < narrowest < full
+        block.widget.width = lambda: narrowest  # what the layout would give it
+        block._fitter.fit()
+        assert max(row.sizeHint().width() for row in rows) <= narrowest
+
+    def test_what_the_user_chose_for_a_row_is_saved_under_its_device(self, module):
+        from pymodaq_utils.config import GlobalConfig
+        button = module._row_of('temperature').acquisition_button
+        for mode in ('snap', 'grab'):
+            button.set_mode(mode)
+            key = f'{module.title}/temperature'
+            assert GlobalConfig()('pymodaq', 'viewer', 'acquisition_mode', key) == mode
+
+
 class TestCollectiveActions:
 
     def test_grab_all_grabs_every_row_and_stops_them(self, module, qtbot):
@@ -552,13 +576,17 @@ class TestCollectiveActions:
         module.get_action('grab_all').trigger()
         assert not module._grabbing
 
-    def test_grab_all_leaves_a_grabbed_row_grabbed(self, module, qtbot):
+    def test_the_button_for_all_rows_stops_the_one_grabbing(self, module, qtbot):
+        """Whatever its mode, and without changing it"""
         module.initialize()
         qtbot.waitUntil(lambda: module.controller.connected, timeout=2000)
+        button = module.instrument.acquisition_button
+        button.set_mode('snap')
         module.get_action('temperature_grab').trigger()
-        module.get_action('grab_all').trigger()
-        assert module.get_action('temperature_grab').isChecked()
-        assert 'temperature' in module._grabbing
+        assert module.get_action('grab_all').isChecked()
+        button.click()
+        assert not module._grabbing and not module.get_action('grab_all').isChecked()
+        assert button.mode == 'snap'
 
     def test_snap_all_reads_every_row_once(self, module, qtbot):
         module.initialize()
@@ -801,6 +829,9 @@ class TestSlider:
         assert plugin.written == [('x', 10.0)]
 
     def test_a_slider_has_a_channel_row_with_the_same_columns(self, stage):
+        area = stage.rows_block.widget
+        area.width = lambda: 5000  # what the layout would give it: enough not to narrow the slider
+        stage.rows_block.realign()
         assert stage._sliders['x'].width() == SLIDER_WIDTH
 
     def test_a_degenerate_range_does_not_divide_by_zero(self, registry, qtbot):
@@ -1404,6 +1435,17 @@ class StageWithEnable(Camera):
     def __init__(self):
         super().__init__()
         self.enable_writes = []
+
+
+class StageWithTwoEnables(Camera):
+    x = control(units='mm', lo=0, hi=50, actions={'enable': lambda plugin: None})
+    enable = control(values=['off', 'on'], merge_into='x')
+
+
+def test_a_declared_action_may_have_the_name_of_a_merged_control(registry, qtbot):
+    widget = make_module(registry, qtbot, StageWithTwoEnables, 19)
+    assert widget.has_action('x_enable') and widget.has_action('enable_merged')
+    widget.release()
 
 
 class TestMergedAction:

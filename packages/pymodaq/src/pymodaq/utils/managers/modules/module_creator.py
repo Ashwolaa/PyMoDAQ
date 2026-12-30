@@ -1,6 +1,7 @@
 from pymodaq.utils.managers.modules import ModuleType
 from pymodaq.utils.managers.modules.loader import ModuleLoader, PluginInfo
 from pymodaq_utils.enums import StrEnum, enum_checker
+import weakref
 from functools import partial
 from typing import TYPE_CHECKING, Callable
 
@@ -238,9 +239,10 @@ class ModuleCreator:
         actuator.do_init_hardware_signal.connect(
             lambda do_init: self.dashboard.modules_manager.on_hardware_initialization(do_init, actuator))
 
-        actuator.ui.add_action('remove', 'RemoveActuator', 'remove', icon_color=ThemeColor.BLUE,
-                               toolbar=actuator.ui.toolbar,)
+        actuator.ui.add_action('remove', 'Remove this actuator', 'remove', icon_color=ThemeColor.BLUE,
+                               auto_toolbar=False)  # in the menu of its source button
         actuator.ui.connect_action('remove', lambda: self.remove_by_user(actuator))
+        self._show_source_on_click(actuator)
         actuator.instrument_changed.connect(lambda: self._plugin_changed(actuator))
 
         return actuator
@@ -389,12 +391,18 @@ class ModuleCreator:
             pass
         detector.do_init_hardware_signal.connect(
             lambda do_init: self.dashboard.modules_manager.on_hardware_initialization(do_init, detector))
-        detector.ui.add_action('remove', 'RemoveDetector', 'remove',
-                               icon_color=ThemeColor.BLUE,
-                               toolbar=detector.ui.toolbar, )
+        detector.ui.add_action('remove', 'Remove this detector', 'remove', icon_color=ThemeColor.BLUE,
+                               auto_toolbar=False)  # in the menu of its source button
         detector.ui.connect_action('remove', lambda: self.remove_by_user(detector))
+        self._show_source_on_click(detector)
         detector.instrument_changed.connect(lambda: self._plugin_changed(detector))
         return detector
+
+    def _show_source_on_click(self, module: DAQ_Move | DAQ_Viewer) -> None:
+        """The source button of *module* shows where it comes from. The slot holds the Dashboard and the module weakly:
+        PySide6 hides what a slot holds from the garbage collector, so a quit Dashboard would never be freed"""
+        dashboard, module_ref = weakref.ref(self.dashboard), weakref.ref(module)
+        module.ui.source_clicked.connect(lambda: dashboard().show_source(module_ref().title))
 
     def set_detector_type(self, detector: DAQ_Viewer,
                           daq_type: DAQTypesEnum, class_name: str):

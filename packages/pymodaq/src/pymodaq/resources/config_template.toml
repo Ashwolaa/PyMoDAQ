@@ -31,8 +31,16 @@ revolutions_per_minute = 'revolutions_per_minute'
 daq_type = 'DAQ0D' #either "DAQ0D", "DAQ1D", "DAQ2D", "DAQND"
 timeout = 10000  # default duration in ms to wait for data to be acquirred
 allow_settings_edition = false  # during grab
+default_acquisition = ['grab', 'snap']  # what the acquisition button of a viewer does (current choice first), until another mode is picked in its dropdown: it is then remembered for this viewer
 restore_rois = false  # apply the ROI Manager entry of an experiment (re-create its viewers' ROIs) when it is loaded
 compact_dock_layout = ['vertical', 'horizontal']  # row stacking of the consolidated detectors dock (current choice first); also changeable live from that dock's right-click menu
+
+[viewer.acquisition_mode]  # the mode last picked on the acquisition button of each row, by its title: filled by PyMoDAQ
+
+[compact_dock]
+name_min_chars = 12  # in the consolidated docks and the windows of a module or a device, the names are shortened down to this many characters when the window is too narrow
+
+[compact_dock.pinned]  # for each row, by its title, what the user pinned on it (true) or left in its menu (false): filled by PyMoDAQ
 
 [scan]
 show_popups = true

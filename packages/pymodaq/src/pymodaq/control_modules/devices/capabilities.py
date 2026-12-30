@@ -136,6 +136,10 @@ class Action:
     declaration would otherwise get for free (see :func:`toolbar_widgets`), and an action is never one
     of those - you only get it by declaring it, so "declared but buttonless" belongs here, not there.
 
+    ``pinned=False`` puts the button in the row's ``⋯`` menu only, until the user pins it on the row: for an
+    action seldom needed. Pinned by default; the user can also unpin it. An ``interrupts=True`` action is always
+    on the row.
+
     ``interrupts=True`` means a successful run resolves any write still in flight for this control
     (pending, settling, or unanswered) - not just one named ``'stop'``. ``stop=`` sets it automatically.
 
@@ -151,6 +155,7 @@ class Action:
     button: bool = True
     interrupts: bool = False
     opts: dict = field(default_factory=dict)
+    pinned: bool = True
 
 
 def toolbar_widgets(quantity: 'Quantity') -> list[str]:
@@ -231,6 +236,7 @@ class Quantity:
         setting: str | None = None,
         timeout: float | None = None,
         settle_timeout: float | None = None,
+        icon: str = '',
     ) -> None:
         self.access = Access(access)
         self.units = units
@@ -289,6 +295,8 @@ class Quantity:
         # wait), instead of the [device_window] config defaults; None keeps the default.
         self.timeout = None if timeout is None else float(timeout)
         self.settle_timeout = None if settle_timeout is None else float(settle_timeout)
+        # What the GUI shows for this quantity where there is no room for its name; '': the drawing of its kind
+        self.icon = icon
         self.name: str | None = None
         self._validate()
 
@@ -437,6 +445,7 @@ class Quantity:
             'setting': self.setting,
             'timeout': self.timeout,
             'settle_timeout': self.settle_timeout,
+            'icon': self.icon,
         }
 
     @classmethod
@@ -462,6 +471,7 @@ class Quantity:
             setting=d.get('setting'),
             timeout=d.get('timeout'),
             settle_timeout=d.get('settle_timeout'),
+            icon=d.get('icon', ''),
         )
         quantity.name = d['name']
         return quantity
@@ -484,6 +494,7 @@ def measurement(
     actions: dict[str, Callable | str | Action] | None = None,
     setting: str | None = None,
     timeout: float | None = None,
+    icon: str = '',
 ) -> Quantity:
     """Declare a read-only quantity: a sensor reading, a detector channel, a status.
 
@@ -548,6 +559,10 @@ def measurement(
 
     ``timeout`` is how many seconds a read of this quantity may take before it fails, instead of
     the ``read_timeout_s`` config default: e.g. ``timeout=10`` for a camera with long exposures.
+
+    ``icon`` is drawn on its **source** button in the Dashboard's docks, anything
+    :func:`pymodaq_gui.utils.styling.create_icon` accepts, instead of its kind (a number, a curve, an image, a
+    state); the frame around it, telling it is read, stays.
     """
     group = None
     if source is not None and _is_group(source):
@@ -567,7 +582,7 @@ def measurement(
     quantity = Quantity(Access.MEASUREMENT, units=units, label=label, dtype=dtype, shape=shape,
                         values=values, docs=docs, ui_add=ui_add, ui_remove=ui_remove,
                         push=push or setting is not None, get=get, actions=actions, setting=setting,
-                        timeout=timeout)
+                        timeout=timeout, icon=icon)
     if group is not None:
         group.quantity = quantity  # its name and units, known once the class body assigns it
     return quantity
@@ -599,6 +614,7 @@ def control(
     setting: str | None = None,
     timeout: float | None = None,
     settle_timeout: float | None = None,
+    icon: str = '',
 ) -> Quantity:
     """Declare a readable and writable quantity: a target, with the device's actual value as a readback.
 
@@ -708,7 +724,8 @@ def control(
     ``timeout`` is how many seconds a write (and a read) of this control may take before it fails,
     instead of the ``write_timeout_s``/``read_timeout_s`` config defaults. ``settle_timeout`` is how
     long a write may take to settle (see ``devices/README.md``, "Settling"), instead of
-    ``settle_timeout_s``: e.g. ``settle_timeout=60`` for a slow translation stage.
+    ``settle_timeout_s``: e.g. ``settle_timeout=60`` for a slow translation stage. ``icon``: as for
+    :func:`measurement`, on a slider telling it is set.
     """
     if source is not None:
         bound = _from_instrument(source, Access.CONTROL, get=get, set=set, pre_set=pre_set, post_set=post_set,
@@ -728,7 +745,7 @@ def control(
                     widget_class=widget_class, readback=readback, get=get, set=set,
                     pre_set=pre_set, post_set=post_set, stop=stop, actions=actions,
                     merge_into=merge_into, setting=setting, timeout=timeout,
-                    settle_timeout=settle_timeout)
+                    settle_timeout=settle_timeout, icon=icon)
 
 
 def _from_instrument(source: Any, access: Access, **given: Any) -> dict:
