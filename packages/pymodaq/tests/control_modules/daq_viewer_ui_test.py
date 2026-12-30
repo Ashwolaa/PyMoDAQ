@@ -211,6 +211,32 @@ def test_the_source_button_replaces_the_selector_in_a_dock(ini_daq_viewer_ui, qt
     assert daq_viewer.source_button.isEnabled()
 
 
+def test_its_toolbar_fits_its_width_on_its_own_only(ini_daq_viewer_ui, qtbot):
+    """In a dock, the dock fits it with its other rows"""
+    daq_viewer, _ = ini_daq_viewer_ui
+    toolbar, extras = daq_viewer.toolbar, daq_viewer.extras
+    window = QtWidgets.QMainWindow()
+    qtbot.addWidget(window)
+    window.addToolBar(toolbar)  # as SharedUI does; a floating one is as wide as it needs
+    extras.set_pinned('save', True)
+
+    def fit(width):
+        toolbar.width = lambda: width  # what the layout would give it
+        daq_viewer._fitter.fit()
+
+    fit(5000)
+    assert extras.is_shown('save')
+    fit(10)
+    assert not extras.is_shown('save') and extras.is_pinned('save')
+    fit(5000)
+    assert extras.is_shown('save')
+    daq_viewer.set_module_look(True)
+    fit(10)
+    assert extras.is_shown('save')
+    window.removeToolBar(toolbar)
+    toolbar.setParent(None)  # not deleted with the window: the settings of the module, closed after it, use its actions
+
+
 def test_background_subtraction_shows_on_the_toolbar_while_on(ini_daq_viewer_ui):
     daq_viewer, _ = ini_daq_viewer_ui
     daq_viewer.extras.restore_pins({})  # whatever the user pinned

@@ -12,7 +12,6 @@ from qtpy.QtCore import QObject, Signal
 from pymodaq_gui.parameter import Parameter, ParameterTree
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 from pymodaq_gui.utils import Dock
-from pymodaq_gui.utils.widgets.toolbar_columns import line_up
 from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
 from pymodaq_utils.config import GlobalConfig
 from pymodaq_utils.logger import get_module_name, set_logger
@@ -21,11 +20,10 @@ from pymodaq.control_modules.devices.capabilities import Access, Quantity
 from pymodaq.control_modules.devices.controller import Controller
 from pymodaq.control_modules.devices.gui.instrument_bar import InstrumentBar
 from pymodaq.control_modules.devices.gui.quantity_row import QuantityRow
-from pymodaq.control_modules.devices.gui.utils import SLOTS, caption_width
+from pymodaq.control_modules.devices.gui.utils import SLOTS
+from pymodaq.control_modules.row_fitting import Row, RowFitter
 
 __all__ = ['AlignedRows', 'DeviceRows', 'QuantitySettings', 'settings_panel']
-
-COLUMNS = ('settings', 'stop', 'acquire', 'value', 'setpoint', 'slider', 'graph')  # see QuantityRow.alignment
 
 config = GlobalConfig()
 logger = set_logger(get_module_name(__file__))
@@ -40,12 +38,12 @@ def settings_panel(widget: WidgetWithLabelTitle, dock: Dock | None, title: str, 
 
 
 class AlignedRows:
-    """Rows shown together, lined up: a column none of them fills (a value box among measurements) dropped, and
-    with *names*, their names as wide as the longest, so their actions line up without blank space"""
+    """Rows shown together: a column none of them fills (a value box among measurements) is dropped. Among the legacy
+    modules (*common*), the dock they are in lines them up, with the modules' own rows"""
 
-    def __init__(self, names: bool = True):
+    def __init__(self, common: bool = True):
         self.rows: list[QuantityRow] = []
-        self.names = names
+        self.common = common
 
     def add(self, row: QuantityRow) -> None:
         self.rows.append(row)
@@ -63,22 +61,20 @@ class AlignedRows:
         self._align()
 
     def _align(self) -> None:
-        width = caption_width(row.caption_label.text() for row in self.rows)
         used = set().union(*(row.used_slots for row in self.rows))
         for row in self.rows:
-            if self.names:
-                row.set_name_width(width)
-            # a dock shared with the legacy modules lines the rows up itself: a column may be used by one of theirs
-            row.show_slots(used if self.names or row.access is Access.MEASUREMENT else SLOTS)
-        if self.names:  # otherwise the dock showing them lines them up, with the modules' own rows
-            line_up([{column: row.alignment.get(column) for column in COLUMNS} for row in self.rows])
+            # a column of the actuators may be used by a legacy module only
+            row.show_slots(SLOTS if self.common and row.access is Access.CONTROL else used)
 
 
 class DeviceRows(AlignedRows):
-    """A device's rows under its header (an :class:`InstrumentBar`), whose Snap all and Grab all act on them"""
+    """A device's rows under its header (an :class:`InstrumentBar`), whose Snap all and Grab all act on them
+
+    They are lined up, and fit the width of :attr:`widget` as those of a compact dock do (see
+    :func:`~pymodaq.control_modules.row_fitting.fit_rows`)."""
 
     def __init__(self, bar: InstrumentBar):
-        super().__init__()
+        super().__init__(common=False)
         self.bar = bar
         bar.set_collective_rows(lambda: self.rows)
         self.widget = QtWidgets.QWidget()
@@ -86,16 +82,29 @@ class DeviceRows(AlignedRows):
         self.layout.setContentsMargins(0, 0, 0, 0)
         self.layout.setSpacing(0)
         self.layout.addWidget(bar.toolbar)
+        self._fitter = RowFitter(self.widget, lambda: [Row(row.toolbar, row.alignment, row.extras)
+                                                       for row in self.rows])
+
+    def _align(self) -> None:
+        super()._align()
+        self._fitter.align()
+
+    def realign(self) -> None:
+        super().realign()
+        for row in self.rows:
+            self.bar.follow_row(row)  # a part of it may have been hidden or shown
 
     def add(self, row: QuantityRow) -> None:
         self.layout.addWidget(row.toolbar)
         row.toolbar.show()
         super().add(row)
+        self.bar.follow_row(row)
 
     def remove(self, row: QuantityRow) -> None:
         self.layout.removeWidget(row.toolbar)
         row.toolbar.setParent(None)
         super().remove(row)
+        self.bar.unfollow_row(row)
 
     def replace(self, old: QuantityRow, new: QuantityRow) -> None:
         self.layout.insertWidget(self.layout.indexOf(old.toolbar), new.toolbar)
@@ -103,6 +112,8 @@ class DeviceRows(AlignedRows):
         self.layout.removeWidget(old.toolbar)
         old.toolbar.setParent(None)
         super().replace(old, new)
+        self.bar.unfollow_row(old)
+        self.bar.follow_row(new)
 
 
 TIMEOUT_TOLERANCE_S = 1e-9  # a timeout typed back this close to its default is its default

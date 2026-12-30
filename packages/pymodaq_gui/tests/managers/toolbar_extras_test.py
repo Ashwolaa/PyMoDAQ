@@ -183,6 +183,19 @@ def test_an_elided_label_paints_a_shortened_text(qtbot):
         assert len({image.pixel(x, y) for x in range(image.width()) for y in range(image.height())}) > 1
 
 
+def test_an_elided_label_forgets_the_width_of_its_column(qtbot):
+    """Once lined up with a longer name, then styled again, a QLabel would ask for the width it had there"""
+    name, longer = ElidedLabel('short'), ElidedLabel('something much longer')
+    for label in (name, longer):
+        qtbot.addWidget(label)
+    alone = name.sizeHint().width()
+    line_up([{'name': name}, {'name': longer}])
+    assert name.width() == longer.sizeHint().width() > alone
+    name.setStyleSheet('color: red;')
+    line_up([{'name': name}])
+    assert name.width() == name.sizeHint().width() == alone
+
+
 def test_a_label_keeps_room_for_its_states(qtbot):
     label = ElidedLabel('Motion')
     qtbot.addWidget(label)
