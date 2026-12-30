@@ -9,15 +9,18 @@ Created the 05/09/2022
 from typing import List, Union
 import sys
 
-from qtpy import QtWidgets, QtCore
+from qtpy import QtWidgets, QtCore, QtGui
 from qtpy.QtWidgets import QVBoxLayout
 
 from pymodaq.control_modules.enums import ActionIconNames
+from pymodaq.control_modules.kind_icons import Kind, kind_icon
 from pymodaq.utils.daq_utils import ThreadCommand
 from pymodaq.control_modules.ui_utils import ControlModuleUI
 
 from pymodaq_gui.utils import DockArea, Dock
-from pymodaq_utils.config import ConfigError, GlobalConfig as Config
+from pymodaq_utils.config import GlobalConfig as Config
+from pymodaq_gui.managers.toolbar_extras import ToolbarExtras
+from pymodaq.control_modules.row_preferences import remember_acquisition_mode, remember_pins
 from pymodaq.control_modules.instruments import DET_TYPES
 from pymodaq_gui.plotting.data_viewers.viewer import ViewerFactory, ViewerDispatcher
 from pymodaq_gui.plotting.data_viewers import ViewersEnum
@@ -165,6 +168,7 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
 
     def setup_actions(self):
         # Common actions from ControlModuleUI
+        self._setup_source_button('selector')  # first: what the row is
         self._setup_name_widget(toolbar=self.toolbar)
         self.add_widget('status_led', self.status_led, toolbar=self.toolbar)
         self.add_widget('selector', self.selector.add_widget)
@@ -180,18 +184,23 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
                         icon_checked=ActionIconNames.GRAB_STOP,
                         icon_checked_color=ThemeColor.GREEN, auto_toolbar=False)
         self.acquisition_button = self.add_action_modes(('snap', 'grab'))
-        self._restore_acquisition_mode()
-        self.add_action('reset_live', 'ResetLive', ActionIconNames.RESET,
-                        "Reset The current live averaging",
-                        visible=False)
+        remember_acquisition_mode(self.acquisition_button, self.config, self.title)
+        self.toolbar.addSeparator()
         self.add_action('show_graphs', 'ShowGraphs', 'bid_landscape', 'Show/Hide the Graphs Area',
                         checkable=True, icon_checked='bid_landscape_disabled',
                         icon_color=ThemeColor.GREEN, icon_checked_color=ThemeColor.RED)
-        self._setup_saving_actions(extra_actions=[
+
+        # What is not always needed: on the toolbar or in its ⋯ menu, as the user prefers
+        self.extras = ToolbarExtras(self.toolbar)
+        self.add_action('reset_live', 'ResetLive', ActionIconNames.RESET,
+                        "Reset The current live averaging",
+                        visible=False, auto_toolbar=False)  # shown with live averaging only
+        self.extras.add_action('reset_live', self.get_action('reset_live'))
+        save_button = self._setup_saving_actions(extra_actions=[
             {'short_name': 'save_current', 'name': 'Save Current Data', 'icon_name': 'save_as',
              'tip': 'Save Current Data'}])
-        self.toolbar.addSeparator()
-        self.add_action_group(
+        self.extras.add_group('save', save_button, show_when_checked=True)
+        background_button = self.add_action_group(
             'background_subtract', 'Subtract Background', 'texture_minus', checkable=True,
             tip='If checked, apply background substraction',
             icon_checked_color=ThemeColor.GREEN,
@@ -199,30 +208,35 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
                 {'short_name': 'background_snap', 'name': 'Snap Background', 'icon_name': 'background_replace',
                  'tip': 'Take a snapshot a set it as background'},
             ])
+        self.extras.add_group('background', background_button, pinned=False, show_when_checked=True)
+        remember_pins(self.extras, self.config, self.title)
+        self._fit_toolbar()
+
+    MODULE_KIND = 'detector'
+
+    def _source_icon(self) -> QtGui.QIcon:
+        return kind_icon(Kind.from_dim(self.selector.selected_module.daq_type.name.replace('DAQ', '')[0]))
+
+    def _source_name(self) -> str:
+        return self.selector.add_widget.text()
+
+    def _source_menu(self) -> QtWidgets.QMenu:
+        return self.selector.add_menu
 
     @property
-    def _acquisition_mode_path(self) -> tuple[str, ...]:
-        """Where the user's configuration keeps the mode of the acquisition button: one entry per viewer title"""
-        return 'pymodaq', 'viewer', 'acquisition_mode', self.title
+    def alignment(self) -> dict[str, QtWidgets.QWidget]:
+        """Its widget in each column a compact dock lines up across its rows, by the name of the column: the same
+        ones as a device's row (``QuantityRow.alignment``)"""
+        def button(name: str) -> QtWidgets.QWidget:
+            return self.toolbar.widgetForAction(self.get_action(name))
 
-    def _restore_acquisition_mode(self) -> None:
-        """Set the acquisition button to the last mode picked for a viewer of this title, by default to the preferred
-        one (``default_acquisition`` in the configuration)"""
-        try:
-            self.acquisition_button.set_mode(self.config('pymodaq', 'viewer', 'default_acquisition')[0])
-        except (ConfigError, KeyError, TypeError, IndexError):  # the file was edited by hand
-            pass
-        try:
-            self.acquisition_button.set_mode(self.config(*self._acquisition_mode_path))
-        except (ConfigError, KeyError, TypeError):  # never picked, or the file was edited by hand
-            pass
-
-    def _save_acquisition_mode(self, mode: str) -> None:
-        self.config[self._acquisition_mode_path] = mode  # written to the user's file when the application quits
+        return {'name': self.get_action('name').widget, 'source': self.source_button,
+                'connect': button('ini_detector'), 'settings': button('show_settings'),
+                'acquire': self.acquisition_button, 'graph': button('show_graphs')}
 
     def connect_things(self):
         self._connect_common_actions()
-        self.acquisition_button.mode_changed.connect(self._save_acquisition_mode)
+        self.selector.module_changed.connect(self._show_source)
 
         self.connect_action('grab', self._grab)
         self.connect_action('grab', self.update_status_led, signal_name='toggled')

@@ -6,6 +6,7 @@ from qtpy import QtWidgets, QtCore
 import pytest
 from pytest import fixture, approx
 import qt_themes
+from pymodaq.utils.compact_dock_manager import LOCKABLE_ACTIONS
 from pymodaq.control_modules import daq_move as daqmv
 from pymodaq.control_modules.daq_move import DAQ_Move
 from pymodaq.control_modules.move_utility_classes import HW_SETTINGS_KEY as ACTUATOR_SETTINGS_KEY
@@ -277,3 +278,136 @@ class TestActuatorSelection:
             plugin_menu.actions()[0].trigger()
         assert blocker.args[0].attribute == 'PI'
         assert ui.actuator == 'PI'
+
+
+class TestToolbar:
+    """What each type of UI has on the toolbar, in the columns of the compact docks"""
+    COLUMNS = {'name', 'source', 'connect', 'settings', 'value', 'setpoint', 'slider', 'stop', 'acquire', 'graph',
+               'second_setpoint', 'relative_move'}
+
+    @fixture
+    def ui(self, ini_daq_move_ui):
+        ui = ini_daq_move_ui[0].ui
+        ui.set_module_look(True)
+        return ui
+
+    @staticmethod
+    def use(ui, ui_type):
+        ui.cleanup_ui()
+        ui.set_ui_type(ui_type)
+
+    @staticmethod
+    def buttons(widget):
+        return [button.defaultAction() for button in widget.findChildren(QtWidgets.QToolButton)]
+
+    def test_one_setpoint_the_others_are_extras(self, ui):
+        self.use(ui, 'Simple')
+        assert ui._setpoint_cell.isAncestorOf(ui.abs_value_sb)
+        assert self.buttons(ui._setpoint_cell) == [ui.get_action('move_abs_green')]
+        assert ui.extras.keys() == ['second_setpoint', 'relative_move', 'controls', 'save']
+        assert not ui.extras.is_pinned('relative_move')
+        self.use(ui, 'Binary')  # its two positions
+        assert self.buttons(ui._setpoint_cell) == [ui.get_action('move_abs_green'), ui.get_action('move_abs_red')]
+        assert ui.extras.keys() == ['controls', 'save']
+        self.use(ui, 'Relative')
+        assert ui._setpoint_cell.isAncestorOf(ui.rel_value_sb_bis)
+        assert self.buttons(ui._setpoint_cell) == [ui.get_action('move_rel_minus'), ui.get_action('move_rel_plus')]
+        assert ui.extras.keys() == ['controls', 'save', 'reset_value']
+        self.use(ui, 'Simple')  # its spinboxes are used again
+        ui.abs_value_sb.setValue(2.)
+        ui.abs_value_sb_2.setValue(3.)
+        assert (ui.abs_value_sb.value(), ui.abs_value_sb_2.value()) == (2., 3.)
+
+    @pytest.mark.parametrize('ui_type', ['Simple', 'Binary', 'Relative'])
+    def test_the_columns_are_the_same_for_all_types(self, ui, ui_type):
+        self.use(ui, ui_type)
+        assert set(ui.alignment) == self.COLUMNS
+        shown = ui.alignment['acquire'] is ui.acquisition_button
+        assert shown == (ui_type != 'Relative')  # blank otherwise
+        assert ui.get_action('get_value').isVisible() == ui.get_action('refresh_value').isVisible() == shown
+
+    def test_the_order_of_the_toolbar(self, ui):
+        """What the actuator is, what runs it, its value and all its setpoints, then the rest"""
+        self.use(ui, 'Simple')
+        places = [ui.toolbar.widgetForAction(action) for action in ui.toolbar.actions()]
+        columns = ('source', 'name', 'connect', 'settings', 'stop', 'acquire', 'value', 'setpoint', 'second_setpoint',
+                   'relative_move', 'graph')
+        order = [places.index(ui.alignment[column]) for column in columns]
+        assert order == sorted(order) and order[0] == 0
+        assert ui.alignment['second_setpoint'].isAncestorOf(ui.abs_value_sb_2)
+
+    def test_a_relative_move_is_sent_once_whichever_the_type(self, ui):
+        sent = []
+        for ui_type in ('Simple', 'Relative', 'Simple'):
+            self.use(ui, ui_type)
+        ui.rel_value_sb_bis.setValue(2.)
+        assert ui.rel_value_sb.value() == 2.  # the same increment in the controls
+        ui.actuator_init = True
+        ui.command_sig.connect(lambda command: sent.append(command.command))
+        ui.get_action('move_rel_minus').trigger()
+        assert sent == ['move_rel']
+        ui.rel_value_sb.setValue(4.)
+        assert ui.rel_value_sb_bis.value() == 4.
+
+    def test_snap_and_grab_are_one_button(self, ui):
+        sent = []
+        ui.command_sig.connect(lambda command: sent.append((command.command, command.attribute)))
+        ui.actuator_init = True
+        ui.acquisition_button.set_mode('snap')
+        ui.acquisition_button.click()
+        assert sent == [('get_value', None)]
+        ui.get_action('refresh_value').trigger()
+        ui.acquisition_button.click()  # stops what is running, whatever its mode
+        assert sent[1:] == [('loop_get_value', True), ('loop_get_value', False)]
+
+    def test_the_source_button_replaces_the_selector_in_a_dock(self, ui):
+        assert not ui.get_action('actuators_combo').action.isVisible() and ui._source_place.isVisible()
+        assert ui.source_button.toolTip().startswith(ui.actuator)
+        menu = ui.source_button.menu()
+        menu.aboutToShow.emit()
+        assert menu.actions()[0].text() == f'Actuator: {ui.actuator}' and menu.actions()[0].isEnabled()
+        ui.set_module_look(False)
+        assert ui.get_action('actuators_combo').action.isVisible() and not ui._source_place.isVisible()
+
+    ORDERS = {'Simple': ('move_abs_green', 'move_abs_red', 'move_rel_plus', 'move_rel_minus', 'abs_green', 'rel_move',
+                         'get_value'),
+              'Relative': ('move_rel_plus', 'move_rel_minus', 'rel_move', 'reset_value')}
+
+    @staticmethod
+    def enabled(ui, names):
+        """The different states of what the user clicks"""
+        actions = [ui.get_action(name) for name in names]
+        return {action.widget.isEnabled() if hasattr(action, 'widget') else action.isEnabled() for action in actions}
+
+    @pytest.mark.parametrize('ui_type', ['Simple', 'Relative'])
+    def test_a_closed_actuator_cannot_be_moved(self, ui, ui_type):
+        self.use(ui, ui_type)
+        assert self.enabled(ui, self.ORDERS[ui_type]) == {False}
+        ui.actuator_init = True
+        assert self.enabled(ui, self.ORDERS[ui_type]) == {True}
+        ui.actuator_init = False
+        assert self.enabled(ui, self.ORDERS[ui_type]) == {False}
+
+    def test_the_lock_of_its_dock_holds_whatever_happens(self, ui):
+        self.use(ui, 'Simple')
+        orders = self.ORDERS['Simple']
+        ui.lock_in_dock(True, LOCKABLE_ACTIONS)
+        ui.lock_in_dock(False)
+        assert self.enabled(ui, orders) == {False}  # still closed
+        ui.lock_in_dock(True, LOCKABLE_ACTIONS)
+        ui.actuator_init = True
+        assert self.enabled(ui, orders) == {False} and ui.get_action('stop').isEnabled()
+        ui.lock_user_actions(True)  # a scan, meanwhile
+        ui.lock_user_actions(False)
+        assert self.enabled(ui, orders) == {False}
+        ui.lock_user_actions(True)
+        ui.lock_in_dock(False)
+        assert self.enabled(ui, orders) == {False}  # the scan is not finished
+        ui.lock_user_actions(False)
+        assert self.enabled(ui, orders) == {True}
+
+    def test_the_lock_of_its_dock_leaves_stop(self, ui):
+        ui.lock_panel(True)
+        assert not ui.move_abs_pb.isEnabledTo(ui.control_widget) and ui.stop_pb.isEnabledTo(ui.control_widget)
+        ui.lock_panel(False)
+        assert ui.move_abs_pb.isEnabledTo(ui.control_widget)

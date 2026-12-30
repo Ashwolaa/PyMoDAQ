@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from pymodaq.control_modules.kind_icons import Kind, kind_icon
 from pymodaq.control_modules.devices.capabilities import control, measurement
 from pymodaq.control_modules.devices.device_registry import DeviceKey, DeviceRegistry
 from pymodaq.control_modules.devices.gui import InstrumentBar, QuantityRow, QuantityViewer
@@ -33,6 +34,13 @@ class Sensor(Device):
         return _Reading(names)
 
     def write(self, name, value):
+        pass
+
+
+class Mover(Sensor):
+    position = control(lo=0, hi=10, stop='halt')
+
+    def halt(self):
         pass
 
 
@@ -216,24 +224,77 @@ class TestQuantityRow:
         gain.set_locked(False)
         assert gain.value_widgets['gain'].isEnabled()
 
+    def test_the_lock_never_prevents_from_stopping(self, registry):
+        ctrl = registry.attach(DeviceKey(hardware_class=Mover, controller_id=4), Mover)
+        ctrl.thread.ini_hardware()
+        position = make_row(ctrl, 'position')
+        position.set_locked(True)
+        assert not position.value_widgets['position'].isEnabled()
+        assert position.get_action('position_stop').isEnabled()
+
     def test_its_actions_for_the_dock_s_actions_on_all_rows(self, ctrl, qtbot):
         temperature = make_row(ctrl, 'temperature')
         assert temperature.collective_action('snap') is temperature.get_action('temperature_read')
         assert temperature.collective_action('show_graphs') is temperature.get_action('temperature_show_graph')
         assert temperature.collective_action('move_abs') is None
 
+    def test_read_and_grab_share_one_button(self, ctrl, qtbot):
+        temperature = make_row(ctrl, 'temperature')
+        button = temperature.acquisition_button
+        button.set_mode('snap')
+        temperature.get_action('temperature_grab').trigger()
+        assert button.defaultAction() is temperature.get_action('temperature_grab')  # what is running
+        button.click()
+        assert not temperature.grabbing
+        assert button.defaultAction() is temperature.get_action('temperature_read')
+
+    def test_the_icon_tells_reading_from_setting_and_the_kind(self, qtbot):
+        def pixels(*args, **kwargs):
+            image = kind_icon(*args, **kwargs).pixmap(20, 20).toImage()
+            return tuple(image.pixel(x, y) for x in range(image.width()) for y in range(image.height()))
+
+        icons = {(kind, is_control): pixels(kind, is_control) for kind in Kind for is_control in (False, True)}
+        assert len(set(icons.values())) == len(icons)  # all different
+        assert pixels(Kind.NUMBER, icon='home') not in icons.values()  # a plugin's own drawing
+
+    def test_every_row_has_the_same_columns(self, ctrl):
+        """The ones it does not use are blank"""
+        temperature, gain = (QuantityRow(ctrl, ctrl.quantity(name), source=name) for name in ('temperature', 'gain'))
+        columns = {'name', 'source', 'connect', 'settings', 'stop', 'acquire', 'value', 'setpoint', 'slider', 'graph'}
+        assert set(temperature.alignment) == columns
+        assert set(gain.alignment) == columns | {'second_setpoint', 'relative_move'}  # as a DAQ_Move
+        temperature.set_module_look(True)  # as a detector's row, which shows no value
+        assert set(temperature.alignment) == columns - {'stop', 'value', 'setpoint', 'slider'}
+        assert gain.acquisition_button is None and gain.alignment['acquire'].sizeHint().width() == 0
+
+    def test_among_modules_a_measurement_shows_its_value_in_a_tooltip(self, ctrl, qtbot):
+        temperature = QuantityRow(ctrl, ctrl.quantity('temperature'), source='sensor / temperature')
+        temperature.set_module_look(True)
+        assert not temperature.get_action('temperature_display').action.isVisible()
+        temperature.get_action('temperature_read').trigger()
+        graph = temperature.get_action('temperature_show_graph')
+        qtbot.waitUntil(lambda: 'Last value: 2.5 K' in graph.toolTip(), timeout=2000)
+        temperature.set_module_look(False)
+        assert temperature.get_action('temperature_display').action.isVisible()
+
     def test_its_source_button_works_while_the_device_is_closed(self, registry, qtbot):
-        """Shown among legacy modules only; it leads to where the row comes from, so it is never disabled"""
+        """It leads to where the row comes from, so it is never disabled"""
         ctrl = registry.attach(DeviceKey(hardware_class=Sensor, controller_id=3), Sensor)
         row = QuantityRow(ctrl, ctrl.quantity('gain'), source='sensor / gain')
-        assert not row.get_action('gain_source').action.isVisible()  # its compact look: among its device's rows
-        row.set_module_look(True)
-        assert row.get_action('gain_source').action.isVisible() and row.source_button.text() == 'sensor / gain'
+        for among_modules in (False, True):
+            row.set_module_look(among_modules)
+            assert row.get_action('gain_source').action.isVisible() and row.source_button.text() == 'sensor / gain'
         assert row.source_button.isEnabled() and row.caption_label.isEnabled()
         clicked = []
         row.source_clicked.connect(lambda: clicked.append(True))
         row.source_button.click()
         assert clicked == [True]
+
+    def test_without_a_source_its_kind_is_an_icon_only(self, ctrl):
+        row = make_row(ctrl, 'gain')
+        assert row.source_button is None
+        assert row.alignment['source'] is row.get_action('gain_kind').widget
+        assert not row.alignment['source'].pixmap().isNull()
 
     def test_it_shows_a_reading_someone_else_made(self, ctrl, qtbot):
         """Not only its own Read and Grab: another window's read, an extension's step"""

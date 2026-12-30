@@ -10,9 +10,9 @@ Choosing another lets go of the device shown and builds the new one in its place
 opens the window with no device.
 
 Layout: a :class:`~pymodaq_gui.utils.DockArea`, its docks moved, stacked and resized as in the Dashboard.
-The device's dock holds its instrument bar (Ini., Settings, Snap all, Grab all, status) over one row per
-quantity (a :class:`~pymodaq.control_modules.devices.gui.device_rows.DeviceRows`, the Dashboard's own). A
-row's Show Graph opens a view in a dock of its own beside it. The device's Settings and a row's own settings
+The device's dock holds its instrument bar (Ini., Settings, Snap all and Grab all as one button, status) over one
+row per quantity (a :class:`~pymodaq.control_modules.devices.gui.device_rows.DeviceRows`, the Dashboard's own),
+made to fit its width as in a compact dock. A row's Show Graph opens a view in a dock of its own beside it. The device's Settings and a row's own settings
 (its gear: bounds, epsilon, timeout, wait time) open in a Settings dock, or floating (config
 ``settings_as_popup``), as a control module's settings do.
 
@@ -269,7 +269,7 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
             # no Qt parent: the window holds it (self._rows) and deletes it when it lets go of the device; a row
             # parented to the window and deleted before it crashed PySide6 (its wrapper freed twice)
             row = QuantityRow(self.controller, quantity, merged_into.get(quantity.name, []),
-                              grab_period_ms=self._grab_period_ms)
+                              grab_period_ms=self._grab_period_ms, key=f'{self.title}/{quantity.name}')
             row.message.connect(self.instrument.show_message)
             row.show_graph_toggled.connect(self._show_view)
             row.settings_toggled.connect(lambda shown, name=quantity.name: self._show_quantity_settings(name, shown))
@@ -280,9 +280,6 @@ class DeviceWindow(QtWidgets.QMainWindow, ActionManager):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.rows_block.widget)
         layout.addStretch()
-        # a whole row fits without its toolbar's overflow arrow
-        content.setMinimumWidth(max([row.toolbar.sizeHint().width() for row in self._rows.values()] +
-                                    [self.instrument.toolbar.sizeHint().width()]))
         self._set_content(content)
 
     def _build_settings(self) -> None:

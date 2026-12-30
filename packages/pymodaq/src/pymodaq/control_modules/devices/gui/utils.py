@@ -2,8 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
-from qtpy import QtWidgets
-from qtpy.QtGui import QColor, QFontMetrics
+from qtpy.QtGui import QColor, QIcon
 
 from pymodaq_data.data import DataDim
 
@@ -12,8 +11,7 @@ from pymodaq_gui.utils.status_palette import Status, StatusPalette
 from pymodaq_gui.utils.styling import ThemeColor, create_color
 
 from pymodaq.control_modules.devices.capabilities import Access, Quantity, toolbar_widgets
-
-__all__ = ['caption_width']
+from pymodaq.control_modules.kind_icons import Kind, kind_icon
 
 INSTRUMENT_TOOLBAR = 'instrument'
 
@@ -42,16 +40,6 @@ def _led_states() -> list[tuple[str, str]]:
 def _caption(quantity: Quantity) -> str:
     """The text shown for a channel: its label (see :attr:`Quantity.label`), in capitals."""
     return quantity.label.upper()
-
-
-def caption_width(captions) -> int:
-    """The width of a row's name slot fitting every caption in *captions*, as the rows show them (bold)"""
-    bold = QtWidgets.QLabel().font()
-    bold.setBold(True)
-    metrics = QFontMetrics(bold)
-    # + CAPTION_LETTER_SPACING per character: the style sheet spaces the letters, the metrics do not know it
-    return max((metrics.horizontalAdvance(text) + CAPTION_LETTER_SPACING * len(text) for text in captions),
-               default=0) + 16
 
 
 def _range_of(quantity: Quantity) -> tuple[float, float]:
@@ -105,6 +93,13 @@ def _row_widgets(quantity: Quantity, quantities: dict[str, Quantity]) -> list[st
     if channel != quantity.name:
         widgets += [w for w in toolbar_widgets(quantities[channel]) if w not in widgets]
     return widgets
+
+
+def _kind_icon(quantity: Quantity) -> QIcon:
+    """The icon standing for *quantity*: whether it is read or set, and its own drawing when declared, else its
+    kind's"""
+    kind = Kind.STATE if quantity.values else Kind.from_dim(quantity.dim.name.replace('Data', '')[0])
+    return kind_icon(kind, is_control=quantity.access is Access.CONTROL, icon=quantity.icon)
 
 
 def _access_color(quantity: Quantity) -> str:

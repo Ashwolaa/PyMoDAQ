@@ -194,6 +194,57 @@ def memory_config(monkeypatch):
     return memory
 
 
+def test_the_source_button_replaces_the_selector_in_a_dock(ini_daq_viewer_ui, qtbot):
+    daq_viewer, _ = ini_daq_viewer_ui
+    assert daq_viewer.get_action('selector').action.isVisible() and not daq_viewer._source_place.isVisible()
+    daq_viewer.set_module_look(True)
+    assert not daq_viewer.get_action('selector').action.isVisible() and daq_viewer._source_place.isVisible()
+    daq_viewer.detector = SelectedModule(DAQTypesEnum.DAQ2D, 'Mock')
+    assert daq_viewer.source_button.toolTip().startswith('DAQ2D/Mock')
+
+    menu = daq_viewer.source_button.menu()
+    menu.aboutToShow.emit()
+    assert menu.actions()[0].isEnabled()
+    daq_viewer.detector_init = True
+    menu.aboutToShow.emit()
+    assert not menu.actions()[0].isEnabled()  # the detector is not changed while initialized
+    assert daq_viewer.source_button.isEnabled()
+
+
+def test_its_toolbar_fits_its_width_on_its_own_only(ini_daq_viewer_ui, qtbot):
+    """In a dock, the dock fits it with its other rows"""
+    daq_viewer, _ = ini_daq_viewer_ui
+    toolbar, extras = daq_viewer.toolbar, daq_viewer.extras
+    window = QtWidgets.QMainWindow()
+    qtbot.addWidget(window)
+    window.addToolBar(toolbar)  # as SharedUI does; a floating one is as wide as it needs
+    extras.set_pinned('save', True)
+
+    def fit(width):
+        toolbar.width = lambda: width  # what the layout would give it
+        daq_viewer._fitter.fit()
+
+    fit(5000)
+    assert extras.is_shown('save')
+    fit(10)
+    assert not extras.is_shown('save') and extras.is_pinned('save')
+    fit(5000)
+    assert extras.is_shown('save')
+    daq_viewer.set_module_look(True)
+    fit(10)
+    assert extras.is_shown('save')
+    window.removeToolBar(toolbar)
+    toolbar.setParent(None)  # not deleted with the window: the settings of the module, closed after it, use its actions
+
+
+def test_background_subtraction_shows_on_the_toolbar_while_on(ini_daq_viewer_ui):
+    daq_viewer, _ = ini_daq_viewer_ui
+    daq_viewer.extras.restore_pins({})  # whatever the user pinned
+    assert daq_viewer.extras.is_shown('save') and not daq_viewer.extras.is_shown('background')
+    daq_viewer.get_action('background_subtract').setChecked(True)
+    assert daq_viewer.extras.is_shown('background')
+
+
 def test_acquisition_button_stops_a_grab_started_by_code(memory_config, ini_daq_viewer_ui, qtbot):
     """Grabbing disables snap: the button they share must still stop the grab, then offer snap again"""
     daq_viewer, _ = ini_daq_viewer_ui

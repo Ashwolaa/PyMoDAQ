@@ -396,8 +396,9 @@ class ActionModeButton(ToolButtonIcon):
             action.toggled.connect(self._refresh)
             action.visibleChanged.connect(self._refresh)
         menu.picked.connect(self._on_picked)
-        self.setMenu(menu)
-        self.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        if len(self._modes) > 1:  # nothing to choose otherwise: no arrow
+            self.setMenu(menu)
+            self.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         self._refresh()
 
     @property
