@@ -168,9 +168,9 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
 
     def setup_actions(self):
         # Common actions from ControlModuleUI
+        self._setup_source_button('selector')  # first: what the row is
         self._setup_name_widget(toolbar=self.toolbar)
         self.add_widget('status_led', self.status_led, toolbar=self.toolbar)
-        self._setup_source_button('selector')
         self.add_widget('selector', self.selector.add_widget)
         self._setup_init_action(action_name='ini_detector', display_name='Ini. Detector',
                                 tip='Connect to selected detector')
@@ -185,10 +185,10 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
                         icon_checked_color=ThemeColor.GREEN, auto_toolbar=False)
         self.acquisition_button = self.add_action_modes(('snap', 'grab'))
         remember_acquisition_mode(self.acquisition_button, self.config, self.title)
+        self.toolbar.addSeparator()
         self.add_action('show_graphs', 'ShowGraphs', 'bid_landscape', 'Show/Hide the Graphs Area',
                         checkable=True, icon_checked='bid_landscape_disabled',
                         icon_color=ThemeColor.GREEN, icon_checked_color=ThemeColor.RED)
-        self.toolbar.addSeparator()
 
         # What is not always needed: on the toolbar or in its ⋯ menu, as the user prefers
         self.extras = ToolbarExtras(self.toolbar)
@@ -210,6 +210,7 @@ class DAQ_Viewer_UI(ControlModuleUI, ViewerDispatcher):
             ])
         self.extras.add_group('background', background_button, pinned=False, show_when_checked=True)
         remember_pins(self.extras, self.config, self.title)
+        self._fit_toolbar()
 
     MODULE_KIND = 'detector'
 

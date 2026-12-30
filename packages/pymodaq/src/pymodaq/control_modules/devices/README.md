@@ -642,19 +642,21 @@ only, so that another host - the Dashboard - can place the same pieces its own w
   to show (`alignment`, `BlankCell`, `line_up`), then its `extras` (see section 11). What is the host's to decide goes out as signals: `message` (a
   status-line text) and `show_graph_toggled(channel, shown)` (the host places the view).
 - `QuantityViewer`: a `Viewer0D`/`1D`/`2D` subscribed to one quantity (see Views below).
-- `InstrumentBar`: the device's name, **Ini.**, **Settings**, **Snap all**, **Grab all** and status line as a
-  toolbar, plus its settings tree. **Ini.** opens/closes the device through its `Controller`; `settings_toggled` leaves showing the tree to the host; `show_message` is
-  how rows write to the status line. **Snap all** and **Grab all** stay hidden until the host gives the rows they
-  act on (`set_collective_rows`); they trigger each row's own Snap/Read and Grab, as a compact dock's do.
-- `device_rows.py`, what both hosts (`DeviceWindow`, the Dashboard's `DeviceHost`) share: `AlignedRows` (rows
-  lined up, a column none of them fills dropped), `DeviceRows` (a device's rows under its `InstrumentBar`, whose
-  Snap all / Grab all act on them) and `QuantitySettings` (a row's own settings, its gear: bounds, epsilon, timeout,
-  wait time while grabbed). The gear shows the controller's values and sends each edit once, cleaned, as
-  `edited(entry, value)` (a default typed back is None, Min above Max is not sent); it applies nothing itself.
-  `quantity_settings.apply_quantity_settings(controller, name, values)` puts timeout, epsilon and bounds on the
-  controller, with no widget: the standalone window calls it on each edit, the Dashboard saves the edit in its model
-  first and applies what the model holds (also at load, before any gear is shown). Wait time is one reader's poll
-  period, not the controller's: each host gives it to its row. Leaving a host resets nothing: the controller is
+- `InstrumentBar`: the device's name, **Ini.**, **Settings**, **Snap all** and **Grab all** (one button) and status
+  line as a toolbar, plus its settings tree. **Ini.** opens/closes the device through its `Controller`;
+  `settings_toggled` leaves showing the tree to the host; `show_message` is how rows write to the status line. **Snap
+  all** and **Grab all** stay hidden until the host gives the rows they act on (`set_collective_rows`); they trigger
+  each row's own Snap/Read and Grab, as a compact dock's do. Grab all is checked while one of the rows given to
+  `follow_row` grabs.
+- `device_rows.py`, what both hosts (`DeviceWindow`, the Dashboard's `DeviceHost`) share: `AlignedRows` (rows shown
+  together, a column none of them fills dropped), `DeviceRows` (a device's rows under its `InstrumentBar`, whose Snap
+  all / Grab all act on them, lined up and fitting its width) and `QuantitySettings` (a row's own settings, its gear:
+  bounds, epsilon, timeout, wait time while grabbed). The gear shows the controller's values and sends each edit once,
+  cleaned, as `edited(entry, value)` (a default typed back is None, Min above Max is not sent); it applies nothing
+  itself. `quantity_settings.apply_quantity_settings(controller, name, values)` puts timeout, epsilon and bounds on
+  the controller, with no widget: the standalone window calls it on each edit, the Dashboard saves the edit in its
+  model first and applies what the model holds (also at load, before any gear is shown). Wait time is one reader's
+  poll period, not the controller's: each host gives it to its row. Leaving a host resets nothing: the controller is
   shared, and whoever attaches it next applies their own.
 
 `DeviceWindow` lays a device out as the Dashboard shows it in its own dock: a `DockArea` holding the device's dock (a
@@ -674,11 +676,11 @@ Dashboard's device docks have no selector: devices are chosen in the experiment.
 ```
 +------------------------------------------------------------+------------+----------+
 | device dock                                                | view docks | Settings |
-| [device v] [Ini.] [Settings] [Snap all] [Grab all]  status | (one per   | (shown   |
-| SPECTRUM    o [tune] display   [Grab v] [Show Graph]       |  Show      |  on      |
-| TEMPERATURE o [tune] display   [Grab v] [Show Graph]       |  Graph)    |  demand) |
-| EXPOSURE    o [tune]           [spinbox]                   |            |          |
-| TRIGGER     o [tune]           [selector]                  |            |          |
+| [device v] [Ini.] [Settings] [Grab all v]           status | (one per   | (shown   |
+| ~ SPECTRUM    o [tune] [Grab v] display   [Show Graph]     |  Show      |  on      |
+| ~ TEMPERATURE o [tune] [Grab v] display   [Show Graph]     |  Graph)    |  demand) |
+| ~ EXPOSURE    o [tune]           [spinbox]                 |            |          |
+| ~ TRIGGER     o [tune]           [selector]                |            |          |
 +------------------------------------------------------------+------------+----------+
 ```
 
@@ -686,30 +688,37 @@ All docks of a `pymodaq_gui` `DockArea`: moved, stacked and resized as in the Da
 
 - **Instrument bar** (heads the device dock): the device's name, **Ini.** (checkable - cable icon, red when
   closed, green when open; uncheck to close), **Settings** (shows/hides the plugin settings), **Snap all** (each
-  row read once), **Grab all** (each row grabbed; unchecked: all stopped), and the status text, right-aligned.
-- **Rows** (under it): one `QuantityRow` toolbar per row - name, status LED, its own settings (the `tune` icon,
-  not the device's gear: a control's bounds, wait time while grabbed, timeout, and for a control with a readback
-  its epsilon, in the control's units), a display (for a measurement or a control's own
-  readback: a single value; an array or a reading of several channels shows nothing, as a DAQ_Viewer's toolbar,
-  its shape in the tooltip), a value widget (spinbox/selector/toggle, picked by `representations.py` from the quantity's
-  access/domain), Stop (any `interrupts=True` action), **Read**/**Snap** and **Grab** as one button (a click repeats
-  the last one picked in its dropdown, and stops a running grab), and **Show Graph** if it has one. Then come its
-  extras, the other declared actions and the merged controls: each has a button on the row while it is pinned, and an
-  entry in the `⋯` menu, where the user pins and unpins it (`Action.pinned` is the default). In the Dashboard the
-  mode of the button and the pins are kept in the user's configuration, per row. Built once, from the **class-level**
-  declared `Capabilities` (`_build_channels`, in `__init__`; `Capabilities.rows()` decides which quantities get a
-  row) - before the device is even opened, and disabled (each row's own actions, but its name, LED and settings)
-  until it actually connects, so a click can never silently reach a device thread that's not running yet.
+  row read once) and **Grab all** (each row grabbed) as one button, which stops them all as soon as one is grabbing, and
+  the status text, right-aligned.
+- **Rows** (under it): one `QuantityRow` toolbar per row - the icon of its kind, name, status LED, its own settings
+  (the `tune` icon, not the device's gear: a control's bounds, wait time while grabbed, timeout, and for a control
+  with a readback its epsilon, in the control's units), Stop (any `interrupts=True` action), **Read**/**Snap** and
+  **Grab** as one button (a click repeats the last one picked in its dropdown, and stops a running grab), a display
+  (for a measurement or a control's own readback: a single value; an array or a reading of several channels shows
+  nothing, as a DAQ_Viewer's toolbar, its shape in the tooltip), a value widget (spinbox/selector/toggle, picked by
+  `representations.py` from the quantity's access/domain), and **Show Graph** if it has one. What is needed most while
+  running comes first, before anything whose width varies: Stop and Grab are at the same place on every row. Then come
+  its extras, the other declared actions and the merged controls: each has a button on the row while it is pinned, and
+  an entry in the `⋯` menu, where the user pins and unpins it (`Action.pinned` is the default). The mode of the button
+  and the pins are kept in the user's configuration, per row (`<device title>/<quantity>`; the title is the class name
+  in a `DeviceWindow`). Built once, from the **class-level** declared `Capabilities` (`_build_channels`, in
+  `__init__`; `Capabilities.rows()` decides which quantities get a row) - before the device is even opened, and
+  disabled (each row's own actions, but its name, LED and settings) until it actually connects, so a click can never
+  silently reach a device thread that's not running yet.
 - **Among legacy modules** (the Dashboard's Detectors and Actuators docks, `set_module_look`): a row is named as a
-  module is, and has a **source** button, whose menu switches the row to another quantity, opens or closes the device
-  and removes the row. Its icon (`kind_icons.py`) is a screen for a measurement, a slider for a control, with a
-  drawing of its kind (a number, a curve, an image, a state) or the one the quantity declares (`icon=`). The
-  button is the icon only, its device and quantity in the tooltip. A measurement has no display there: a discrete one shows its last
-  value after its name, the last value of a scalar is in the tooltip of Show Graph. In a dock too narrow, the names are
-  shortened first (down to `[compact_dock] name_min_chars`), then the pinned extras go in the `⋯` menu, then the values
-  get narrower; the dock is never narrower than what is left, so Stop stays visible. Its columns are those of a legacy
-  module's row (`alignment`, on both), blank where a row has nothing. The dock's lock disables what acts on the device,
-  except Stop.
+  module is. **In the Dashboard**, there or in the device's own dock, the icon a row starts with is its **source**
+  button, whose menu switches the row to another quantity, opens or closes the device and removes the row. The icon
+  (`kind_icons.py`) is a screen for a measurement, a slider for a control, with a drawing of its kind (a number, a
+  curve, an image, a state) or the one the quantity declares (`icon=`). The button is the icon only, its device and
+  quantity in the tooltip. Among legacy modules, a measurement has no display: a discrete one shows its last value after its name, the
+  last value of a scalar is in the tooltip of Show Graph. Its columns are those of a legacy module's row (`alignment`,
+  on both), blank where a row has nothing. The dock's lock disables what acts on the device, except Stop.
+- **Too narrow** (`control_modules/row_fitting.py`, for the compact docks, a device's rows in its own dock or in a
+  `DeviceWindow`, and the toolbar of a DAQ_Move or DAQ_Viewer on its own): the names are shortened first (down to
+  `[compact_dock] name_min_chars`), then the pinned extras go in the `⋯` menu (last, the ones a DAQ_Move has next to
+  its setpoint, in columns of their own: relative move, second setpoint), then the values get narrower. Rows are never
+  given less than what is left, so Stop stays visible; a module's own toolbar can be, its end is then behind Qt's
+  arrow.
 - **Settings**: the device's settings and each row's own, each a panel in the Settings dock or floating (config
   `settings_as_popup`), as a control module's settings are. A row's timeout set here goes back to its default when
   the window is released (the controller may be shared).

@@ -77,9 +77,29 @@ def test_the_last_extras_are_folded_first(qtbot):
     manager, extras = make_extras(qtbot)
     extras.set_pinned('b', True)
     extras.fold(1)
-    assert on_toolbar(extras) == ['a'] and extras.folded_width() > 0 and extras.is_pinned('b')
+    assert on_toolbar(extras) == ['a'] and extras.wants_room('b') and extras.is_pinned('b')
     extras.fold(0)
-    assert on_toolbar(extras) == ['a', 'b'] and extras.folded_width() == 0
+    assert on_toolbar(extras) == ['a', 'b']
+
+
+def test_an_extra_with_a_cell_stays_there(qtbot):
+    """Among the fixed part, next to what it belongs with; it is folded only when asked for"""
+    _, extras = make_extras(qtbot)
+    cell = QtWidgets.QWidget()
+    QtWidgets.QHBoxLayout(cell).setContentsMargins(0, 0, 0, 0)
+    extras.toolbar.insertWidget(extras.toolbar.actions()[0], cell)
+    spinbox = QtWidgets.QSpinBox()
+    extras.add_widget('value', spinbox, 'A value', cell=cell)
+    assert extras.keys()[0] == 'value' and 'value' not in extras.output_keys()
+    assert cell.isAncestorOf(spinbox) and cell.sizeHint().width() > 0
+    extras.fold(10000)
+    assert extras.is_shown('value') and on_toolbar(extras) == []
+    extras.fold(0, also=['value'])
+    assert not extras.is_shown('value') and cell.sizeHint().width() == 0 and on_toolbar(extras) == ['a']
+    extras.fold(0)
+    assert extras.is_shown('value')
+    assert extras.remove('value') is spinbox and spinbox.parent() is None
+    assert cell.sizeHint().width() == 0
 
 
 def test_a_widget_is_lent_to_the_menu_while_it_is_not_on_the_toolbar(qtbot):
@@ -161,6 +181,19 @@ def test_an_elided_label_paints_a_shortened_text(qtbot):
         assert label.is_elided() and label.text() == 'a rather long name'
         image = label.grab().toImage()
         assert len({image.pixel(x, y) for x in range(image.width()) for y in range(image.height())}) > 1
+
+
+def test_an_elided_label_forgets_the_width_of_its_column(qtbot):
+    """Once lined up with a longer name, then styled again, a QLabel would ask for the width it had there"""
+    name, longer = ElidedLabel('short'), ElidedLabel('something much longer')
+    for label in (name, longer):
+        qtbot.addWidget(label)
+    alone = name.sizeHint().width()
+    line_up([{'name': name}, {'name': longer}])
+    assert name.width() == longer.sizeHint().width() > alone
+    name.setStyleSheet('color: red;')
+    line_up([{'name': name}])
+    assert name.width() == name.sizeHint().width() == alone
 
 
 def test_a_label_keeps_room_for_its_states(qtbot):

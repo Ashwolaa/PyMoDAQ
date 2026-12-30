@@ -226,6 +226,27 @@ def test_a_part_of_a_row_is_hidden_from_its_toolbar(host, registry, qtbot):
     assert shown(host.device('stage').rows['x'], 'enable_merged') == [False]
 
 
+def test_grab_all_follows_a_row_whose_readback_is_hidden_then_shown(registry, qtbot):
+    area, model, common = DockArea(), InstrumentsModel(), FakeCommonDocks()
+    qtbot.addWidget(area)
+    host = DeviceHost(model, common, area)
+    controller = registry.attach(DeviceKey(hardware_class=Stage, controller_id=3), Stage)
+    controller.thread.ini_hardware()
+    stage = DeviceInstrument(controller, 'stage')
+    model.add(stage, in_use={'x', 'power'}, hidden_parts={'x_readback'})
+    model.set_device_placement(stage, Placement.DEVICE)
+    device = host.device('stage')
+    grab_all, grab = device.rows_block.bar.get_action('grab_all'), device.rows['x'].get_action('x_readback_grab')
+    model.set_part_shown('stage/x_readback', True)
+    grab.trigger()
+    assert grab_all.isChecked()
+    model.set_part_shown('stage/x_readback', False)
+    assert not grab.isChecked() and not grab_all.isChecked()
+    model.set_in_use('stage/x', False)
+    assert 'x' not in device.rows
+    model.remove(stage)
+
+
 def test_a_move_settles_on_a_readback_that_is_hidden(host, qtbot):
     host, model, common, area = host
     model.set_part_shown('stage/x_readback', False)
@@ -244,16 +265,16 @@ def test_a_switched_row_keeps_its_place_among_others(host, registry):
     assert rows[1] is before[1] and rows[0] is host.device('stage').rows['gain'].toolbar
 
 
-def test_a_common_row_s_source_button_names_its_key(host):
+def test_a_row_s_source_button_names_its_key(host):
     host, model, common, area = host
     keys = []
     host.source_clicked.connect(keys.append)
     row = host.device('stage').rows['x']
-    assert row.get_action('x_source').action.isVisible()  # among legacy modules
-    row.source_button.click()
-    assert keys == ['stage/x']
-    model.set_placement('stage/x', Placement.DEVICE)
-    assert not row.get_action('x_source').action.isVisible()  # under its device's header: no source to show
+    for placement in (Placement.COMMON, Placement.DEVICE):  # among legacy modules, or under its device's header
+        model.set_placement('stage/x', placement)
+        assert row.get_action('x_source').action.isVisible()
+        row.source_button.click()
+    assert keys == ['stage/x', 'stage/x']
 
 
 def test_a_row_s_gear_shows_its_quantity_s_settings_and_its_wait_time_drives_its_grab(host, qtbot):

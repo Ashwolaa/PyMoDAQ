@@ -39,6 +39,11 @@ config = Config()
 RELATIVE_SHORTCUTS = ("Ctrl+E", "Ctrl+Shift+E")  # move by plus, by minus the increment
 
 
+# what orders something to the actuator, disabled while it is closed
+MOVE_ACTIONS = ('move_abs_green', 'move_abs_red', 'move_rel_plus', 'move_rel_minus', 'abs_green', 'abs_red', 'rel_move',
+                'reset_value', 'get_value')
+
+
 class DAQMoveUI(ControlModuleUI):
     """DAQ_Move user interface.
 
@@ -270,24 +275,18 @@ class DAQMoveUI(ControlModuleUI):
     def setup_actions(self, toolbar: QtWidgets.QToolBar = None):
         if toolbar is None:
             toolbar = self.toolbar
+        self._setup_source_button('actuators_combo', toolbar=toolbar)  # first: what the row is
         self._setup_name_widget(toolbar=toolbar)
         self.add_widget('status_led', self.status_led, toolbar=toolbar)
-        self._setup_source_button('actuators_combo', toolbar=toolbar)
         self.add_widget('actuators_combo', self.actuator_selector, toolbar=toolbar)
         self._setup_init_action(toolbar=toolbar, action_name='ini_actuator',
                                 display_name='Ini. Actuator', tip='Connect to selected actuator')
         self._setup_settings_action(toolbar=toolbar)
+        # Then, from the most to the least needed while the actuator is used, in the same order as a device's row. What
+        # sets it running and stops it comes before anything whose width varies: always at the same place
         toolbar.addSeparator()
-        self.add_widget('current', self.current_value_sb, toolbar=toolbar)
-
-        # what sets the actuator, one thing for all types of UI (see set_ui_type): the others are among the extras
-        self._setpoint_cell = self._in_a_row()
-        toolbar.addWidget(self._setpoint_cell)
-        # the columns only others use, or not used by all types of UI
-        self._blanks = {'slider': self._add_blank(toolbar)}
         self.add_action('stop', 'Stop', 'stop_circle', "Stop Motion",
                         toolbar=toolbar, icon_color=ThemeColor.RED)
-        toolbar.addSeparator()
         self.add_action('get_value', 'Snap', ActionIconNames.SNAP, "Read the value once", auto_toolbar=False)
         self.add_action('refresh_value', 'Grab', ActionIconNames.GRAB,
                         "Refresh Value Continuously", checkable=True,
@@ -296,13 +295,23 @@ class DAQMoveUI(ControlModuleUI):
         self.acquisition_button = self.add_action_modes({'snap': 'get_value', 'grab': 'refresh_value'},
                                                         toolbar=toolbar)
         remember_acquisition_mode(self.acquisition_button, self.config, self.title)
-        self._blanks['acquire'] = self._add_blank(toolbar)
+        self._blanks = {'acquire': self._add_blank(toolbar)}  # the columns not used by all types of UI, or never
+        toolbar.addSeparator()
+        self.add_widget('current', self.current_value_sb, toolbar=toolbar)
+        # what sets the actuator, one thing for all types of UI (see set_ui_type)
+        self._setpoint_cell = self._in_a_row()
+        toolbar.addWidget(self._setpoint_cell)
+        self._blanks['slider'] = self._add_blank(toolbar)
+        # and next to it the other things setting it, if there are: extras having their own column
+        self._cells = {'second_setpoint': self._in_a_row(), 'relative_move': self._in_a_row()}
+        for cell in self._cells.values():
+            toolbar.addWidget(cell)
+        toolbar.addSeparator()
         self.add_action('show_graph', 'Show Graph', 'bid_landscape', 'Show/Hide the Graph Widget',
                         checkable=True, checked=True, icon_checked='bid_landscape_disabled',
                         icon_color=ThemeColor.GREEN, icon_checked_color=ThemeColor.RED,
                         toolbar=toolbar)
         self._blanks['graph'] = self._add_blank(toolbar)
-        toolbar.addSeparator()
 
         # What is not always needed: on the toolbar or in its ⋯ menu, as the user prefers
         self.extras = ToolbarExtras(toolbar)
@@ -314,6 +323,7 @@ class DAQMoveUI(ControlModuleUI):
         self.extras.add_group('save', self._setup_saving_actions(toolbar=toolbar), show_when_checked=True)
         remember_pins(self.extras, self.config, self.title)
         self.add_widget('status', self.statusbar, toolbar=toolbar)
+        self._fit_toolbar()
 
     @staticmethod
     def _in_a_row(*widgets: QtWidgets.QWidget) -> QtWidgets.QWidget:
@@ -350,7 +360,7 @@ class DAQMoveUI(ControlModuleUI):
         self._add_setpoint('abs_green', self.abs_value_sb, self._setpoint_cell)
         second = self._in_a_row()
         self._add_setpoint('abs_red', self.abs_value_sb_2, second)
-        self.extras.add_widget('second_setpoint', second, 'Second setpoint')
+        self.extras.add_widget('second_setpoint', second, 'Second setpoint', cell=self._cells['second_setpoint'])
 
     def remove_absolute_spinbox_actions(self, toolbar: QtWidgets.QToolBar = None):
         for name in ('abs_green', 'abs_red'):
@@ -399,7 +409,8 @@ class DAQMoveUI(ControlModuleUI):
         row.layout().addWidget(self._button('move_rel_minus'))
         row.layout().addWidget(self._button('move_rel_plus'))
         if as_extra:
-            self.extras.add_widget('relative_move', row, 'Relative move', pinned=False)
+            self.extras.add_widget('relative_move', row, 'Relative move', pinned=False,
+                                   cell=self._cells['relative_move'])
         else:
             self.add_action('reset_value', 'Reset Internal Value (no encoder)', 'restart_alt', auto_toolbar=False)
             self.extras.add_action('reset_value', self.get_action('reset_value'))
@@ -454,7 +465,7 @@ class DAQMoveUI(ControlModuleUI):
         columns = {'name': self.get_action('name').widget, 'source': self.source_button,
                    'connect': button('ini_actuator'), 'settings': button('show_settings'),
                    'value': self.current_value_sb, 'setpoint': self._setpoint_cell, 'stop': button('stop'),
-                   'acquire': self.acquisition_button, 'graph': button('show_graph')}
+                   'acquire': self.acquisition_button, 'graph': button('show_graph'), **self._cells}
         columns.update({column: cell for column, (cell, place) in self._blanks.items() if place.isVisible()})
         return columns
 
@@ -480,6 +491,7 @@ class DAQMoveUI(ControlModuleUI):
         self.connect_move_actions()
         custom_ui.setup_action_visibility()
         self.set_action_visible('get_value', self.get_action('refresh_value').isVisible())  # one button
+        self.enable_move_buttons(self.actuator_init)  # its actions are new ones
         self._show_blanks()
         self._show_source()
         self.extras.layout_changed.emit()  # the toolbar has other widgets
@@ -605,15 +617,13 @@ class DAQMoveUI(ControlModuleUI):
     def enable_move_buttons(self, status):
         if self.user_actions_locked:  # applied on unlock
             self._control_widget_state = status
-            for action_name in ('move_abs_green', 'move_abs_red', 'move_rel', 'abs_green', 'abs_red', 'get_value'):
+            for action_name in MOVE_ACTIONS:
                 if action_name in self._locked_states:
                     self._locked_states[action_name] = status
             return
-        self.abs_value_sb.setEnabled(status)
-        self.abs_value_sb_2.setEnabled(status)
-        for action_name in ('move_abs_green', 'move_abs_red', 'move_rel', 'get_value'):
-            if action_name in self.actions_names:
-                self.get_action(action_name).setEnabled(status)
+        for action_name in MOVE_ACTIONS:
+            if self.has_action(action_name):
+                self.set_action_enabled(action_name, status)
 
         self.control_widget.setEnabled(status)
 

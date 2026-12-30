@@ -90,10 +90,10 @@ acquisition. From left to right:
 * |snap|: start a single acquisition (snap). Strongly advised for the first time data is acquired after
   initialization. The icon is red while the module is waiting for the data and green when the data has been received.
 * |grab|: start (and stop, when clicked again) a continuous acquisition (grab).
-* |reset_live|: reset the live averaging, only visible when *Live averaging* is activated, see
-  :ref:`viewer_settings`.
 * |show_graphs|: show or hide the data viewers, can be used to save screen space or to speed up the acquisition
   when the display is not needed.
+* |reset_live|: reset the live averaging, only visible when *Live averaging* is activated, see
+  :ref:`viewer_settings`.
 * |save|: save the current data in a h5 file, see :ref:`daq_viewer_saving_single`.
 * |take_bkg|: do a snap and keep the data as a background, see :ref:`daq_viewer_background`.
 * |do_bkg|: subtract the background from the displayed data.

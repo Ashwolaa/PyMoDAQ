@@ -32,6 +32,7 @@ from pymodaq.control_modules.devices.gui.representations import (
 from pymodaq.control_modules.devices.gui.utils import (
     CAPTION_LETTER_SPACING, DISPLAY_WIDTH, SLIDER_STEPS, SLIDER_WIDTH, SLOTS, VALUE_WIDTH, _access_color, _caption,
     _format, _kind_icon, _shape_text, _led_states, _range_of, _row_widgets, _viewer_type)
+from pymodaq.control_modules.kind_icons import ThemeFollower
 from pymodaq.control_modules.row_preferences import remember_acquisition_mode, remember_pins
 
 __all__ = ['QuantityRow']
@@ -45,6 +46,7 @@ SHOW_GRAPH_TIP = 'Show or hide the graph'
 # the column of each slot, by the names a legacy module's row gives them (DAQMoveUI.alignment)
 SLOT_COLUMNS = {'display': 'value', 'value': 'setpoint', 'slider': 'slider'}
 NARROW_WIDTH = 80  # of a value or a slider, in a dock too narrow
+EXTRA_COLUMNS = ('second_setpoint', 'relative_move')  # those of a DAQ_Move no device's row has
 LED_SIZE = 12  # among its device's rows
 LEGACY_LED_SIZE = 20  # among legacy modules: their LED's size (MultistateLED's default)
 
@@ -55,12 +57,13 @@ class QuantityRow(QObject, ActionManager):
     A row is a measurement, or a control together with its readback (shown in the same row: its
     display and its read/grab actions read the readback) and the binary controls merged into it
     (``merge_into``, each a checkable action). Its channels are :attr:`channels`. Its columns are the same
-    for every row, in the same order: name, status LED, settings, display, value widget, slider, Stop,
-    acquisition (Snap and Grab as one button, :attr:`acquisition_button`), Show Graph. A column the row does
-    not use is blank, so a host can line its rows up (*name_width*, :attr:`alignment`). What only some
-    quantities have, the declared actions and the merged controls, comes last, in :attr:`extras`: pinned on the
-    row or in its ``⋯`` menu, as the user prefers. *caption* replaces the name slot's text: a host showing the
-    rows of several devices together names the device too.
+    for every row, in the same order, from the most to the least needed while the device is used: the icon of its
+    kind of quantity, name, status LED, settings, Stop, acquisition (Snap and Grab as one button,
+    :attr:`acquisition_button`), display, value widget, slider, Show Graph. A column the row does not use is blank,
+    so a host can line its rows up (:attr:`alignment`). What only some quantities have, the declared actions and the
+    merged controls, is in :attr:`extras`: pinned on the row or in its ``⋯`` menu, as the user prefers. *key*, if
+    given, is what the user's choices for this row are saved under. *caption* replaces the name slot's text: a host
+    showing the rows of several devices together names the device too.
 
     It talks to its device through *controller* only and reacts to the controller's signals for its
     own channels only, so any number of rows - of any number of devices - can live in one host. Its
@@ -73,10 +76,9 @@ class QuantityRow(QObject, ActionManager):
     *key* names the row in the user's configuration, which keeps the last acquisition mode and the pins they
     chose for it; without one, nothing is kept.
 
-    *source*, for a row shown among legacy modules (see :meth:`set_module_look`): what its **source** button
-    stands for (its device and quantity), shown in the module look only: the icon of its kind of quantity, for a
-    measurement, *source* being its tooltip. A click on it goes out as
-    :attr:`source_clicked`: the host shows where the row comes from. The name, the LED and the source button stay
+    *source*, if given, is where the row comes from (its device and quantity): the icon is then a button, the
+    **source** button, with *source* as its tooltip and a menu for the host to fill (:meth:`set_source_menu`). A click
+    on it goes out as :attr:`source_clicked`: the host shows where the row comes from. The name, the LED and the source button stay
     enabled while the device is closed; the rest of the row is disabled until it opens.
     """
 
@@ -86,9 +88,8 @@ class QuantityRow(QObject, ActionManager):
     settings_toggled = Signal(bool)         # its gear: the host shows or hides the quantity's settings
 
     def __init__(self, controller: Controller, quantity: Quantity, merged: list[Quantity] | None = None,
-                 name_width: int = 0, grab_period_ms: float = 200.0,
-                 parent: QObject | None = None, caption: str | None = None, source: str | None = None,
-                 key: str = '') -> None:
+                 grab_period_ms: float = 200.0, parent: QObject | None = None, caption: str | None = None,
+                 source: str | None = None, key: str = '') -> None:
         QObject.__init__(self, parent)
         bar = QtWidgets.QToolBar(quantity.name)
         follow_toolbar_style(bar)
@@ -98,7 +99,6 @@ class QuantityRow(QObject, ActionManager):
         self.name = quantity.name
         self.access = quantity.access  # a control's row or a measurement's: fixed, as the quantity's access is
         self._merged = list(merged or [])
-        self._name_width = name_width
         self._caption = caption  # the text of the name slot; by default the quantity's own caption
         self._source = source
         self.source_button: QtWidgets.QToolButton | None = None
@@ -191,11 +191,14 @@ class QuantityRow(QObject, ActionManager):
         self._module_look = on
         self.led.set_size(LEGACY_LED_SIZE if on else LED_SIZE)
         if self.source_button is not None:
-            for slot in ('source', 'ini_slot'):
-                self.set_action_visible(f'{self.name}_{slot}', on)
+            self.set_action_visible(f'{self.name}_ini_slot', on)
+        if self.access is Access.CONTROL:
+            for column in EXTRA_COLUMNS:  # of a DAQ_Move
+                self.set_action_visible(f'{self.name}_{column}_slot', on)
         if self.access is Access.MEASUREMENT:  # as a detector's row: no value shown, but a state next to the name
             self.set_action_visible(f'{self.name}_display', not on)
             self._value_separator.setVisible(not on)
+            self.set_action_visible(f'{self.name}_stop_slot', not on)
             self._show_state()
         label = self.caption_label
         if on:
@@ -224,7 +227,7 @@ class QuantityRow(QObject, ActionManager):
         """Enable what can be clicked while the device is open and the row unlocked: all but the name, LED and
         source button, which stay enabled (nothing else is safe to click before the device opens); the lock
         leaves enabled what only shows, and Stop"""
-        always = {f'{self.name}_{slot}' for slot in ('name', 'led', 'source', 'settings')}  # set while closed, too
+        always = {f'{self.name}_{slot}' for slot in ('name', 'led', 'source', 'kind', 'settings')}  # set while closed, too
         unlocked = {f'{self.name}_display', *self._stops, *(f'{channel}_show_graph' for channel in self.channels)}
         for name in self.actions_names:
             if name not in always:
@@ -248,7 +251,7 @@ class QuantityRow(QObject, ActionManager):
     def alignment(self) -> dict[str, QtWidgets.QWidget | None]:
         """Its widget in each column a host lines up across its rows, by the name of the column (see
         :func:`~pymodaq_gui.utils.widgets.toolbar_columns.line_up`)"""
-        hidden = SLOT_COLUMNS.values() if self._module_look and self.access is Access.MEASUREMENT else ()
+        hidden = (*SLOT_COLUMNS.values(), 'stop') if self._module_look and self.access is Access.MEASUREMENT else ()
         return {column: widget for column, widget in self._columns.items() if column not in hidden}
 
     def set_source_menu(self, fill: Callable[[QtWidgets.QMenu], None]) -> None:
@@ -264,11 +267,6 @@ class QuantityRow(QObject, ActionManager):
     def _quantity(self, name: str) -> Quantity:
         """The quantity *name* as it is now: its controller owns it (one following its setting is replaced)"""
         return self.controller.quantity(name)
-
-    def set_name_width(self, width: int) -> None:
-        """Resize the name slot: the host keeps its rows aligned as it adds and removes some"""
-        self._name_width = width
-        self.caption_label.setFixedWidth(width)
 
     def detach(self) -> None:
         """Stop sending anything to the device: its host let go of it (a widget can still emit after)."""
@@ -290,29 +288,36 @@ class QuantityRow(QObject, ActionManager):
 
         label = ElidedLabel(self._caption or _caption(quantity))  # shown; the name stays the identifier
         self._name_color = _access_color(quantity)
+        label.setContentsMargins(0, 0, 6, 0)  # before the LED
         self.caption_label = label
         self._refresh_name_color()
-        label.setFixedWidth(self._name_width)
         kind = 'measurement: read from the device' if is_measurement else 'control: set on the device'
         label.setToolTip(f'{row} ({kind})')
-        self.add_widget(f'{row}_name', label, toolbar=row)
-        self.led = MultistateLED(states=_led_states(), size=LED_SIZE, readonly=True)  # the row status: see led_state
-        self.add_widget(f'{row}_led', self.led, toolbar=row)  # after the name, as on a legacy module's row
-        if self._source is not None:
+        if self._source is not None:  # first: what the row is
             button = QtWidgets.QToolButton()
-            button.setIcon(_kind_icon(quantity))
             button.setText(self._source)
             button.setToolTip(f'{self._source}\nShow it in the Experiment dock')
             button.clicked.connect(self.source_clicked)
             self.source_button = button
             self.add_widget(f'{row}_source', button, toolbar=row)
+            self._columns['source'] = button
+        else:
+            image = QtWidgets.QLabel()
+            image.setToolTip(label.toolTip())
+            image.setContentsMargins(2, 0, 2, 0)
+            self.add_widget(f'{row}_kind', image, toolbar=row)
+            self._columns['source'] = image
+        self._show_kind()
+        ThemeFollower(self._columns['source'], self._show_kind)
+        self.add_widget(f'{row}_name', label, toolbar=row)
+        self.led = MultistateLED(states=_led_states(), size=LED_SIZE, readonly=True)  # the row status: see led_state
+        self.add_widget(f'{row}_led', self.led, toolbar=row)  # after the name, as on a legacy module's row
+        if self._source is not None:
             # where a legacy row has its Ini. button: a device's opens and closes all its rows, it is in their menu
             ini_slot = BlankCell()
             self.add_widget(f'{row}_ini_slot', ini_slot, toolbar=row)
-            self._columns['source'] = button
             self._columns['connect'] = ini_slot
-            for slot in ('source', 'ini_slot'):
-                self.set_action_visible(f'{row}_{slot}', False)  # in the module look only
+            self.set_action_visible(f'{row}_ini_slot', False)  # in the module look only
         # its quantity's settings (wait time, timeout), not the device's (its instrument bar's gear, or the Instruments
         # panel): an icon of its own, so the two are not taken one for the other
         self.add_action(f'{row}_settings', 'Settings', 'tune',
@@ -320,41 +325,22 @@ class QuantityRow(QObject, ActionManager):
                         icon_checked_color=ThemeColor.GREEN, toolbar=row)
         self.connect_action(f'{row}_settings', lambda *_: self.settings_toggled.emit(  # no argument on PySide6
             self.get_action(f'{row}_settings').isChecked()))
-        self._columns['name'] = label
         self._columns['settings'] = self._button_of(f'{row}_settings')
+        self._columns['name'] = label
 
         widgets = _row_widgets(quantity, {q.name: q for q in self.controller.quantities})
         bar = self.toolbar
         bar.addSeparator()
-        if has_display:
-            self._add_display(channel)
-            self.used_slots.add('display')
-            if quantity.readback:  # it can be hidden, see set_part_shown
-                self._add_stand_in('display')
-        else:
-            self._add_placeholder('display')
-        if 'value' in widgets or 'toggle' in widgets or 'selector' in widgets:
-            self._add_representation(quantity)
-            self.used_slots.add('value')
-        else:
-            self._add_placeholder('value')
-        if 'slider' in widgets:
-            self._add_slider(quantity)
-            self.used_slots.add('slider')
-        else:
-            self._add_placeholder('slider')
         # always the control's own channel: an action is declared on it, never on its readback
         buttons = [name for name in quantity.actions if name in widgets]
         stops = [name for name in buttons if quantity.actions[name].interrupts]
         self._stops = {f'{row}_{name}' for name in stops}
         for action_name in stops:  # always on the row, at the same place
             self._add_action_button(action_name)
-        if not is_measurement:
-            if stops:
-                self._columns['stop'] = self._button_of(f'{row}_{stops[0]}')
-            else:
-                self._add_blank('stop')
-        self._value_separator = bar.addSeparator()
+        if stops:
+            self._columns['stop'] = self._button_of(f'{row}_{stops[0]}')
+        else:
+            self._add_blank('stop')
         if 'read' in widgets or 'label' in widgets:
             self._add_read_action(channel, 'Read', ActionIconNames.SNAP)
         if 'snap' in widgets:
@@ -368,6 +354,31 @@ class QuantityRow(QObject, ActionManager):
             self._columns['acquire'] = self.acquisition_button
         else:
             self._add_blank('acquire')
+        if quantity.readback:  # it can be hidden, see set_part_shown
+            self._add_stand_in('acquire')
+        self._value_separator = bar.addSeparator()
+        if has_display:
+            self._add_display(channel)
+            self.used_slots.add('display')
+            if quantity.readback:
+                self._add_stand_in('display')
+        else:
+            self._add_placeholder('display')
+        if 'value' in widgets or 'toggle' in widgets or 'selector' in widgets:
+            self._add_representation(quantity)
+            self.used_slots.add('value')
+        else:
+            self._add_placeholder('value')
+        if 'slider' in widgets:
+            self._add_slider(quantity)
+            self.used_slots.add('slider')
+        else:
+            self._add_placeholder('slider')
+        if not is_measurement:
+            for column in EXTRA_COLUMNS:
+                self._add_blank(column)
+                self.set_action_visible(f'{row}_{column}_slot', False)  # in the module look only
+        bar.addSeparator()
         if 'show_graph' in widgets:
             _viewer_type(self._quantity(channel))  # fails now, at construction, for a shape
             # nothing here can render - the same check a QuantityViewer would otherwise only hit
@@ -377,15 +388,21 @@ class QuantityRow(QObject, ActionManager):
         else:
             self._add_blank('graph')
         if quantity.readback:
-            for slot in ('acquire', 'graph'):
-                self._add_stand_in(slot)
-        bar.addSeparator()
+            self._add_stand_in('graph')
         self.extras = ToolbarExtras(bar)
         for action_name in buttons:
             if action_name not in stops:
                 self._add_action_button(action_name, extra=True)
         for merged in self._merged:
             self._add_merged_action(merged)
+
+    def _show_kind(self) -> None:
+        """The icon of the kind of its quantity, in the colours of the theme"""
+        icon, widget = _kind_icon(self._quantity(self.name)), self._columns['source']
+        if self.source_button is not None:
+            widget.setIcon(icon)
+        else:
+            widget.setPixmap(icon.pixmap(self.toolbar.iconSize()))
 
     def _button_of(self, action_name: str) -> QtWidgets.QWidget:
         """The button its toolbar shows an action with"""
@@ -419,7 +436,7 @@ class QuantityRow(QObject, ActionManager):
         self._columns[SLOT_COLUMNS[slot]] = cell
 
     def _add_display(self, channel: str) -> None:
-        display = QtWidgets.QLabel('-')
+        display = ElidedLabel('-')  # shortened, not cut, in the width its host gives it
         display.setFixedWidth(DISPLAY_WIDTH)
         set_column_width(display, DISPLAY_WIDTH, NARROW_WIDTH)
         self._columns['value'] = display
@@ -469,7 +486,8 @@ class QuantityRow(QObject, ActionManager):
         self.add_action(f'{quantity.name}_merged', label, '', f'Toggle {label.lower()}', checkable=True,
                         icon_checked_color=ThemeColor.GREEN, auto_toolbar=False)
         name = quantity.name
-        self.extras.add_action(name, self.get_action(f'{name}_merged'))
+        # not its bare name: a declared action may have the same one
+        self.extras.add_action(f'{name}_merged', self.get_action(f'{name}_merged'))
         self.connect_action(f'{name}_merged', lambda *_, name=name: self._write(
             name, self._quantity(name).values[1] if self.get_action(f'{name}_merged').isChecked()
             else self._quantity(name).values[0]))
@@ -773,9 +791,7 @@ class QuantityRow(QObject, ActionManager):
         if name in self.displays:
             text, tip = self._display_text(name, data)
             display = self.displays[name]
-            # elided, not cut, when it does not fit its fixed width: the tooltip has it whole
-            display.setText(display.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight,
-                                                             DISPLAY_WIDTH - 4))
+            display.setText(text)
             display.setToolTip(tip)
             self._last_value = text
             if self.has_action(f'{name}_show_graph'):
